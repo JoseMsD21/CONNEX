@@ -123,7 +123,7 @@ export default function Landing({ onEnter = () => {} }) {
                     </li>
                   ))}
                 </ul>
-                <button className={`w-full py-2 rounded-lg font-semibold transition ${
+                <button onClick={onEnter} className={`w-full py-2 rounded-lg font-semibold transition ${
                   plan.highlighted
                     ? 'bg-blue-600 hover:bg-blue-700 text-white'
                     : 'bg-gray-700 hover:bg-gray-600 text-white'

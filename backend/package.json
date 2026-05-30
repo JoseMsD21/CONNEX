@@ -1,1 +1,29 @@
-{\n  "name": "converso",\n  "version": "1.0.0",\n  "description": "Backend for Converso application",\n  "main": "index.js",\n  "scripts": {\n    "start": "node index.js"\n  },\n  "dependencies": {\n    "fastify": "latest",\n    "mssql": "latest",\n    "socket.io": "latest",\n    "@fastify/cookie": "latest",\n    "@fastify/session": "latest",\n    "passport": "latest",\n    "passport-local": "latest"\n  },\n  "engines": {\n    "node": ">=14.x"\n  }\n}
+{
+  "name": "converso",
+  "version": "1.0.0",
+  "description": "Backend for Converso application",
+  "main": "index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "seed": "node src/db/seed.js",
+    "db:init": "node src/db/initDb.js"
+  },
+  "dependencies": {
+    "fastify": "^4.24.0",
+    "jsonwebtoken": "^9.1.1",
+    "bcryptjs": "^2.4.3",
+    "uuid": "^9.0.0",
+    "mssql": "^9.0.0",
+    "socket.io": "^4.7.0",
+    "dotenv": "^16.3.1",
+    "@fastify/cookie": "^9.0.0",
+    "@fastify/session": "^10.6.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  },
+  "engines": {
+    "node": ">=16.x"
+  }
+}

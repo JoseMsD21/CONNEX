@@ -40,7 +40,9 @@ async function initDb() {
         CREATE TABLE [dbo].[users] (
           id NVARCHAR(50) PRIMARY KEY,
           username NVARCHAR(100) NOT NULL UNIQUE,
+          email NVARCHAR(100) NULL,
           passwordHash NVARCHAR(200) NOT NULL,
+          role NVARCHAR(20) NOT NULL DEFAULT 'user',
           createdAt DATETIME2 DEFAULT SYSUTCDATETIME()
         )
       END
@@ -92,6 +94,29 @@ async function initDb() {
         )
       END
     `;
+
+    await pool.request().query(createUsers);
+    console.log('✓ Table [users] ready');
+
+    // Add email column to users if it doesn't exist (migration for existing tables)
+    const addUsersEmail = `
+      IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'email')
+      BEGIN
+        ALTER TABLE dbo.users ADD email NVARCHAR(100) NULL
+      END
+    `;
+    await pool.request().query(addUsersEmail);
+    console.log('✓ Column [users.email] ready');
+
+    // Add role column to users if it doesn't exist (migration for existing tables)
+    const addUsersRole = `
+      IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'role')
+      BEGIN
+        ALTER TABLE dbo.users ADD role NVARCHAR(20) NOT NULL DEFAULT 'user'
+      END
+    `;
+    await pool.request().query(addUsersRole);
+    console.log('✓ Column [users.role] ready');
 
     await pool.request().query(createAgents);
     console.log('✓ Table [agents] ready');

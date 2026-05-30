@@ -67,12 +67,20 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
   };
 
   const handleSendMessage = async () => {
-    if (!messageText.trim() || !selectedConversation) return;
+    if (!messageText.trim()) {
+      setError('El mensaje no puede estar vacío');
+      return;
+    }
+
+    if (!selectedConversation) {
+      setError('Selecciona una conversación primero');
+      return;
+    }
 
     try {
       const token = localStorage.getItem('connex_token');
       if (!token) {
-        setError('No estás autenticado. Por favor inicia sesión.');
+        setError('Sesión expirada. Por favor inicia sesión nuevamente.');
         return;
       }
 
@@ -82,9 +90,11 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
       });
 
       setMessageText('');
+      setError(null);
     } catch (err) {
       console.error('Error sending message:', err);
-      setError('Error enviando mensaje');
+      const errorMessage = err.response?.data?.message || 'Error enviando mensaje';
+      setError(errorMessage);
     }
   };
 

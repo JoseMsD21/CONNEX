@@ -2,7 +2,7 @@
 const sendSuccess = (reply, data = {}, statusCode = 200) => {
   reply.status(statusCode).send({
     success: true,
-    data,
+    ...data,
     timestamp: new Date().toISOString(),
   });
 };

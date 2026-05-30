@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { MessageCircle, Mail, Lock, Eye, EyeOff } from 'lucide-react';
+import { MessageCircle, Mail, Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import authService from '../services/authService';
 
-export default function Login({ setIsAuthenticated }) {
+export default function Login({ setIsAuthenticated, onBack }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -11,12 +11,21 @@ export default function Login({ setIsAuthenticated }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
+  const isValidEmail = (emailStr) => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(emailStr);
+  };
+
   const validateInputs = () => {
     if (!email.trim() || !password.trim()) {
       setError('El email y la contraseña son obligatorios');
       return false;
     }
-    if (!password.match(/^.{6,}$/)) {
+    if (!isValidEmail(email)) {
+      setError('Por favor ingresa un email válido');
+      return false;
+    }
+    if (password.length < 6) {
       setError('La contraseña debe tener al menos 6 caracteres');
       return false;
     }
@@ -31,7 +40,9 @@ export default function Login({ setIsAuthenticated }) {
     e.preventDefault();
     setError(null);
 
-    if (!validateInputs()) return;
+    if (!validateInputs()) {
+      return;
+    }
 
     setLoading(true);
     try {
@@ -40,9 +51,17 @@ export default function Login({ setIsAuthenticated }) {
       } else {
         await authService.login(email, password);
       }
+
+      const token = localStorage.getItem('connex_token');
+      if (!token) {
+        setError('Error al guardar la sesión. Intenta de nuevo.');
+        return;
+      }
+
       setIsAuthenticated(true);
     } catch (err) {
-      const message = err.response?.data?.message || 'Credenciales inválidas';
+      console.error('Auth error:', err);
+      const message = err.response?.data?.message || 'Credenciales inválidas. Intenta de nuevo.';
       setError(message);
     } finally {
       setLoading(false);
@@ -52,6 +71,19 @@ export default function Login({ setIsAuthenticated }) {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center px-4">
       <div className="w-full max-w-md">
+
+        {/* Back link */}
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="flex items-center gap-2 text-gray-400 hover:text-white transition mb-6 group"
+          >
+            <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
+            <span className="text-sm">Volver al inicio</span>
+          </button>
+        )}
+
         {/* Logo */}
         <div className="flex items-center justify-center gap-3 mb-8">
           <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
@@ -144,7 +176,9 @@ export default function Login({ setIsAuthenticated }) {
               disabled={loading}
               className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold transition mt-6"
             >
-              {loading ? (isSignup ? 'Creando cuenta...' : 'Iniciando sesión...') : (isSignup ? 'Crear Cuenta' : 'Inicia Sesión')}
+              {loading
+                ? (isSignup ? 'Creando cuenta...' : 'Iniciando sesión...')
+                : (isSignup ? 'Crear Cuenta' : 'Inicia Sesión')}
             </button>
           </form>
 
@@ -168,7 +202,7 @@ export default function Login({ setIsAuthenticated }) {
             </button>
           </div>
 
-          {/* Toggle */}
+          {/* Toggle login/signup */}
           <div className="text-center text-gray-400 text-sm">
             {isSignup ? '¿Ya tienes cuenta?' : '¿No tienes cuenta?'}{' '}
             <button
@@ -184,7 +218,7 @@ export default function Login({ setIsAuthenticated }) {
           </div>
         </div>
 
-        {/* Footer Text */}
+        {/* Footer */}
         <p className="text-center text-gray-500 text-xs mt-6">
           Al continuar, aceptas nuestros{' '}
           <a href="#" className="text-blue-400 hover:text-blue-300">

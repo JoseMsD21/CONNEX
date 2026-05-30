@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
 import Landing from './components/Landing';
@@ -9,12 +9,40 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showLanding, setShowLanding] = useState(true);
 
+  const handleEnterLogin = () => {
+    // Push an entry so the browser back button can return to Landing
+    window.history.pushState({ view: 'login' }, '', '/login');
+    setShowLanding(false);
+  };
+
+  const handleBackToLanding = () => {
+    setShowLanding(true);
+  };
+
+  const handleLoginSuccess = () => {
+    // Replace the /login history entry so back button doesn't return to Login after auth
+    window.history.replaceState({ view: 'app' }, '', '/');
+    setIsAuthenticated(true);
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      // Only intercept navigation while the user is not yet authenticated
+      if (!isAuthenticated) {
+        setShowLanding(true);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [isAuthenticated]);
+
   if (showLanding) {
-    return <Landing onEnter={() => setShowLanding(false)} />;
+    return <Landing onEnter={handleEnterLogin} />;
   }
 
   if (!isAuthenticated) {
-    return <Login setIsAuthenticated={setIsAuthenticated} />;
+    return <Login setIsAuthenticated={handleLoginSuccess} onBack={handleBackToLanding} />;
   }
 
   return (
