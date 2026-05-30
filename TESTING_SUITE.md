@@ -175,7 +175,7 @@ TOKEN=$(curl -s -X POST http://localhost:4000/api/auth/login \
   -d '{
     "email": "login@test.io",
     "password": "Password123!"
-  }' | jq -r '.data.token')
+  }' | jq -r '.token')
 
 echo "Token obtenido: $TOKEN"
 ```
@@ -334,7 +334,7 @@ TOKEN=$(curl -s -X POST http://localhost:4000/api/auth/register \
     "email": "creator@test.io",
     "password": "Password123!",
     "name": "Conversation Creator"
-  }' | jq -r '.data.token')
+  }' | jq -r '.token')
 
 echo "Token: $TOKEN"
 ```
@@ -348,7 +348,7 @@ CONV_ID=$(curl -s -X POST http://localhost:4000/api/chat/conversations \
     "name": "Support Ticket #001",
     "participantId": "user-123",
     "channel": "web"
-  }' | jq -r '.data.id')
+  }' | jq -r '.id')
 
 echo "Conversación creada: $CONV_ID"
 ```
@@ -451,7 +451,7 @@ TOKEN=$(curl -s -X POST http://localhost:4000/api/auth/register \
     "email": "messenger@test.io",
     "password": "Password123!",
     "name": "Messenger"
-  }' | jq -r '.data.token')
+  }' | jq -r '.token')
 
 CONV_ID=$(curl -s -X POST http://localhost:4000/api/chat/conversations \
   -H "Content-Type: application/json" \
@@ -460,7 +460,7 @@ CONV_ID=$(curl -s -X POST http://localhost:4000/api/chat/conversations \
     "name": "Test Messages",
     "participantId": "user-789",
     "channel": "web"
-  }' | jq -r '.data.id')
+  }' | jq -r '.id')
 ```
 
 ### 7.1 Happy Path - Enviar mensaje válido
@@ -552,7 +552,7 @@ curl -s -X POST http://localhost:4000/api/chat/conversations/$CONV_ID/messages \
 
 ### 7.7 Verificar que el mensaje se guardó
 ```bash
-curl -s -X GET http://localhost:4000/api/chat/conversations/$CONV_ID | jq '.data.messages'
+curl -s -X GET http://localhost:4000/api/chat/conversations/$CONV_ID | jq '.messages'
 ```
 
 **Resultado esperado**:
@@ -668,7 +668,7 @@ REG=$(curl -s -X POST $BASE_URL/api/auth/register \
     \"name\": \"Automated Tester\"
   }")
 
-if echo $REG | jq -e '.data.token' > /dev/null 2>&1; then
+if echo $REG | jq -e '.token' > /dev/null 2>&1; then
   echo "  ✓ PASS: Registration successful"
   ((PASSED++))
 else
@@ -695,13 +695,13 @@ else
 fi
 
 # Get token for protected endpoints
-TOKEN=$(echo $REG | jq -r '.data.token')
+TOKEN=$(echo $REG | jq -r '.token')
 
 # Test 4: List Conversations (no auth)
 echo ""
 echo "[4/8] Testing List Conversations..."
 CONVS=$(curl -s -X GET $BASE_URL/api/chat/conversations)
-if echo $CONVS | jq -e '.data.total' > /dev/null 2>&1; then
+if echo $CONVS | jq -e '.total' > /dev/null 2>&1; then
   echo "  ✓ PASS: List conversations OK"
   ((PASSED++))
 else
@@ -733,10 +733,10 @@ NEWCONV=$(curl -s -X POST $BASE_URL/api/chat/conversations \
     \"channel\": \"web\"
   }")
 
-if echo $NEWCONV | jq -e '.data.id' > /dev/null 2>&1; then
+if echo $NEWCONV | jq -e '.id' > /dev/null 2>&1; then
   echo "  ✓ PASS: Create conversation OK"
   ((PASSED++))
-  NEWCONV_ID=$(echo $NEWCONV | jq -r '.data.id')
+  NEWCONV_ID=$(echo $NEWCONV | jq -r '.id')
 else
   echo "  ✗ FAIL: Create conversation"
   ((FAILED++))
@@ -754,7 +754,7 @@ MSG=$(curl -s -X POST $BASE_URL/api/chat/conversations/$NEWCONV_ID/messages \
     \"senderId\": \"test-user\"
   }")
 
-if echo $MSG | jq -e '.data.id' > /dev/null 2>&1; then
+if echo $MSG | jq -e '.id' > /dev/null 2>&1; then
   echo "  ✓ PASS: Send message OK"
   ((PASSED++))
 else

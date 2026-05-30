@@ -1,14 +1,19 @@
 const chatService = require('../services/chatService');
 const agentService = require('../services/agentService');
 const { sendSuccess, sendError } = require('../utils/response');
-const AppError = require('../utils/AppError');
+
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
 
 exports.getConversations = async (request, reply) => {
   try {
-    const { search, status } = request.query || {};
-    const conversations = await chatService.fetchConversations({ search, status });
-    sendSuccess(reply, conversations, 200);
+    const { search, status, page = 0, pageSize = DEFAULT_PAGE_SIZE } = request.query || {};
+    const parsedPage = Math.max(0, parseInt(page) || 0);
+    const parsedPageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(pageSize) || DEFAULT_PAGE_SIZE));
+    const result = await chatService.fetchConversations({ search, status, page: parsedPage, pageSize: parsedPageSize });
+    sendSuccess(reply, result, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'getConversations error');
     sendError(reply, 'Error al obtener conversaciones', 500);
   }
 };
@@ -20,6 +25,7 @@ exports.getConversationById = async (request, reply) => {
     if (!conv) return sendError(reply, 'Conversación no encontrada', 404);
     sendSuccess(reply, conv, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'getConversationById error');
     sendError(reply, 'Error al obtener conversación', 500);
   }
 };
@@ -30,6 +36,7 @@ exports.createConversation = async (request, reply) => {
     const conv = await chatService.createConversation({ name, participantId, channel });
     sendSuccess(reply, conv, 201);
   } catch (error) {
+    request.log.error({ err: error }, 'createConversation error');
     sendError(reply, 'Error al crear conversación', 500);
   }
 };
@@ -43,24 +50,20 @@ exports.postMessage = async (request, reply) => {
     const msg = await chatService.addMessage(id, { content, senderId });
     if (!msg) return sendError(reply, 'Conversación no encontrada', 404);
 
-    // Emit Socket.IO event if server is available
+    // Emit Socket.IO event so all clients in the room receive it in real time
     try {
       if (request.server && request.server.io) {
-        const io = request.server.io;
         const room = `conversation:${id}`;
-        io.to(room).emit('message', {
-          conversationId: id,
-          message: msg
-        });
-        console.log(`Message emitted to room ${room}`);
+        request.server.io.to(room).emit('message', { conversationId: id, message: msg });
+        request.log.info({ room }, 'Message emitted to room');
       }
-    } catch (e) {
-      console.warn('Socket emit warning:', e.message);
+    } catch (socketErr) {
+      request.log.warn({ err: socketErr.message }, 'Socket emit warning');
     }
 
     sendSuccess(reply, msg, 201);
   } catch (error) {
-    console.error('postMessage error:', error);
+    request.log.error({ err: error }, 'postMessage error');
     sendError(reply, 'Error al enviar mensaje', 500);
   }
 };
@@ -70,27 +73,29 @@ exports.assignConversation = async (request, reply) => {
     const { conversationId } = request.params;
     const { agentId } = request.body || {};
 
-    // Validate inputs
     if (!conversationId) return sendError(reply, 'Conversation ID is required', 400);
     if (!agentId) return sendError(reply, 'Agent ID is required', 400);
 
-    // Assign conversation to agent
     const updatedConv = await chatService.assignConversationToAgent(conversationId, agentId, agentService);
-
     if (!updatedConv) return sendError(reply, 'Conversation or agent not found', 404);
 
-    // Emit Socket.IO event if available
+    // Notify room participants of the new assignment
     try {
       if (request.server?.io) {
         const room = `conversation:${conversationId}`;
-        request.server.io.to(room).emit('agentAssigned', { conversationId, agentId, assignedAt: updatedConv.assignedAt });
+        request.server.io.to(room).emit('agentAssigned', {
+          conversationId,
+          agentId,
+          assignedAt: updatedConv.assignedAt,
+        });
       }
-    } catch (e) {
-      console.warn('Socket emit warning:', e.message);
+    } catch (socketErr) {
+      request.log.warn({ err: socketErr.message }, 'Socket emit warning');
     }
 
     sendSuccess(reply, updatedConv, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'assignConversation error');
     sendError(reply, 'Error assigning conversation', 500);
   }
 };

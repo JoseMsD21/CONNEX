@@ -1,7 +1,9 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 
-// in-memory fallback (kept for development when MSSQL not configured)
+const DEFAULT_STATUS = 'open';
+
+// In-memory fallback store for development when MSSQL is not configured
 let conversations = [
   {
     id: 'conv-1',
@@ -9,36 +11,99 @@ let conversations = [
     participantId: 'demo1',
     channel: 'web',
     lastMessage: 'Hola desde CONNEX',
+    status: DEFAULT_STATUS,
+    assignedTo: null,
+    createdAt: new Date().toISOString(),
     messages: [
-      { id: 'm-1', senderId: 'demo1', content: 'Hola, ¿en qué puedo ayudar?', createdAt: new Date().toISOString() },
+      { id: 'm-1', conversationId: 'conv-1', senderId: 'demo1', content: 'Hola, ¿en qué puedo ayudar?', createdAt: new Date().toISOString() },
     ],
   },
 ];
 
+const matchesSearch = (conv, term) => {
+  const lower = term.toLowerCase();
+  return (
+    (conv.name && conv.name.toLowerCase().includes(lower)) ||
+    (conv.participantId && conv.participantId.toLowerCase().includes(lower)) ||
+    (conv.lastMessage && conv.lastMessage.toLowerCase().includes(lower))
+  );
+};
+
+// Builds two mssql request objects sharing the same WHERE parameters so we can
+// run a COUNT and a paginated SELECT independently without parameter conflicts.
+const buildFilteredRequests = (pool, { search, status }) => {
+  const countReq = pool.request();
+  const dataReq = pool.request();
+  let whereClause = 'WHERE 1=1';
+
+  if (search) {
+    const pattern = `%${search}%`;
+    countReq.input('searchPattern', db.mssql.NVarChar(200), pattern);
+    dataReq.input('searchPattern', db.mssql.NVarChar(200), pattern);
+    whereClause += ' AND (name LIKE @searchPattern OR participantId LIKE @searchPattern OR lastMessage LIKE @searchPattern)';
+  }
+  if (status) {
+    countReq.input('status', db.mssql.NVarChar(20), status);
+    dataReq.input('status', db.mssql.NVarChar(20), status);
+    whereClause += ' AND status = @status';
+  }
+
+  return { countReq, dataReq, whereClause };
+};
+
 module.exports = {
-  // Fetch conversations (SQL when configured, else in-memory)
-  fetchConversations: async ({ search, status } = {}) => {
+  fetchConversations: async ({ search, status, page = 0, pageSize = 20 } = {}) => {
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
-        const res = await pool.request().query('SELECT * FROM dbo.conversations ORDER BY createdAt DESC');
-        return { total: res.recordset.length, items: res.recordset };
+        const { countReq, dataReq, whereClause } = buildFilteredRequests(pool, { search, status });
+
+        const countRes = await countReq.query(
+          `SELECT COUNT(*) AS total FROM dbo.conversations ${whereClause}`
+        );
+        const total = countRes.recordset[0]?.total || 0;
+
+        dataReq.input('offset', db.mssql.Int, page * pageSize);
+        dataReq.input('pageSize', db.mssql.Int, pageSize);
+        const dataRes = await dataReq.query(
+          `SELECT id, name, participantId, channel, lastMessage, status, assignedTo, createdAt
+           FROM dbo.conversations
+           ${whereClause}
+           ORDER BY createdAt DESC
+           OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY`
+        );
+        return { total, items: dataRes.recordset, page, pageSize };
       } catch (err) {
         console.warn('DB fetchConversations failed, falling back to memory:', err.message || err);
       }
     }
-    return { total: conversations.length, items: conversations };
+
+    let filtered = conversations;
+    if (search) {
+      filtered = filtered.filter(c => matchesSearch(c, search));
+    }
+    if (status) {
+      filtered = filtered.filter(c => c.status === status);
+    }
+    const total = filtered.length;
+    const offset = page * pageSize;
+    const items = filtered.slice(offset, offset + pageSize);
+    return { total, items, page, pageSize };
   },
 
   getConversationById: async (id) => {
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
-        const res = await pool.request().input('id', db.mssql.NVarChar(50), id).query('SELECT * FROM dbo.conversations WHERE id = @id');
-        if (res.recordset.length === 0) return null;
-        const conv = res.recordset[0];
-        const msgs = await pool.request().input('convId', db.mssql.NVarChar(50), id).query('SELECT * FROM dbo.messages WHERE conversationId = @convId ORDER BY createdAt ASC');
-        conv.messages = msgs.recordset || [];
+        const convRes = await pool.request()
+          .input('id', db.mssql.NVarChar(50), id)
+          .query('SELECT id, name, participantId, channel, lastMessage, status, assignedTo, createdAt FROM dbo.conversations WHERE id = @id');
+        if (convRes.recordset.length === 0) return null;
+        const conv = convRes.recordset[0];
+        const msgRes = await pool.request()
+          .input('convId', db.mssql.NVarChar(50), id)
+          .query('SELECT id, conversationId, senderId, content, createdAt FROM dbo.messages WHERE conversationId = @convId ORDER BY createdAt ASC');
+        conv.messages = msgRes.recordset || [];
         return conv;
       } catch (err) {
         console.warn('DB getConversationById failed, falling back to memory:', err.message || err);
@@ -51,9 +116,11 @@ module.exports = {
     const newConv = {
       id: 'conv-' + uuidv4(),
       name: payload.name || null,
-      participantId: payload.participantId || payload.participant || null,
+      participantId: payload.participantId || null,
       channel: payload.channel || 'web',
-      lastMessage: payload.lastMessage || null,
+      lastMessage: null,
+      status: DEFAULT_STATUS,
+      assignedTo: null,
       createdAt: new Date().toISOString(),
       messages: [],
     };
@@ -66,8 +133,8 @@ module.exports = {
           .input('name', db.mssql.NVarChar(200), newConv.name)
           .input('participantId', db.mssql.NVarChar(100), newConv.participantId)
           .input('channel', db.mssql.NVarChar(50), newConv.channel)
-          .input('lastMessage', db.mssql.NVarChar(db.mssql.MAX), newConv.lastMessage)
-          .query('INSERT INTO dbo.conversations (id, name, participantId, channel, lastMessage, createdAt) VALUES (@id, @name, @participantId, @channel, @lastMessage, SYSUTCDATETIME())');
+          .input('status', db.mssql.NVarChar(20), newConv.status)
+          .query('INSERT INTO dbo.conversations (id, name, participantId, channel, status, createdAt) VALUES (@id, @name, @participantId, @channel, @status, SYSUTCDATETIME())');
         return newConv;
       } catch (err) {
         console.warn('DB createConversation failed, falling back to memory:', err.message || err);
@@ -96,33 +163,28 @@ module.exports = {
           .input('senderId', db.mssql.NVarChar(100), newMsg.senderId)
           .input('content', db.mssql.NVarChar(db.mssql.MAX), newMsg.content)
           .query('INSERT INTO dbo.messages (id, conversationId, senderId, content, createdAt) VALUES (@id, @conversationId, @senderId, @content, SYSUTCDATETIME())');
-
-        // update lastMessage on conversation
         await pool.request()
           .input('conversationId', db.mssql.NVarChar(50), conversationId)
           .input('lastMessage', db.mssql.NVarChar(db.mssql.MAX), newMsg.content)
           .query('UPDATE dbo.conversations SET lastMessage = @lastMessage WHERE id = @conversationId');
-
         return newMsg;
       } catch (err) {
         console.warn('DB addMessage failed, falling back to memory:', err.message || err);
       }
     }
 
+    // Return null when conversation does not exist so the controller sends 404
     const conv = conversations.find(c => c.id === conversationId);
-    if (conv) {
-      conv.messages.push(newMsg);
-      conv.lastMessage = newMsg.content;
-    }
+    if (!conv) return null;
+    conv.messages.push(newMsg);
+    conv.lastMessage = newMsg.content;
     return newMsg;
   },
 
   assignConversationToAgent: async (conversationId, agentId, agentService) => {
-    // Validate conversation exists
     const conv = await module.exports.getConversationById(conversationId);
     if (!conv) return null;
 
-    // Validate agent exists
     const agent = await agentService.getAgentById(agentId);
     if (!agent) return null;
 
@@ -134,7 +196,7 @@ module.exports = {
         await pool.request()
           .input('conversationId', db.mssql.NVarChar(50), conversationId)
           .input('agentId', db.mssql.NVarChar(50), agentId)
-          .query('UPDATE dbo.conversations SET assignedTo = @agentId, assignedAt = SYSUTCDATETIME() WHERE id = @conversationId');
+          .query('UPDATE dbo.conversations SET assignedTo = @agentId WHERE id = @conversationId');
         return { ...conv, assignedTo: agentId, assignedAt };
       } catch (err) {
         console.warn('DB assignConversationToAgent failed, falling back to memory:', err.message || err);

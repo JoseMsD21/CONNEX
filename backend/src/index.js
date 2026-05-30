@@ -1,81 +1,80 @@
 require('dotenv').config();
 const fastify = require('fastify')({ logger: true });
 
-// Rutas
+// Routes
 const chatRoutes = require('./routes/chatRoutes');
 const authRoutes = require('./routes/authRoutes');
 fastify.register(authRoutes, { prefix: '/api/auth' });
 fastify.register(chatRoutes, { prefix: '/api/chat' });
 
-// Ruta health check
+// Health check route
 fastify.get('/api/health', async (request, reply) => {
-  return { 
-    status: 'OK', 
+  return {
+    status: 'OK',
     service: 'CONNEX Backend',
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
   };
 });
 
-// Manejo centralizado de errores (registro después de las rutas)
+// Centralized error handler (registered after routes)
 const errorHandler = require('./middleware/errorHandler');
 fastify.setErrorHandler(errorHandler);
+
+const setupSocketIO = (server) => {
+  const { Server } = require('socket.io');
+  const io = new Server(server, {
+    cors: {
+      origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+      methods: ['GET', 'POST'],
+    },
+    reconnection: true,
+  });
+
+  fastify.decorate('io', io);
+
+  io.on('connection', (socket) => {
+    fastify.log.info({ socketId: socket.id }, 'Socket connected');
+
+    socket.on('joinConversation', (data) => {
+      const room = `conversation:${data.conversationId}`;
+      socket.join(room);
+      fastify.log.info({ socketId: socket.id, room }, 'Socket joined room');
+    });
+
+    socket.on('leaveConversation', (data) => {
+      const room = `conversation:${data.conversationId}`;
+      socket.leave(room);
+      fastify.log.info({ socketId: socket.id, room }, 'Socket left room');
+    });
+
+    socket.on('sendMessage', (data) => {
+      const room = `conversation:${data.conversationId}`;
+      io.to(room).emit('message', data);
+      fastify.log.info({ room }, 'Message broadcast via socket');
+    });
+
+    socket.on('disconnect', () => {
+      fastify.log.info({ socketId: socket.id }, 'Socket disconnected');
+    });
+  });
+
+  fastify.log.info('Socket.IO initialized');
+  return io;
+};
 
 const start = async () => {
   try {
     const port = process.env.PORT || 4000;
     const host = process.env.HOST || '127.0.0.1';
     await fastify.listen({ port, host });
-    
-    // Setup Socket.IO after server is listening
+
+    // Setup Socket.IO after server is listening to avoid race conditions
     try {
-      const { Server } = require('socket.io');
-      const io = new Server(fastify.server, { 
-        cors: { 
-          origin: process.env.VITE_API_URL || 'http://localhost:5173',
-          methods: ['GET', 'POST'],
-        },
-        reconnection: true,
-      });
-      
-      // Decorate fastify instance with io
-      fastify.decorate('io', io);
-      
-      io.on('connection', (socket) => {
-        console.log('✓ Socket connected:', socket.id);
-        
-        // Listen for join conversation event
-        socket.on('joinConversation', (data) => {
-          const room = `conversation:${data.conversationId}`;
-          socket.join(room);
-          console.log(`  → Socket ${socket.id} joined ${room}`);
-        });
-        
-        // Listen for leave conversation event
-        socket.on('leaveConversation', (data) => {
-          const room = `conversation:${data.conversationId}`;
-          socket.leave(room);
-          console.log(`  → Socket ${socket.id} left ${room}`);
-        });
-        
-        // Listen for send message event
-        socket.on('sendMessage', (data) => {
-          const room = `conversation:${data.conversationId}`;
-          io.to(room).emit('message', data);
-          console.log(`  → Message broadcast to ${room}`);
-        });
-        
-        socket.on('disconnect', () => {
-          console.log('✗ Socket disconnected:', socket.id);
-        });
-      });
-      
-      console.log('✓ Socket.IO initialized');
+      setupSocketIO(fastify.server);
     } catch (err) {
-      console.warn('Socket.IO initialization warning:', err.message);
+      fastify.log.warn({ err: err.message }, 'Socket.IO initialization failed');
     }
-    
-    console.log(`✓ Backend listening on port ${port} (${process.env.NODE_ENV || 'development'})`);
   } catch (err) {
     fastify.log.error(err);
     process.exit(1);
