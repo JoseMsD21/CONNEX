@@ -14,6 +14,14 @@ const apiClient = axios.create({
 apiClient.interceptors.response.use(
   (response) => response.data,
   (error) => {
+    if (error.response?.status === 401) {
+      // Expired or invalid token — force re-login and surface a message on the login page
+      try {
+        localStorage.removeItem('connex_token');
+        sessionStorage.setItem('connex_flash', 'Tu sesión expiró. Por favor inicia sesión de nuevo.');
+      } catch (_e) {}
+      window.location.href = '/login';
+    }
     console.error('API Error:', error.response?.data || error.message);
     throw error;
   }

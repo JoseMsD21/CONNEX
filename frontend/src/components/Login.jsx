@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MessageCircle, Mail, Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import authService from '../services/authService';
+import { useToast } from '../hooks/useToast';
 
 export default function Login({ setIsAuthenticated, onBack }) {
   const [email, setEmail] = useState('');
@@ -10,6 +11,15 @@ export default function Login({ setIsAuthenticated, onBack }) {
   const [companyName, setCompanyName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const { toast } = useToast();
+
+  useEffect(() => {
+    const flash = sessionStorage.getItem('connex_flash');
+    if (flash) {
+      sessionStorage.removeItem('connex_flash');
+      toast.warning(flash);
+    }
+  }, []);
 
   const isValidEmail = (emailStr) => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

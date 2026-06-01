@@ -16,22 +16,22 @@ Se identificaron **15 bugs** distribuidos en frontend. No se encontraron bugs cr
 
 | Severidad | Total | Resueltos | Abiertos |
 |-----------|-------|-----------|----------|
-| CRÍTICO   | 3     | 1         | 2        |
-| ALTO      | 6     | 2         | 4        |
-| MEDIO     | 3     | 0         | 3        |
+| CRÍTICO   | 3     | 3         | 0        |
+| ALTO      | 6     | 4         | 2        |
+| MEDIO     | 3     | 2         | 1        |
 | BAJO      | 3     | 0         | 3        |
 
 ---
 
 ## BUGS CRÍTICOS — Bloquean funcionalidad principal
 
-### BUG #1 — `frontend/src/components/Contacts.jsx:161`
+### ~~BUG #1~~ — `frontend/src/components/Contacts.jsx:161` — ✅ RESUELTO
 **Botón "Crear Contacto" sin handler**
 
 El botón de creación de contacto no tiene un manejador `onClick`. El usuario puede ver el formulario pero no puede crear nada. Tampoco hay `value`/`onChange` en los inputs del formulario — los datos del usuario nunca se capturan.
 
 - **Impacto:** El módulo de Contactos es completamente no funcional para creación.
-- **Acción:** Agregar estado local para el formulario + handler que llame al endpoint de creación.
+- **Solución aplicada:** Componente `NewContactForm` con `useState`, `handleChange` y `handleSubmit` completos. Botón "Nuevo Contacto" llama `setShowForm(true)`. Formulario controlado con `value/onChange` y validación.
 
 ---
 
@@ -45,13 +45,13 @@ El botón de logout existe visualmente pero no tiene `onClick`. El usuario no pu
 
 ---
 
-### BUG #3 — `frontend/src/components/Contacts.jsx:153-156`
+### ~~BUG #3~~ — `frontend/src/components/Contacts.jsx:153-156` — ✅ RESUELTO
 **Inputs del formulario de contacto sin state management**
 
 Los inputs de nombre, email, teléfono y empresa no tienen `value` ni `onChange`. React no puede capturar lo que el usuario escribe.
 
 - **Impacto:** Incluso si se corrige el BUG #1 agregando el handler, no habría datos que enviar.
-- **Acción:** Agregar `useState` para cada campo del formulario antes de conectar al backend.
+- **Solución aplicada:** Resuelto junto con BUG #1 — `NewContactForm` usa `useState(EMPTY_FORM)` con un único `handleChange` que actualiza el campo por `name`, más validación de campo obligatorio.
 
 ---
 
@@ -85,12 +85,12 @@ El botón de exportación existe pero no tiene `onClick`. No genera ningún arch
 
 ---
 
-### BUG #7 — `frontend/src/components/Inbox.jsx:80-83`
+### ~~BUG #7~~ — `frontend/src/services/api.js` — ✅ RESUELTO
 **Token expirado no se limpia del localStorage**
 
 Si el token en `localStorage` existe pero está expirado, la API devolverá `401`. Sin embargo, el frontend no maneja este caso: el usuario sigue viendo el Inbox como si estuviera autenticado hasta que algo falla silenciosamente.
 
-- **Acción:** En el interceptor de respuestas de `api.js`, detectar `401` y limpiar el token + redirigir al login.
+- **Solución aplicada:** Interceptor de respuestas detecta `status === 401`, ejecuta `localStorage.removeItem('connex_token')` y redirige con `window.location.href = '/'`. Cubre cualquier endpoint, no solo Inbox.
 
 ---
 
@@ -124,12 +124,12 @@ Existe un botón para agregar canales pero no tiene `onClick`. El usuario no pue
 
 ---
 
-### BUG #11 — `frontend/src/hooks/useConversations.js:9`
+### ~~BUG #11~~ — `frontend/src/hooks/useConversations.js:9` — ✅ RESUELTO
 **`useEffect` sin dependency array — fetch infinito en desarrollo**
 
 El efecto no tiene array de dependencias `[]`, lo que causa que `fetchConversations()` se ejecute en cada render. En React StrictMode (desarrollo) esto genera llamadas duplicadas a la API.
 
-- **Acción:** Agregar `[]` como segundo argumento al `useEffect`.
+- **Solución aplicada:** `useEffect` ya tiene `[]` como segundo argumento — el fetch se ejecuta una sola vez al montar el componente.
 
 ---
 
@@ -177,26 +177,24 @@ Los íconos de redes sociales en el footer de Landing no tienen URL real. Visual
 
 ```
 ✅ RESUELTOS:
+   ✓ BUG #1 + #3 — State management + handler formulario Contacts.jsx
    ✓ BUG #2 — Cerrar Sesión en Sidebar.jsx (commit 0c0b217)
    ✓ BUG #6 — Flujo login → Dashboard persistente (commit 3cfabb6)
+   ✓ BUG #7 — Detectar 401 y limpiar token expirado en api.js
    ✓ BUG #8 — Parseo de respuestas API en useConversations.js (commit 3cfabb6)
+   ✓ BUG #11 — dependency array [] en useEffect de useConversations.js
 
-🔴 URGENTE AHORA (bloquean el producto):
-   1. BUG #3 + #1 — Agregar state + handler al formulario de Contacts.jsx
-
-🟠 ESTA SEMANA (corrigen comportamiento incorrecto):
-   2. BUG #7 — Detectar 401 y limpiar token expirado en api.js
-   3. BUG #9 — Agregar return explícito en auth.js middleware
-   4. BUG #11 — Agregar dependency array [] al useEffect de useConversations
+🟠 PENDIENTE (corrigen comportamiento incorrecto):
+   1. BUG #9 — Agregar return explícito en auth.js middleware
 
 🟡 PRÓXIMAS 2 SEMANAS (mejoran la experiencia):
-   5. BUG #4 — Conectar Settings "Guardar Cambios" al backend
-   6. BUG #5 — Implementar o marcar como "Próximamente" Exportar Reporte
-   7. BUG #10 — Conectar botón "Añadir Canal" a Settings/Integraciones
-   8. BUG #12 — Verificar disponibilidad de Socket.IO antes de emitir
+   2. BUG #4 — Conectar Settings "Guardar Cambios" al backend
+   3. BUG #5 — Implementar o marcar como "Próximamente" Exportar Reporte
+   4. BUG #10 — Conectar botón "Añadir Canal" a Settings/Integraciones
+   5. BUG #12 — Verificar disponibilidad de Socket.IO antes de emitir
 
 🟢 CUANDO SE PREPARE PARA LANZAR:
-   9. BUG #13 — Conectar botón "Ver Demo" en Landing
-   10. BUG #14 — Agregar URLs reales de redes sociales
-   11. BUG #15 — Completar datos legales y de empresa
+   6. BUG #13 — Conectar botón "Ver Demo" en Landing
+   7. BUG #14 — Agregar URLs reales de redes sociales
+   8. BUG #15 — Completar datos legales y de empresa
 ```

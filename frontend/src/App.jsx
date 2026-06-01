@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { SettingsProvider } from './context/SettingsContext';
+import { ToastProvider } from './hooks/useToast';
+import ToastContainer from './components/ui/ToastContainer';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
 import Landing from './components/Landing';
@@ -99,10 +101,13 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <SettingsProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
-    </SettingsProvider>
+    <ToastProvider>
+      <SettingsProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </SettingsProvider>
+      <ToastContainer />
+    </ToastProvider>
   );
 }
