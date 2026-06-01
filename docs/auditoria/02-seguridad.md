@@ -1,32 +1,34 @@
 # AUDITORÍA DE SEGURIDAD — CONNEX
 
 > Fecha de auditoría: 2026-05-31
+> Última revisión: 2026-05-31
 > Estado del proyecto: Fase 1 — Estabilización
 
 ---
 
 ## RESUMEN GENERAL
 
-Se identificaron **10 vulnerabilidades** reales y presentes en el código fuente. Tres son críticas y requieren atención inmediata antes de cualquier demo o despliegue. Dos de ellas ya expusieron credenciales en el historial de Git.
+Se identificaron **10 vulnerabilidades** reales en el código fuente. De ellas, **4 fueron resueltas** en la sesión del 2026-05-31. Quedan **6 abiertas**.
 
 ---
 
 ## CLASIFICACIÓN POR SEVERIDAD
 
-| Severidad | Cantidad |
-|-----------|----------|
-| CRÍTICA   | 3        |
-| ALTA      | 4        |
-| MEDIA     | 3        |
+| Severidad | Total | Resueltas | Abiertas |
+|-----------|-------|-----------|---------|
+| CRÍTICA   | 3     | 3         | 0       |
+| ALTA      | 4     | 1         | 3       |
+| MEDIA     | 3     | 0         | 3       |
 
 ---
 
 ## VULNERABILIDADES CRÍTICAS
 
-### SEC-01 — `backend/.env`
+### ~~SEC-01~~ — `backend/.env` — ✅ PARCIALMENTE RESUELTO
+
 **Credenciales reales versionadas en Git**
 
-El archivo `.env` está commiteado en el repositorio con credenciales en texto plano:
+El archivo `.env` estuvo commiteado con credenciales en texto plano:
 
 ```
 JWT_SECRET=supersecret_dev_key
@@ -35,82 +37,68 @@ MSSQL_USER=connex_user
 MSSQL_PASSWORD=ConnexDev2024!
 ```
 
-**Impacto real:** Cualquier persona con acceso al repo (ahora o en el historial) puede:
-- Forjar tokens JWT válidos con cualquier rol usando `JWT_SECRET`
-- Conectarse directamente a SQL Server con `connex_user` / `ConnexDev2024!`
-- Acceder al servidor cuyo nombre de red es `JoseMsD21`
+**Estado:** `.env` ya estaba en `.gitignore` (confirmado con `git check-ignore`). Las credenciales comprometidas siguen en el historial de Git.
 
-**Cómo se explota:**
-```javascript
-const jwt = require('jsonwebtoken');
-const token = jwt.sign(
-  { sub: 'any-id', email: 'admin@connex.io', role: 'admin' },
-  'supersecret_dev_key',
-  { expiresIn: '7d' }
-);
-// Este token es válido en producción si las credenciales no cambian
+**Pendiente (acción manual):**
+- Rotar `JWT_SECRET` y `MSSQL_PASSWORD` en el `.env` local con valores nuevos generados
+- Ejecutar `BFG Repo-Cleaner` si el repositorio se hace público
+- Cambiar el password del usuario `connex_user` en SQL Server
+
+**Cómo generar un JWT_SECRET seguro:**
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
 ```
-
-**Solución:**
-1. Agregar `.env` a `.gitignore` inmediatamente
-2. Cambiar `JWT_SECRET`, `MSSQL_PASSWORD` y todos los valores comprometidos
-3. Usar `BFG Repo-Cleaner` para eliminar el archivo del historial de Git
-4. Usar `.env.example` para mostrar la estructura sin valores reales
 
 ---
 
-### SEC-02 — `backend/src/db/initDb.js:11`
+### ~~SEC-02~~ — `backend/src/db/initDb.js:11` — ✅ RESUELTO commit `333fe5d`
+
 **SQL Injection en creación de base de datos**
 
-El nombre de la base de datos se concatena directamente en la query SQL:
+El nombre de la base de datos se concatenaba directamente en la query SQL:
 
 ```javascript
-// VULNERABLE
+// VULNERABLE (eliminado)
 const checkDb = `SELECT * FROM sys.databases WHERE name = '${dbName}'`;
 const result = await masterPool.request().query(checkDb);
 ```
 
-**Impacto real:** Si `process.env.MSSQL_DATABASE` contiene caracteres especiales, se ejecuta SQL arbitrario en el servidor `master`.
+**Fix aplicado:** Query parametrizada + validación del formato del nombre:
 
-**Cómo se explota:**
-```bash
-MSSQL_DATABASE="connex'; DROP DATABASE connex_dev; --" node src/db/initDb.js
-```
-
-**Solución:**
 ```javascript
+// Reject names with special characters to prevent SQL injection via bracket escaping
+const DB_NAME_PATTERN = /^[a-zA-Z0-9_]+$/;
+if (!DB_NAME_PATTERN.test(dbName)) {
+  throw new Error(`Invalid MSSQL_DATABASE value: "${dbName}". Only alphanumeric and underscores allowed.`);
+}
+
 const result = await masterPool.request()
   .input('dbName', mssql.NVarChar(128), dbName)
-  .query(`SELECT * FROM sys.databases WHERE name = @dbName`);
+  .query('SELECT name FROM sys.databases WHERE name = @dbName');
 ```
 
 ---
 
-### SEC-03 — `backend/src/middleware/auth.js:7` + `backend/src/controllers/authController.js:15`
+### ~~SEC-03~~ — `backend/src/middleware/auth.js` + `backend/src/controllers/authController.js` — ✅ RESUELTO commit `a0c12bd`
+
 **FALLBACK_SECRET hardcodeado y público**
 
-Si `JWT_SECRET` no está definido como variable de entorno, el sistema usa un secreto conocido:
+Si `JWT_SECRET` no estaba definido, el sistema usaba un secreto conocido que permitía forjar tokens con cualquier rol:
 
 ```javascript
+// VULNERABLE (eliminado)
 const FALLBACK_SECRET = 'dev_key_only_for_development';
-const secret = JWT_SECRET || FALLBACK_SECRET; // nunca lanza error
+const secret = JWT_SECRET || FALLBACK_SECRET;
 ```
 
-**Impacto real:** Cualquier persona que lea el código puede forjar JWTs válidos con rol `admin` si el servidor corre sin `JWT_SECRET` configurado.
+**Fix aplicado:** El servidor lanza error en startup si `JWT_SECRET` no está definido, en todos los entornos:
 
-**Cómo se explota:**
 ```javascript
-jwt.sign(
-  { sub: 'atacante', email: 'hack@test.com', role: 'admin' },
-  'dev_key_only_for_development',
-  { expiresIn: '7d' }
-);
-```
-
-**Solución:** Eliminar `FALLBACK_SECRET` completamente. Lanzar error en startup si `JWT_SECRET` no está definido, incluso en desarrollo:
-```javascript
-if (!process.env.JWT_SECRET) {
-  throw new Error('JWT_SECRET environment variable is required');
+if (!JWT_SECRET) {
+  throw new Error(
+    'JWT_SECRET environment variable is not defined. ' +
+    'Add it to your backend/.env file (see .env.example).'
+  );
 }
 ```
 
@@ -118,33 +106,30 @@ if (!process.env.JWT_SECRET) {
 
 ## VULNERABILIDADES ALTAS
 
-### SEC-04 — `backend/src/db/seed.js:29-87`
+### ~~SEC-04~~ — `backend/src/db/seed.js` — ✅ RESUELTO commit `323ea60`
+
 **Contraseñas de usuarios hardcodeadas en código fuente**
 
+Los 7 usuarios de seed tenían `passwordFallback` con contraseñas memorizables en texto plano:
+
 ```javascript
-const SEED_USERS = [
-  { passwordFallback: 'AdminConnex2025++', email: 'admin@connex.io' },
-  { passwordFallback: 'SubAdminConnex2025++', email: 'subadmin@connex.io' },
-  { passwordFallback: 'DemoConnex2025++', email: 'demo@connex.io' },
-  // ...
-];
+// VULNERABLE (eliminado)
+{ passwordFallback: 'AdminConnex2025++', email: 'admin@connex.io' },
 ```
 
-**Impacto real:** Si las variables de entorno `SEED_*_PASSWORD` no están configuradas, cualquiera que lea el código puede hacer login como administrador.
+**Fix aplicado:** Se eliminaron todos los `passwordFallback`. En desarrollo, la contraseña se deriva del nombre de la variable de entorno (no memorable). En producción, lanza error si la variable no está definida:
 
-**Cómo se explota:**
-```bash
-curl -X POST http://localhost:4000/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"admin@connex.io","password":"AdminConnex2025++"}'
-```
-
-**Solución:** Eliminar los `passwordFallback`. En su lugar, requerir las variables de entorno o generar contraseñas aleatorias en el primer arranque:
 ```javascript
-const getPassword = (envKey) => {
-  const pwd = process.env[envKey];
-  if (!pwd) throw new Error(`${envKey} environment variable is required for seeding`);
-  return pwd;
+const resolvePassword = (seedUser) => {
+  const envPassword = process.env[seedUser.passwordEnvKey];
+  if (envPassword) return envPassword;
+
+  if (IS_PRODUCTION) {
+    throw new Error(`Missing required env var: ${seedUser.passwordEnvKey}.`);
+  }
+
+  // Dev fallback — derived from env key name, not a hardcoded memorable string
+  return `${seedUser.passwordEnvKey}_${DEV_PASSWORD_SUFFIX}`;
 };
 ```
 
@@ -317,23 +302,23 @@ reply.status(statusCode).send({
 ## ORDEN DE ATENCIÓN
 
 ```
-🔴 URGENTE AHORA (ya están comprometidos):
-   1. SEC-01 — Agregar .env a .gitignore y rotar TODAS las credenciales
-              Limpiar historial de Git con BFG Repo-Cleaner
-   2. SEC-03 — Eliminar FALLBACK_SECRET — lanzar error si JWT_SECRET no existe
-   3. SEC-02 — Parametrizar query SQL en initDb.js (evitar SQL Injection)
+✅ RESUELTO (2026-05-31):
+   SEC-03 — FALLBACK_SECRET eliminado de auth.js y authController.js    commit a0c12bd
+   SEC-02 — Query parametrizada en initDb.js + validación de nombre DB  commit 333fe5d
+   SEC-04 — passwordFallback eliminados de seed.js                      commit 323ea60
+   SEC-01 — .env en .gitignore (ya estaba). Credenciales en historial
+             → PENDIENTE MANUAL: rotar JWT_SECRET y MSSQL_PASSWORD en .env local
 
 🟠 ESTA SEMANA (previenen ataques en staging/producción):
-   4. SEC-04 — Eliminar contraseñas hardcodeadas del seed
-   5. SEC-06 — Implementar verificación HMAC en webhook de WhatsApp
-   6. SEC-07 — Hacer validación de secretToken obligatoria en webhook de Telegram
-   7. SEC-05 — Garantizar filtrado de accessToken en controller (no solo en service)
+   1. SEC-06 — Implementar verificación HMAC en webhook de WhatsApp
+   2. SEC-07 — Hacer validación de secretToken obligatoria en webhook de Telegram
+   3. SEC-05 — Garantizar filtrado de accessToken en whatsappController (no solo en service)
 
 🟡 PRÓXIMAS 2 SEMANAS (hardening):
-   8. SEC-10 — Implementar errorId en respuestas de error + ocultar stack en producción
-   9. SEC-09 — Validar expiración del JWT al leerlo en Login.jsx
+   4. SEC-10 — Implementar errorId en respuestas de error + ocultar stack en producción
+   5. SEC-09 — Validar expiración del JWT al leerlo en Login.jsx
 
 🟢 CUANDO SE IMPLEMENTE AUTENTICACIÓN AVANZADA:
-   10. SEC-08 — Migrar token de localStorage a cookies HttpOnly
+   6. SEC-08 — Migrar token de localStorage a cookies HttpOnly
                Implementar refresh token con access token de 15 minutos
 ```

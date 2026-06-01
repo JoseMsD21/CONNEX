@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-05-31
+> Última actualización: 2026-06-01
 > Fase actual: **Fase 1 — Estabilización** (criterios de Fase 2 casi completos)
 
 ---
@@ -45,6 +45,9 @@
 - [x] **Cambio de contraseña**: endpoint `POST /api/auth/change-password` + UI en Settings → Seguridad
 - [x] **`.env.example` actualizado** con todas las variables del proyecto
 - [x] `agentService.js` refactorizado con tipos SQL correctos y fallback in-memory
+- [x] **SEC-03 resuelto** — `FALLBACK_SECRET` eliminado de `auth.js` y `authController.js` — servidor lanza error si `JWT_SECRET` no está definido (commit `a0c12bd`)
+- [x] **SEC-02 resuelto** — Query SQL parametrizada en `initDb.js` + validación de nombre de DB (commit `333fe5d`)
+- [x] **SEC-04 resuelto** — `passwordFallback` hardcodeados eliminados de `seed.js` — passwords de dev derivados del nombre de la variable de entorno (commit `323ea60`)
 
 ### Pendiente Fase 1 (restante)
 
@@ -130,6 +133,7 @@
 
 | Área | Deuda | Impacto |
 |------|-------|---------|
+| Seguridad | **SEC-01 pendiente manual** — rotar `JWT_SECRET` y `MSSQL_PASSWORD` en `.env` local; credenciales antiguas siguen en historial de Git | Cualquiera con acceso al historial puede forjar tokens o conectarse a SQL Server |
 | Backend | No hay refresh token — access token dura 7 días | Riesgo si el token es robado |
 | Backend | No hay tests automatizados | Riesgo de regresiones silenciosas |
 | Frontend | `Contacts.jsx` y `Reports.jsx` con datos hardcodeados | Da falsa impresión de funcionalidad |
