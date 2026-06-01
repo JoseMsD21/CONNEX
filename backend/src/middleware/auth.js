@@ -31,5 +31,6 @@ module.exports = async function authMiddleware(request, reply) {
     request.user = payload;
   } catch (err) {
     reply.code(401).send({ success: false, error: 'Invalid or expired token' });
+    return;
   }
 };

@@ -356,6 +356,27 @@ async function migrateContactsChannels(pool) {
   console.log('✓ Table [contacts] channel columns ready');
 }
 
+async function createNotificationPrefsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[notification_prefs]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[notification_prefs] (
+        id              NVARCHAR(50) PRIMARY KEY,
+        userId          NVARCHAR(50) NOT NULL,
+        emailAlerts     BIT          NOT NULL DEFAULT 1,
+        newConversation BIT          NOT NULL DEFAULT 1,
+        messageReceived BIT          NOT NULL DEFAULT 1,
+        agentAssigned   BIT          NOT NULL DEFAULT 1,
+        createdAt       DATETIME2    DEFAULT SYSUTCDATETIME(),
+        updatedAt       DATETIME2    DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_NotificationPrefs_Users FOREIGN KEY (userId) REFERENCES dbo.users(id),
+        CONSTRAINT UQ_NotificationPrefs_User  UNIQUE (userId)
+      )
+    END
+  `);
+  console.log('✓ Table [notification_prefs] ready');
+}
+
 async function migrateContactsCRM(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'tags')
@@ -399,6 +420,7 @@ async function initDb() {
     await createContactsTable(pool);
     await migrateContactsChannels(pool);
     await migrateContactsCRM(pool);
+    await createNotificationPrefsTable(pool);
 
     console.log('\n✓ SQL Server: base de datos y tablas inicializadas correctamente');
     return true;
