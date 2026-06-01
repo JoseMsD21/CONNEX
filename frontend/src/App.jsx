@@ -17,7 +17,8 @@ import PrivacidadPage from './components/pages/PrivacidadPage';
 // Inner component needs access to navigate, so it lives inside BrowserRouter
 function AppRoutes() {
   const [currentView, setCurrentView] = useState('inbox');
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  // Initialize from localStorage so a page reload preserves the session
+  const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('connex_token'));
   const navigate = useNavigate();
   const location = useLocation();
 

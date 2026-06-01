@@ -20,7 +20,7 @@ export const useConversations = () => {
         }
 
         const data = await chatService.getConversations();
-        setConversations(data?.data || data?.items || []);
+        setConversations(data?.items || []);
         setError(null);
       } catch (err) {
         console.error('Error fetching conversations:', err);
