@@ -3,7 +3,9 @@ const db = require('../db/sqlServer');
 
 const DEFAULT_STATUS = 'open';
 
-// In-memory fallback store for development when MSSQL is not configured
+// In-memory fallback store for development when MSSQL is not configured.
+// assignedToMember references members.id (tenant_members). assignedTo is kept
+// for backward compatibility with the legacy agents table (DB-01 migration).
 let conversations = [
   {
     id: 'conv-1',
@@ -12,7 +14,7 @@ let conversations = [
     channel: 'web',
     lastMessage: 'Hola desde CONNEX',
     status: DEFAULT_STATUS,
-    assignedTo: null,
+    assignedToMember: null,
     createdAt: new Date().toISOString(),
     messages: [
       { id: 'm-1', conversationId: 'conv-1', senderId: 'demo1', content: 'Hola, ¿en qué puedo ayudar?', createdAt: new Date().toISOString() },
@@ -66,7 +68,7 @@ module.exports = {
         dataReq.input('offset', db.mssql.Int, page * pageSize);
         dataReq.input('pageSize', db.mssql.Int, pageSize);
         const dataRes = await dataReq.query(
-          `SELECT id, name, participantId, channel, lastMessage, status, assignedTo, createdAt
+          `SELECT id, name, participantId, channel, lastMessage, status, assignedToMember, createdAt
            FROM dbo.conversations
            ${whereClause}
            ORDER BY createdAt DESC
@@ -97,7 +99,7 @@ module.exports = {
         const pool = await db.connect();
         const convRes = await pool.request()
           .input('id', db.mssql.NVarChar(50), id)
-          .query('SELECT id, name, participantId, channel, lastMessage, status, assignedTo, createdAt FROM dbo.conversations WHERE id = @id');
+          .query('SELECT id, name, participantId, channel, lastMessage, status, assignedToMember, createdAt FROM dbo.conversations WHERE id = @id');
         if (convRes.recordset.length === 0) return null;
         const conv = convRes.recordset[0];
         const msgRes = await pool.request()
