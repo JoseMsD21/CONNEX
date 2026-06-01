@@ -1,10 +1,16 @@
 const jwt = require('jsonwebtoken');
 
 const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET && process.env.NODE_ENV === 'production') {
-  throw new Error('JWT_SECRET must be defined in production environment');
+
+// JWT_SECRET is required in all environments — server must not start without it.
+// Never use a hardcoded fallback: anyone who reads the source code can forge valid tokens.
+if (!JWT_SECRET) {
+  throw new Error(
+    'JWT_SECRET environment variable is not defined. ' +
+    'Add it to your backend/.env file (see .env.example). ' +
+    'Generate a secure value with: node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'base64\'))"'
+  );
 }
-const FALLBACK_SECRET = 'dev_key_only_for_development';
 
 module.exports = async function authMiddleware(request, reply) {
   const authHeader = request.headers['authorization'] || request.headers['Authorization'];
@@ -21,8 +27,7 @@ module.exports = async function authMiddleware(request, reply) {
 
   const token = parts[1];
   try {
-    const secret = JWT_SECRET || FALLBACK_SECRET;
-    const payload = jwt.verify(token, secret);
+    const payload = jwt.verify(token, JWT_SECRET);
     request.user = payload;
   } catch (err) {
     reply.code(401).send({ success: false, error: 'Invalid or expired token' });

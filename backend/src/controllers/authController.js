@@ -8,23 +8,26 @@ const db = require('../db/sqlServer');
 const inMemoryUsers = [];
 
 const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET && process.env.NODE_ENV === 'production') {
-  throw new Error('JWT_SECRET must be defined in production environment');
+
+// JWT_SECRET is required in all environments — validated here so the module fails fast on load.
+if (!JWT_SECRET) {
+  throw new Error(
+    'JWT_SECRET environment variable is not defined. ' +
+    'Add it to your backend/.env file (see .env.example).'
+  );
 }
+
 const TOKEN_EXPIRES = '7d';
-const FALLBACK_SECRET = 'dev_key_only_for_development';
 const BCRYPT_ROUNDS = 10;
 const GENERIC_AUTH_ERROR = 'Credenciales inválidas';
 const MIN_PASSWORD_LENGTH = 6;
 
 // --- Helpers ----------------------------------------------------------
 
-const resolveSecret = () => JWT_SECRET || FALLBACK_SECRET;
-
 const signToken = (user) =>
   jwt.sign(
     { sub: user.id, email: user.email, role: user.role },
-    resolveSecret(),
+    JWT_SECRET,
     { expiresIn: TOKEN_EXPIRES }
   );
 
