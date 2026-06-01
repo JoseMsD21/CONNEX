@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { SettingsProvider } from './context/SettingsContext';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
 import Landing from './components/Landing';
@@ -33,6 +34,13 @@ function AppRoutes() {
     navigate('/');
   };
 
+  const handleLogout = () => {
+    localStorage.removeItem('connex_token');
+    setIsAuthenticated(false);
+    setCurrentView('inbox');
+    navigate('/login');
+  };
+
   // Keep page title in sync with route
   useEffect(() => {
     const titleMap = {
@@ -54,7 +62,7 @@ function AppRoutes() {
   if (isAuthenticated) {
     return (
       <div className="flex h-screen bg-gray-900 text-white">
-        <Sidebar setCurrentView={setCurrentView} currentView={currentView} />
+        <Sidebar setCurrentView={setCurrentView} currentView={currentView} onLogout={handleLogout} />
         <main className="flex-grow overflow-hidden">
           <Dashboard currentView={currentView} setCurrentView={setCurrentView} />
         </main>
@@ -90,8 +98,10 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
+    <SettingsProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </SettingsProvider>
   );
 }
