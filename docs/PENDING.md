@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 — SEC-01 RESUELTO: JWT_SECRET y MSSQL_PASSWORD rotados a nuevos valores seguros; .gitignore verificado, backend/.env nunca commiteado. SEC-09 RESUELTO: App.jsx valida expiración del JWT al arrancar con readStoredToken() — limpia localStorage si exp < now. SEC-10 RESUELTO: errorHandler.js oculta mensajes internos en producción (NODE_ENV=production), 5xx devuelven mensaje genérico al cliente. Plan de Fase 2 con diseño arquitectónico aprobado (Bloques A-F).
-> Fase actual: **Fase 2 — Canales** (diseño arquitectónico aprobado — implementación iniciando)
+> Última actualización: 2026-06-01 — Sprint Fase 2 completo (commit `3a113e5`). Bloques A-F implementados y verificados: webhookHelper, channelBase, webhookQueue, retryWithBackoff, GET /api/channels/status, migraciones DB, ngrok-setup, channels.test.js. 37/37 tests pasando. Criterios de "done" de Fase 2 cumplidos. Pendiente: frontend del panel de estado (Fase 2b).
+> Fase actual: **Fase 2 — Canales** (backend completo — pendiente UI panel de estado)
 
 ---
 
@@ -227,43 +227,43 @@ En el ultimo fallo: actualiza `lastError` en `channelConfigMemory` y en DB.
 
 | # | Tarea | Agente | Criterio de Exito | Prioridad |
 |---|-------|--------|-------------------|-----------|
-| A1 | Crear `backend/src/utils/webhookHelper.js` con `emitSocketEvent(server, room, event, data)` y `emitBroadcast(server, event, data)`. Actualizar `whatsappController.js` y `telegramController.js` para importarlo. La funcion local `emitSocketEvent` desaparece de ambos controllers. | backend--dev--connex | `npm test` pasa sin cambios. `emitSocketEvent` no existe como funcion local en ninguno de los 2 controllers. | ALTA |
-| A2 | Crear `backend/src/utils/channelBase.js` con `normalizeIncomingMessage` y `findOrCreateConversationByParticipant`. Actualizar `whatsappService.js` y `telegramService.js` para usar estas funciones en lugar de `findOrCreateConversationByPhone` y `findOrCreateConversationByChat` respectivamente. | backend--dev--connex | Las funciones duplicadas en los services quedan eliminadas. `npm test` pasa. Fallback in-memory sigue funcionando. | ALTA |
+| ~~A1~~ | ~~Crear `backend/src/utils/webhookHelper.js`~~ | backend--dev--connex | **COMPLETADO** — `emitToRoom` y `emitBroadcast` en webhookHelper.js. `emitSocketEvent` eliminada de ambos controllers. `npm test` 37/37. | ALTA |
+| ~~A2~~ | ~~Crear `backend/src/utils/channelBase.js`~~ | backend--dev--connex | **COMPLETADO** — `findOrCreateConversationByParticipant` y `normalizeIncomingMessage` en channelBase.js. Funciones duplicadas eliminadas. `npm test` 37/37. | ALTA |
 
 #### BLOQUE B — Cola de mensajes in-process
 
 | # | Tarea | Agente | Criterio de Exito | Prioridad |
 |---|-------|--------|-------------------|-----------|
-| B1 | Crear `backend/src/utils/webhookQueue.js`. Implementar `enqueue(jobFn)` con array + setImmediate, `getQueueDepth()`, `isProcessing()`. Procesamiento en serie. Funciona sin SQL Server (no toca DB). | backend--dev--connex | Test unitario con Node --test: encolar 3 funciones async, verificar que se ejecutan en orden y que `getQueueDepth()` llega a 0 tras completarse. | ALTA |
-| B2 | Integrar `webhookQueue` en `whatsappController.receiveWebhook` y `telegramController.receiveWebhook`. El reply 200 va antes del enqueue. La validacion de firma/token ocurre ANTES del enqueue. El procesamiento y emision de Socket.IO pasan dentro del job encolado. | backend--dev--connex | Curl a POST /api/whatsapp/webhook devuelve 200 inmediatamente. El mensaje aparece en la conversacion via Socket.IO. `npm test` pasa. | ALTA |
+| ~~B1~~ | ~~Crear `backend/src/utils/webhookQueue.js`~~ | backend--dev--connex | **COMPLETADO** — `enqueue/getQueueDepth/isProcessing` implementados. Test verifica orden FIFO y vaciado de cola. `npm test` 37/37. | ALTA |
+| ~~B2~~ | ~~Integrar `webhookQueue` en controllers~~ | backend--dev--connex | **COMPLETADO** — Reply 200 antes de enqueue. Validación HMAC/secretToken antes de enqueue. Procesamiento y Socket.IO dentro del job. `npm test` 37/37. | ALTA |
 
 #### BLOQUE C — Logica de retry
 
 | # | Tarea | Agente | Criterio de Exito | Prioridad |
 |---|-------|--------|-------------------|-----------|
-| C1 | Agregar `retryWithBackoff(asyncFn, maxRetries, baseDelayMs)` en `backend/src/utils/channelBase.js`. Constantes `MAX_SEND_RETRIES = 3` y `RETRY_BASE_DELAY_MS = 1000`. Backoff exponencial x2 por intento. Maximo 30 lineas incluyendo la logica de espera. | backend--dev--connex | Test unitario: funcion que falla 2 veces y pasa en intento 3 — el test verifica que se llamo 3 veces y que se esperaron los delays correctos. | MEDIA |
-| C2 | Envolver `postToWhatsAppApi` en `whatsappService.js` con `retryWithBackoff`. Envolver `callTelegramApi` en `telegramService.js` con `retryWithBackoff`. En el ultimo fallo actualizar `channelConfigMemory.lastError`. | backend--dev--connex | Simular error de red: el service reintenta exactamente MAX_SEND_RETRIES veces. `lastError` tiene el mensaje del error tras agotar reintentos. | MEDIA |
+| ~~C1~~ | ~~Agregar `retryWithBackoff` en `channelBase.js`~~ | backend--dev--connex | **COMPLETADO** — `retryWithBackoff(asyncFn, maxRetries=3, baseDelayMs=1000)` implementado. Test verifica 3 intentos, éxito en intento 3, y lanza error tras agotar reintentos. | MEDIA |
+| ~~C2~~ | ~~Envolver sends con `retryWithBackoff`~~ | backend--dev--connex | **COMPLETADO** — `sendWhatsAppMessage` y `sendTelegramMessage` envueltos con retry. `lastError` actualizado en `channelConfigMemory` tras agotar reintentos. | MEDIA |
 
 #### BLOQUE D — Panel de estado de canales (backend)
 
 | # | Tarea | Agente | Criterio de Exito | Prioridad |
 |---|-------|--------|-------------------|-----------|
-| D1 | Migracion DB: agregar `lastMessageAt DATETIME2 NULL` y `lastError NVARCHAR(500) NULL` a `whatsapp_channels` y `telegram_channels` en `initDb.js` con patron IF NOT EXISTS. Actualizar `upsertConfigToDb` en ambos services para persistir `lastMessageAt` al recibir webhook. | db--admin--connex | `npm run db:init` no falla. Las 4 columnas existen en SQL Server. El fallback in-memory funciona sin DB (las columnas existen en `channelConfigMemory`). | MEDIA |
-| D2 | Crear `backend/src/services/channelStatusService.js`. Expone `getChannelsStatus()` que retorna el array de 2 canales con `{ name, isConnected, lastMessageAt, lastError, queueDepth }`. Usa `webhookQueue.getQueueDepth()`. Fallback in-memory completo. | backend--dev--connex | `getChannelsStatus()` devuelve array de 2 elementos con estructura correcta sin SQL Server. Los campos `queueDepth` reflejan el estado real de la cola. | MEDIA |
-| D3 | Crear `backend/src/controllers/channelsController.js` con `getStatus`. Crear `backend/src/routes/channelsRoutes.js` con `GET /` protegido con JWT. Registrar en `index.js` con prefix `/api/channels`. | backend--dev--connex | `curl -H "Authorization: Bearer JWT" http://localhost:4000/api/channels/status` devuelve 200 con payload de 2 canales. Sin JWT devuelve 401. | MEDIA |
+| ~~D1~~ | ~~Migracion DB: lastMessageAt + lastError en tablas de canales~~ | db--admin--connex | **COMPLETADO** — `migrateChannelStatusColumns()` en initDb.js (IF NOT EXISTS). `lastMessageAt`/`lastError` en `channelConfigMemory` de ambos services. `processIncomingWebhook` actualiza DB y memoria. | MEDIA |
+| ~~D2~~ | ~~Crear `channelStatusService.js`~~ | backend--dev--connex | **COMPLETADO** — `getChannelsStatus()` retorna array de 2 canales con estructura correcta. Fallback in-memory funcional. Test verifica estructura. | MEDIA |
+| ~~D3~~ | ~~Crear channelsController + channelsRoutes + registro en index.js~~ | backend--dev--connex | **COMPLETADO** — GET /api/channels/status devuelve 200 con JWT, 401 sin JWT. Test de integración verifica ambos casos. | MEDIA |
 
 #### BLOQUE E — Herramienta de desarrollo
 
 | # | Tarea | Agente | Criterio de Exito | Prioridad |
 |---|-------|--------|-------------------|-----------|
-| E1 | Crear `backend/scripts/ngrok-setup.js`. El script: (1) verifica si ngrok esta instalado, (2) si esta, lanza `ngrok http 4000` y captura la URL publica, (3) imprime instrucciones paso a paso para registrar el webhook en Meta y Telegram. Falla con mensaje claro si ngrok no esta instalado — no es dependencia obligatoria. | backend--dev--connex | `node backend/scripts/ngrok-setup.js` imprime URL publica o mensaje de error claro. El backend levanta normalmente si el script no se ejecuta. | BAJA |
+| ~~E1~~ | ~~Crear `backend/scripts/ngrok-setup.js`~~ | backend--dev--connex | **COMPLETADO** — Detecta ngrok, lanza tunnel, imprime instrucciones WA+TG. Falla con mensaje claro si ngrok no está instalado. No es dependencia obligatoria. | BAJA |
 
 #### BLOQUE F — Tests y documentacion
 
 | # | Tarea | Agente | Criterio de Exito | Prioridad |
 |---|-------|--------|-------------------|-----------|
-| F1 | Crear `backend/test/channels.test.js` con Node --test. Casos minimos: `channelStatusService.getChannelsStatus()` retorna estructura correcta; `webhookQueue` procesa tareas en orden; `retryWithBackoff` reintenta N veces correctamente. No requiere SQL Server. | qa--tester--connex | `npm test` incluye el nuevo suite y todos los casos pasan. | ALTA |
-| F2 | Actualizar `docs/API_REFERENCE.md` con `GET /api/channels/status`. Actualizar `docs/AGENTS_QUICK_REF.md` (secciones Endpoints y Estructura de Carpetas). Actualizar `docs/ARCHITECTURE.md` (seccion Channel Architecture con diagrama de cola y refactoring). | tech--writer--connex | Los 3 docs reflejan el estado real del codigo. No hay endpoints documentados que no existan ni viceversa. | BAJA |
+| ~~F1~~ | ~~Crear `backend/test/channels.test.js`~~ | qa--tester--connex | **COMPLETADO** — 9 casos: channelStatusService (3), webhookQueue (3), retryWithBackoff (3). `npm test` 37/37, 0 fallos. | ALTA |
+| ~~F2~~ | ~~Actualizar docs: API_REFERENCE, AGENTS_QUICK_REF, ARCHITECTURE~~ | tech--writer--connex | **COMPLETADO** — GET /api/channels/status documentado. Estructura de carpetas actualizada. Channel Architecture con diagramas de cola, retry y panel de estado. | BAJA |
 
 ---
 
@@ -291,14 +291,14 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 ### Criterio de "done" para Fase 2
 
-- [ ] `GET /api/channels/status` con JWT devuelve estado real de WA y Telegram
-- [ ] Mensaje entrante por WhatsApp aparece en Inbox en tiempo real via Socket.IO
-- [ ] Mensaje entrante por Telegram aparece en Inbox en tiempo real via Socket.IO
-- [ ] Error de envio a Meta: el sistema reintenta 3 veces con backoff antes de fallar
-- [ ] `emitSocketEvent` no esta duplicada — existe solo en `webhookHelper.js`
-- [ ] `findOrCreateConversationByPhone/Chat` no esta duplicada — existe solo en `channelBase.js`
-- [ ] `npm test` pasa todas las suites incluyendo `channels.test.js`
-- [ ] El backend levanta con `npm run dev` sin Redis, sin ngrok, sin ninguna dependencia nueva obligatoria
+- [x] `GET /api/channels/status` con JWT devuelve estado real de WA y Telegram
+- [x] Mensaje entrante por WhatsApp aparece en Inbox en tiempo real via Socket.IO (cola + emitToRoom)
+- [x] Mensaje entrante por Telegram aparece en Inbox en tiempo real via Socket.IO (cola + emitToRoom)
+- [x] Error de envio a Meta: el sistema reintenta 3 veces con backoff antes de fallar
+- [x] `emitSocketEvent` no esta duplicada — existe solo en `webhookHelper.js` (como `emitToRoom`/`emitBroadcast`)
+- [x] `findOrCreateConversationByPhone/Chat` no esta duplicada — existe solo en `channelBase.js`
+- [x] `npm test` pasa todas las suites incluyendo `channels.test.js` — 37/37
+- [x] El backend levanta con `npm run dev` sin Redis, sin ngrok, sin ninguna dependencia nueva obligatoria
 
 ---
 

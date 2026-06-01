@@ -1,7 +1,7 @@
 # CONNEX — System Architecture
 
-> **Version:** 2.1  
-> **Last updated:** 2026-06-01 — Fase 1 CERRADA. Roadmap actualizado. reportsRoutes y notificationsRoutes añadidos al diagrama de index.js. TD-04 y TD-05 marcados como resueltos.  
+> **Version:** 2.2  
+> **Last updated:** 2026-06-01 — Fase 2 sprint completo. Channel Architecture actualizada con webhookQueue, channelBase, retryWithBackoff y panel de estado. channelsRoutes añadido al diagrama de index.js.  
 > **Status:** Fase 2 — Canales (en curso)  
 > **Owner:** arquitecto--connex · product-owner--architect-superior--connex
 
@@ -217,6 +217,7 @@ fastify.register(whatsappRoutes,      { prefix: '/api/whatsapp' });
 fastify.register(telegramRoutes,      { prefix: '/api/telegram' });
 fastify.register(reportsRoutes,       { prefix: '/api/reports' });
 fastify.register(notificationsRoutes, { prefix: '/api/notifications' });
+fastify.register(channelsRoutes,      { prefix: '/api/channels' });   // Fase 2
 fastify.get('/api/health', ...);
 ```
 
@@ -463,12 +464,62 @@ Agente escribe mensaje en Inbox.jsx
 
 ## 9. Channel Architecture
 
+### Módulos compartidos (Fase 2)
+
+```
+backend/src/utils/
+├── webhookHelper.js     emitToRoom(server, room, event, data)
+│                        emitBroadcast(server, event, data)
+│                        Centraliza emisión de Socket.IO — elimina duplicación entre controllers
+│
+├── channelBase.js       normalizeIncomingMessage({ senderId, text, senderName, channel })
+│                        findOrCreateConversationByParticipant(participantId, displayName, channel)
+│                        retryWithBackoff(asyncFn, maxRetries=3, baseDelayMs=1000)
+│                        Constantes: MAX_SEND_RETRIES=3, RETRY_BASE_DELAY_MS=1000
+│
+└── webhookQueue.js      enqueue(jobFn)     — encola async fn para ejecución serial vía setImmediate
+                         getQueueDepth()    — número de jobs pendientes
+                         isProcessing()     — true si hay un job ejecutándose
+                         Sin Redis. Cola in-process. Migración a BullMQ en Fase 3 si volumen lo justifica.
+```
+
+### Flujo de mensaje entrante con cola (Fase 2)
+
+```
+POST /api/whatsapp/webhook (o /api/telegram/webhook)
+        │
+        ▼ Validar firma HMAC (WA) o secretToken (TG) — ANTES de encolar
+        │
+        ▼ reply.status(200).send()  ← Meta/Telegram NO espera el procesamiento
+        │
+        ▼ webhookQueue.enqueue(async () => {
+              result = await channelService.processIncomingWebhook(body)
+              if (!result) return
+              emitToRoom(server, `conversation:${result.conversation.id}`, 'message', {...})
+              emitBroadcast(server, 'newWhatsAppMessage' | 'newTelegramMessage', {...})
+          })
+          └── Los jobs se procesan en SERIE — previene race conditions en findOrCreate
+```
+
+### Lógica de retry para envíos (Fase 2)
+
+```
+sendWhatsAppMessage(toPhone, text, config)
+sendTelegramMessage(chatId, text, botToken)
+        │
+        ▼ retryWithBackoff(() => callExternalApi(payload), 3, 1000)
+              Intento 1 → falla → espera 1000ms
+              Intento 2 → falla → espera 2000ms
+              Intento 3 → falla → channelConfigMemory.lastError = err.message → throw
+                        → éxito → return resultado
+```
+
 ### WhatsApp (Meta Business Cloud API)
 
 ```
 Configuración:
   Agente → Settings → Integraciones → WhatsApp
-  PUT /api/whatsapp/config { phoneNumberId, accessToken, verifyToken, businessAccountId }
+  PUT /api/whatsapp/config { phoneNumberId, accessToken, verifyToken, businessAccountId, appSecret }
         │
         ▼
   Meta verifica webhook:
@@ -477,17 +528,19 @@ Configuración:
         ▼
   Meta registra webhook URL → empieza a enviar mensajes
 
-Mensaje entrante:
-  Meta → POST /api/whatsapp/webhook (body: { entry: [...] })
+Mensaje entrante (Fase 2 con cola):
+  Meta → POST /api/whatsapp/webhook
         │
-        ▼ whatsappController.receiveWebhook()
-        │   reply.status(200).send() ← PRIMERO (Meta reintenta si ve error)
-        │   whatsappService.processIncomingWebhook(body)
-        │     ├── chatService.createConversation o findByParticipantId
-        │     └── chatService.addMessage
-        │
-        ▼ io.to('conversation:{id}').emit('message', ...)
-          io.emit('newWhatsAppMessage', { conversation })
+        ▼ isValidWhatsAppSignature(rawBody, hmacHeader, appSecret) ← HMAC-SHA256 (SEC-06)
+        ▼ reply.status(200).send()
+        ▼ webhookQueue.enqueue(async () => {
+              result = whatsappService.processIncomingWebhook(body)
+                ├── findOrCreateConversationByParticipant(phone, name, 'whatsapp')
+                ├── chatService.addMessage(...)
+                └── updateLastMessageAt() → channelConfigMemory + DB
+              emitToRoom(server, room, 'message', {...})
+              emitBroadcast(server, 'newWhatsAppMessage', {...})
+          })
 ```
 
 ### Telegram (Bot API)
@@ -495,25 +548,44 @@ Mensaje entrante:
 ```
 Configuración:
   Agente → Settings → Integraciones → Telegram
-  PUT /api/telegram/config { botToken, webhookUrl }
+  PUT /api/telegram/config { botToken, webhookUrl, secretToken }
         │
         ▼ telegramService.saveConfig()
         │   Telegram getMe() → valida botToken
-        │   Telegram setWebhook(webhookUrl) → registra webhook automáticamente
-        │   Genera secretToken para validación de headers
+        │   Telegram setWebhook(webhookUrl, secretToken) → registra webhook automáticamente
 
-Mensaje entrante:
+Mensaje entrante (Fase 2 con cola):
   Telegram → POST /api/telegram/webhook
     Header: x-telegram-bot-api-secret-token: {secretToken}
         │
-        ▼ telegramController.receiveWebhook()
-        │   Valida secretToken del header
-        │   telegramService.processIncomingWebhook(body)
-        │     ├── chatService.createConversation o findByChatId
-        │     └── chatService.addMessage
+        ▼ incomingSecret === config.secretToken ← validación (SEC-07)
+        ▼ reply.status(200).send()
+        ▼ webhookQueue.enqueue(async () => {
+              result = telegramService.processIncomingWebhook(body)
+                ├── findOrCreateConversationByParticipant(chatId, name, 'telegram')
+                ├── chatService.addMessage(...)
+                └── updateLastMessageAt() → channelConfigMemory + DB
+              emitToRoom(server, room, 'message', {...})
+              emitBroadcast(server, 'newTelegramMessage', {...})
+          })
+```
+
+### Panel de estado de canales (Fase 2)
+
+```
+GET /api/channels/status (JWT requerido)
         │
-        ▼ io.to('conversation:{id}').emit('message', ...)
-          io.emit('newTelegramMessage', { conversation })
+        ▼ channelStatusService.getChannelsStatus()
+              [whatsappService.getFullConfig(), telegramService.getFullConfig()]
+                └── Cada config tiene: isConnected, lastMessageAt, lastError
+              webhookQueue.getQueueDepth() → queueDepth compartido
+        │
+        ▼ Response: { channels: [{ name, isConnected, lastMessageAt, lastError, queueDepth }] }
+
+Migraciones DB (Fase 2):
+  whatsapp_channels: + lastMessageAt DATETIME2 NULL, + lastError NVARCHAR(500) NULL
+  telegram_channels: + lastMessageAt DATETIME2 NULL, + lastError NVARCHAR(500) NULL
+  Función: migrateChannelStatusColumns() en initDb.js — idempotente (IF NOT EXISTS)
 ```
 
 ---

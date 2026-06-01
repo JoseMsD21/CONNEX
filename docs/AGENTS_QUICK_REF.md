@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01 — SEC-01: JWT_SECRET y MSSQL_PASSWORD rotados, .gitignore verificado. SEC-09 CERRADO: App.jsx valida expiración del token con readStoredToken(). SEC-10 CERRADO: errorHandler.js usa mensaje genérico en producción para errores 5xx. SEC-05, SEC-06, SEC-07 ya cerrados.
+> **Última actualización:** 2026-06-01 — Fase 2 sprint completo: webhookQueue (cola in-process), channelBase (helpers compartidos), retryWithBackoff (backoff exponencial), GET /api/channels/status, ngrok-setup.js. 37/37 tests pasando.
 
 ---
 
@@ -41,16 +41,18 @@ CONNEX/
 │   │   ├── authController.js         login, register, changePassword
 │   │   ├── chatController.js         conversations + messages
 │   │   ├── contactsController.js
-│   │   ├── whatsappController.js
-│   │   ├── telegramController.js
+│   │   ├── whatsappController.js     usa webhookQueue + webhookHelper
+│   │   ├── telegramController.js     usa webhookQueue + webhookHelper
+│   │   ├── channelsController.js     GET /api/channels/status
 │   │   ├── reportsController.js      GET /api/reports/stats
 │   │   └── notificationsController.js GET/PUT /api/notifications/prefs
 │   ├── services/             ← business logic + dual DB/memory
 │   │   ├── chatService.js
 │   │   ├── agentService.js
 │   │   ├── contactsService.js
-│   │   ├── whatsappService.js
-│   │   ├── telegramService.js
+│   │   ├── whatsappService.js        retry + lastMessageAt + lastError
+│   │   ├── telegramService.js        retry + lastMessageAt + lastError
+│   │   ├── channelStatusService.js   getChannelsStatus() — Fase 2
 │   │   ├── reportsService.js
 │   │   ├── notificationsService.js
 │   │   └── tenantMembersService.js
@@ -60,6 +62,7 @@ CONNEX/
 │   │   ├── contactsRoutes.js         /api/contacts
 │   │   ├── whatsappRoutes.js         /api/whatsapp
 │   │   ├── telegramRoutes.js         /api/telegram
+│   │   ├── channelsRoutes.js         /api/channels (Fase 2)
 │   │   ├── reportsRoutes.js          /api/reports
 │   │   └── notificationsRoutes.js    /api/notifications
 │   ├── middleware/
@@ -67,11 +70,16 @@ CONNEX/
 │   │   └── errorHandler.js       Fastify setErrorHandler
 │   ├── db/
 │   │   ├── sqlServer.js          { connect, mssql, isConfigured }
-│   │   ├── initDb.js             CREATE TABLE IF NOT EXISTS (11 tablas)
+│   │   ├── initDb.js             CREATE TABLE IF NOT EXISTS (11 tablas + migraciones Fase 2)
 │   │   └── seed.js               7 usuarios de prueba
-│   └── utils/
-│       ├── response.js           sendSuccess(), sendError()
-│       └── AppError.js
+│   ├── utils/
+│   │   ├── response.js           sendSuccess(), sendError()
+│   │   ├── webhookHelper.js      emitToRoom(), emitBroadcast() — Fase 2
+│   │   ├── channelBase.js        normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff() — Fase 2
+│   │   ├── webhookQueue.js       enqueue(), getQueueDepth(), isProcessing() — Fase 2
+│   │   └── AppError.js
+│   └── scripts/
+│       └── ngrok-setup.js        helper de desarrollo para tunnel público — Fase 2
 │
 ├── frontend/src/
 │   ├── App.jsx               ← router, isAuthenticated (lee localStorage), showLanding resuelto
@@ -165,11 +173,35 @@ fastify.get('/privado', { preHandler: auth }, controller.method);
 // En el controller: const userId = request.user.sub;
 ```
 
-### Emitir Socket.IO desde controller:
+### Emitir Socket.IO desde controller (Fase 2 — usar webhookHelper):
 
 ```js
-request.server?.io?.to(`conversation:${id}`).emit('message', data);
-request.server?.io?.emit('newWhatsAppMessage', { conversation });
+const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
+emitToRoom(request.server, `conversation:${id}`, 'message', data);
+emitBroadcast(request.server, 'newWhatsAppMessage', { conversation });
+```
+
+### Cola in-process para webhooks (Fase 2):
+
+```js
+const webhookQueue = require('../utils/webhookQueue');
+// Responder 200 ANTES de encolar — el proveedor no espera el procesamiento
+reply.status(200).send({ status: 'ok' });
+const body = request.body || {};
+const server = request.server;
+webhookQueue.enqueue(async () => {
+  const result = await channelService.processIncomingWebhook(body);
+  if (!result) return;
+  emitToRoom(server, `conversation:${result.conversation.id}`, 'message', { ... });
+});
+```
+
+### Retry con backoff exponencial (Fase 2):
+
+```js
+const { retryWithBackoff } = require('../utils/channelBase');
+// MAX_SEND_RETRIES=3, baseDelay=1000ms → delays: 1s, 2s, 4s
+const result = await retryWithBackoff(() => callExternalApi(payload));
 ```
 
 ### Servicio frontend:
@@ -261,6 +293,7 @@ useEffect(() => {
 | GET | /api/reports/stats | JWT | Métricas: totales, por canal, por día (query: `?range=day\|week\|month\|year`) |
 | GET | /api/notifications/prefs | JWT | Preferencias de notificación del usuario |
 | PUT | /api/notifications/prefs | JWT | Guardar preferencias de notificación |
+| GET | /api/channels/status | JWT | Estado de canales: isConnected, lastMessageAt, lastError, queueDepth |
 
 **Rate limit auth:** 5 req/IP/15min en login y register.
 
@@ -276,8 +309,8 @@ useEffect(() => {
 | tenant_members | id, tenantId↑, userId↑, role, permissions | UNIQUE(tenantId,userId) |
 | conversations | id, name, channel, status, assignedTo↑, assignedToMember, tenantId, priority | assignedTo=legacy(agents); assignedToMember=futuro(tenant_members) — ver DB-01 |
 | messages | id, conversationId↑, senderId, content, messageType, deliveryStatus, metadata, tenantId | messageType: text/image/file/audio/video |
-| whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret | accessToken NUNCA en GET |
-| telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken | botToken NUNCA en GET |
+| whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret, lastMessageAt, lastError | accessToken NUNCA en GET |
+| telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken, lastMessageAt, lastError | botToken NUNCA en GET |
 | contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId, company, tags | status: lead/customer/churned/blocked |
 | notification_prefs | id, userId↑, emailAlerts, newConversation, messageReceived, agentAssigned | UNIQUE(userId) — tabla EXISTENTE en initDb.js |
 | conversation_audit | id, conversationId↑, userId, action, oldValue, newValue, createdAt | Registro inmutable de cambios de estado |
@@ -339,8 +372,13 @@ Room naming: `conversation:{conversationId}`
 | Reports backend GET /api/reports/stats | Completo (SQL + fallback) |
 | Reports frontend conectado | Completo (useReportsStats + res.data.data correcto) |
 | Notifications backend GET/PUT /api/notifications/prefs | Completo (tabla + routes + controller + service) |
-| Tests de integración (auth + chat + contacts) | Completo — 25+ casos con Node test runner nativo |
+| Tests de integración (auth + chat + contacts + channels) | Completo — 37 casos con Node test runner nativo |
 | 4 bugs críticos del roadmap (App.jsx, Login.jsx, Inbox.jsx, useConversations.js) | Todos RESUELTOS |
+| webhookHelper.js — emitToRoom/emitBroadcast compartidos | Completo — Fase 2 |
+| channelBase.js — findOrCreateConversationByParticipant + retryWithBackoff | Completo — Fase 2 |
+| webhookQueue.js — cola in-process sin Redis | Completo — Fase 2 |
+| GET /api/channels/status con JWT | Completo — Fase 2 |
+| lastMessageAt + lastError en tablas de canales | Completo — Fase 2 |
 
 ---
 

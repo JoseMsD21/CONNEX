@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 1.1  
-> **Last updated:** 2026-06-01 — Agregados endpoints /api/reports y /api/notifications verificados en código fuente.  
+> **Version:** 1.2  
+> **Last updated:** 2026-06-01 — Fase 2: agregado endpoint GET /api/channels/status. Actualizado flujo de webhook con cola in-process y retry con backoff.  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Bearer JWT en header `Authorization`
@@ -20,6 +20,7 @@
 - [Telegram — /api/telegram](#telegram)
 - [Reports — /api/reports](#reports)
 - [Notifications — /api/notifications](#notifications)
+- [Channels — /api/channels](#channels)
 - [Socket.IO Events](#socketio-events)
 - [Rate Limiting](#rate-limiting)
 
@@ -906,6 +907,65 @@ curl -X PUT http://localhost:4000/api/notifications/prefs \
   -H "Content-Type: application/json" \
   -d '{"emailAlerts":true,"newConversation":false,"messageReceived":true,"agentAssigned":true}'
 ```
+
+---
+
+## Channels
+
+**Prefijo:** `/api/channels`  
+Todos los endpoints **requieren JWT**.
+
+---
+
+### GET /api/channels/status
+
+Devuelve el estado de conexión de todos los canales configurados: WhatsApp y Telegram.  
+Incluye el timestamp del último mensaje recibido, el último error de envío y la profundidad de la cola in-process.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "channels": [
+    {
+      "name": "whatsapp",
+      "isConnected": true,
+      "lastMessageAt": "2026-06-01T10:00:00.000Z",
+      "lastError": null,
+      "queueDepth": 0
+    },
+    {
+      "name": "telegram",
+      "isConnected": false,
+      "lastMessageAt": null,
+      "lastError": "Invalid bot token",
+      "queueDepth": 0
+    }
+  ],
+  "timestamp": "2026-06-01T10:05:00.000Z"
+}
+```
+
+**Nota:** A diferencia de otros endpoints, `channels` aparece en el nivel raíz del body (no anidado bajo `data`) porque `sendSuccess` hace spread del payload.
+
+**Campos:**
+
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| `name` | string | Identificador del canal: `whatsapp` \| `telegram` |
+| `isConnected` | boolean | `true` si el canal tiene config guardada y `isConnected = 1` |
+| `lastMessageAt` | string \| null | ISO 8601 del último webhook procesado con éxito |
+| `lastError` | string \| null | Mensaje del último error de envío tras agotar reintentos |
+| `queueDepth` | number | Número de jobs pendientes en la cola in-process |
+
+**Fallback:** Si SQL Server no está disponible, usa el estado en memoria. Los valores reflejan la sesión actual del proceso.
+
+```bash
+curl http://localhost:4000/api/channels/status \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+**Error 401:** Sin JWT o JWT inválido.
 
 ---
 
