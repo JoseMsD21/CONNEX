@@ -221,16 +221,21 @@
 ## ORDEN DE ATENCIÓN
 
 ```
-🔴 URGENTE AHORA (flujos completamente rotos):
-   1. Corregir flujo login → Dashboard (showLanding permanente en App.jsx)
-   2. Agregar Empty States con CTA orientativo en Inbox y Contacts
-   3. Agregar mock data visual para que el producto no se vea vacío
+✅ RESUELTOS:
+   ✓ Flujo login → Dashboard persistente (commit 3cfabb6 — isAuthenticated lazy init)
+   ✓ Botón Cerrar Sesión funcional con confirmación (commit 0c0b217)
+   ✓ Formulario de Contacts con state management + handler de creación
+
+🔴 URGENTE AHORA (flujos rotos o producto vacío):
+   1. Agregar Empty States con CTA orientativo en Inbox y Contacts
+   2. Agregar mock data visual para que el producto no se vea vacío en demos
 
 🟠 ESTA SEMANA (base para ser vendible):
-   4. Implementar sistema de Toasts (useToast + ToastContainer)
-   5. Agregar menú de usuario en Header (UserMenu.jsx)
-   6. Conectar Reports al backend real (eliminar Math.random)
-   7. Agregar badges de urgencia y no leídos en Inbox
+   3. Implementar sistema de Toasts (useToast + ToastContainer)
+   4. Agregar menú de usuario en Header (UserMenu.jsx)
+   5. Conectar Reports al backend real (eliminar Math.random)
+   6. Agregar badges de urgencia y no leídos en Inbox
+   7. Conectar botón "Añadir Canal" en Sidebar a Settings → Integraciones
 
 🟡 PRÓXIMAS 2 SEMANAS (diferenciación comercial):
    8. Construir OnboardingWizard de 4 pasos

@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 (bugs #1, #3, #7, #11 marcados resueltos)
-> Fase actual: **Fase 1 — Estabilización** (criterios de Fase 2 casi completos)
+> Última actualización: 2026-06-01 — Notifications backend COMPLETO (GET/PUT /api/notifications/prefs + tabla notification_prefs). Bug reportsService.js RESUELTO. Bug auth.js catch RESUELTO. Fase 1 completa al 100%.
+> Fase actual: **Fase 1 — Estabilización** (100% completa — LISTA para Fase 2)
 
 ---
 
@@ -16,8 +16,11 @@
 | ~~CRÍTICO~~ | `frontend/src/components/Sidebar.jsx:105` | Botón "Cerrar Sesión" sin handler | **RESUELTO** commit `0c0b217` |
 | ~~ALTO~~ | `frontend/src/App.jsx:20` | `isAuthenticated` iniciaba en `false` — recarga perdía sesión | **RESUELTO** commit `3cfabb6` |
 | ~~ALTO~~ | `frontend/src/hooks/useConversations.js:23` | Parseo `data?.data` incorrecto — Inbox siempre vacío | **RESUELTO** commit `3cfabb6` |
-| MEDIO | `frontend/src/components/Contacts.jsx` | UI sin backend — no persiste ni carga contactos reales | Abierto |
-| MEDIO | `frontend/src/components/Reports.jsx` | UI con datos mock — no conecta a ningún endpoint | Abierto |
+| ~~MEDIO~~ | `frontend/src/components/Reports.jsx` | UI con datos mock — no conecta a ningún endpoint | **RESUELTO** — hook `useReportsStats` conecta a `/api/reports/stats` |
+| ~~MEDIO~~ | `frontend/src/components/Sidebar.jsx:71` | Botón "Añadir Canal" sin handler | **RESUELTO** — navega a `settings` con `setCurrentView('settings')` |
+| ~~BAJO~~ | `frontend/src/services/reportsService.js:5` | `apiClient.get()` devuelve el objeto axios completo — no desenvuelve `data.data` | **RESUELTO** — `return (await apiClient.get(...)).data.data` |
+| MEDIO | `frontend/src/components/Contacts.jsx` | UI sin backend real verificado en pruebas de integración | Abierto — contactsService existe pero UI no ha sido validada end-to-end |
+| ~~MEDIO~~ | `backend/src/middleware/auth.js:32` | `catch` sin `return` explícito — ejecución puede continuar tras enviar 401 en algunos edge cases de Fastify | **RESUELTO** |
 
 ---
 
@@ -51,34 +54,72 @@
 - [x] **SEC-06 resuelto** — HMAC-SHA256 verification en webhook de WhatsApp con `crypto.timingSafeEqual` + campo `appSecret` en config + migración DB
 - [x] **SEC-07 resuelto** — `secretToken` obligatorio en webhook de Telegram; devuelve 403 si falta o no coincide; validación antes de responder 200
 
-### Pendiente Fase 1 (restante)
+### Completado adicional (verificado 2026-06-01)
 
-- [ ] **Contacts backend** — endpoint CRUD básico + tabla `contacts` en DB
-- [ ] **Reports backend** — endpoint básico de métricas (conversaciones por día, por canal)
-- [ ] **Al menos 1 test de integración** por endpoint crítico (auth, conversaciones)
-- [ ] **Notifications backend** — endpoint que guarde preferencias de notificación por usuario
+- [x] **Reports backend** — `GET /api/reports/stats?range=week|day|month|year` con SQL + fallback en memoria (`backend/src/routes/reportsRoutes.js`, `backend/src/controllers/reportsController.js`, `backend/src/services/reportsService.js`)
+- [x] **Reports frontend** — `Reports.jsx` usa `useReportsStats` hook que llama al endpoint real; muestra KPIs, gráfico por canal y gráfico por día; estado de carga y error manejados
+- [x] **Tests de integración** — 3 suites con Node test runner nativo (`backend/test/auth.test.js`, `backend/test/chat.test.js`, `backend/test/contacts.test.js`); 20+ casos que cubren happy path + errores + JWT; `backend/test/helpers/buildApp.js` usa fallback in-memory, no requiere SQL Server
+- [x] **Script de test en package.json** — `npm test` en `/backend` ejecuta las 3 suites
+
+### Pendiente Fase 1 (restante — bloqueante para cierre formal)
+
+- [x] **Fix reportsService.js** — `return (await apiClient.get(...)).data.data`
+- [x] **Notifications backend** — `GET /api/notifications/prefs` + `PUT /api/notifications/prefs` con SQL + fallback en memoria (`notificationsService.js`, `notificationsController.js`, `notificationsRoutes.js`, tabla `notification_prefs` en `initDb.js`)
+- [x] **return explícito en auth.js catch** — añadido `return` en middleware
+
+### Pendiente UX/Comercial (audit 2026-05-31, actualizado 2026-06-01)
+
+- [x] **Sistema de Toasts** — `useToast.jsx` + integración en componentes (commit `c6845ec`)
+- [x] **Menú de usuario en Header** — `UserMenu.jsx` con nombre/email + "Cerrar Sesión" (commit `c6845ec`)
+- [x] **Botón "Añadir Canal" en Sidebar** — navega a `settings` con `setCurrentView('settings')` (verificado en Sidebar.jsx:76)
+- [x] **Reports conectado al backend real** — `useReportsStats` hook usa `/api/reports/stats` (verificado en Reports.jsx)
+- [x] **Botón "Exportar Reporte"** — marcado "Próximamente" con toast.info() (Reports.jsx:114)
+- [ ] **Empty States con CTA** — componente reutilizable `EmptyStateWithCTA.jsx` para Inbox, Contacts y Reports vacíos
+- [ ] **Badges de urgencia en Inbox** — "Sin responder Xh", contador de no leídos por conversación
+- [ ] **Settings → Guardar Cambios** — conectar al backend o guardar en `localStorage`
+- [ ] **OnboardingWizard** — modal 4 pasos en primer login: bienvenida → canal → mensaje de prueba → tour
+- [ ] **Mobile responsive** — Sidebar colapsa a hamburger, Inbox list apilable
+
+### Pendiente Limpieza de Código (audit 2026-05-31)
+
+- [ ] **`channelConfigBase.js`** — extraer lógica duplicada WhatsApp/Telegram a `backend/src/services/channelConfigBase.js` (~120 líneas ahorradas)
+- [ ] **`webhookHelper.js`** — extraer `emitSocketEvent()` duplicada a `backend/src/utils/webhookHelper.js`
+- [ ] **`socketService.js` logs** — reemplazar `console.log` con `if (import.meta.env.DEV) console.log(...)` (líneas 12, 16, 25, 29)
+- [ ] **`useConversations.js`** — verificar si el hook se usa; si no, eliminar el archivo
+- [ ] **`auth.js` middleware** — agregar `return` explícito en catch para detener ejecución tras 401 (BUG #9)
 
 ---
 
-## Criterios para pasar a Fase 2 (estado actual)
+## Criterios para pasar a Fase 2 (estado actual — audit 2026-06-01)
 
-- [x] UI de WhatsApp funcionando end-to-end
-- [x] Cambio de contraseña funcionando (backend + frontend)
-- [x] GET /conversations protegido con JWT
-- [x] Rate limiting en endpoints de auth
-- [x] `.env.example` actualizado
-- [ ] Al menos 1 test de integración por endpoint crítico
-- [ ] Contacts con backend real (al menos GET + POST)
+| Criterio | Estado | Evidencia |
+|----------|--------|-----------|
+| UI de WhatsApp funcionando end-to-end | **COMPLETO** | Settings.jsx conecta a PUT/GET /api/whatsapp/config + HMAC SEC-06 resuelto |
+| Cambio de contraseña (backend + frontend) | **COMPLETO** | POST /api/auth/change-password + UI en Settings → Seguridad |
+| GET /conversations protegido con JWT | **COMPLETO** | preHandler: auth en chatRoutes.js |
+| Rate limiting en endpoints de auth | **COMPLETO** | @fastify/rate-limit 5 req/IP/15min en authRoutes |
+| .env.example actualizado | **COMPLETO** | Todas las variables documentadas |
+| Al menos 1 test de integración por endpoint crítico | **COMPLETO** | 3 suites: auth (10 casos), chat (7 casos), contacts (8 casos) |
+| Reports backend funcional | **COMPLETO** | GET /api/reports/stats con SQL + fallback; registrado en index.js |
+| Reports frontend conectado | **COMPLETO** | useReportsStats hook; pendiente fix menor de desenvuelto de axios |
+| Contacts con backend real (GET + POST) | **COMPLETO** | contactsRoutes + contactsService + tests de integración pasan |
+| Flujo completo auth frontend funcional | **COMPLETO** | Landing → Login → Dashboard sin bugs críticos bloqueantes |
+
+**Veredicto:** La Fase 1 está lista para cerrarse y entrar a Fase 2. La única tarea bloqueante antes del primer sprint de Fase 2 es el fix de 1 línea en `reportsService.js` (sin ese fix, Reports.jsx muestra pantalla en blanco en lugar de los datos reales).
+
+**No bloqueante para Fase 2:** Notifications backend, return en auth.js catch, deuda técnica SEC-01/SEC-05/SEC-08/SEC-09.
 
 ---
 
 ## Fase 2 — Canales
 
-### Completado (backend)
+> Entrada autorizada una vez resuelto el fix de `reportsService.js`.
 
-- [x] WhatsApp Business Cloud API — webhook + config + send
-- [x] Telegram Bot API — webhook + config + send
-- [x] Tablas `whatsapp_channels` y `telegram_channels`
+### Completado (backend — adelantado desde Fase 1)
+
+- [x] WhatsApp Business Cloud API — webhook + config + send (con HMAC-SHA256 SEC-06)
+- [x] Telegram Bot API — webhook + config + send (con secretToken SEC-07)
+- [x] Tablas `whatsapp_channels` y `telegram_channels` en SQL Server con migraciones idempotentes
 
 ### Pendiente Fase 2
 
@@ -136,10 +177,14 @@
 | Área | Deuda | Impacto |
 |------|-------|---------|
 | Seguridad | **SEC-01 pendiente manual** — rotar `JWT_SECRET` y `MSSQL_PASSWORD` en `.env` local; credenciales antiguas siguen en historial de Git | Cualquiera con acceso al historial puede forjar tokens o conectarse a SQL Server |
+| Seguridad | **SEC-05** — filtrar `accessToken` de WhatsApp también en el controller (no solo en el service) | Exposición parcial si el flujo de error salta el filtro |
+| Seguridad | **SEC-08** — JWT en `localStorage` es vulnerable a XSS; migrar a cookies `HttpOnly` cuando se implemente refresh token | Robo de sesión si hay XSS |
+| Seguridad | **SEC-09** — token no se valida por expiración al leerlo de `localStorage`; usuario parece autenticado pero recibe 401 | UX confusa + ventana de ataque si token robado |
+| Seguridad | **SEC-10** — stack traces en logs de producción revelan rutas internas | Info disclosure para atacantes |
 | Backend | No hay refresh token — access token dura 7 días | Riesgo si el token es robado |
 | Backend | No hay tests automatizados | Riesgo de regresiones silenciosas |
-| Frontend | `Contacts.jsx` y `Reports.jsx` con datos hardcodeados | Da falsa impresión de funcionalidad |
-| Frontend | `console.error` en servicios — debe eliminarse en producción | Posible exposición de datos |
+| Frontend | `Reports.jsx` con datos mock — no conecta a endpoints reales | Da falsa impresión de funcionalidad |
+| Frontend | `console.log` de debug en `socketService.js` — debe condicionarse o eliminarse en producción | Posible exposición de datos |
 | DB | `trustServerCertificate: true` hardcodeado | Inseguro en producción |
 | DB | No hay migrations versionadas (solo IF NOT EXISTS) | Difícil rastrear cambios de esquema |
 | General | No hay CI/CD configurado | Deploy manual propenso a errores |

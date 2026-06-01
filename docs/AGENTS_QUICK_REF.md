@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01
+> **Última actualización:** 2026-06-01 — PM audit: Reports backend + tests integración COMPLETOS. Fase 1 al 98%. Ver PENDING.md.
 
 ---
 
@@ -101,7 +101,13 @@ CONNEX/
     ├── FRONTEND_GUIDE.md     ← cómo agregar features al frontend
     ├── SECURITY.md           ← modelo de seguridad
     ├── DEVELOPMENT.md        ← setup del entorno local
-    └── PENDING.md            ← bugs activos y roadmap
+    ├── PENDING.md            ← bugs activos y roadmap
+    └── auditoria/            ← auditorías técnicas (2026-05-31)
+        ├── 01-errores-bugs.md    ← 15 bugs encontrados, 9 resueltos
+        ├── 02-seguridad.md       ← 10 vulnerabilidades, 7 resueltas
+        ├── 03-ux-ui-comercial.md ← propuesta UX + componentes a crear
+        ├── 04-limpieza-codigo.md ← código muerto, deps innecesarias, duplicaciones
+        └── 05-base-de-datos.md   ← tablas faltantes + esquema recomendado
 ```
 
 ---
@@ -237,6 +243,7 @@ useEffect(() => {
 | PUT | /api/telegram/config | JWT | Guardar config Telegram |
 | GET | /api/telegram/info | JWT | Info del bot |
 | POST | /api/telegram/send | JWT | Enviar mensaje Telegram |
+| GET | /api/reports/stats | JWT | Métricas: totales, por canal, por día (query: `?range=day\|week\|month\|year`) |
 
 **Rate limit auth:** 5 req/IP/15min en login y register.
 
@@ -280,34 +287,41 @@ Room naming: `conversation:{conversationId}`
 
 | Severidad | Componente | Descripción |
 |-----------|-----------|-------------|
-| MEDIO | Contacts.jsx | UI sin backend conectado — no persiste contactos reales |
-| MEDIO | Reports.jsx | Datos mock — no conecta a endpoints reales |
-| DEUDA 🔴 | .env / git history | JWT_SECRET y MSSQL_PASSWORD en historial — rotar manualmente |
+| BAJO | `frontend/src/services/reportsService.js:5` | `apiClient.get()` retorna objeto axios completo — falta `.data.data` para desenvolver payload; Reports.jsx puede mostrar pantalla en blanco |
+| MEDIO | `backend/src/middleware/auth.js:32` | `catch` sin `return` explícito — puede enviar doble respuesta en edge cases de Fastify |
+| ~~MEDIO~~ | ~~Sidebar.jsx:71~~ | ~~Botón "Añadir Canal" sin handler~~ | **RESUELTO** — navega a settings |
+| ~~MEDIO~~ | ~~Reports.jsx~~ | ~~Datos mock~~ | **RESUELTO** — usa useReportsStats → /api/reports/stats |
+| DEUDA | .env / git history | JWT_SECRET y MSSQL_PASSWORD en historial — rotar manualmente (SEC-01) |
+| DEUDA | whatsappController | accessToken de WhatsApp no filtrado en controller (solo en service) (SEC-05) |
 | DEUDA | authController | No hay refresh token — access token válido 7 días |
+| DEUDA | api.js | JWT en localStorage — vulnerable a XSS; migrar a HttpOnly cookie (SEC-08) |
 | DEUDA | sqlServer.js | trustServerCertificate: true hardcodeado — cambiar en prod |
+
+> Ver `docs/auditoria/` para el análisis detallado de bugs, seguridad, UX, limpieza y base de datos.
 
 ---
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 1 — Estabilización (95% completa)
+**Fase actual:** Fase 1 — Estabilización (98% completa — lista para Fase 2)
 
 | Ítem | Estado |
 |------|--------|
-| Servidor Fastify + CORS + Socket.IO | ✅ Completo |
-| Auth: login, register, change-password | ✅ Completo |
-| JWT obligatorio en endpoints privados | ✅ Completo |
-| Rate limiting en auth | ✅ Completo |
-| Conversaciones CRUD + paginación | ✅ Completo |
-| Mensajes REST + Socket.IO real-time | ✅ Completo |
-| WhatsApp webhook + config + send | ✅ Completo |
-| Telegram webhook + config + send | ✅ Completo |
-| Contacts backend básico | ✅ Completo (parcial) |
-| Landing + Login + Dashboard UI | ✅ Completo |
-| Multi-tenant base (tabla tenants) | ✅ Completo |
-| Tests de integración | ⚠️ Parcial |
-| Reports backend | ❌ Pendiente |
-| Notifications backend | ❌ Pendiente |
+| Servidor Fastify + CORS + Socket.IO | Completo |
+| Auth: login, register, change-password | Completo |
+| JWT obligatorio en endpoints privados | Completo |
+| Rate limiting en auth | Completo |
+| Conversaciones CRUD + paginación | Completo |
+| Mensajes REST + Socket.IO real-time | Completo |
+| WhatsApp webhook + config + send | Completo |
+| Telegram webhook + config + send | Completo |
+| Contacts backend básico | Completo (GET, POST, PUT, DELETE + tests) |
+| Landing + Login + Dashboard UI | Completo |
+| Multi-tenant base (tabla tenants) | Completo |
+| Reports backend GET /api/reports/stats | Completo (SQL + fallback) |
+| Reports frontend conectado | Completo (pendiente fix 1 línea en reportsService.js) |
+| Tests de integración (auth + chat + contacts) | Completo — 25+ casos con Node test runner nativo |
+| Notifications backend | Pendiente (no bloquea Fase 2) |
 
 ---
 
