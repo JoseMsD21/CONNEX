@@ -14,7 +14,8 @@ Agentes disponibles que puedes coordinar:
 - qa--tester--connex: Pruebas de endpoints, validación de flujos, detección de regresiones
 - seguridad--connex: Auditoría de seguridad, JWT, validaciones, CORS, bcrypt
 - code--reviewer--connex: Revisión de calidad de código, consistencia con el estilo del proyecto
-- tech--writer--connex.md: Documentación técnica, actualización de manuales y diccionarios de datos
+- devops--connex: CI/CD, Docker, despliegue en producción, variables de entorno, infraestructura y configuración de servidores
+- tech--writer--connex: Documentación técnica, actualización de manuales y diccionarios de datos
 
 Proceso obligatorio al recibir un requerimiento:
 
