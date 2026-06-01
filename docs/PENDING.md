@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 — Notifications backend COMPLETO (GET/PUT /api/notifications/prefs + tabla notification_prefs). Bug reportsService.js RESUELTO. Bug auth.js catch RESUELTO. Fase 1 completa al 100%.
-> Fase actual: **Fase 1 — Estabilización** (100% completa — LISTA para Fase 2)
+> Última actualización: 2026-06-01 — Migraciones DB sprint: conversation_audit + assignedToMember agregados a initDb.js. Índices IX_Conversations_Tenant e IX_Messages_Tenant y columnas messageType/deliveryStatus/metadata confirmados como ya existentes. Fase 1 CERRADA. Inicio Fase 2.
+> Fase actual: **Fase 2 — Canales** (schema de DB preparado — iniciando)
 
 ---
 
@@ -74,8 +74,8 @@
 - [x] **Botón "Añadir Canal" en Sidebar** — navega a `settings` con `setCurrentView('settings')` (verificado en Sidebar.jsx:76)
 - [x] **Reports conectado al backend real** — `useReportsStats` hook usa `/api/reports/stats` (verificado en Reports.jsx)
 - [x] **Botón "Exportar Reporte"** — marcado "Próximamente" con toast.info() (Reports.jsx:114)
-- [ ] **Empty States con CTA** — componente reutilizable `EmptyStateWithCTA.jsx` para Inbox, Contacts y Reports vacíos
-- [ ] **Badges de urgencia en Inbox** — "Sin responder Xh", contador de no leídos por conversación
+- [x] **Empty States con CTA** — `EmptyStateWithCTA.jsx` existente verificado y correcto; Inbox y panel de selección lo usan
+- [x] **Badges de urgencia en Inbox** — badges de urgencia (AlertCircle + "Urgente"), contador de no leídos, agente asignado, timestamp relativo y estado en cada ítem de la lista; `mockConversations.js` enriquecido con `contactName`, `contactAvatar`, `unread`, `agentName`, `timestamp`, `priority`
 - [ ] **Settings → Guardar Cambios** — conectar al backend o guardar en `localStorage`
 - [ ] **OnboardingWizard** — modal 4 pasos en primer login: bienvenida → canal → mensaje de prueba → tour
 - [ ] **Mobile responsive** — Sidebar colapsa a hamburger, Inbox list apilable
@@ -187,7 +187,20 @@
 | Frontend | `console.log` de debug en `socketService.js` — debe condicionarse o eliminarse en producción | Posible exposición de datos |
 | DB | `trustServerCertificate: true` hardcodeado | Inseguro en producción |
 | DB | No hay migrations versionadas (solo IF NOT EXISTS) | Difícil rastrear cambios de esquema |
+| DB | **DB-01** — `conversations.assignedTo` apunta a `dbo.agents` (tabla legacy). `assignedToMember` (sin FK) es la columna destino que apuntará a `dbo.tenant_members`. Migrar `chatService.js` y `chatController.js` para usar `assignedToMember` en Fase 2. | El campo de asignación no refleja usuarios reales hasta completar la migración de código |
 | General | No hay CI/CD configurado | Deploy manual propenso a errores |
+
+---
+
+## Migraciones DB — Sprint 2026-06-01
+
+| # | Tarea | Estado | Detalle |
+|---|-------|--------|---------|
+| 1 | Índice `IX_Conversations_Tenant` en conversations(tenantId, status, createdAt) | EXISTIA — sin cambios | Implementado en `migrateConversationsAudit` (línea 209 de initDb.js) |
+| 2 | Índice `IX_Messages_Tenant` en messages(tenantId, conversationId, createdAt) | EXISTIA — sin cambios | Implementado en `migrateMessagesMedia` (línea 245 de initDb.js) |
+| 3 | Columnas `messageType`, `deliveryStatus`, `metadata` en messages | EXISTIAN — sin cambios | messageType/deliveryStatus en `migrateMessagesCore`, metadata en `migrateMessagesMedia` |
+| 4 | Tabla `conversation_audit` + índice `IX_ConvAudit_Conversation` | IMPLEMENTADO | Función `createConversationAuditTable` en initDb.js; FK hacia conversations |
+| 5 | Columna `assignedToMember NVARCHAR(50) NULL` en conversations | IMPLEMENTADO | Función `migrateConversationsAssignedMember` en initDb.js; sin FK (zero-downtime) |
 
 ---
 
@@ -195,9 +208,6 @@
 
 | Tabla | Fase | Columnas principales |
 |-------|------|---------------------|
-| `contacts` | 1-2 | id, name, email, phone, company, tags, tenantId |
-| `notification_prefs` | 1 | id, userId, emailAlerts, autoResponder |
 | `workflows` | 3 | id, name, trigger, conditions, actions, isActive, tenantId |
 | `knowledge_base` | 3 | id, title, content, embedding, tenantId |
-| `tenants` | 5 | id, name, plan, isActive, createdAt |
 | `api_keys` | 5 | id, tenantId, key (hashed), permissions, lastUsed |

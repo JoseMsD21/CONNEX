@@ -23,6 +23,7 @@
   - [whatsapp_channels](#whatsapp_channels)
   - [telegram_channels](#telegram_channels)
   - [contacts](#contacts)
+  - [conversation_audit](#conversation_audit)
 - [Indexes](#indexes)
 - [SQL Type Conventions](#sql-type-conventions)
 - [Migration Strategy](#migration-strategy)
@@ -131,6 +132,16 @@ Cada service tiene su propio array de fallback. Los datos son transitorios (se p
                          │ deliveryStatus │
                          │ tenantId       │
                          └────────────────┘
+
+                ┌──────────────────────────┐
+                │    conversation_audit    │
+                │──────────────────────────│
+                │ id (PK)                  │
+                │ conversationId (FK→conv) │
+                │ userId NULL              │
+                │ action                   │
+                │ oldValue / newValue      │
+                └──────────────────────────┘
 
 ┌─────────────────────┐     ┌──────────────────────┐
 │  whatsapp_channels  │     │   telegram_channels   │
@@ -265,9 +276,13 @@ Conversaciones con clientes, agrupando mensajes por canal y participante.
 | slaDeadline | DATETIME2 | NULL | — | Deadline de SLA |
 | closedAt | DATETIME2 | NULL | — | Timestamp de cierre |
 | closedBy | NVARCHAR(50) | NULL | — | userId que cerró la conversación |
+| assignedToMember | NVARCHAR(50) | NULL | — | FK futuro a tenant_members.id — reemplaza assignedTo en Fase 2 |
 | createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
 
-**Constraint:** `FK_Conversations_Agents`: assignedTo → agents.id
+**Constraints:**
+- `FK_Conversations_Agents`: assignedTo → agents.id (legacy — mantener hasta Fase 2)
+
+**Deuda técnica (DB-01):** `assignedTo` apunta a `dbo.agents` (tabla legacy). `assignedToMember` apunta a `dbo.tenant_members` (usuarios reales). El código de `chatService.js` y `chatController.js` debe migrarse para usar `assignedToMember` en Fase 2. Mientras tanto, ambas columnas coexisten. No se agregó FK a `assignedToMember` para evitar romper datos existentes al hacer la migración zero-downtime.
 
 ---
 
@@ -356,12 +371,33 @@ CRM básico de contactos/clientes unificado por canal.
 
 ---
 
+### conversation_audit
+
+Registro inmutable de cambios de estado en conversaciones. Permite auditar quién cambió qué y cuándo.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID del registro de auditoría |
+| conversationId | NVARCHAR(50) | NOT NULL, FK→conversations.id | — | Conversación auditada |
+| userId | NVARCHAR(50) | NULL | — | Usuario que realizó la acción (NULL = sistema) |
+| action | NVARCHAR(50) | NOT NULL | — | Tipo de acción: `status_changed` \| `assigned` \| `priority_changed` \| `closed` \| `reopened` |
+| oldValue | NVARCHAR(200) | NULL | — | Valor anterior del campo cambiado |
+| newValue | NVARCHAR(200) | NULL | — | Valor nuevo del campo cambiado |
+| createdAt | DATETIME2 | — | SYSUTCDATETIME() | Timestamp del cambio |
+
+**Constraint:** `FK_ConvAudit_Conversations`: conversationId → conversations.id
+
+**Uso previsto:** Insertar un registro cada vez que `chatService.js` cambie el `status`, `assignedTo`, o `priority` de una conversación. Implementar en Fase 2 cuando se agreguen los endpoints de gestión de conversaciones.
+
+---
+
 ## Indexes
 
 | Índice | Tabla | Columnas | Propósito |
 |--------|-------|----------|-----------|
 | IX_Conversations_Tenant | conversations | (tenantId, status, createdAt) | Acelerar filtrado por tenant y estado |
 | IX_Messages_Tenant | messages | (tenantId, conversationId, createdAt) | Acelerar carga de mensajes por conversación |
+| IX_ConvAudit_Conversation | conversation_audit | (conversationId, createdAt) | Acelerar consultas de historial por conversación |
 
 ---
 
@@ -410,12 +446,14 @@ IF NOT EXISTS (SELECT * FROM sys.columns
 2. `users` + migraciones de columnas
 3. `agents`
 4. `tenant_members`
-5. `conversations` + migraciones core + migraciones audit
+5. `conversations` + migraciones core + migraciones audit + migración `assignedToMember`
 6. `messages` + migraciones core + migraciones media
 7. `whatsapp_channels`
 8. `telegram_channels`
 9. Migración de `tenantId` en canales
 10. `contacts` + migraciones de canales + migraciones CRM
+11. `notification_prefs`
+12. `conversation_audit` + índice IX_ConvAudit_Conversation
 
 > **Regla:** Si agregas una tabla nueva, agrégala también al `initDb.js` y llámala en la función `initDb()` en el orden correcto.
 

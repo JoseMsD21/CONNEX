@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, Send, Zap } from 'lucide-react';
+import { MessageCircle, Send, Zap, AlertCircle, User } from 'lucide-react';
 import { chatService } from '../services/chatService';
 import { socketService } from '../services/socketService';
 import telegramService from '../services/telegramService';
@@ -15,6 +15,13 @@ const CHANNEL_META = {
   facebook: { label: 'Facebook',  color: 'bg-indigo-500/20 text-indigo-300', dot: 'bg-indigo-400' },
   email:    { label: 'Email',     color: 'bg-yellow-500/20 text-yellow-300', dot: 'bg-yellow-400' },
   web:      { label: 'Web',       color: 'bg-gray-500/20 text-gray-300',    dot: 'bg-gray-400' },
+};
+
+// Status badge styles
+const STATUS_META = {
+  open:    { label: 'Abierta',   color: 'bg-green-900/40 text-green-400 border border-green-700/50' },
+  pending: { label: 'Pendiente', color: 'bg-yellow-900/40 text-yellow-400 border border-yellow-700/50' },
+  closed:  { label: 'Cerrada',   color: 'bg-gray-700/60 text-gray-400 border border-gray-600/50' },
 };
 
 const getChannelMeta = (channel) => CHANNEL_META[channel] || CHANNEL_META.web;
@@ -120,11 +127,14 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
 
   const filteredConversations = conversations.filter((conv) => {
     const term = searchTerm.toLowerCase();
-    return (
+    const matchesSearch =
       !searchTerm ||
       (conv.name || '').toLowerCase().includes(term) ||
-      (conv.lastMessage || '').toLowerCase().includes(term)
-    );
+      (conv.contactName || '').toLowerCase().includes(term) ||
+      (conv.lastMessage || '').toLowerCase().includes(term);
+    const matchesStatus =
+      filterStatus === 'all' || conv.status === filterStatus;
+    return matchesSearch && matchesStatus;
   });
 
   if (loading) {
@@ -155,6 +165,11 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
           ) : (
             filteredConversations.map((conv) => {
               const meta = getChannelMeta(conv.channel);
+              const statusMeta = STATUS_META[conv.status] || STATUS_META.open;
+              const isUrgent = conv.priority === 'urgent';
+              const unreadCount = typeof conv.unread === 'number' ? conv.unread : 0;
+              const displayTimestamp = conv.timestamp || '';
+              const agentLabel = conv.agentName || '';
               return (
                 <div
                   key={conv.id}
@@ -164,20 +179,56 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                   }`}
                 >
                   <div className="flex items-start gap-3">
+                    {/* Avatar with channel indicator dot */}
                     <div className="relative shrink-0">
-                      <div className="w-11 h-11 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
-                        {(conv.name || 'U').charAt(0).toUpperCase()}
+                      <div className="w-11 h-11 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
+                        {(conv.contactAvatar || conv.name || 'U').slice(0, 2).toUpperCase()}
                       </div>
                       <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-900 ${meta.dot}`} />
                     </div>
+
                     <div className="flex-1 min-w-0">
+                      {/* Row 1: name + timestamp */}
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-semibold text-white truncate">{conv.name || 'Sin nombre'}</h3>
-                        <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${meta.color}`}>
+                        <h3 className={`font-semibold truncate ${unreadCount > 0 ? 'text-white' : 'text-gray-200'}`}>
+                          {conv.contactName || conv.name || 'Sin nombre'}
+                        </h3>
+                        <span className="shrink-0 text-xs text-gray-500">{displayTimestamp}</span>
+                      </div>
+
+                      {/* Row 2: last message + unread badge */}
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <p className={`text-sm truncate flex-1 ${unreadCount > 0 ? 'text-gray-200 font-medium' : 'text-gray-400'}`}>
+                          {conv.lastMessage || 'Sin mensajes'}
+                        </p>
+                        {unreadCount > 0 && (
+                          <span className="shrink-0 min-w-[20px] h-5 px-1.5 bg-blue-600 text-white text-xs font-bold rounded-full flex items-center justify-center">
+                            {unreadCount}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Row 3: channel + status + urgency + agent */}
+                      <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                        <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${meta.color}`}>
                           {meta.label}
                         </span>
+                        <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${statusMeta.color}`}>
+                          {statusMeta.label}
+                        </span>
+                        {isUrgent && (
+                          <span className="flex items-center gap-0.5 text-xs px-1.5 py-0.5 rounded bg-red-900/40 text-red-400 border border-red-700/50 font-medium">
+                            <AlertCircle size={10} />
+                            Urgente
+                          </span>
+                        )}
+                        {agentLabel && (
+                          <span className="flex items-center gap-0.5 text-xs text-gray-500 ml-auto">
+                            <User size={10} />
+                            {agentLabel}
+                          </span>
+                        )}
                       </div>
-                      <p className="text-sm text-gray-400 truncate mt-0.5">{conv.lastMessage || 'Sin mensajes'}</p>
                     </div>
                   </div>
                 </div>
@@ -192,12 +243,12 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
             <div className="p-4 border-b border-gray-700 flex items-center gap-3">
               <div className="relative">
                 <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
-                  {(selectedConversation.name || 'U').charAt(0).toUpperCase()}
+                  {(selectedConversation.contactAvatar || selectedConversation.name || 'U').slice(0, 2).toUpperCase()}
                 </div>
                 <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-800 ${getChannelMeta(selectedConversation.channel).dot}`} />
               </div>
               <div>
-                <h2 className="text-white font-semibold">{selectedConversation.name}</h2>
+                <h2 className="text-white font-semibold">{selectedConversation.contactName || selectedConversation.name}</h2>
                 <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${getChannelMeta(selectedConversation.channel).color}`}>
                   {getChannelMeta(selectedConversation.channel).label}
                 </span>

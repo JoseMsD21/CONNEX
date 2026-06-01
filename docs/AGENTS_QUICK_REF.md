@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01 — PM audit: Reports backend + tests integración COMPLETOS. Fase 1 al 98%. Ver PENDING.md.
+> **Última actualización:** 2026-06-01 — Sprint DB: conversation_audit + assignedToMember implementados. Índices y columnas messages verificados (ya existían). Fase 1 CERRADA. Inicio Fase 2. Ver PENDING.md.
 
 ---
 
@@ -257,11 +257,13 @@ useEffect(() => {
 | users | id, username, email, passwordHash, role | roles: admin/subadmin/tester/user |
 | agents | id, name, email, status | status: available/busy/offline |
 | tenant_members | id, tenantId↑, userId↑, role, permissions | UNIQUE(tenantId,userId) |
-| conversations | id, name, channel, status, assignedTo↑, tenantId, priority | status: open/resolved/waiting |
-| messages | id, conversationId↑, senderId, content, messageType, tenantId | senderId puede ser userId/'agent'/'system' |
+| conversations | id, name, channel, status, assignedTo↑, assignedToMember, tenantId, priority | assignedTo=legacy(agents); assignedToMember=futuro(tenant_members) — ver DB-01 |
+| messages | id, conversationId↑, senderId, content, messageType, deliveryStatus, metadata, tenantId | messageType: text/image/file/audio/video |
 | whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken | accessToken NUNCA en GET |
 | telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken | botToken NUNCA en GET |
 | contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId | status: lead/customer/churned/blocked |
+| notification_prefs | id, userId↑, emailAlerts, newConversation, messageReceived, agentAssigned | UNIQUE(userId) |
+| conversation_audit | id, conversationId↑, userId, action, oldValue, newValue, createdAt | Registro inmutable de cambios de estado |
 
 **↑** = Foreign Key | **⚠️** = Campo sensible, nunca devolver en GET
 
@@ -303,7 +305,7 @@ Room naming: `conversation:{conversationId}`
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 1 — Estabilización (98% completa — lista para Fase 2)
+**Fase actual:** Fase 2 — Canales (iniciando — schema de DB preparado)
 
 | Ítem | Estado |
 |------|--------|

@@ -397,6 +397,41 @@ async function migrateContactsCRM(pool) {
   console.log('✓ Table [contacts] CRM columns ready');
 }
 
+// Adds assignedToMember to conversations as a zero-downtime migration.
+// assignedTo (FK->agents) is kept intact for backward compatibility.
+// Code should migrate to use assignedToMember (FK->tenant_members) in Phase 2.
+async function migrateConversationsAssignedMember(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'assignedToMember')
+      ALTER TABLE dbo.conversations ADD assignedToMember NVARCHAR(50) NULL
+  `);
+  console.log('✓ Table [conversations] assignedToMember column ready');
+}
+
+async function createConversationAuditTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[conversation_audit]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[conversation_audit] (
+        id             NVARCHAR(50)  PRIMARY KEY,
+        conversationId NVARCHAR(50)  NOT NULL,
+        userId         NVARCHAR(50)  NULL,
+        action         NVARCHAR(50)  NOT NULL,
+        oldValue       NVARCHAR(200) NULL,
+        newValue       NVARCHAR(200) NULL,
+        createdAt      DATETIME2     DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_ConvAudit_Conversations FOREIGN KEY (conversationId) REFERENCES dbo.conversations(id)
+      )
+    END
+  `);
+  console.log('✓ Table [conversation_audit] ready');
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.conversation_audit') AND name = 'IX_ConvAudit_Conversation')
+      CREATE INDEX IX_ConvAudit_Conversation ON dbo.conversation_audit(conversationId, createdAt)
+  `);
+  console.log('✓ Index [IX_ConvAudit_Conversation] ready');
+}
+
 async function initDb() {
   try {
     await createDatabaseIfNotExists();
@@ -411,6 +446,7 @@ async function initDb() {
     await createMessagesTable(pool);
     await migrateConversationsCore(pool);
     await migrateConversationsAudit(pool);
+    await migrateConversationsAssignedMember(pool);
     await migrateMessagesCore(pool);
     await migrateMessagesMedia(pool);
     await createWhatsAppChannelsTable(pool);
@@ -421,6 +457,7 @@ async function initDb() {
     await migrateContactsChannels(pool);
     await migrateContactsCRM(pool);
     await createNotificationPrefsTable(pool);
+    await createConversationAuditTable(pool);
 
     console.log('\n✓ SQL Server: base de datos y tablas inicializadas correctamente');
     return true;
