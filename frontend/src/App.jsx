@@ -38,7 +38,7 @@ function AppRoutes() {
     localStorage.removeItem('connex_token');
     setIsAuthenticated(false);
     setCurrentView('inbox');
-    navigate('/login');
+    navigate('/');
   };
 
   // Keep page title in sync with route

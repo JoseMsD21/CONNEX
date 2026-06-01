@@ -175,6 +175,25 @@ async function initDb() {
     await pool.request().query(addAssignedAt);
     console.log('✓ Column [conversations.assignedAt] ready');
 
+    // contacts table — customer contact book
+    const createContacts = `
+      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[contacts]') AND type = N'U')
+      BEGIN
+        CREATE TABLE [dbo].[contacts] (
+          id        NVARCHAR(50)   PRIMARY KEY,
+          name      NVARCHAR(200)  NOT NULL,
+          email     NVARCHAR(100)  NULL,
+          phone     NVARCHAR(50)   NULL,
+          company   NVARCHAR(200)  NULL,
+          notes     NVARCHAR(MAX)  NULL,
+          createdAt DATETIME2      DEFAULT SYSUTCDATETIME(),
+          updatedAt DATETIME2      DEFAULT SYSUTCDATETIME()
+        )
+      END
+    `;
+    await pool.request().query(createContacts);
+    console.log('✓ Table [contacts] ready');
+
     console.log('\n✓ SQL Server: base de datos y tablas inicializadas correctamente');
     return true;
   } catch (err) {

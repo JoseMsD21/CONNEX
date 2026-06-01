@@ -1,176 +1,236 @@
-import React, { useState } from 'react';
-import { Plus, Mail, MessageCircle, Phone } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Plus, Mail, Phone, Users, Loader, XCircle } from 'lucide-react';
+import { contactsService } from '../services/contactsService';
 
-const MOCK_CONTACTS = [
-  {
-    id: 1,
-    name: 'María García',
-    email: 'maria.garcia@email.com',
-    phone: '+34 612 345 678',
-    company: 'Tech Solutions',
-    lastInteraction: '2 min',
-    conversations: 5,
-    avatar: 'MG'
-  },
-  {
-    id: 2,
-    name: 'Juan López',
-    email: 'juan.lopez@email.com',
-    phone: '+34 623 456 789',
-    company: 'Marketing Pro',
-    lastInteraction: '15 min',
-    conversations: 3,
-    avatar: 'JL'
-  },
-  {
-    id: 3,
-    name: 'Ana Martínez',
-    email: 'ana.martinez@email.com',
-    phone: '+34 634 567 890',
-    company: 'Design Studio',
-    lastInteraction: '1 hora',
-    conversations: 8,
-    avatar: 'AM'
-  }
-];
+const EMPTY_FORM = { name: '', email: '', phone: '', company: '' };
+
+const buildAvatar = (name) =>
+  (name || 'X').split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'X';
+
+function ContactItem({ contact, isSelected, onSelect }) {
+  return (
+    <div
+      onClick={() => onSelect(contact)}
+      className={`p-4 border-b border-gray-800 cursor-pointer transition ${
+        isSelected ? 'bg-gray-800' : 'hover:bg-gray-800/50'
+      }`}
+    >
+      <div className="flex items-start gap-3">
+        <div className="w-12 h-12 bg-gradient-to-br from-purple-400 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold shrink-0">
+          {buildAvatar(contact.name)}
+        </div>
+        <div className="flex-1 min-w-0">
+          <h3 className="font-semibold text-white truncate">{contact.name}</h3>
+          <p className="text-sm text-gray-400 truncate">{contact.company || '—'}</p>
+          {contact.email && <p className="text-xs text-gray-500 truncate mt-0.5">{contact.email}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ContactDetail({ contact }) {
+  const fields = [
+    { label: 'Correo Electrónico', value: contact.email },
+    { label: 'Teléfono',          value: contact.phone },
+    { label: 'Empresa',           value: contact.company },
+    { label: 'Notas',             value: contact.notes },
+    { label: 'Creado', value: contact.createdAt ? new Date(contact.createdAt).toLocaleDateString('es-CO') : null },
+  ];
+
+  return (
+    <div className="flex-1 flex flex-col bg-gray-800">
+      <div className="p-6 border-b border-gray-700">
+        <div className="flex items-start gap-4">
+          <div className="w-16 h-16 bg-gradient-to-br from-purple-400 to-purple-600 rounded-full flex items-center justify-center text-white font-bold text-xl shrink-0">
+            {buildAvatar(contact.name)}
+          </div>
+          <div className="flex-1 min-w-0">
+            <h2 className="text-2xl font-bold text-white mb-1">{contact.name}</h2>
+            {contact.company && <p className="text-gray-400 mb-3">{contact.company}</p>}
+            <div className="flex flex-wrap gap-2">
+              {contact.email && (
+                <a href={`mailto:${contact.email}`} className="flex items-center gap-2 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm transition">
+                  <Mail size={14} />{contact.email}
+                </a>
+              )}
+              {contact.phone && (
+                <a href={`tel:${contact.phone}`} className="flex items-center gap-2 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm transition">
+                  <Phone size={14} />{contact.phone}
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="p-6 space-y-4">
+        {fields.filter(f => f.value).map(({ label, value }) => (
+          <div key={label}>
+            <p className="text-sm text-gray-400 mb-0.5">{label}</p>
+            <p className="text-gray-200">{value}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function NewContactForm({ onCancel, onCreated }) {
+  const [form, setForm]     = useState(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [error, setError]   = useState(null);
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError(null);
+    if (!form.name.trim()) { setError('El nombre es obligatorio.'); return; }
+    setSaving(true);
+    try {
+      const created = await contactsService.createContact(form);
+      onCreated(created);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Error al crear el contacto.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputFields = [
+    { name: 'name',    label: 'Nombre completo *', type: 'text',  placeholder: 'Pedro Rojas' },
+    { name: 'email',   label: 'Correo electrónico', type: 'email', placeholder: 'pedro@empresa.com' },
+    { name: 'phone',   label: 'Teléfono',           type: 'tel',   placeholder: '+57 300 123 4567' },
+    { name: 'company', label: 'Empresa',             type: 'text',  placeholder: 'Mi Empresa S.A.S.' },
+  ];
+
+  return (
+    <div className="flex-1 flex items-start justify-center bg-gray-800 p-8">
+      <div className="w-full max-w-md">
+        <h2 className="text-2xl font-bold text-white mb-6">Nuevo Contacto</h2>
+        {error && (
+          <div className="flex items-center gap-2 mb-4 p-3 bg-red-900/30 border border-red-700 rounded-lg text-red-400 text-sm">
+            <XCircle size={15} className="shrink-0" />{error}
+          </div>
+        )}
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {inputFields.map(({ name, label, type, placeholder }) => (
+            <div key={name}>
+              <label className="block text-sm text-gray-300 mb-1.5">{label}</label>
+              <input type={type} name={name} value={form[name]} onChange={handleChange}
+                placeholder={placeholder}
+                className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 transition" />
+            </div>
+          ))}
+          <div className="flex gap-3 pt-2">
+            <button type="button" onClick={onCancel}
+              className="flex-1 px-4 py-2.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white font-semibold transition">
+              Cancelar
+            </button>
+            <button type="submit" disabled={saving}
+              className="flex-1 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold transition">
+              {saving ? 'Creando...' : 'Crear Contacto'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
 
 export default function Contacts({ searchTerm = '' }) {
-  const [contacts, setContacts] = useState(MOCK_CONTACTS);
+  const [contacts, setContacts]               = useState([]);
   const [selectedContact, setSelectedContact] = useState(null);
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm]               = useState(false);
+  const [loading, setLoading]                 = useState(true);
+  const [error, setError]                     = useState(null);
 
-  const filteredContacts = contacts.filter(contact =>
-    contact.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    contact.email.includes(searchTerm) ||
-    contact.phone.includes(searchTerm)
-  );
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const res = await contactsService.getContacts();
+        if (!cancelled) setContacts(res?.items || []);
+      } catch (_err) {
+        if (!cancelled) setError('Error cargando contactos. Verifica tu sesión.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, []);
+
+  const filtered = contacts.filter(c => {
+    const term = searchTerm.toLowerCase();
+    return (
+      !searchTerm ||
+      c.name.toLowerCase().includes(term) ||
+      (c.email   && c.email.toLowerCase().includes(term)) ||
+      (c.phone   && c.phone.includes(searchTerm)) ||
+      (c.company && c.company.toLowerCase().includes(term))
+    );
+  });
+
+  const handleContactCreated = (newContact) => {
+    setContacts(prev => [newContact, ...prev]);
+    setSelectedContact(newContact);
+    setShowForm(false);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-full text-gray-400 gap-3">
+        <Loader size={20} className="animate-spin" /><span>Cargando contactos...</span>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center h-full text-red-400 gap-2">
+        <XCircle size={20} /><span>{error}</span>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full bg-gray-900">
-      {/* Contacts List */}
-      <div className="w-96 border-r border-gray-700 overflow-y-auto">
+      <div className="w-96 border-r border-gray-700 flex flex-col">
         <div className="p-4 border-b border-gray-700">
-          <button
-            onClick={() => setShowForm(true)}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold transition"
-          >
-            <Plus size={18} />
-            Nuevo Contacto
+          <button onClick={() => { setShowForm(true); setSelectedContact(null); }}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold transition">
+            <Plus size={18} />Nuevo Contacto
           </button>
         </div>
-
-        {filteredContacts.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-gray-400">
-            <div className="text-center">
-              <MessageCircle size={48} className="mx-auto mb-4 opacity-50" />
-              <p className="text-lg">No se encontraron contactos</p>
+        <div className="flex-1 overflow-y-auto">
+          {filtered.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-3 py-16">
+              <Users size={48} className="opacity-40" />
+              <p>{contacts.length === 0 ? 'Aún no hay contactos' : 'Sin resultados para la búsqueda'}</p>
             </div>
-          </div>
-        ) : (
-          filteredContacts.map((contact) => (
-            <div
-              key={contact.id}
-              onClick={() => setSelectedContact(contact)}
-              className={`p-4 border-b border-gray-800 cursor-pointer transition ${
-                selectedContact?.id === contact.id
-                  ? 'bg-gray-800'
-                  : 'hover:bg-gray-800/50'
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <div className="w-12 h-12 bg-gradient-to-br from-purple-400 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0">
-                  {contact.avatar}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-semibold text-white">{contact.name}</h3>
-                  <p className="text-sm text-gray-400">{contact.company}</p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {contact.conversations} conversación{contact.conversations !== 1 ? 'es' : ''}
-                  </p>
-                </div>
-              </div>
-            </div>
-          ))
-        )}
+          ) : filtered.map(c => (
+            <ContactItem key={c.id} contact={c}
+              isSelected={selectedContact?.id === c.id && !showForm}
+              onSelect={(contact) => { setSelectedContact(contact); setShowForm(false); }} />
+          ))}
+        </div>
       </div>
 
-      {/* Contact Detail */}
-      {selectedContact && !showForm ? (
-        <div className="flex-1 flex flex-col bg-gray-800">
-          <div className="p-6 border-b border-gray-700">
-            <div className="flex items-start gap-4">
-              <div className="w-16 h-16 bg-gradient-to-br from-purple-400 to-purple-600 rounded-full flex items-center justify-center text-white font-semibold text-xl">
-                {selectedContact.avatar}
-              </div>
-              <div className="flex-1">
-                <h2 className="text-2xl font-bold text-white mb-1">{selectedContact.name}</h2>
-                <p className="text-gray-400 mb-4">{selectedContact.company}</p>
-                <div className="flex flex-wrap gap-3">
-                  <a href={`mailto:${selectedContact.email}`} className="flex items-center gap-2 px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm transition">
-                    <Mail size={16} />
-                    {selectedContact.email}
-                  </a>
-                  <a href={`tel:${selectedContact.phone}`} className="flex items-center gap-2 px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm transition">
-                    <Phone size={16} />
-                    {selectedContact.phone}
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="p-6">
-            <h3 className="text-lg font-semibold text-white mb-4">Información de Contacto</h3>
-            <div className="space-y-3 text-gray-300">
-              <div>
-                <p className="text-sm text-gray-400 mb-1">Correo Electrónico</p>
-                <p>{selectedContact.email}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-400 mb-1">Teléfono</p>
-                <p>{selectedContact.phone}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-400 mb-1">Empresa</p>
-                <p>{selectedContact.company}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-400 mb-1">Última Interacción</p>
-                <p>{selectedContact.lastInteraction}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-400 mb-1">Conversaciones</p>
-                <p>{selectedContact.conversations}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : showForm ? (
-        <div className="flex-1 flex items-center justify-center bg-gray-800">
-          <div className="w-full max-w-md">
-            <h2 className="text-2xl font-bold text-white mb-6">Nuevo Contacto</h2>
-            <div className="space-y-4">
-              <input type="text" placeholder="Nombre completo" className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500" />
-              <input type="email" placeholder="Correo electrónico" className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500" />
-              <input type="tel" placeholder="Teléfono" className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500" />
-              <input type="text" placeholder="Empresa" className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500" />
-              <div className="flex gap-3">
-                <button onClick={() => setShowForm(false)} className="flex-1 px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-white font-semibold transition">
-                  Cancelar
-                </button>
-                <button className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold transition">
-                  Crear Contacto
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {showForm ? (
+        <NewContactForm onCancel={() => setShowForm(false)} onCreated={handleContactCreated} />
+      ) : selectedContact ? (
+        <ContactDetail contact={selectedContact} />
       ) : (
         <div className="flex-1 flex items-center justify-center text-gray-400">
           <div className="text-center">
-            <MessageCircle size={48} className="mx-auto mb-4 opacity-50" />
+            <Users size={48} className="mx-auto mb-4 opacity-40" />
             <p className="text-lg">Selecciona un contacto</p>
-            <p className="text-sm">para ver sus detalles</p>
+            <p className="text-sm">o crea uno nuevo</p>
           </div>
         </div>
       )}

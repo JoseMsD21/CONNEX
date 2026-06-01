@@ -23,10 +23,12 @@ fastify.register(require('@fastify/rate-limit'), {
 // Routes
 const chatRoutes = require('./routes/chatRoutes');
 const authRoutes = require('./routes/authRoutes');
+const contactsRoutes = require('./routes/contactsRoutes');
 const whatsappRoutes = require('./routes/whatsappRoutes');
 const telegramRoutes = require('./routes/telegramRoutes');
-fastify.register(authRoutes, { prefix: '/api/auth' });
-fastify.register(chatRoutes, { prefix: '/api/chat' });
+fastify.register(authRoutes,    { prefix: '/api/auth' });
+fastify.register(chatRoutes,    { prefix: '/api/chat' });
+fastify.register(contactsRoutes, { prefix: '/api/contacts' });
 fastify.register(whatsappRoutes, { prefix: '/api/whatsapp' });
 fastify.register(telegramRoutes, { prefix: '/api/telegram' });
 

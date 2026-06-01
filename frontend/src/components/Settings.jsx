@@ -6,12 +6,15 @@ import {
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
 import authService from '../services/authService';
+import { useSettings } from '../context/SettingsContext';
+import { TIMEZONE_GROUPS } from '../data/timezones';
 
+// labelKey maps to i18n.js for translation
 const TABS = [
-  { id: 'general', label: 'General', icon: User },
-  { id: 'security', label: 'Seguridad', icon: Lock },
-  { id: 'notifications', label: 'Notificaciones', icon: Bell },
-  { id: 'integrations', label: 'Integraciones', icon: Zap },
+  { id: 'general',       icon: User,  labelKey: 'tab.general' },
+  { id: 'security',      icon: Lock,  labelKey: 'tab.security' },
+  { id: 'notifications', icon: Bell,  labelKey: 'tab.notifications' },
+  { id: 'integrations',  icon: Zap,   labelKey: 'tab.integrations' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -388,26 +391,55 @@ function SecurityTab() {
 // ---------------------------------------------------------------------------
 
 export default function Settings() {
+  const { settings, saveSettings, t } = useSettings();
   const [activeTab, setActiveTab] = useState('general');
+
+  // General form — initialized from persisted settings
   const [generalForm, setGeneralForm] = useState({
-    companyName: 'Mi Empresa',
-    email: 'info@miempresa.com',
-    timezone: 'America/Bogota',
-    language: 'es',
+    companyName: settings.companyName || '',
+    email: settings.email || '',
+    timezone: settings.timezone,
+    language: settings.language,
   });
-  const [notifications, setNotifications] = useState({
-    emailAlerts: true,
-    autoResponder: true,
-  });
+  const [generalSaving, setGeneralSaving] = useState(false);
+  const [generalFeedback, setGeneralFeedback] = useState(null);
+
+  // Notifications form — initialized from persisted settings
+  const [notifications, setNotifications] = useState(settings.notifications);
+  const [notifSaving, setNotifSaving] = useState(false);
+  const [notifFeedback, setNotifFeedback] = useState(null);
 
   const handleGeneralChange = (e) => {
     const { name, value } = e.target;
     setGeneralForm((prev) => ({ ...prev, [name]: value }));
   };
 
+  const handleGeneralSave = (e) => {
+    e.preventDefault();
+    setGeneralSaving(true);
+    setGeneralFeedback(null);
+    // Small delay so the spinner is visible for user feedback
+    setTimeout(() => {
+      saveSettings(generalForm);
+      setGeneralFeedback({ type: 'success', text: t('general.saved') });
+      setGeneralSaving(false);
+    }, 300);
+  };
+
   const handleNotifChange = (e) => {
     const { name, checked } = e.target;
     setNotifications((prev) => ({ ...prev, [name]: checked }));
+  };
+
+  const handleNotifSave = (e) => {
+    e.preventDefault();
+    setNotifSaving(true);
+    setNotifFeedback(null);
+    setTimeout(() => {
+      saveSettings({ notifications });
+      setNotifFeedback({ type: 'success', text: t('notif.saved') });
+      setNotifSaving(false);
+    }, 300);
   };
 
   return (
@@ -417,13 +449,13 @@ export default function Settings() {
         {/* Tab navigation */}
         <div className="md:col-span-1">
           <div className="space-y-1 sticky top-20">
-            {TABS.map(({ id, label, icon: Icon }) => (
+            {TABS.map(({ id, labelKey, icon: Icon }) => (
               <button key={id} onClick={() => setActiveTab(id)}
                 className={`w-full flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-sm transition ${
                   activeTab === id ? 'bg-blue-600 text-white' : 'hover:bg-gray-700 text-gray-300'
                 }`}>
                 <Icon size={17} />
-                {label}
+                {t(labelKey)}
               </button>
             ))}
           </div>
@@ -432,79 +464,108 @@ export default function Settings() {
         {/* Tab content */}
         <div className="md:col-span-3 space-y-6">
 
+          {/* GENERAL */}
           {activeTab === 'general' && (
             <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
               <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
                 <User size={20} className="text-blue-400" />
-                Configuración General
+                {t('general.title')}
               </h2>
-              <div className="space-y-4">
+              <FeedbackAlert feedback={generalFeedback} />
+              <form onSubmit={handleGeneralSave} className="space-y-4 mt-4">
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1.5">Nombre de la Empresa</label>
-                  <input type="text" name="companyName" value={generalForm.companyName} onChange={handleGeneralChange}
+                  <label className="block text-sm text-gray-300 mb-1.5">{t('general.company')}</label>
+                  <input type="text" name="companyName" value={generalForm.companyName}
+                    onChange={handleGeneralChange}
                     className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500" />
                 </div>
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1.5">Correo de Contacto</label>
-                  <input type="email" name="email" value={generalForm.email} onChange={handleGeneralChange}
+                  <label className="block text-sm text-gray-300 mb-1.5">{t('general.email')}</label>
+                  <input type="email" name="email" value={generalForm.email}
+                    onChange={handleGeneralChange}
                     className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500" />
                 </div>
+
+                {/* Timezone — full grouped list */}
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1.5">Zona Horaria</label>
+                  <label className="block text-sm text-gray-300 mb-1.5">{t('general.timezone')}</label>
                   <select name="timezone" value={generalForm.timezone} onChange={handleGeneralChange}
                     className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500">
-                    <option value="America/Bogota">América/Bogotá (COT)</option>
-                    <option value="America/Mexico_City">América/Ciudad de México (CST)</option>
-                    <option value="America/New_York">América/Nueva York (EST)</option>
-                    <option value="America/Los_Angeles">América/Los Ángeles (PST)</option>
-                    <option value="Europe/Madrid">Europa/Madrid (CET)</option>
+                    {TIMEZONE_GROUPS.map((group) => (
+                      <optgroup key={group.group} label={group.group}>
+                        {group.zones.map((z) => (
+                          <option key={z.value} value={z.value}>{z.label}</option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {t('general.timezone')}:{' '}
+                    <span className="font-mono text-gray-400">{generalForm.timezone}</span>
+                  </p>
                 </div>
+
+                {/* Language */}
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1.5">Idioma</label>
+                  <label className="block text-sm text-gray-300 mb-1.5">{t('general.language')}</label>
                   <select name="language" value={generalForm.language} onChange={handleGeneralChange}
                     className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500">
-                    <option value="es">Español</option>
-                    <option value="en">English</option>
-                    <option value="pt">Português</option>
+                    <option value="es">{t('lang.es')}</option>
+                    <option value="en">{t('lang.en')}</option>
+                    <option value="pt">{t('lang.pt')}</option>
                   </select>
+                  <p className="text-xs text-gray-500 mt-1">El idioma se aplica al guardar.</p>
                 </div>
+
                 <div className="flex justify-end pt-2">
-                  <button className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-white font-semibold text-sm transition">
-                    <Save size={16} />
-                    Guardar Cambios
+                  <button type="submit" disabled={generalSaving}
+                    className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
+                    {generalSaving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
+                    {generalSaving ? t('action.saving') : t('action.save')}
                   </button>
                 </div>
-              </div>
+              </form>
             </div>
           )}
 
+          {/* SECURITY */}
           {activeTab === 'security' && <SecurityTab />}
 
+          {/* NOTIFICATIONS */}
           {activeTab === 'notifications' && (
             <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
               <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
                 <Bell size={20} className="text-blue-400" />
-                Notificaciones
+                {t('notif.title')}
               </h2>
-              <div className="space-y-3">
+              <FeedbackAlert feedback={notifFeedback} />
+              <form onSubmit={handleNotifSave} className="space-y-3 mt-4">
                 {[
-                  { name: 'emailAlerts', label: 'Alertas por email', desc: 'Recibe un email cuando llegue un mensaje nuevo' },
-                  { name: 'autoResponder', label: 'Respuestas automáticas', desc: 'Envía una respuesta automática fuera de horario' },
-                ].map(({ name, label, desc }) => (
+                  { name: 'emailAlerts',   labelKey: 'notif.email.label', descKey: 'notif.email.desc' },
+                  { name: 'autoResponder', labelKey: 'notif.auto.label',  descKey: 'notif.auto.desc' },
+                ].map(({ name, labelKey, descKey }) => (
                   <div key={name} className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
                     <div>
-                      <p className="text-white font-semibold text-sm">{label}</p>
-                      <p className="text-gray-400 text-xs mt-0.5">{desc}</p>
+                      <p className="text-white font-semibold text-sm">{t(labelKey)}</p>
+                      <p className="text-gray-400 text-xs mt-0.5">{t(descKey)}</p>
                     </div>
-                    <input type="checkbox" name={name} checked={notifications[name]} onChange={handleNotifChange}
+                    <input type="checkbox" name={name} checked={notifications[name]}
+                      onChange={handleNotifChange}
                       className="w-5 h-5 rounded accent-blue-500 cursor-pointer" />
                   </div>
                 ))}
-              </div>
+                <div className="flex justify-end pt-2">
+                  <button type="submit" disabled={notifSaving}
+                    className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
+                    {notifSaving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
+                    {notifSaving ? t('action.saving') : t('notif.save')}
+                  </button>
+                </div>
+              </form>
             </div>
           )}
 
+          {/* INTEGRATIONS */}
           {activeTab === 'integrations' && (
             <div className="space-y-6">
               <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">

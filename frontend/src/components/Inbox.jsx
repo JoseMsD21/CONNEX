@@ -4,6 +4,7 @@ import { chatService } from '../services/chatService';
 import { socketService } from '../services/socketService';
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
+import { useSettings } from '../context/SettingsContext';
 
 // Channel display metadata
 const CHANNEL_META = {
@@ -25,6 +26,7 @@ const dispatchSendMessage = (conversation, content) => {
 };
 
 export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
+  const { t, formatTime } = useSettings();
   const [selectedConversation, setSelectedConversation] = useState(null);
   const [messageText, setMessageText] = useState('');
   const [conversations, setConversations] = useState([]);
@@ -107,7 +109,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-full">
-        <p className="text-gray-400">Cargando conversaciones...</p>
+        <p className="text-gray-400">{t('inbox.loading')}</p>
       </div>
     );
   }
@@ -120,8 +122,8 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
           <div className="flex items-center justify-center h-full text-gray-400">
             <div className="text-center">
               <MessageCircle size={48} className="mx-auto mb-4 opacity-50" />
-              <p className="text-lg">Bandeja de entrada vacía</p>
-              <p className="text-sm">Aquí aparecerán tus conversaciones</p>
+              <p className="text-lg">{t('inbox.empty')}</p>
+              <p className="text-sm">{t('inbox.emptyDesc')}</p>
             </div>
           </div>
         ) : (
@@ -187,14 +189,14 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
                   }`}>
                     <p className="text-sm">{msg.content}</p>
                     <p className="text-xs mt-1 opacity-60 text-right">
-                      {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      {formatTime(msg.createdAt)}
                     </p>
                   </div>
                 </div>
               ))
             ) : (
               <div className="flex items-center justify-center h-full text-gray-500">
-                <p>No hay mensajes</p>
+                <p>{t('inbox.noMessages')}</p>
               </div>
             )}
             <div ref={messagesEndRef} />
@@ -208,7 +210,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
                 value={messageText}
                 onChange={(e) => setMessageText(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSendMessage()}
-                placeholder={`Responder por ${getChannelMeta(selectedConversation.channel).label}...`}
+                placeholder={`${t('inbox.replyVia')} ${getChannelMeta(selectedConversation.channel).label}...`}
                 className="flex-1 bg-gray-700 text-white placeholder-gray-400 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               />
               <button
@@ -225,7 +227,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
         <div className="flex-1 flex items-center justify-center text-gray-400">
           <div className="text-center">
             <MessageCircle size={48} className="mx-auto mb-4 opacity-50" />
-            <p className="text-lg">Selecciona una conversación</p>
+            <p className="text-lg">{t('inbox.select')}</p>
           </div>
         </div>
       )}

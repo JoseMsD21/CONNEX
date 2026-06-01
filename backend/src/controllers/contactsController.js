@@ -1,0 +1,66 @@
+const contactsService = require('../services/contactsService');
+const { sendSuccess, sendError } = require('../utils/response');
+
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
+
+exports.getContacts = async (request, reply) => {
+  try {
+    const { search, page = 0, pageSize = DEFAULT_PAGE_SIZE } = request.query || {};
+    const parsedPage     = Math.max(0, parseInt(page) || 0);
+    const parsedPageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(pageSize) || DEFAULT_PAGE_SIZE));
+    const result = await contactsService.fetchContacts({ search, page: parsedPage, pageSize: parsedPageSize });
+    sendSuccess(reply, result, 200);
+  } catch (err) {
+    request.log.error({ err }, 'getContacts error');
+    sendError(reply, 'Error al obtener contactos', 500);
+  }
+};
+
+exports.getContactById = async (request, reply) => {
+  try {
+    const { id } = request.params;
+    const contact = await contactsService.getContactById(id);
+    if (!contact) return sendError(reply, 'Contacto no encontrado', 404);
+    sendSuccess(reply, { contact }, 200);
+  } catch (err) {
+    request.log.error({ err }, 'getContactById error');
+    sendError(reply, 'Error al obtener contacto', 500);
+  }
+};
+
+exports.createContact = async (request, reply) => {
+  try {
+    const { name, email, phone, company, notes } = request.body || {};
+    if (!name || !name.trim()) return sendError(reply, 'El nombre del contacto es requerido', 400);
+    const contact = await contactsService.createContact({ name: name.trim(), email, phone, company, notes });
+    sendSuccess(reply, { contact }, 201);
+  } catch (err) {
+    request.log.error({ err }, 'createContact error');
+    sendError(reply, 'Error al crear contacto', 500);
+  }
+};
+
+exports.updateContact = async (request, reply) => {
+  try {
+    const { id } = request.params;
+    const { name, email, phone, company, notes } = request.body || {};
+    const updated = await contactsService.updateContact(id, { name, email, phone, company, notes });
+    if (!updated) return sendError(reply, 'Contacto no encontrado', 404);
+    sendSuccess(reply, { contact: updated }, 200);
+  } catch (err) {
+    request.log.error({ err }, 'updateContact error');
+    sendError(reply, 'Error al actualizar contacto', 500);
+  }
+};
+
+/*
+ * curl de prueba — listar contactos:
+ * curl http://localhost:4000/api/contacts -H "Authorization: Bearer TU_JWT"
+ *
+ * curl de prueba — crear contacto:
+ * curl -X POST http://localhost:4000/api/contacts \
+ *   -H "Authorization: Bearer TU_JWT" \
+ *   -H "Content-Type: application/json" \
+ *   -d '{"name":"Pedro Rojas","email":"pedro@empresa.com","phone":"+57 300 111 2222","company":"Mi Empresa"}'
+ */
