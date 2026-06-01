@@ -16,11 +16,41 @@ import ContactoPage from './components/pages/ContactoPage';
 import TerminosPage from './components/pages/TerminosPage';
 import PrivacidadPage from './components/pages/PrivacidadPage';
 
+// Returns true only if the stored JWT exists and has not expired.
+// Decodes the payload without verifying the signature (signature is verified
+// by the backend on every request). This prevents the UX glitch where the
+// user appears logged in but every API call returns 401.
+function readStoredToken() {
+  try {
+    const token = localStorage.getItem('connex_token');
+    if (!token) return false;
+
+    const payloadBase64 = token.split('.')[1];
+    if (!payloadBase64) return false;
+
+    const payload = JSON.parse(atob(payloadBase64));
+    const nowInSeconds = Math.floor(Date.now() / 1000);
+    const hasExpiry = typeof payload.exp === 'number';
+
+    if (hasExpiry && payload.exp < nowInSeconds) {
+      // Token is expired — clean up storage proactively
+      localStorage.removeItem('connex_token');
+      return false;
+    }
+
+    return true;
+  } catch (_e) {
+    // Malformed token — treat as unauthenticated
+    localStorage.removeItem('connex_token');
+    return false;
+  }
+}
+
 // Inner component needs access to navigate, so it lives inside BrowserRouter
 function AppRoutes() {
   const [currentView, setCurrentView] = useState('inbox');
-  // Initialize from localStorage so a page reload preserves the session
-  const [isAuthenticated, setIsAuthenticated] = useState(() => !!localStorage.getItem('connex_token'));
+  // Initialize from localStorage only if the stored token has not expired
+  const [isAuthenticated, setIsAuthenticated] = useState(() => readStoredToken());
   const navigate = useNavigate();
   const location = useLocation();
 

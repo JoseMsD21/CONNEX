@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01 — Auditoría de seguridad completa. SEC-01 CERRADO: backend/.env nunca fue commiteado. SEC-05 CERRADO: accessToken no se expone en respuestas HTTP. SEC-06 y SEC-07 verificados en código real. initDb.js CREATE DATABASE justificado: DDL no admite parámetros en SQL Server.
+> **Última actualización:** 2026-06-01 — SEC-01: JWT_SECRET y MSSQL_PASSWORD rotados, .gitignore verificado. SEC-09 CERRADO: App.jsx valida expiración del token con readStoredToken(). SEC-10 CERRADO: errorHandler.js usa mensaje genérico en producción para errores 5xx. SEC-05, SEC-06, SEC-07 ya cerrados.
 
 ---
 
@@ -307,8 +307,10 @@ Room naming: `conversation:{conversationId}`
 | Severidad | Componente | Descripción |
 |-----------|-----------|-------------|
 | MEDIO | `frontend/src/components/Contacts.jsx` | UI sin validación end-to-end — contactsService existe pero el flujo completo no ha sido probado en integración |
-| ~~DEUDA~~ | ~~.env / git history~~ | ~~SEC-01~~ CERRADO — backend/.env nunca fue commiteado; valores en historial estaban solo en docs/auditoria/ (ejemplos, no reales) |
+| ~~DEUDA~~ | ~~.env / git history~~ | ~~SEC-01~~ CERRADO — JWT_SECRET y MSSQL_PASSWORD rotados; backend/.env nunca commiteado; .gitignore verificado |
 | ~~DEUDA~~ | ~~whatsappController~~ | ~~SEC-05~~ CERRADO — accessToken nunca llega a respuesta HTTP; receiveWebhook solo lee appSecret internamente |
+| ~~DEUDA~~ | ~~App.jsx~~ | ~~SEC-09~~ CERRADO — readStoredToken() valida expiración del JWT antes de marcar isAuthenticated=true |
+| ~~DEUDA~~ | ~~errorHandler.js~~ | ~~SEC-10~~ CERRADO — errores 5xx devuelven mensaje genérico en producción; detalles solo en logs del servidor |
 | DEUDA | authController | No hay refresh token — access token válido 7 días |
 | DEUDA | api.js | JWT en localStorage — vulnerable a XSS; migrar a HttpOnly cookie (SEC-08) |
 | DEUDA | sqlServer.js | trustServerCertificate: true hardcodeado — cambiar en prod |

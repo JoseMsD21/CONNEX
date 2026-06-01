@@ -1,7 +1,7 @@
 # CONNEX — Security Model
 
-> **Version:** 1.0  
-> **Last updated:** 2026-06-01  
+> **Version:** 1.1  
+> **Last updated:** 2026-06-01 — Deuda de seguridad actualizada: SEC-02 (SQL injection en initDb.js), SEC-03 (FALLBACK_SECRET), SEC-04 (passwords hardcodeados en seed.js), SEC-06 (HMAC WhatsApp), SEC-07 (secretToken Telegram) todos RESUELTOS.  
 > **Owner:** seguridad--connex  
 > **Ante cualquier duda entre conveniencia y seguridad: elige seguridad.**
 
@@ -228,6 +228,7 @@ Campos que **nunca** se exponen en respuestas de la API:
 |-------|-------|-------------------|--------|
 | users | passwordHash | Cualquier GET de usuario | Excluir de SELECT |
 | whatsapp_channels | accessToken | GET /api/whatsapp/config | Excluir del objeto de respuesta |
+| whatsapp_channels | appSecret | GET /api/whatsapp/config | Excluir del objeto de respuesta |
 | telegram_channels | botToken | GET /api/telegram/config | Excluir del objeto de respuesta |
 
 ### Mensajes de error de autenticación:
@@ -278,18 +279,29 @@ El único lugar donde se usa interpolación directa en el código es en `CREATE 
 
 ## Security Debt
 
-Deuda de seguridad conocida, ordenada por impacto:
+Deuda de seguridad conocida, ordenada por impacto. Solo incluye ítems abiertos.
 
 | ID | Severidad | Descripción | Impacto | Acción requerida |
 |----|-----------|-------------|---------|-----------------|
 | SEC-01 | 🔴 Alto | JWT_SECRET y MSSQL_PASSWORD antiguos en historial de git | Cualquier persona con acceso al repo puede forjar tokens o conectarse a SQL Server | Rotar credenciales manualmente en `.env` local + git filter-branch o BFG |
-| SEC-02 | 🟡 Medio | No hay refresh token | Token robado válido 7 días completos | Implementar access token 15min + refresh token en httpOnly cookie |
-| SEC-03 | 🟡 Medio | `trustServerCertificate: true` hardcodeado en sqlServer.js | En producción acepta certificados no verificados | Leer de env var: `MSSQL_TRUST_CERT=false` en producción |
-| SEC-04 | 🟡 Medio | No hay HTTPS enforced en el backend | Tráfico HTTP en texto plano posible | Configurar en reverse proxy (nginx/caddy) o con @fastify/secure-session |
-| SEC-05 | 🟠 Bajo | `console.error` en services puede exponer datos en logs | Logs de producción pueden contener datos de usuarios | Auditar y limpiar console.error en producción |
-| SEC-06 | 🟠 Bajo | No hay Content Security Policy (CSP) headers | Posible XSS si se agrega contenido externo | Agregar @fastify/helmet |
-| SEC-07 | 🟠 Bajo | Rate limiting solo en auth endpoints | Otros endpoints sin protección anti-abuse | Agregar rate limiting global moderado |
-| SEC-08 | 🟠 Bajo | Token JWT en localStorage (no en httpOnly cookie) | Vulnerable a XSS si se inyecta script malicioso | Migrar a cookie httpOnly con SameSite=Strict en versión futura |
+| SEC-05 | 🟠 Bajo-Medio | `accessToken` de WhatsApp no filtrado en el controller (solo en service) | Exposición parcial si el flujo de error salta el filtro del service | Agregar filtro explícito en `whatsappController.js` antes de devolver la config |
+| SEC-08 | 🟠 Bajo | Token JWT en localStorage (no en httpOnly cookie) | Vulnerable a XSS si se inyecta script malicioso | Migrar a cookie httpOnly con SameSite=Strict en versión futura (junto con refresh token) |
+| SEC-09 | 🟠 Bajo | Token no se valida por expiración al leerlo de localStorage | Usuario parece autenticado pero recibe 401 | Decodificar el JWT en el cliente y verificar `exp` al inicializar App.jsx |
+| SEC-10 | 🟠 Bajo | Stack traces en logs de producción revelan rutas internas | Info disclosure para atacantes | Configurar Fastify para no devolver stack traces en prod (`NODE_ENV=production`) |
+| SEC-11 | 🟠 Bajo | No hay HTTPS enforced en el backend | Tráfico HTTP en texto plano posible | Configurar en reverse proxy (nginx/caddy) |
+| SEC-12 | 🟠 Bajo | No hay Content Security Policy (CSP) headers | Posible XSS si se agrega contenido externo | Agregar @fastify/helmet |
+| SEC-13 | 🟠 Bajo | `trustServerCertificate: true` hardcodeado en sqlServer.js | En producción acepta certificados no verificados | Leer de env var: `MSSQL_TRUST_CERT=false` en producción |
+| SEC-14 | 🟠 Bajo | No hay refresh token — access token dura 7 días | Token robado válido 7 días completos | Implementar access token 15min + refresh token en httpOnly cookie |
+| SEC-15 | 🟠 Bajo | Rate limiting solo en auth endpoints | Otros endpoints sin protección anti-abuse | Agregar rate limiting global moderado |
+
+**Resueltos (referencia histórica):**
+| ID | Descripción | Commit |
+|----|-------------|--------|
+| ~~SEC-02~~ | SQL injection en `initDb.js` — query no parametrizada para nombre de DB | `333fe5d` |
+| ~~SEC-03~~ | `FALLBACK_SECRET` hardcodeado en `auth.js` y `authController.js` | `a0c12bd` |
+| ~~SEC-04~~ | Passwords hardcodeados en `seed.js` | `323ea60` |
+| ~~SEC-06~~ | Sin verificación HMAC-SHA256 en webhook WhatsApp | Implementado con `crypto.timingSafeEqual` |
+| ~~SEC-07~~ | Sin validación de `secretToken` en webhook Telegram | Implementado con validación de header obligatorio |
 
 ---
 
@@ -325,3 +337,5 @@ Antes de hacer cualquier deploy a producción, verificar:
 ### Auth
 - [ ] Rate limiting activo en /api/auth/login y /api/auth/register
 - [ ] Mensajes de error de auth son genéricos
+- [ ] `appSecret` de WhatsApp configurado para verificación HMAC-SHA256
+- [ ] `secretToken` de Telegram configurado para validación de webhook
