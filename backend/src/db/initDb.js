@@ -17,6 +17,9 @@ async function createDatabaseIfNotExists() {
       .query('SELECT name FROM sys.databases WHERE name = @dbName');
 
     if (result.recordset.length === 0) {
+      // SQL Server DDL (CREATE DATABASE) does not support parameterized input.
+      // Safe here because dbName is validated against DB_NAME_PATTERN above,
+      // and wrapped in square brackets to escape any edge-case characters.
       await masterPool.request().query(`CREATE DATABASE [${dbName}]`);
       console.log(`✓ Database ${dbName} created`);
     } else {

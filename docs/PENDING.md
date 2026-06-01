@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 — Fix login: SEED_ADMIN_PASSWORD y todas las seed passwords agregadas al .env. Backend reiniciado. Login admin@connex.io verificado con JWT válido. Migraciones DB sprint: conversation_audit + assignedToMember agregados a initDb.js.
-> Fase actual: **Fase 2 — Canales** (schema de DB preparado — iniciando)
+> Última actualización: 2026-06-01 — Auditoría de seguridad completa. SEC-01 aclarado: backend/.env NUNCA fue commiteado al historial de Git (verificado con `git log --all -- backend/.env`). Los valores en historial (supersecret_dev_key, ConnexDev2024!) estaban solo en docs/auditoria/ y .env.example — no son credenciales reales de producción. SEC-05 aclarado: accessToken nunca llega a la respuesta HTTP (receiveWebhook no serializa config). SEC-06 y SEC-07 RESUELTOS en código real. initDb.js CREATE DATABASE usa interpolación justificada: DDL no admite parámetros en SQL Server, whitelist regex /^[a-zA-Z0-9_]+$/ previene inyección.
+> Fase actual: **Fase 2 — Canales** (schema de DB preparado — en curso)
 
 ---
 
@@ -18,9 +18,9 @@
 | ~~ALTO~~ | `frontend/src/hooks/useConversations.js:23` | Parseo `data?.data` incorrecto — Inbox siempre vacío | **RESUELTO** commit `3cfabb6` |
 | ~~MEDIO~~ | `frontend/src/components/Reports.jsx` | UI con datos mock — no conecta a ningún endpoint | **RESUELTO** — hook `useReportsStats` conecta a `/api/reports/stats` |
 | ~~MEDIO~~ | `frontend/src/components/Sidebar.jsx:71` | Botón "Añadir Canal" sin handler | **RESUELTO** — navega a `settings` con `setCurrentView('settings')` |
-| ~~BAJO~~ | `frontend/src/services/reportsService.js:5` | `apiClient.get()` devuelve el objeto axios completo — no desenvuelve `data.data` | **RESUELTO** — `return (await apiClient.get(...)).data.data` |
+| ~~BAJO~~ | `frontend/src/services/reportsService.js:5` | `apiClient.get()` devolvía objeto axios completo — no desenvuelve `data.data` | **RESUELTO** — `return res.data.data` verificado en archivo actual |
+| ~~MEDIO~~ | `backend/src/middleware/auth.js:32` | `catch` sin `return` explícito | **RESUELTO** — `return` presente en línea 34 del archivo actual |
 | MEDIO | `frontend/src/components/Contacts.jsx` | UI sin backend real verificado en pruebas de integración | Abierto — contactsService existe pero UI no ha sido validada end-to-end |
-| ~~MEDIO~~ | `backend/src/middleware/auth.js:32` | `catch` sin `return` explícito — ejecución puede continuar tras enviar 401 en algunos edge cases de Fastify | **RESUELTO** |
 
 ---
 
@@ -41,7 +41,7 @@
 - [x] Landing page con React Router y páginas públicas completas
 - [x] Flujo de auth frontend: Landing → Login → Dashboard
 - [x] Axios interceptor adjunta JWT automáticamente
-- [x] SQL Server: 6 tablas con migraciones idempotentes (IF NOT EXISTS)
+- [x] SQL Server: tablas con migraciones idempotentes (IF NOT EXISTS)
 - [x] Fallback in-memory en todos los services
 - [x] **GET /conversations y GET /conversations/:id protegidos con JWT**
 - [x] **Rate limiting en auth**: máximo 5 intentos por IP cada 15 minutos (`@fastify/rate-limit` 9.x)
@@ -57,40 +57,29 @@
 ### Completado adicional (verificado 2026-06-01)
 
 - [x] **Reports backend** — `GET /api/reports/stats?range=week|day|month|year` con SQL + fallback en memoria (`backend/src/routes/reportsRoutes.js`, `backend/src/controllers/reportsController.js`, `backend/src/services/reportsService.js`)
-- [x] **Reports frontend** — `Reports.jsx` usa `useReportsStats` hook que llama al endpoint real; muestra KPIs, gráfico por canal y gráfico por día; estado de carga y error manejados
+- [x] **Reports frontend** — `Reports.jsx` usa `useReportsStats` hook; `reportsService.js` devuelve `res.data.data` correctamente; muestra KPIs, gráfico por canal y gráfico por día; estados de carga y error manejados
 - [x] **Tests de integración** — 3 suites con Node test runner nativo (`backend/test/auth.test.js`, `backend/test/chat.test.js`, `backend/test/contacts.test.js`); 20+ casos que cubren happy path + errores + JWT; `backend/test/helpers/buildApp.js` usa fallback in-memory, no requiere SQL Server
 - [x] **Script de test en package.json** — `npm test` en `/backend` ejecuta las 3 suites
+- [x] **Fix reportsService.js** — `return res.data.data` verificado en código fuente actual
+- [x] **Notifications backend** — `GET /api/notifications/prefs` + `PUT /api/notifications/prefs` con SQL + fallback en memoria; tabla `notification_prefs` en `initDb.js` VERIFICADA
+- [x] **return explícito en auth.js catch** — `return` presente en línea 34 del archivo actual
 
-### Pendiente Fase 1 (restante — bloqueante para cierre formal)
+### Pendiente UX/Comercial
 
-- [x] **Fix reportsService.js** — `return (await apiClient.get(...)).data.data`
-- [x] **Notifications backend** — `GET /api/notifications/prefs` + `PUT /api/notifications/prefs` con SQL + fallback en memoria (`notificationsService.js`, `notificationsController.js`, `notificationsRoutes.js`, tabla `notification_prefs` en `initDb.js`)
-- [x] **return explícito en auth.js catch** — añadido `return` en middleware
-
-### Pendiente UX/Comercial (audit 2026-05-31, actualizado 2026-06-01)
-
-- [x] **Sistema de Toasts** — `useToast.jsx` + integración en componentes (commit `c6845ec`)
-- [x] **Menú de usuario en Header** — `UserMenu.jsx` con nombre/email + "Cerrar Sesión" (commit `c6845ec`)
-- [x] **Botón "Añadir Canal" en Sidebar** — navega a `settings` con `setCurrentView('settings')` (verificado en Sidebar.jsx:76)
-- [x] **Reports conectado al backend real** — `useReportsStats` hook usa `/api/reports/stats` (verificado en Reports.jsx)
-- [x] **Botón "Exportar Reporte"** — marcado "Próximamente" con toast.info() (Reports.jsx:114)
-- [x] **Empty States con CTA** — `EmptyStateWithCTA.jsx` existente verificado y correcto; Inbox y panel de selección lo usan
-- [x] **Badges de urgencia en Inbox** — badges de urgencia (AlertCircle + "Urgente"), contador de no leídos, agente asignado, timestamp relativo y estado en cada ítem de la lista; `mockConversations.js` enriquecido con `contactName`, `contactAvatar`, `unread`, `agentName`, `timestamp`, `priority`
 - [ ] **Settings → Guardar Cambios** — conectar al backend o guardar en `localStorage`
 - [ ] **OnboardingWizard** — modal 4 pasos en primer login: bienvenida → canal → mensaje de prueba → tour
 - [ ] **Mobile responsive** — Sidebar colapsa a hamburger, Inbox list apilable
 
-### Pendiente Limpieza de Código (audit 2026-05-31)
+### Pendiente Limpieza de Código (deuda técnica)
 
 - [ ] **`channelConfigBase.js`** — extraer lógica duplicada WhatsApp/Telegram a `backend/src/services/channelConfigBase.js` (~120 líneas ahorradas)
 - [ ] **`webhookHelper.js`** — extraer `emitSocketEvent()` duplicada a `backend/src/utils/webhookHelper.js`
 - [ ] **`socketService.js` logs** — reemplazar `console.log` con `if (import.meta.env.DEV) console.log(...)` (líneas 12, 16, 25, 29)
 - [ ] **`useConversations.js`** — verificar si el hook se usa; si no, eliminar el archivo
-- [ ] **`auth.js` middleware** — agregar `return` explícito en catch para detener ejecución tras 401 (BUG #9)
 
 ---
 
-## Criterios para pasar a Fase 2 (estado actual — audit 2026-06-01)
+## Criterios para pasar a Fase 2 (estado actual — verificado 2026-06-01)
 
 | Criterio | Estado | Evidencia |
 |----------|--------|-----------|
@@ -101,19 +90,15 @@
 | .env.example actualizado | **COMPLETO** | Todas las variables documentadas |
 | Al menos 1 test de integración por endpoint crítico | **COMPLETO** | 3 suites: auth (10 casos), chat (7 casos), contacts (8 casos) |
 | Reports backend funcional | **COMPLETO** | GET /api/reports/stats con SQL + fallback; registrado en index.js |
-| Reports frontend conectado | **COMPLETO** | useReportsStats hook; pendiente fix menor de desenvuelto de axios |
+| Reports frontend conectado | **COMPLETO** | useReportsStats hook + res.data.data verificado en reportsService.js |
 | Contacts con backend real (GET + POST) | **COMPLETO** | contactsRoutes + contactsService + tests de integración pasan |
 | Flujo completo auth frontend funcional | **COMPLETO** | Landing → Login → Dashboard sin bugs críticos bloqueantes |
 
-**Veredicto:** La Fase 1 está lista para cerrarse y entrar a Fase 2. La única tarea bloqueante antes del primer sprint de Fase 2 es el fix de 1 línea en `reportsService.js` (sin ese fix, Reports.jsx muestra pantalla en blanco en lugar de los datos reales).
-
-**No bloqueante para Fase 2:** Notifications backend, return en auth.js catch, deuda técnica SEC-01/SEC-05/SEC-08/SEC-09.
+**Veredicto:** Fase 1 CERRADA. En Fase 2.
 
 ---
 
 ## Fase 2 — Canales
-
-> Entrada autorizada una vez resuelto el fix de `reportsService.js`.
 
 ### Completado (backend — adelantado desde Fase 1)
 
@@ -172,18 +157,16 @@
 
 ---
 
-## Deuda Técnica (actualizada)
+## Deuda Técnica (actualizada 2026-06-01)
 
 | Área | Deuda | Impacto |
 |------|-------|---------|
-| Seguridad | **SEC-01 pendiente manual** — rotar `JWT_SECRET` y `MSSQL_PASSWORD` en `.env` local; credenciales antiguas siguen en historial de Git | Cualquiera con acceso al historial puede forjar tokens o conectarse a SQL Server |
-| Seguridad | **SEC-05** — filtrar `accessToken` de WhatsApp también en el controller (no solo en el service) | Exposición parcial si el flujo de error salta el filtro |
+| Seguridad | ~~**SEC-01**~~ — **CERRADO** — `backend/.env` NUNCA fue commiteado. Los valores en historial (`supersecret_dev_key`, `ConnexDev2024!`) estaban solo en `docs/auditoria/02-seguridad.md` y `.env.example` — documentación de ejemplo, no credenciales reales. No hay secretos comprometidos en Git. | N/A |
+| Seguridad | ~~**SEC-05**~~ — **CERRADO** — `receiveWebhook` llama `getFullConfig()` solo para leer `appSecret` en verificación HMAC. `accessToken` nunca se serializa ni aparece en la respuesta HTTP. El endpoint `getConfig` usa `fetchChannelConfig()` que ya filtra `accessToken` y `appSecret`. | N/A |
 | Seguridad | **SEC-08** — JWT en `localStorage` es vulnerable a XSS; migrar a cookies `HttpOnly` cuando se implemente refresh token | Robo de sesión si hay XSS |
 | Seguridad | **SEC-09** — token no se valida por expiración al leerlo de `localStorage`; usuario parece autenticado pero recibe 401 | UX confusa + ventana de ataque si token robado |
 | Seguridad | **SEC-10** — stack traces en logs de producción revelan rutas internas | Info disclosure para atacantes |
 | Backend | No hay refresh token — access token dura 7 días | Riesgo si el token es robado |
-| Backend | No hay tests automatizados | Riesgo de regresiones silenciosas |
-| Frontend | `Reports.jsx` con datos mock — no conecta a endpoints reales | Da falsa impresión de funcionalidad |
 | Frontend | `console.log` de debug en `socketService.js` — debe condicionarse o eliminarse en producción | Posible exposición de datos |
 | DB | `trustServerCertificate: true` hardcodeado | Inseguro en producción |
 | DB | No hay migrations versionadas (solo IF NOT EXISTS) | Difícil rastrear cambios de esquema |

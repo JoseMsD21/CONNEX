@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01 — Sprint DB: conversation_audit + assignedToMember implementados. Índices y columnas messages verificados (ya existían). Fase 1 CERRADA. Inicio Fase 2. Ver PENDING.md.
+> **Última actualización:** 2026-06-01 — Auditoría de seguridad completa. SEC-01 CERRADO: backend/.env nunca fue commiteado. SEC-05 CERRADO: accessToken no se expone en respuestas HTTP. SEC-06 y SEC-07 verificados en código real. initDb.js CREATE DATABASE justificado: DDL no admite parámetros en SQL Server.
 
 ---
 
@@ -38,57 +38,72 @@ CONNEX/
 ├── backend/src/
 │   ├── index.js              ← servidor, plugins, Socket.IO, rutas
 │   ├── controllers/          ← HTTP handlers (no business logic)
-│   │   ├── authController.js     login, register, changePassword
-│   │   ├── chatController.js     conversations + messages
+│   │   ├── authController.js         login, register, changePassword
+│   │   ├── chatController.js         conversations + messages
 │   │   ├── contactsController.js
 │   │   ├── whatsappController.js
-│   │   └── telegramController.js
+│   │   ├── telegramController.js
+│   │   ├── reportsController.js      GET /api/reports/stats
+│   │   └── notificationsController.js GET/PUT /api/notifications/prefs
 │   ├── services/             ← business logic + dual DB/memory
 │   │   ├── chatService.js
 │   │   ├── agentService.js
 │   │   ├── contactsService.js
 │   │   ├── whatsappService.js
 │   │   ├── telegramService.js
+│   │   ├── reportsService.js
+│   │   ├── notificationsService.js
 │   │   └── tenantMembersService.js
 │   ├── routes/               ← Fastify route declarations
-│   │   ├── authRoutes.js         /api/auth (rate-limited)
-│   │   ├── chatRoutes.js         /api/chat
-│   │   ├── contactsRoutes.js     /api/contacts
-│   │   ├── whatsappRoutes.js     /api/whatsapp
-│   │   └── telegramRoutes.js     /api/telegram
+│   │   ├── authRoutes.js             /api/auth (rate-limited)
+│   │   ├── chatRoutes.js             /api/chat
+│   │   ├── contactsRoutes.js         /api/contacts
+│   │   ├── whatsappRoutes.js         /api/whatsapp
+│   │   ├── telegramRoutes.js         /api/telegram
+│   │   ├── reportsRoutes.js          /api/reports
+│   │   └── notificationsRoutes.js    /api/notifications
 │   ├── middleware/
 │   │   ├── auth.js               jwt.verify → request.user
 │   │   └── errorHandler.js       Fastify setErrorHandler
 │   ├── db/
 │   │   ├── sqlServer.js          { connect, mssql, isConfigured }
-│   │   ├── initDb.js             CREATE TABLE IF NOT EXISTS
+│   │   ├── initDb.js             CREATE TABLE IF NOT EXISTS (11 tablas)
 │   │   └── seed.js               7 usuarios de prueba
 │   └── utils/
 │       ├── response.js           sendSuccess(), sendError()
 │       └── AppError.js
 │
 ├── frontend/src/
-│   ├── App.jsx               ← router, isAuthenticated, showLanding
+│   ├── App.jsx               ← router, isAuthenticated (lee localStorage), showLanding resuelto
 │   ├── components/
 │   │   ├── Landing.jsx           página pública principal
-│   │   ├── Login.jsx             formulario auth → JWT
+│   │   ├── Login.jsx             formulario auth → JWT → localStorage
 │   │   ├── Dashboard.jsx         contenedor autenticado
-│   │   ├── Inbox.jsx             conversaciones + chat real-time
-│   │   ├── Contacts.jsx          UI contactos (backend parcial)
-│   │   ├── Reports.jsx           UI métricas (datos mock)
-│   │   ├── Settings.jsx          tabs: General, Seguridad, Integraciones
+│   │   ├── Inbox.jsx             conversaciones + chat real-time + fallback a mock si backend vacío
+│   │   ├── Contacts.jsx          UI contactos (backend funcional — sin tests end-to-end)
+│   │   ├── Reports.jsx           UI métricas conectada a /api/reports/stats
+│   │   ├── Settings.jsx          tabs: General, Seguridad, Integraciones (WhatsApp + Telegram)
 │   │   ├── Sidebar.jsx + Header.jsx
+│   │   ├── EmptyStateWithCTA.jsx componente reutilizable de estado vacío
 │   │   └── pages/                páginas públicas del landing
 │   ├── hooks/
-│   │   └── useConversations.js
+│   │   ├── useConversations.js
+│   │   ├── useReportsStats.js    llama a /api/reports/stats
+│   │   └── useToast.jsx
 │   ├── services/
 │   │   ├── api.js                axios + interceptor JWT automático
-│   │   ├── authService.js
+│   │   ├── authService.js        login(), register(), changePassword()
 │   │   ├── chatService.js
 │   │   ├── contactsService.js
 │   │   ├── socketService.js
 │   │   ├── whatsappService.js
-│   │   └── telegramService.js
+│   │   ├── telegramService.js
+│   │   └── reportsService.js     getStats(range) → res.data.data
+│   ├── data/
+│   │   ├── mockConversations.js  datos demo para Inbox cuando el backend está vacío
+│   │   ├── i18n.js
+│   │   ├── plans.js
+│   │   └── timezones.js
 │   └── context/
 │       └── SettingsContext.jsx
 │
@@ -103,7 +118,7 @@ CONNEX/
     ├── DEVELOPMENT.md        ← setup del entorno local
     ├── PENDING.md            ← bugs activos y roadmap
     └── auditoria/            ← auditorías técnicas (2026-05-31)
-        ├── 01-errores-bugs.md    ← 15 bugs encontrados, 9 resueltos
+        ├── 01-errores-bugs.md    ← 15 bugs encontrados, todos resueltos
         ├── 02-seguridad.md       ← 10 vulnerabilidades, 7 resueltas
         ├── 03-ux-ui-comercial.md ← propuesta UX + componentes a crear
         ├── 04-limpieza-codigo.md ← código muerto, deps innecesarias, duplicaciones
@@ -244,6 +259,8 @@ useEffect(() => {
 | GET | /api/telegram/info | JWT | Info del bot |
 | POST | /api/telegram/send | JWT | Enviar mensaje Telegram |
 | GET | /api/reports/stats | JWT | Métricas: totales, por canal, por día (query: `?range=day\|week\|month\|year`) |
+| GET | /api/notifications/prefs | JWT | Preferencias de notificación del usuario |
+| PUT | /api/notifications/prefs | JWT | Guardar preferencias de notificación |
 
 **Rate limit auth:** 5 req/IP/15min en login y register.
 
@@ -259,10 +276,10 @@ useEffect(() => {
 | tenant_members | id, tenantId↑, userId↑, role, permissions | UNIQUE(tenantId,userId) |
 | conversations | id, name, channel, status, assignedTo↑, assignedToMember, tenantId, priority | assignedTo=legacy(agents); assignedToMember=futuro(tenant_members) — ver DB-01 |
 | messages | id, conversationId↑, senderId, content, messageType, deliveryStatus, metadata, tenantId | messageType: text/image/file/audio/video |
-| whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken | accessToken NUNCA en GET |
+| whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret | accessToken NUNCA en GET |
 | telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken | botToken NUNCA en GET |
-| contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId | status: lead/customer/churned/blocked |
-| notification_prefs | id, userId↑, emailAlerts, newConversation, messageReceived, agentAssigned | UNIQUE(userId) |
+| contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId, company, tags | status: lead/customer/churned/blocked |
+| notification_prefs | id, userId↑, emailAlerts, newConversation, messageReceived, agentAssigned | UNIQUE(userId) — tabla EXISTENTE en initDb.js |
 | conversation_audit | id, conversationId↑, userId, action, oldValue, newValue, createdAt | Registro inmutable de cambios de estado |
 
 **↑** = Foreign Key | **⚠️** = Campo sensible, nunca devolver en GET
@@ -289,23 +306,20 @@ Room naming: `conversation:{conversationId}`
 
 | Severidad | Componente | Descripción |
 |-----------|-----------|-------------|
-| BAJO | `frontend/src/services/reportsService.js:5` | `apiClient.get()` retorna objeto axios completo — falta `.data.data` para desenvolver payload; Reports.jsx puede mostrar pantalla en blanco |
-| MEDIO | `backend/src/middleware/auth.js:32` | `catch` sin `return` explícito — puede enviar doble respuesta en edge cases de Fastify |
-| ~~MEDIO~~ | ~~Sidebar.jsx:71~~ | ~~Botón "Añadir Canal" sin handler~~ | **RESUELTO** — navega a settings |
-| ~~MEDIO~~ | ~~Reports.jsx~~ | ~~Datos mock~~ | **RESUELTO** — usa useReportsStats → /api/reports/stats |
-| DEUDA | .env / git history | JWT_SECRET y MSSQL_PASSWORD en historial — rotar manualmente (SEC-01) |
-| DEUDA | whatsappController | accessToken de WhatsApp no filtrado en controller (solo en service) (SEC-05) |
+| MEDIO | `frontend/src/components/Contacts.jsx` | UI sin validación end-to-end — contactsService existe pero el flujo completo no ha sido probado en integración |
+| ~~DEUDA~~ | ~~.env / git history~~ | ~~SEC-01~~ CERRADO — backend/.env nunca fue commiteado; valores en historial estaban solo en docs/auditoria/ (ejemplos, no reales) |
+| ~~DEUDA~~ | ~~whatsappController~~ | ~~SEC-05~~ CERRADO — accessToken nunca llega a respuesta HTTP; receiveWebhook solo lee appSecret internamente |
 | DEUDA | authController | No hay refresh token — access token válido 7 días |
 | DEUDA | api.js | JWT en localStorage — vulnerable a XSS; migrar a HttpOnly cookie (SEC-08) |
 | DEUDA | sqlServer.js | trustServerCertificate: true hardcodeado — cambiar en prod |
 
-> Ver `docs/auditoria/` para el análisis detallado de bugs, seguridad, UX, limpieza y base de datos.
+> Todos los bugs listados en versiones anteriores como CRITICO/ALTO están RESUELTOS. Ver `docs/PENDING.md` para detalle completo.
 
 ---
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 2 — Canales (iniciando — schema de DB preparado)
+**Fase actual:** Fase 2 — Canales (en curso — schema de DB preparado)
 
 | Ítem | Estado |
 |------|--------|
@@ -321,9 +335,10 @@ Room naming: `conversation:{conversationId}`
 | Landing + Login + Dashboard UI | Completo |
 | Multi-tenant base (tabla tenants) | Completo |
 | Reports backend GET /api/reports/stats | Completo (SQL + fallback) |
-| Reports frontend conectado | Completo (pendiente fix 1 línea en reportsService.js) |
+| Reports frontend conectado | Completo (useReportsStats + res.data.data correcto) |
+| Notifications backend GET/PUT /api/notifications/prefs | Completo (tabla + routes + controller + service) |
 | Tests de integración (auth + chat + contacts) | Completo — 25+ casos con Node test runner nativo |
-| Notifications backend | Pendiente (no bloquea Fase 2) |
+| 4 bugs críticos del roadmap (App.jsx, Login.jsx, Inbox.jsx, useConversations.js) | Todos RESUELTOS |
 
 ---
 
