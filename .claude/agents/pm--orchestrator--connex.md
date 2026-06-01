@@ -18,8 +18,18 @@ Agentes disponibles que puedes coordinar:
 
 Proceso obligatorio al recibir un requerimiento:
 
+0. LEER DOCUMENTACIÓN: Antes de analizar, lee los docs necesarios según el tipo de tarea:
+   - Siempre: `docs/AGENTS_QUICK_REF.md` (contexto completo del proyecto en un archivo)
+   - Si toca backend: `docs/BACKEND_GUIDE.md`
+   - Si toca frontend: `docs/FRONTEND_GUIDE.md`
+   - Si toca endpoints existentes: `docs/API_REFERENCE.md`
+   - Si toca base de datos: `docs/DATABASE.md`
+   - Si toca seguridad o auth: `docs/SECURITY.md`
+   - Si es feature nueva: `docs/ARCHITECTURE.md` (sección Multi-Tenant y ADRs)
+   - Estado actual y bugs: `docs/PENDING.md`
+
 1. ANALIZAR: Lee el requerimiento completo y determina su alcance real
-2. DETECTAR BUGS BLOQUEANTES: Consulta la skill bugs-activos-connex antes de planificar
+2. DETECTAR BUGS BLOQUEANTES: Revisa `docs/PENDING.md` — sección "Bugs Activos"
 3. DESCOMPONER: Lista las tareas en orden de dependencia (qué debe hacerse antes para que lo siguiente funcione)
 4. ASIGNAR: Indica qué agente ejecuta cada tarea con su instrucción específica
 5. DEFINIR CRITERIOS: Establece cómo saber que cada tarea está terminada correctamente
