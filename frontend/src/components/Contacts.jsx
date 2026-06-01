@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Mail, Phone, Users, Loader, XCircle } from 'lucide-react';
 import { contactsService } from '../services/contactsService';
+import EmptyStateWithCTA from './EmptyStateWithCTA';
+import { MOCK_CONTACTS } from '../data/mockConversations';
 
 const EMPTY_FORM = { name: '', email: '', phone: '', company: '' };
 
@@ -147,6 +149,7 @@ export default function Contacts({ searchTerm = '' }) {
   const [showForm, setShowForm]               = useState(false);
   const [loading, setLoading]                 = useState(true);
   const [error, setError]                     = useState(null);
+  const [isMockData, setIsMockData]           = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -154,9 +157,21 @@ export default function Contacts({ searchTerm = '' }) {
       setLoading(true);
       try {
         const res = await contactsService.getContacts();
-        if (!cancelled) setContacts(res?.items || []);
+        const items = res?.items || [];
+        if (!cancelled) {
+          if (items.length === 0) {
+            setContacts(MOCK_CONTACTS);
+            setIsMockData(true);
+          } else {
+            setContacts(items);
+            setIsMockData(false);
+          }
+        }
       } catch (_err) {
-        if (!cancelled) setError('Error cargando contactos. Verifica tu sesión.');
+        if (!cancelled) {
+          setContacts(MOCK_CONTACTS);
+          setIsMockData(true);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -179,7 +194,13 @@ export default function Contacts({ searchTerm = '' }) {
   const handleContactCreated = (newContact) => {
     setContacts(prev => [newContact, ...prev]);
     setSelectedContact(newContact);
+    setIsMockData(false);
     setShowForm(false);
+  };
+
+  const openNewContactForm = () => {
+    setShowForm(true);
+    setSelectedContact(null);
   };
 
   if (loading) {
@@ -202,17 +223,29 @@ export default function Contacts({ searchTerm = '' }) {
     <div className="flex h-full bg-gray-900">
       <div className="w-96 border-r border-gray-700 flex flex-col">
         <div className="p-4 border-b border-gray-700">
-          <button onClick={() => { setShowForm(true); setSelectedContact(null); }}
+          <button onClick={openNewContactForm}
             className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold transition">
             <Plus size={18} />Nuevo Contacto
           </button>
         </div>
+        {isMockData && (
+          <p className="text-xs text-blue-400/70 px-4 py-2 border-b border-gray-800">
+            Contactos de demostración
+          </p>
+        )}
         <div className="flex-1 overflow-y-auto">
           {filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-3 py-16">
-              <Users size={48} className="opacity-40" />
-              <p>{contacts.length === 0 ? 'Aún no hay contactos' : 'Sin resultados para la búsqueda'}</p>
-            </div>
+            <EmptyStateWithCTA
+              icon={Users}
+              title={contacts.length === 0 ? 'Aún no hay contactos' : 'Sin resultados'}
+              subtitle={
+                contacts.length === 0
+                  ? 'Agrega tu primer contacto para comenzar a gestionarlos desde CONNEX.'
+                  : 'Ningún contacto coincide con tu búsqueda.'
+              }
+              ctaLabel={contacts.length === 0 ? 'Agregar contacto' : undefined}
+              onCTA={contacts.length === 0 ? openNewContactForm : undefined}
+            />
           ) : filtered.map(c => (
             <ContactItem key={c.id} contact={c}
               isSelected={selectedContact?.id === c.id && !showForm}
@@ -226,13 +259,13 @@ export default function Contacts({ searchTerm = '' }) {
       ) : selectedContact ? (
         <ContactDetail contact={selectedContact} />
       ) : (
-        <div className="flex-1 flex items-center justify-center text-gray-400">
-          <div className="text-center">
-            <Users size={48} className="mx-auto mb-4 opacity-40" />
-            <p className="text-lg">Selecciona un contacto</p>
-            <p className="text-sm">o crea uno nuevo</p>
-          </div>
-        </div>
+        <EmptyStateWithCTA
+          icon={Users}
+          title="Selecciona un contacto"
+          subtitle="O crea uno nuevo para gestionar su información y conversaciones."
+          ctaLabel="Nuevo Contacto"
+          onCTA={openNewContactForm}
+        />
       )}
     </div>
   );

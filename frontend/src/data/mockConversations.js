@@ -1,0 +1,201 @@
+// Demo data shown when API returns 0 conversations/contacts.
+// Gives buyers and new users a visual sense of the product in use.
+
+const BASE_DATE = new Date('2026-06-01T09:00:00Z');
+const ago = (minutes) =>
+  new Date(BASE_DATE.getTime() - minutes * 60 * 1000).toISOString();
+
+// Relative timestamp labels for demo display
+const relativeLabel = (minutes) => {
+  if (minutes < 60) return `hace ${minutes} min`;
+  if (minutes < 1440) return `hace ${Math.floor(minutes / 60)} h`;
+  if (minutes < 2880) return 'ayer';
+  return `hace ${Math.floor(minutes / 1440)} días`;
+};
+
+export const MOCK_CONVERSATIONS = [
+  {
+    id: 'mock-conv-001',
+    name: 'María García',
+    contactName: 'María García',
+    contactAvatar: 'MG',
+    channel: 'whatsapp',
+    status: 'open',
+    priority: 'urgent',
+    agentName: 'Carlos López',
+    unread: 3,
+    timestamp: relativeLabel(44),
+    participantId: '+573001234567',
+    lastMessage: '¿Cuándo llega mi pedido #1234? Ya lleva 5 días de retraso.',
+    createdAt: ago(44),
+    messages: [
+      { id: 'mock-msg-001a', senderId: 'client', content: 'Hola, buenos días', createdAt: ago(46) },
+      { id: 'mock-msg-001b', senderId: 'agent', content: 'Hola María, ¿en qué te puedo ayudar?', createdAt: ago(45) },
+      { id: 'mock-msg-001c', senderId: 'client', content: '¿Cuándo llega mi pedido #1234? Ya lleva 5 días de retraso.', createdAt: ago(44) },
+    ],
+  },
+  {
+    id: 'mock-conv-002',
+    name: 'Carlos Rodríguez',
+    contactName: 'Carlos Rodríguez',
+    contactAvatar: 'CR',
+    channel: 'telegram',
+    status: 'open',
+    priority: 'normal',
+    agentName: 'Ana Torres',
+    unread: 1,
+    timestamp: relativeLabel(115),
+    participantId: '123456789',
+    lastMessage: 'Necesito ayuda con la factura del mes pasado, tiene un cobro extra.',
+    createdAt: ago(115),
+    messages: [
+      { id: 'mock-msg-002a', senderId: 'client', content: 'Necesito ayuda con la factura del mes pasado, tiene un cobro extra.', createdAt: ago(120) },
+      { id: 'mock-msg-002b', senderId: 'agent', content: '¡Claro! Déjame revisar tu cuenta.', createdAt: ago(115) },
+    ],
+  },
+  {
+    id: 'mock-conv-003',
+    name: 'Ana Martínez',
+    contactName: 'Ana Martínez',
+    contactAvatar: 'AM',
+    channel: 'whatsapp',
+    status: 'pending',
+    priority: 'normal',
+    agentName: 'Sin asignar',
+    unread: 0,
+    timestamp: relativeLabel(240),
+    participantId: '+573109876543',
+    lastMessage: 'Perfecto, espero tu respuesta sobre los envíos a Cali.',
+    createdAt: ago(240),
+    messages: [
+      { id: 'mock-msg-003a', senderId: 'client', content: '¿Hacen envíos a Cali?', createdAt: ago(250) },
+      { id: 'mock-msg-003b', senderId: 'agent', content: 'Sí, hacemos envíos a toda Colombia. El costo depende del peso.', createdAt: ago(245) },
+      { id: 'mock-msg-003c', senderId: 'client', content: 'Perfecto, espero tu respuesta sobre los envíos a Cali.', createdAt: ago(240) },
+    ],
+  },
+  {
+    id: 'mock-conv-004',
+    name: 'Juan Pérez',
+    contactName: 'Juan Pérez',
+    contactAvatar: 'JP',
+    channel: 'web',
+    status: 'open',
+    priority: 'urgent',
+    agentName: 'Sin asignar',
+    unread: 1,
+    timestamp: relativeLabel(30),
+    participantId: null,
+    lastMessage: 'El producto llegó con daños visibles en la caja, necesito reportarlo urgente.',
+    createdAt: ago(30),
+    messages: [
+      { id: 'mock-msg-004a', senderId: 'client', content: 'El producto llegó con daños visibles en la caja, necesito reportarlo urgente.', createdAt: ago(30) },
+    ],
+  },
+  {
+    id: 'mock-conv-005',
+    name: 'Laura Torres',
+    contactName: 'Laura Torres',
+    contactAvatar: 'LT',
+    channel: 'telegram',
+    status: 'closed',
+    priority: 'normal',
+    agentName: 'Carlos López',
+    unread: 0,
+    timestamp: relativeLabel(1440),
+    participantId: '987654321',
+    lastMessage: 'Muchas gracias por la ayuda, quedó resuelto.',
+    createdAt: ago(1440),
+    messages: [
+      { id: 'mock-msg-005a', senderId: 'client', content: '¿Cómo cambio mi contraseña?', createdAt: ago(1450) },
+      { id: 'mock-msg-005b', senderId: 'agent', content: 'Ve a Configuración → Seguridad y haz clic en "Cambiar contraseña".', createdAt: ago(1445) },
+      { id: 'mock-msg-005c', senderId: 'client', content: 'Muchas gracias por la ayuda, quedó resuelto.', createdAt: ago(1440) },
+    ],
+  },
+  {
+    id: 'mock-conv-006',
+    name: 'Roberto Silva',
+    contactName: 'Roberto Silva',
+    contactAvatar: 'RS',
+    channel: 'whatsapp',
+    status: 'open',
+    priority: 'normal',
+    agentName: 'Ana Torres',
+    unread: 2,
+    timestamp: relativeLabel(60),
+    participantId: '+573205557890',
+    lastMessage: 'Quiero cancelar mi suscripción, no estoy satisfecho con el servicio.',
+    createdAt: ago(60),
+    messages: [
+      { id: 'mock-msg-006a', senderId: 'client', content: 'Buenas tardes', createdAt: ago(62) },
+      { id: 'mock-msg-006b', senderId: 'agent', content: 'Buenas tardes, bienvenido a CONNEX. ¿En qué puedo ayudarte?', createdAt: ago(61) },
+      { id: 'mock-msg-006c', senderId: 'client', content: 'Quiero cancelar mi suscripción, no estoy satisfecho con el servicio.', createdAt: ago(60) },
+    ],
+  },
+  {
+    id: 'mock-conv-007',
+    name: 'Diana Vásquez',
+    contactName: 'Diana Vásquez',
+    contactAvatar: 'DV',
+    channel: 'web',
+    status: 'pending',
+    priority: 'normal',
+    agentName: 'Carlos López',
+    unread: 0,
+    timestamp: relativeLabel(360),
+    participantId: null,
+    lastMessage: '¿Tienen plan para empresas pequeñas con menos de 5 agentes?',
+    createdAt: ago(360),
+    messages: [
+      { id: 'mock-msg-007a', senderId: 'client', content: '¿Tienen plan para empresas pequeñas con menos de 5 agentes?', createdAt: ago(365) },
+      { id: 'mock-msg-007b', senderId: 'agent', content: 'Hola Diana, sí tenemos planes adaptados. ¿Cuántos agentes necesitas?', createdAt: ago(360) },
+    ],
+  },
+  {
+    id: 'mock-conv-008',
+    name: 'Felipe Castro',
+    contactName: 'Felipe Castro',
+    contactAvatar: 'FC',
+    channel: 'telegram',
+    status: 'open',
+    priority: 'urgent',
+    agentName: 'Sin asignar',
+    unread: 1,
+    timestamp: relativeLabel(15),
+    participantId: '555444333',
+    lastMessage: 'El sistema no me deja acceder a mi cuenta desde hace 2 horas.',
+    createdAt: ago(15),
+    messages: [
+      { id: 'mock-msg-008a', senderId: 'client', content: 'El sistema no me deja acceder a mi cuenta desde hace 2 horas.', createdAt: ago(15) },
+    ],
+  },
+];
+
+export const MOCK_CONTACTS = [
+  {
+    id: 'mock-contact-001',
+    name: 'María García',
+    email: 'maria.garcia@empresa.com.co',
+    phone: '+57 300 123 4567',
+    company: 'Distribuidora García S.A.S.',
+    status: 'customer',
+    createdAt: ago(10080),
+  },
+  {
+    id: 'mock-contact-002',
+    name: 'Carlos Rodríguez',
+    email: 'carlos.r@techco.co',
+    phone: '+57 310 987 6543',
+    company: 'TechCo Colombia',
+    status: 'lead',
+    createdAt: ago(5040),
+  },
+  {
+    id: 'mock-contact-003',
+    name: 'Diana Vásquez',
+    email: 'diana.vasquez@gmail.com',
+    phone: '+57 315 222 3344',
+    company: null,
+    status: 'customer',
+    createdAt: ago(2880),
+  },
+];

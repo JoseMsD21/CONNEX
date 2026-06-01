@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, Send } from 'lucide-react';
+import { MessageCircle, Send, Zap } from 'lucide-react';
 import { chatService } from '../services/chatService';
 import { socketService } from '../services/socketService';
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
 import { useSettings } from '../context/SettingsContext';
+import EmptyStateWithCTA from './EmptyStateWithCTA';
+import { MOCK_CONVERSATIONS } from '../data/mockConversations';
 
 // Channel display metadata
 const CHANNEL_META = {
@@ -25,11 +27,23 @@ const dispatchSendMessage = (conversation, content) => {
   return chatService.sendMessage(conversationId, { senderId: 'agent', content });
 };
 
-export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
+function DemoBanner({ onDismiss }) {
+  return (
+    <div className="flex items-center gap-3 px-4 py-2.5 bg-blue-900/30 border-b border-blue-700/40 text-blue-300 text-xs">
+      <Zap size={14} className="shrink-0 text-blue-400" />
+      <span className="flex-1">Vista de demostración — conecta un canal real en <strong>Configuración → Integraciones</strong> para ver conversaciones reales.</span>
+      <button onClick={onDismiss} className="text-blue-400 hover:text-white transition text-xs shrink-0">✕</button>
+    </div>
+  );
+}
+
+export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigateToSettings }) {
   const { t, formatTime } = useSettings();
   const [selectedConversation, setSelectedConversation] = useState(null);
   const [messageText, setMessageText] = useState('');
   const [conversations, setConversations] = useState([]);
+  const [isMockData, setIsMockData] = useState(false);
+  const [showDemoBanner, setShowDemoBanner] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const messagesEndRef = useRef(null);
@@ -47,10 +61,17 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
     try {
       const res = await chatService.getConversations();
       const items = res?.data?.items || res?.items || [];
-      setConversations(items);
+      if (items.length === 0) {
+        setConversations(MOCK_CONVERSATIONS);
+        setIsMockData(true);
+      } else {
+        setConversations(items);
+        setIsMockData(false);
+      }
     } catch (err) {
       console.error('Error loading conversations:', err);
-      setError('Error cargando conversaciones');
+      setConversations(MOCK_CONVERSATIONS);
+      setIsMockData(true);
     } finally {
       setLoading(false);
     }
@@ -115,122 +136,135 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
   }
 
   return (
-    <div className="flex h-full bg-gray-900">
-      {/* Conversation list */}
-      <div className="w-96 border-r border-gray-700 overflow-y-auto">
-        {filteredConversations.length === 0 ? (
-          <div className="flex items-center justify-center h-full text-gray-400">
-            <div className="text-center">
-              <MessageCircle size={48} className="mx-auto mb-4 opacity-50" />
-              <p className="text-lg">{t('inbox.empty')}</p>
-              <p className="text-sm">{t('inbox.emptyDesc')}</p>
+    <div className="flex flex-col h-full bg-gray-900">
+      {isMockData && showDemoBanner && (
+        <DemoBanner onDismiss={() => setShowDemoBanner(false)} />
+      )}
+
+      <div className="flex flex-1 min-h-0">
+        {/* Conversation list */}
+        <div className="w-96 border-r border-gray-700 overflow-y-auto">
+          {filteredConversations.length === 0 ? (
+            <EmptyStateWithCTA
+              icon={MessageCircle}
+              title={t('inbox.empty')}
+              subtitle={t('inbox.emptyDesc')}
+              ctaLabel="Conectar un canal"
+              onCTA={onNavigateToSettings}
+            />
+          ) : (
+            filteredConversations.map((conv) => {
+              const meta = getChannelMeta(conv.channel);
+              return (
+                <div
+                  key={conv.id}
+                  onClick={() => setSelectedConversation(conv)}
+                  className={`p-4 border-b border-gray-800 cursor-pointer transition ${
+                    selectedConversation?.id === conv.id ? 'bg-gray-800' : 'hover:bg-gray-800/50'
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="relative shrink-0">
+                      <div className="w-11 h-11 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
+                        {(conv.name || 'U').charAt(0).toUpperCase()}
+                      </div>
+                      <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-900 ${meta.dot}`} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-semibold text-white truncate">{conv.name || 'Sin nombre'}</h3>
+                        <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${meta.color}`}>
+                          {meta.label}
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-400 truncate mt-0.5">{conv.lastMessage || 'Sin mensajes'}</p>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Conversation detail */}
+        {selectedConversation ? (
+          <div className="flex-1 flex flex-col bg-gray-800">
+            <div className="p-4 border-b border-gray-700 flex items-center gap-3">
+              <div className="relative">
+                <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
+                  {(selectedConversation.name || 'U').charAt(0).toUpperCase()}
+                </div>
+                <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-800 ${getChannelMeta(selectedConversation.channel).dot}`} />
+              </div>
+              <div>
+                <h2 className="text-white font-semibold">{selectedConversation.name}</h2>
+                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${getChannelMeta(selectedConversation.channel).color}`}>
+                  {getChannelMeta(selectedConversation.channel).label}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {selectedConversation.messages?.length > 0 ? (
+                selectedConversation.messages.map((msg) => (
+                  <div key={msg.id} className={`flex ${msg.senderId === 'agent' ? 'justify-end' : 'justify-start'}`}>
+                    <div className={`rounded-2xl px-4 py-2 max-w-xs shadow-sm ${
+                      msg.senderId === 'agent'
+                        ? 'bg-blue-600 text-white rounded-br-sm'
+                        : 'bg-gray-700 text-gray-100 rounded-bl-sm'
+                    }`}>
+                      <p className="text-sm">{msg.content}</p>
+                      <p className="text-xs mt-1 opacity-60 text-right">
+                        {formatTime(msg.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="flex items-center justify-center h-full text-gray-500">
+                  <p>{t('inbox.noMessages')}</p>
+                </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+
+            <div className="p-4 border-t border-gray-700">
+              {isMockData && (
+                <p className="text-xs text-blue-400/70 mb-2">Conversación de demostración — conecta un canal real para responder.</p>
+              )}
+              {error && <p className="text-red-400 text-sm mb-2">{error}</p>}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={messageText}
+                  onChange={(e) => setMessageText(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && !isMockData && handleSendMessage()}
+                  placeholder={
+                    isMockData
+                      ? 'Conecta un canal para responder...'
+                      : `${t('inbox.replyVia')} ${getChannelMeta(selectedConversation.channel).label}...`
+                  }
+                  disabled={isMockData}
+                  className="flex-1 bg-gray-700 text-white placeholder-gray-500 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                />
+                <button
+                  onClick={handleSendMessage}
+                  disabled={!messageText.trim() || isMockData}
+                  className="bg-blue-600 hover:bg-blue-500 disabled:bg-gray-600 text-white rounded-xl px-4 py-2.5 transition"
+                >
+                  <Send size={18} />
+                </button>
+              </div>
             </div>
           </div>
         ) : (
-          filteredConversations.map((conv) => {
-            const meta = getChannelMeta(conv.channel);
-            return (
-              <div
-                key={conv.id}
-                onClick={() => setSelectedConversation(conv)}
-                className={`p-4 border-b border-gray-800 cursor-pointer transition ${
-                  selectedConversation?.id === conv.id ? 'bg-gray-800' : 'hover:bg-gray-800/50'
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <div className="relative shrink-0">
-                    <div className="w-11 h-11 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
-                      {(conv.name || 'U').charAt(0).toUpperCase()}
-                    </div>
-                    <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-900 ${meta.dot}`} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="font-semibold text-white truncate">{conv.name || 'Sin nombre'}</h3>
-                      <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${meta.color}`}>
-                        {meta.label}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-400 truncate mt-0.5">{conv.lastMessage || 'Sin mensajes'}</p>
-                  </div>
-                </div>
-              </div>
-            );
-          })
+          <EmptyStateWithCTA
+            icon={MessageCircle}
+            title={t('inbox.select')}
+            subtitle="Haz clic en una conversación de la lista para responder."
+          />
         )}
       </div>
-
-      {/* Conversation detail */}
-      {selectedConversation ? (
-        <div className="flex-1 flex flex-col bg-gray-800">
-          <div className="p-4 border-b border-gray-700 flex items-center gap-3">
-            <div className="relative">
-              <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
-                {(selectedConversation.name || 'U').charAt(0).toUpperCase()}
-              </div>
-              <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-800 ${getChannelMeta(selectedConversation.channel).dot}`} />
-            </div>
-            <div>
-              <h2 className="text-white font-semibold">{selectedConversation.name}</h2>
-              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${getChannelMeta(selectedConversation.channel).color}`}>
-                {getChannelMeta(selectedConversation.channel).label}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {selectedConversation.messages?.length > 0 ? (
-              selectedConversation.messages.map((msg) => (
-                <div key={msg.id} className={`flex ${msg.senderId === 'agent' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`rounded-2xl px-4 py-2 max-w-xs shadow-sm ${
-                    msg.senderId === 'agent'
-                      ? 'bg-blue-600 text-white rounded-br-sm'
-                      : 'bg-gray-700 text-gray-100 rounded-bl-sm'
-                  }`}>
-                    <p className="text-sm">{msg.content}</p>
-                    <p className="text-xs mt-1 opacity-60 text-right">
-                      {formatTime(msg.createdAt)}
-                    </p>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="flex items-center justify-center h-full text-gray-500">
-                <p>{t('inbox.noMessages')}</p>
-              </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
-
-          <div className="p-4 border-t border-gray-700">
-            {error && <p className="text-red-400 text-sm mb-2">{error}</p>}
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={messageText}
-                onChange={(e) => setMessageText(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSendMessage()}
-                placeholder={`${t('inbox.replyVia')} ${getChannelMeta(selectedConversation.channel).label}...`}
-                className="flex-1 bg-gray-700 text-white placeholder-gray-400 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm"
-              />
-              <button
-                onClick={handleSendMessage}
-                disabled={!messageText.trim()}
-                className="bg-blue-600 hover:bg-blue-500 disabled:bg-gray-600 text-white rounded-xl px-4 py-2.5 transition"
-              >
-                <Send size={18} />
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 flex items-center justify-center text-gray-400">
-          <div className="text-center">
-            <MessageCircle size={48} className="mx-auto mb-4 opacity-50" />
-            <p className="text-lg">{t('inbox.select')}</p>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
