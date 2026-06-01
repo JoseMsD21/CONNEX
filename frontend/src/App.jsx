@@ -67,7 +67,7 @@ function AppRoutes() {
       <div className="flex h-screen bg-gray-900 text-white">
         <Sidebar setCurrentView={setCurrentView} currentView={currentView} onLogout={handleLogout} />
         <main className="flex-grow overflow-hidden">
-          <Dashboard currentView={currentView} setCurrentView={setCurrentView} />
+          <Dashboard currentView={currentView} setCurrentView={setCurrentView} onLogout={handleLogout} />
         </main>
       </div>
     );

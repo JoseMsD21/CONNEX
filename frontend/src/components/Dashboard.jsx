@@ -6,9 +6,11 @@ import Reports from './Reports';
 import Header from './Header';
 import WhatsAppSetup from './WhatsAppSetup';
 
-export default function Dashboard({ currentView = 'inbox', setCurrentView }) {
+export default function Dashboard({ currentView = 'inbox', setCurrentView, onLogout }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
+
+  const handleSettings = () => setCurrentView?.('settings');
 
   const renderView = () => {
     switch (currentView) {
@@ -29,12 +31,14 @@ export default function Dashboard({ currentView = 'inbox', setCurrentView }) {
 
   return (
     <div className="flex flex-col h-full">
-      <Header 
+      <Header
         currentView={currentView}
         searchTerm={searchTerm}
         setSearchTerm={setSearchTerm}
         filterStatus={filterStatus}
         setFilterStatus={setFilterStatus}
+        onLogout={onLogout}
+        onSettings={handleSettings}
       />
       <div className="flex-1 overflow-auto">
         {renderView()}
