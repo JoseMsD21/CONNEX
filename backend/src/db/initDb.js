@@ -6,10 +6,17 @@ async function createDatabaseIfNotExists() {
     const masterConfig = { ...config, database: 'master' };
     const masterPool = await mssql.connect(masterConfig);
     const dbName = process.env.MSSQL_DATABASE || 'connex_dev';
-    
-    // Check if database exists and create if it doesn't
-    const checkDb = `SELECT * FROM sys.databases WHERE name = '${dbName}'`;
-    const result = await masterPool.request().query(checkDb);
+
+    // Reject names with special characters to prevent SQL injection via bracket escaping
+    const DB_NAME_PATTERN = /^[a-zA-Z0-9_]+$/;
+    if (!DB_NAME_PATTERN.test(dbName)) {
+      throw new Error(`Invalid MSSQL_DATABASE value: "${dbName}". Only alphanumeric characters and underscores are allowed.`);
+    }
+
+    // Parameterized query — prevents SQL injection via MSSQL_DATABASE env var
+    const result = await masterPool.request()
+      .input('dbName', mssql.NVarChar(128), dbName)
+      .query('SELECT name FROM sys.databases WHERE name = @dbName');
     
     if (result.recordset.length === 0) {
       console.log(`Creating database: ${dbName}`);
