@@ -169,12 +169,29 @@ const extractWebhookPayload = (webhookBody) => {
   };
 };
 
+const updateLastMessageAt = async () => {
+  const now = new Date().toISOString();
+  channelConfigMemory.lastMessageAt = now;
+  channelConfigMemory.lastError = null;
+
+  if (!db.isConfigured) return;
+  try {
+    const pool = await db.connect();
+    await pool.request()
+      .input('lastMessageAt', db.mssql.DateTime2, new Date(now))
+      .query(`UPDATE dbo.whatsapp_channels SET lastMessageAt = @lastMessageAt, lastError = NULL WHERE id = 'default'`);
+  } catch (err) {
+    console.warn('DB updateLastMessageAt (whatsapp) failed:', err.message);
+  }
+};
+
 const processIncomingWebhook = async (webhookBody) => {
   const payload = extractWebhookPayload(webhookBody);
   if (!payload) return null;
   const { fromPhone, textContent, contactName } = payload;
   const conversation = await findOrCreateConversationByParticipant(fromPhone, contactName, 'whatsapp');
   const message = await chatService.addMessage(conversation.id, { senderId: fromPhone, content: textContent });
+  await updateLastMessageAt();
   return { conversation, message };
 };
 

@@ -178,12 +178,29 @@ const extractWebhookPayload = (updateBody) => {
   };
 };
 
+const updateLastMessageAt = async () => {
+  const now = new Date().toISOString();
+  channelConfigMemory.lastMessageAt = now;
+  channelConfigMemory.lastError = null;
+
+  if (!db.isConfigured) return;
+  try {
+    const pool = await db.connect();
+    await pool.request()
+      .input('lastMessageAt', db.mssql.DateTime2, new Date(now))
+      .query(`UPDATE dbo.telegram_channels SET lastMessageAt = @lastMessageAt, lastError = NULL WHERE id = 'default'`);
+  } catch (err) {
+    console.warn('DB updateLastMessageAt (telegram) failed:', err.message);
+  }
+};
+
 const processIncomingWebhook = async (updateBody) => {
   const payload = extractWebhookPayload(updateBody);
   if (!payload) return null;
   const { chatId, text, contactName } = payload;
   const conversation = await findOrCreateConversationByParticipant(chatId, contactName, 'telegram');
   const message = await chatService.addMessage(conversation.id, { senderId: chatId, content: text });
+  await updateLastMessageAt();
   return { conversation, message };
 };
 

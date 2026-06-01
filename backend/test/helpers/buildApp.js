@@ -22,6 +22,7 @@ async function buildApp() {
   const authRoutes     = require('../../src/routes/authRoutes');
   const chatRoutes     = require('../../src/routes/chatRoutes');
   const contactsRoutes = require('../../src/routes/contactsRoutes');
+  const channelsRoutes = require('../../src/routes/channelsRoutes');
   const errorHandler   = require('../../src/middleware/errorHandler');
   const { inMemoryUsers } = require('../../src/controllers/authController');
 
@@ -31,6 +32,7 @@ async function buildApp() {
   app.register(authRoutes,     { prefix: '/api/auth' });
   app.register(chatRoutes,     { prefix: '/api/chat' });
   app.register(contactsRoutes, { prefix: '/api/contacts' });
+  app.register(channelsRoutes, { prefix: '/api/channels' });
 
   app.get('/api/health', async () => ({
     status: 'OK',

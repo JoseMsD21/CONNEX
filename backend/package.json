@@ -8,7 +8,7 @@
     "dev": "nodemon src/index.js",
     "seed": "node src/db/seed.js",
     "db:init": "node src/db/initDb.js",
-    "test": "node --test test/auth.test.js test/chat.test.js test/contacts.test.js"
+    "test": "node --test test/auth.test.js test/chat.test.js test/contacts.test.js test/channels.test.js"
   },
   "dependencies": {
     "@fastify/cors": "^8.0.0",

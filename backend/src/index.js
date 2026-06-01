@@ -28,6 +28,7 @@ const whatsappRoutes = require('./routes/whatsappRoutes');
 const telegramRoutes = require('./routes/telegramRoutes');
 const reportsRoutes = require('./routes/reportsRoutes');
 const notificationsRoutes = require('./routes/notificationsRoutes');
+const channelsRoutes = require('./routes/channelsRoutes');
 fastify.register(authRoutes,          { prefix: '/api/auth' });
 fastify.register(chatRoutes,          { prefix: '/api/chat' });
 fastify.register(contactsRoutes,      { prefix: '/api/contacts' });
@@ -35,6 +36,7 @@ fastify.register(whatsappRoutes,      { prefix: '/api/whatsapp' });
 fastify.register(telegramRoutes,      { prefix: '/api/telegram' });
 fastify.register(reportsRoutes,       { prefix: '/api/reports' });
 fastify.register(notificationsRoutes, { prefix: '/api/notifications' });
+fastify.register(channelsRoutes,      { prefix: '/api/channels' });
 
 // Health check route
 fastify.get('/api/health', async (request, reply) => {
