@@ -24,15 +24,21 @@ if (rawServer.includes('\\') && !explicitInstance) {
   instanceName = parts[1];
 }
 
+// When MSSQL_TRUSTED_CONNECTION=true, use Windows Authentication (no user/password needed).
+// This uses the Windows account running the Node.js process, eliminating the need
+// to create a SQL Server login or store credentials in .env.
+const trustedConnection = process.env.MSSQL_TRUSTED_CONNECTION === 'true';
+
 const config = {
-  user: process.env.MSSQL_USER || 'sa',
-  password: process.env.MSSQL_PASSWORD || '',
+  ...(trustedConnection ? {} : { user: process.env.MSSQL_USER || 'sa' }),
+  ...(trustedConnection ? {} : { password: process.env.MSSQL_PASSWORD || '' }),
   server: serverHost,
   database: process.env.MSSQL_DATABASE || 'connex_dev',
   options: {
     encrypt: false,
     trustServerCertificate: true,
     ...(instanceName ? { instanceName } : {}),
+    ...(trustedConnection ? { trustedConnection: true } : {}),
   },
   pool: {
     max: parseInt(process.env.MSSQL_POOL_MAX || '10', 10),
@@ -48,7 +54,12 @@ if (!instanceName && process.env.MSSQL_PORT) {
 }
 
 let pool = null;
-const isConfigured = hasMssql && !!(process.env.MSSQL_SERVER || process.env.MSSQL_DATABASE || process.env.MSSQL_USER);
+const isConfigured = hasMssql && !!(
+  process.env.MSSQL_SERVER ||
+  process.env.MSSQL_DATABASE ||
+  process.env.MSSQL_USER ||
+  trustedConnection
+);
 
 async function connect() {
   if (!hasMssql) {

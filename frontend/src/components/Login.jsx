@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { MessageCircle, Mail, Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import { MessageCircle, Mail, Lock, Eye, EyeOff, ArrowLeft, AlertTriangle, Clock } from 'lucide-react';
 import authService from '../services/authService';
 import { useToast } from '../hooks/useToast';
+
+const MAX_LOGIN_ATTEMPTS = 5;
+const RATE_LIMIT_WINDOW_MINUTES = 15;
 
 export default function Login({ setIsAuthenticated, onBack }) {
   const [email, setEmail] = useState('');
@@ -11,6 +14,9 @@ export default function Login({ setIsAuthenticated, onBack }) {
   const [companyName, setCompanyName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [blockedUntil, setBlockedUntil] = useState(null);
+  const [secondsRemaining, setSecondsRemaining] = useState(0);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -20,6 +26,25 @@ export default function Login({ setIsAuthenticated, onBack }) {
       toast.warning(flash);
     }
   }, []);
+
+  // Countdown timer when blocked
+  useEffect(() => {
+    if (!blockedUntil) return;
+    const tick = () => {
+      const diff = Math.max(0, Math.ceil((blockedUntil - Date.now()) / 1000));
+      setSecondsRemaining(diff);
+      if (diff === 0) setBlockedUntil(null);
+    };
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [blockedUntil]);
+
+  const formatWaitTime = (secs) => {
+    const mins = Math.floor(secs / 60);
+    const s = secs % 60;
+    return mins > 0 ? `${mins} min ${s} seg` : `${secs} seg`;
+  };
 
   const isValidEmail = (emailStr) => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -50,9 +75,8 @@ export default function Login({ setIsAuthenticated, onBack }) {
     e.preventDefault();
     setError(null);
 
-    if (!validateInputs()) {
-      return;
-    }
+    if (blockedUntil) return;
+    if (!validateInputs()) return;
 
     setLoading(true);
     try {
@@ -67,22 +91,30 @@ export default function Login({ setIsAuthenticated, onBack }) {
         setError('Error al guardar la sesión. Intenta de nuevo.');
         return;
       }
-
       setIsAuthenticated(true);
     } catch (err) {
-      console.error('Auth error:', err);
-      const message = err.response?.data?.message || 'Credenciales inválidas. Intenta de nuevo.';
+      if (err.isRateLimited) {
+        const until = Date.now() + err.waitSeconds * 1000;
+        setBlockedUntil(until);
+        setFailedAttempts(MAX_LOGIN_ATTEMPTS);
+        return;
+      }
+      const newAttempts = failedAttempts + 1;
+      setFailedAttempts(newAttempts);
+      const message = err.response?.data?.error || err.response?.data?.message || 'Credenciales inválidas. Intenta de nuevo.';
       setError(message);
     } finally {
       setLoading(false);
     }
   };
 
+  const isBlocked = !!blockedUntil;
+  const attemptsLeft = MAX_LOGIN_ATTEMPTS - failedAttempts;
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center px-4">
       <div className="w-full max-w-md">
 
-        {/* Back link */}
         {onBack && (
           <button
             type="button"
@@ -94,7 +126,6 @@ export default function Login({ setIsAuthenticated, onBack }) {
           </button>
         )}
 
-        {/* Logo */}
         <div className="flex items-center justify-center gap-3 mb-8">
           <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
             <MessageCircle size={28} className="text-white" />
@@ -102,7 +133,6 @@ export default function Login({ setIsAuthenticated, onBack }) {
           <span className="text-3xl font-bold bg-gradient-to-r from-blue-400 to-blue-600 bg-clip-text text-transparent">CONNEX</span>
         </div>
 
-        {/* Card */}
         <div className="bg-gray-800 border border-gray-700 rounded-2xl p-8 shadow-2xl">
           <h1 className="text-2xl font-bold text-white mb-2 text-center">
             {isSignup ? 'Crear Cuenta' : 'Bienvenido'}
@@ -111,7 +141,41 @@ export default function Login({ setIsAuthenticated, onBack }) {
             {isSignup ? 'Únete a CONNEX hoy' : 'Inicia sesión en tu cuenta'}
           </p>
 
-          {error && (
+          {/* Blocked state — shown when rate limit is hit */}
+          {isBlocked && (
+            <div className="mb-5 p-4 bg-red-900/30 border border-red-700 rounded-lg">
+              <div className="flex items-center gap-2 mb-2">
+                <Clock size={16} className="text-red-400 flex-shrink-0" />
+                <p className="text-red-400 text-sm font-semibold">Acceso temporalmente bloqueado</p>
+              </div>
+              <p className="text-red-300 text-sm">
+                Demasiados intentos fallidos. Podrás volver a intentarlo en{' '}
+                <span className="font-bold text-red-200">{formatWaitTime(secondsRemaining)}</span>.
+              </p>
+              <div className="mt-3 pt-3 border-t border-red-800">
+                <p className="text-gray-400 text-sm">
+                  ¿No recuerdas tu contraseña?{' '}
+                  <a href="#" className="text-blue-400 hover:text-blue-300 font-semibold transition">
+                    Haz clic aquí para restablecerla
+                  </a>
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Remaining attempts warning */}
+          {!isSignup && !isBlocked && failedAttempts > 0 && attemptsLeft > 0 && (
+            <div className="mb-4 p-3 bg-yellow-900/30 border border-yellow-700 rounded-lg flex items-start gap-2">
+              <AlertTriangle size={16} className="text-yellow-400 flex-shrink-0 mt-0.5" />
+              <p className="text-yellow-300 text-sm">
+                Intento <span className="font-semibold">{failedAttempts}</span> de <span className="font-semibold">{MAX_LOGIN_ATTEMPTS}</span>.
+                {' '}Tras {MAX_LOGIN_ATTEMPTS} intentos fallidos tu acceso se bloqueará por {RATE_LIMIT_WINDOW_MINUTES} minutos.
+              </p>
+            </div>
+          )}
+
+          {/* Regular error */}
+          {error && !isBlocked && (
             <div className="mb-4 p-3 bg-red-900/30 border border-red-700 rounded-lg">
               <p className="text-red-400 text-sm">{error}</p>
             </div>
@@ -141,7 +205,8 @@ export default function Login({ setIsAuthenticated, onBack }) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="tu@correo.com"
-                  className="w-full pl-10 pr-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 transition"
+                  disabled={isBlocked}
+                  className="w-full pl-10 pr-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed"
                   required
                 />
               </div>
@@ -156,7 +221,8 @@ export default function Login({ setIsAuthenticated, onBack }) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-10 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 transition"
+                  disabled={isBlocked}
+                  className="w-full pl-10 pr-10 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed"
                   required
                 />
                 <button
@@ -183,16 +249,17 @@ export default function Login({ setIsAuthenticated, onBack }) {
 
             <button
               type="submit"
-              disabled={loading}
-              className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold transition mt-6"
+              disabled={loading || isBlocked}
+              className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:cursor-not-allowed rounded-lg text-white font-semibold transition mt-6"
             >
-              {loading
-                ? (isSignup ? 'Creando cuenta...' : 'Iniciando sesión...')
-                : (isSignup ? 'Crear Cuenta' : 'Inicia Sesión')}
+              {isBlocked
+                ? `Bloqueado — espera ${formatWaitTime(secondsRemaining)}`
+                : loading
+                  ? (isSignup ? 'Creando cuenta...' : 'Iniciando sesión...')
+                  : (isSignup ? 'Crear Cuenta' : 'Inicia Sesión')}
             </button>
           </form>
 
-          {/* Divider */}
           <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-gray-700"></div>
@@ -202,7 +269,6 @@ export default function Login({ setIsAuthenticated, onBack }) {
             </div>
           </div>
 
-          {/* Social Buttons */}
           <div className="flex gap-3 mb-6">
             <button type="button" className="flex-1 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm font-semibold transition">
               Google
@@ -212,7 +278,6 @@ export default function Login({ setIsAuthenticated, onBack }) {
             </button>
           </div>
 
-          {/* Toggle login/signup */}
           <div className="text-center text-gray-400 text-sm">
             {isSignup ? '¿Ya tienes cuenta?' : '¿No tienes cuenta?'}{' '}
             <button
@@ -228,7 +293,6 @@ export default function Login({ setIsAuthenticated, onBack }) {
           </div>
         </div>
 
-        {/* Footer */}
         <p className="text-center text-gray-500 text-xs mt-6">
           Al continuar, aceptas nuestros{' '}
           <a href="#" className="text-blue-400 hover:text-blue-300">

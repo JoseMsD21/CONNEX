@@ -14,6 +14,15 @@ const apiClient = axios.create({
 apiClient.interceptors.response.use(
   (response) => response.data,
   (error) => {
+    if (error.response?.status === 429) {
+      const retryAfterHeader = error.response.headers?.['retry-after'];
+      const waitSeconds = retryAfterHeader ? parseInt(retryAfterHeader, 10) : 900;
+      const rateLimitErr = new Error('RATE_LIMITED');
+      rateLimitErr.isRateLimited = true;
+      rateLimitErr.waitSeconds = waitSeconds;
+      throw rateLimitErr;
+    }
+
     const requestUrl = error.config?.url || '';
     const isAuthEndpoint = requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
 

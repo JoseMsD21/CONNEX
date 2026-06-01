@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 — Migraciones DB sprint: conversation_audit + assignedToMember agregados a initDb.js. Índices IX_Conversations_Tenant e IX_Messages_Tenant y columnas messageType/deliveryStatus/metadata confirmados como ya existentes. Fase 1 CERRADA. Inicio Fase 2.
+> Última actualización: 2026-06-01 — Fix login: SEED_ADMIN_PASSWORD y todas las seed passwords agregadas al .env. Backend reiniciado. Login admin@connex.io verificado con JWT válido. Migraciones DB sprint: conversation_audit + assignedToMember agregados a initDb.js.
 > Fase actual: **Fase 2 — Canales** (schema de DB preparado — iniciando)
 
 ---
