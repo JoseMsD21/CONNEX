@@ -1,205 +1,395 @@
 const { connect, mssql, config } = require('./sqlServer');
 
+const DB_NAME_PATTERN = /^[a-zA-Z0-9_]+$/;
+
 async function createDatabaseIfNotExists() {
   try {
-    // Connect to master database first (to create connex_dev if needed)
     const masterConfig = { ...config, database: 'master' };
     const masterPool = await mssql.connect(masterConfig);
     const dbName = process.env.MSSQL_DATABASE || 'connex_dev';
 
-    // Reject names with special characters to prevent SQL injection via bracket escaping
-    const DB_NAME_PATTERN = /^[a-zA-Z0-9_]+$/;
     if (!DB_NAME_PATTERN.test(dbName)) {
       throw new Error(`Invalid MSSQL_DATABASE value: "${dbName}". Only alphanumeric characters and underscores are allowed.`);
     }
 
-    // Parameterized query — prevents SQL injection via MSSQL_DATABASE env var
     const result = await masterPool.request()
       .input('dbName', mssql.NVarChar(128), dbName)
       .query('SELECT name FROM sys.databases WHERE name = @dbName');
-    
+
     if (result.recordset.length === 0) {
-      console.log(`Creating database: ${dbName}`);
       await masterPool.request().query(`CREATE DATABASE [${dbName}]`);
       console.log(`✓ Database ${dbName} created`);
     } else {
       console.log(`✓ Database ${dbName} already exists`);
     }
-    
     await masterPool.close();
   } catch (err) {
-    // If user doesn't have permission to create DB, continue (DB might already exist)
     console.warn(`Note: Database creation skipped (${err.message}). Continuing with table creation...`);
   }
 }
 
+async function createTenantsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[tenants]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[tenants] (
+        id               NVARCHAR(50)  PRIMARY KEY,
+        name             NVARCHAR(200) NOT NULL,
+        slug             NVARCHAR(100) NOT NULL UNIQUE,
+        subscriptionPlan NVARCHAR(50)  NOT NULL DEFAULT 'free',
+        maxAgents        INT           DEFAULT 5,
+        maxConversations INT           DEFAULT 100,
+        isActive         BIT           DEFAULT 1,
+        createdAt        DATETIME2     DEFAULT SYSUTCDATETIME(),
+        updatedAt        DATETIME2     DEFAULT SYSUTCDATETIME(),
+        deletedAt        DATETIME2     NULL
+      )
+    END
+  `);
+  console.log('✓ Table [tenants] ready');
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM dbo.tenants WHERE id = 'default')
+      INSERT INTO dbo.tenants (id, name, slug) VALUES ('default', 'Default Tenant', 'default')
+  `);
+  console.log('✓ Default tenant ready');
+}
+
+async function createUsersTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[users]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[users] (
+        id           NVARCHAR(50)  PRIMARY KEY,
+        username     NVARCHAR(100) NOT NULL UNIQUE,
+        email        NVARCHAR(100) NULL,
+        passwordHash NVARCHAR(200) NOT NULL,
+        role         NVARCHAR(20)  NOT NULL DEFAULT 'user',
+        lastLoginAt  DATETIME2     NULL,
+        isActive     BIT           DEFAULT 1,
+        createdAt    DATETIME2     DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  console.log('✓ Table [users] ready');
+}
+
+async function migrateUsersTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'email')
+      ALTER TABLE dbo.users ADD email NVARCHAR(100) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'role')
+      ALTER TABLE dbo.users ADD role NVARCHAR(20) NOT NULL DEFAULT 'user'
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'lastLoginAt')
+      ALTER TABLE dbo.users ADD lastLoginAt DATETIME2 NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'isActive')
+      ALTER TABLE dbo.users ADD isActive BIT DEFAULT 1
+  `);
+  console.log('✓ Table [users] columns ready');
+}
+
+async function createAgentsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[agents]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[agents] (
+        id        NVARCHAR(50)  PRIMARY KEY,
+        name      NVARCHAR(100) NOT NULL,
+        email     NVARCHAR(100) NULL,
+        status    NVARCHAR(20)  DEFAULT 'available',
+        createdAt DATETIME2     DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  console.log('✓ Table [agents] ready');
+}
+
+async function createTenantMembersTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[tenant_members]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[tenant_members] (
+        id          NVARCHAR(50)  PRIMARY KEY,
+        tenantId    NVARCHAR(50)  NOT NULL,
+        userId      NVARCHAR(50)  NOT NULL,
+        role        NVARCHAR(50)  NOT NULL DEFAULT 'agent',
+        permissions NVARCHAR(MAX) NULL,
+        isActive    BIT           DEFAULT 1,
+        joinedAt    DATETIME2     DEFAULT SYSUTCDATETIME(),
+        removedAt   DATETIME2     NULL,
+        CONSTRAINT FK_TenantMembers_Tenants FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id),
+        CONSTRAINT FK_TenantMembers_Users   FOREIGN KEY (userId)   REFERENCES dbo.users(id),
+        CONSTRAINT UQ_TenantMember          UNIQUE (tenantId, userId)
+      )
+    END
+  `);
+  console.log('✓ Table [tenant_members] ready');
+}
+
+async function createConversationsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[conversations]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[conversations] (
+        id            NVARCHAR(50)  PRIMARY KEY,
+        name          NVARCHAR(200) NULL,
+        participantId NVARCHAR(100) NULL,
+        channel       NVARCHAR(50)  NULL,
+        lastMessage   NVARCHAR(MAX) NULL,
+        assignedTo    NVARCHAR(50)  NULL,
+        status        NVARCHAR(20)  DEFAULT 'open',
+        createdAt     DATETIME2     DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_Conversations_Agents FOREIGN KEY (assignedTo) REFERENCES dbo.agents(id)
+      )
+    END
+  `);
+  console.log('✓ Table [conversations] ready');
+}
+
+async function createMessagesTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[messages]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[messages] (
+        id             NVARCHAR(50)  PRIMARY KEY,
+        conversationId NVARCHAR(50)  NOT NULL,
+        senderId       NVARCHAR(100) NULL,
+        content        NVARCHAR(MAX) NULL,
+        createdAt      DATETIME2     DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_Messages_Conversations FOREIGN KEY (conversationId) REFERENCES dbo.conversations(id)
+      )
+    END
+  `);
+  console.log('✓ Table [messages] ready');
+}
+
+async function migrateConversationsCore(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'assignedAt')
+      ALTER TABLE dbo.conversations ADD assignedAt DATETIME2 NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'tenantId')
+      ALTER TABLE dbo.conversations ADD tenantId NVARCHAR(50) NOT NULL DEFAULT 'default'
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'primaryContactId')
+      ALTER TABLE dbo.conversations ADD primaryContactId NVARCHAR(50) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'updatedAt')
+      ALTER TABLE dbo.conversations ADD updatedAt DATETIME2 DEFAULT SYSUTCDATETIME()
+  `);
+  console.log('✓ Table [conversations] core columns ready');
+}
+
+async function migrateConversationsAudit(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'priority')
+      ALTER TABLE dbo.conversations ADD priority NVARCHAR(20) DEFAULT 'normal'
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'slaDeadline')
+      ALTER TABLE dbo.conversations ADD slaDeadline DATETIME2 NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'closedAt')
+      ALTER TABLE dbo.conversations ADD closedAt DATETIME2 NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'closedBy')
+      ALTER TABLE dbo.conversations ADD closedBy NVARCHAR(50) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'IX_Conversations_Tenant')
+      CREATE INDEX IX_Conversations_Tenant ON dbo.conversations(tenantId, status, createdAt)
+  `);
+  console.log('✓ Table [conversations] audit columns & index ready');
+}
+
+async function migrateMessagesCore(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'tenantId')
+      ALTER TABLE dbo.messages ADD tenantId NVARCHAR(50) NOT NULL DEFAULT 'default'
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'messageType')
+      ALTER TABLE dbo.messages ADD messageType NVARCHAR(20) DEFAULT 'text'
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'deliveryStatus')
+      ALTER TABLE dbo.messages ADD deliveryStatus NVARCHAR(20) DEFAULT 'sent'
+  `);
+  console.log('✓ Table [messages] core columns ready');
+}
+
+async function migrateMessagesMedia(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'readAt')
+      ALTER TABLE dbo.messages ADD readAt DATETIME2 NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'metadata')
+      ALTER TABLE dbo.messages ADD metadata NVARCHAR(MAX) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'attachmentUrl')
+      ALTER TABLE dbo.messages ADD attachmentUrl NVARCHAR(500) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'IX_Messages_Tenant')
+      CREATE INDEX IX_Messages_Tenant ON dbo.messages(tenantId, conversationId, createdAt)
+  `);
+  console.log('✓ Table [messages] media columns & index ready');
+}
+
+async function createWhatsAppChannelsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[whatsapp_channels]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[whatsapp_channels] (
+        id                NVARCHAR(50)  PRIMARY KEY,
+        tenantId          NVARCHAR(50)  NOT NULL DEFAULT 'default',
+        phoneNumberId     NVARCHAR(200) NULL,
+        businessAccountId NVARCHAR(200) NULL,
+        accessToken       NVARCHAR(500) NULL,
+        verifyToken       NVARCHAR(200) NULL,
+        isConnected       BIT           DEFAULT 0,
+        createdAt         DATETIME2     DEFAULT SYSUTCDATETIME(),
+        updatedAt         DATETIME2     DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  console.log('✓ Table [whatsapp_channels] ready');
+}
+
+async function createTelegramChannelsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[telegram_channels]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[telegram_channels] (
+        id          NVARCHAR(50)  PRIMARY KEY,
+        tenantId    NVARCHAR(50)  NOT NULL DEFAULT 'default',
+        botToken    NVARCHAR(500) NULL,
+        botUsername NVARCHAR(100) NULL,
+        webhookUrl  NVARCHAR(500) NULL,
+        secretToken NVARCHAR(200) NULL,
+        isConnected BIT           DEFAULT 0,
+        createdAt   DATETIME2     DEFAULT SYSUTCDATETIME(),
+        updatedAt   DATETIME2     DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  console.log('✓ Table [telegram_channels] ready');
+}
+
+async function migrateChannelTenantId(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.whatsapp_channels') AND name = 'tenantId')
+      ALTER TABLE dbo.whatsapp_channels ADD tenantId NVARCHAR(50) NOT NULL DEFAULT 'default'
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.telegram_channels') AND name = 'tenantId')
+      ALTER TABLE dbo.telegram_channels ADD tenantId NVARCHAR(50) NOT NULL DEFAULT 'default'
+  `);
+  console.log('✓ Channel tables [tenantId] column ready');
+}
+
+async function createContactsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[contacts]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[contacts] (
+        id                NVARCHAR(50)  PRIMARY KEY,
+        tenantId          NVARCHAR(50)  NOT NULL DEFAULT 'default',
+        name              NVARCHAR(200) NOT NULL,
+        email             NVARCHAR(100) NULL,
+        phone             NVARCHAR(50)  NULL,
+        whatsappPhone     NVARCHAR(20)  NULL,
+        telegramId        NVARCHAR(50)  NULL,
+        webIdentifier     NVARCHAR(100) NULL,
+        company           NVARCHAR(200) NULL,
+        notes             NVARCHAR(MAX) NULL,
+        tags              NVARCHAR(MAX) NULL,
+        customFields      NVARCHAR(MAX) NULL,
+        lastInteractionAt DATETIME2     NULL,
+        status            NVARCHAR(50)  DEFAULT 'lead',
+        createdAt         DATETIME2     DEFAULT SYSUTCDATETIME(),
+        updatedAt         DATETIME2     DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_Contacts_Tenants FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+      )
+    END
+  `);
+  console.log('✓ Table [contacts] ready');
+}
+
+async function migrateContactsChannels(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'tenantId')
+      ALTER TABLE dbo.contacts ADD tenantId NVARCHAR(50) NOT NULL DEFAULT 'default'
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'whatsappPhone')
+      ALTER TABLE dbo.contacts ADD whatsappPhone NVARCHAR(20) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'telegramId')
+      ALTER TABLE dbo.contacts ADD telegramId NVARCHAR(50) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'webIdentifier')
+      ALTER TABLE dbo.contacts ADD webIdentifier NVARCHAR(100) NULL
+  `);
+  console.log('✓ Table [contacts] channel columns ready');
+}
+
+async function migrateContactsCRM(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'tags')
+      ALTER TABLE dbo.contacts ADD tags NVARCHAR(MAX) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'customFields')
+      ALTER TABLE dbo.contacts ADD customFields NVARCHAR(MAX) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'lastInteractionAt')
+      ALTER TABLE dbo.contacts ADD lastInteractionAt DATETIME2 NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'status')
+      ALTER TABLE dbo.contacts ADD status NVARCHAR(50) DEFAULT 'lead'
+  `);
+  console.log('✓ Table [contacts] CRM columns ready');
+}
+
 async function initDb() {
   try {
-    // First, create database if it doesn't exist
     await createDatabaseIfNotExists();
-    
     const pool = await connect();
 
-    // users table
-    const createUsers = `
-      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[users]') AND type in (N'U'))
-      BEGIN
-        CREATE TABLE [dbo].[users] (
-          id NVARCHAR(50) PRIMARY KEY,
-          username NVARCHAR(100) NOT NULL UNIQUE,
-          email NVARCHAR(100) NULL,
-          passwordHash NVARCHAR(200) NOT NULL,
-          role NVARCHAR(20) NOT NULL DEFAULT 'user',
-          createdAt DATETIME2 DEFAULT SYSUTCDATETIME()
-        )
-      END
-    `;
-
-    // agents table (team members)
-    const createAgents = `
-      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[agents]') AND type in (N'U'))
-      BEGIN
-        CREATE TABLE [dbo].[agents] (
-          id NVARCHAR(50) PRIMARY KEY,
-          name NVARCHAR(100) NOT NULL,
-          email NVARCHAR(100) NULL,
-          status NVARCHAR(20) DEFAULT 'available',
-          createdAt DATETIME2 DEFAULT SYSUTCDATETIME()
-        )
-      END
-    `;
-
-    // conversations table
-    const createConversations = `
-      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[conversations]') AND type in (N'U'))
-      BEGIN
-        CREATE TABLE [dbo].[conversations] (
-          id NVARCHAR(50) PRIMARY KEY,
-          name NVARCHAR(200) NULL,
-          participantId NVARCHAR(100) NULL,
-          channel NVARCHAR(50) NULL,
-          lastMessage NVARCHAR(MAX) NULL,
-          assignedTo NVARCHAR(50) NULL,
-          status NVARCHAR(20) DEFAULT 'open',
-          createdAt DATETIME2 DEFAULT SYSUTCDATETIME(),
-          CONSTRAINT FK_Conversations_Agents FOREIGN KEY (assignedTo) REFERENCES dbo.agents(id)
-        )
-      END
-    `;
-
-    // messages table
-    const createMessages = `
-      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[messages]') AND type in (N'U'))
-      BEGIN
-        CREATE TABLE [dbo].[messages] (
-          id NVARCHAR(50) PRIMARY KEY,
-          conversationId NVARCHAR(50) NOT NULL,
-          senderId NVARCHAR(100) NULL,
-          content NVARCHAR(MAX) NULL,
-          createdAt DATETIME2 DEFAULT SYSUTCDATETIME(),
-          CONSTRAINT FK_Messages_Conversations FOREIGN KEY (conversationId) REFERENCES dbo.conversations(id)
-        )
-      END
-    `;
-
-    await pool.request().query(createUsers);
-    console.log('✓ Table [users] ready');
-
-    // Add email column to users if it doesn't exist (migration for existing tables)
-    const addUsersEmail = `
-      IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'email')
-      BEGIN
-        ALTER TABLE dbo.users ADD email NVARCHAR(100) NULL
-      END
-    `;
-    await pool.request().query(addUsersEmail);
-    console.log('✓ Column [users.email] ready');
-
-    // Add role column to users if it doesn't exist (migration for existing tables)
-    const addUsersRole = `
-      IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'role')
-      BEGIN
-        ALTER TABLE dbo.users ADD role NVARCHAR(20) NOT NULL DEFAULT 'user'
-      END
-    `;
-    await pool.request().query(addUsersRole);
-    console.log('✓ Column [users.role] ready');
-
-    await pool.request().query(createAgents);
-    console.log('✓ Table [agents] ready');
-
-    await pool.request().query(createConversations);
-    console.log('✓ Table [conversations] ready');
-
-    await pool.request().query(createMessages);
-    console.log('✓ Table [messages] ready');
-
-    // whatsapp_channels table — one row per tenant (id = 'default' until multi-tenant)
-    const createWhatsAppChannels = `
-      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[whatsapp_channels]') AND type = N'U')
-      BEGIN
-        CREATE TABLE [dbo].[whatsapp_channels] (
-          id NVARCHAR(50) PRIMARY KEY,
-          phoneNumberId NVARCHAR(200) NULL,
-          businessAccountId NVARCHAR(200) NULL,
-          accessToken NVARCHAR(500) NULL,
-          verifyToken NVARCHAR(200) NULL,
-          isConnected BIT DEFAULT 0,
-          createdAt DATETIME2 DEFAULT SYSUTCDATETIME(),
-          updatedAt DATETIME2 DEFAULT SYSUTCDATETIME()
-        )
-      END
-    `;
-    await pool.request().query(createWhatsAppChannels);
-    console.log('✓ Table [whatsapp_channels] ready');
-
-    // telegram_channels table — one row per tenant (id = 'default' until multi-tenant)
-    const createTelegramChannels = `
-      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[telegram_channels]') AND type = N'U')
-      BEGIN
-        CREATE TABLE [dbo].[telegram_channels] (
-          id           NVARCHAR(50)  PRIMARY KEY,
-          botToken     NVARCHAR(500) NULL,
-          botUsername  NVARCHAR(100) NULL,
-          webhookUrl   NVARCHAR(500) NULL,
-          secretToken  NVARCHAR(200) NULL,
-          isConnected  BIT           DEFAULT 0,
-          createdAt    DATETIME2     DEFAULT SYSUTCDATETIME(),
-          updatedAt    DATETIME2     DEFAULT SYSUTCDATETIME()
-        )
-      END
-    `;
-    await pool.request().query(createTelegramChannels);
-    console.log('✓ Table [telegram_channels] ready');
-
-    // Add assignedAt column to conversations if it doesn't exist (migration)
-    const addAssignedAt = `
-      IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'assignedAt')
-      BEGIN
-        ALTER TABLE dbo.conversations ADD assignedAt DATETIME2 NULL
-      END
-    `;
-    await pool.request().query(addAssignedAt);
-    console.log('✓ Column [conversations.assignedAt] ready');
-
-    // contacts table — customer contact book
-    const createContacts = `
-      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[contacts]') AND type = N'U')
-      BEGIN
-        CREATE TABLE [dbo].[contacts] (
-          id        NVARCHAR(50)   PRIMARY KEY,
-          name      NVARCHAR(200)  NOT NULL,
-          email     NVARCHAR(100)  NULL,
-          phone     NVARCHAR(50)   NULL,
-          company   NVARCHAR(200)  NULL,
-          notes     NVARCHAR(MAX)  NULL,
-          createdAt DATETIME2      DEFAULT SYSUTCDATETIME(),
-          updatedAt DATETIME2      DEFAULT SYSUTCDATETIME()
-        )
-      END
-    `;
-    await pool.request().query(createContacts);
-    console.log('✓ Table [contacts] ready');
+    await createTenantsTable(pool);
+    await createUsersTable(pool);
+    await migrateUsersTable(pool);
+    await createAgentsTable(pool);
+    await createTenantMembersTable(pool);
+    await createConversationsTable(pool);
+    await createMessagesTable(pool);
+    await migrateConversationsCore(pool);
+    await migrateConversationsAudit(pool);
+    await migrateMessagesCore(pool);
+    await migrateMessagesMedia(pool);
+    await createWhatsAppChannelsTable(pool);
+    await createTelegramChannelsTable(pool);
+    await migrateChannelTenantId(pool);
+    await createContactsTable(pool);
+    await migrateContactsChannels(pool);
+    await migrateContactsCRM(pool);
 
     console.log('\n✓ SQL Server: base de datos y tablas inicializadas correctamente');
     return true;
@@ -210,7 +400,6 @@ async function initDb() {
 }
 
 if (require.main === module) {
-  // ejecútalo con: node src/db/initDb.js
   initDb().then(ok => process.exit(ok ? 0 : 1));
 }
 

@@ -2,32 +2,76 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 
 const DEFAULT_PAGE_SIZE = 20;
+const DEFAULT_TENANT_ID = 'default';
+
+const CONTACT_FIELDS = `
+  id, tenantId, name, email, phone, whatsappPhone, telegramId, webIdentifier,
+  company, notes, tags, customFields, lastInteractionAt, status, createdAt, updatedAt
+`;
 
 const inMemoryContacts = [
-  { id: 'ct-1', name: 'María García',  email: 'maria@techsolutions.com',  phone: '+57 300 123 4567', company: 'Tech Solutions', notes: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-  { id: 'ct-2', name: 'Juan López',    email: 'juan@marketingpro.com',    phone: '+57 310 234 5678', company: 'Marketing Pro',  notes: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-  { id: 'ct-3', name: 'Ana Martínez',  email: 'ana@designstudio.com',     phone: '+57 320 345 6789', company: 'Design Studio',  notes: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+  {
+    id: 'ct-1', tenantId: DEFAULT_TENANT_ID,
+    name: 'María García',  email: 'maria@techsolutions.com',  phone: '+57 300 123 4567',
+    whatsappPhone: null, telegramId: null, webIdentifier: null,
+    company: 'Tech Solutions', notes: '', tags: null, customFields: null,
+    lastInteractionAt: null, status: 'active',
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'ct-2', tenantId: DEFAULT_TENANT_ID,
+    name: 'Juan López',    email: 'juan@marketingpro.com',    phone: '+57 310 234 5678',
+    whatsappPhone: null, telegramId: null, webIdentifier: null,
+    company: 'Marketing Pro', notes: '', tags: null, customFields: null,
+    lastInteractionAt: null, status: 'lead',
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  },
+  {
+    id: 'ct-3', tenantId: DEFAULT_TENANT_ID,
+    name: 'Ana Martínez',  email: 'ana@designstudio.com',     phone: '+57 320 345 6789',
+    whatsappPhone: null, telegramId: null, webIdentifier: null,
+    company: 'Design Studio', notes: '', tags: null, customFields: null,
+    lastInteractionAt: null, status: 'lead',
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  },
 ];
 
 const contactMatchesSearch = (contact, term) => {
   const lower = term.toLowerCase();
   return (
     contact.name.toLowerCase().includes(lower) ||
-    (contact.email   && contact.email.toLowerCase().includes(lower)) ||
-    (contact.phone   && contact.phone.includes(term)) ||
-    (contact.company && contact.company.toLowerCase().includes(lower))
+    (contact.email        && contact.email.toLowerCase().includes(lower)) ||
+    (contact.phone        && contact.phone.includes(term)) ||
+    (contact.company      && contact.company.toLowerCase().includes(lower)) ||
+    (contact.whatsappPhone && contact.whatsappPhone.includes(term))
   );
 };
 
-const buildContactRequest = (pool, { search }) => {
+const buildSearchRequest = (pool, { search }) => {
   const req = pool.request();
   let where = 'WHERE 1=1';
   if (search) {
     const pattern = `%${search}%`;
     req.input('search', db.mssql.NVarChar(200), pattern);
-    where += ' AND (name LIKE @search OR email LIKE @search OR phone LIKE @search OR company LIKE @search)';
+    where += ' AND (name LIKE @search OR email LIKE @search OR phone LIKE @search OR company LIKE @search OR whatsappPhone LIKE @search)';
   }
   return { req, where };
+};
+
+const buildUpdateRequest = (pool, id, patch) => {
+  return pool.request()
+    .input('id',               db.mssql.NVarChar(50),           id)
+    .input('name',             db.mssql.NVarChar(200),          patch.name          ?? null)
+    .input('email',            db.mssql.NVarChar(100),          patch.email         ?? null)
+    .input('phone',            db.mssql.NVarChar(50),           patch.phone         ?? null)
+    .input('whatsappPhone',    db.mssql.NVarChar(20),           patch.whatsappPhone ?? null)
+    .input('telegramId',       db.mssql.NVarChar(50),           patch.telegramId    ?? null)
+    .input('webIdentifier',    db.mssql.NVarChar(100),          patch.webIdentifier ?? null)
+    .input('company',          db.mssql.NVarChar(200),          patch.company       ?? null)
+    .input('notes',            db.mssql.NVarChar(db.mssql.MAX), patch.notes         ?? null)
+    .input('tags',             db.mssql.NVarChar(db.mssql.MAX), patch.tags          ?? null)
+    .input('customFields',     db.mssql.NVarChar(db.mssql.MAX), patch.customFields  ?? null)
+    .input('status',           db.mssql.NVarChar(50),           patch.status        ?? null);
 };
 
 module.exports = {
@@ -35,25 +79,25 @@ module.exports = {
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
-        const { req: countReq, where } = buildContactRequest(pool, { search });
+        const { req: countReq, where } = buildSearchRequest(pool, { search });
         const countRes = await countReq.query(`SELECT COUNT(*) AS total FROM dbo.contacts ${where}`);
         const total = countRes.recordset[0]?.total || 0;
 
-        const { req: dataReq } = buildContactRequest(pool, { search });
+        const { req: dataReq } = buildSearchRequest(pool, { search });
         dataReq.input('offset', db.mssql.Int, page * pageSize);
         dataReq.input('pageSize', db.mssql.Int, pageSize);
         const dataRes = await dataReq.query(
-          `SELECT id, name, email, phone, company, notes, createdAt, updatedAt
-           FROM dbo.contacts ${where}
-           ORDER BY name ASC
-           OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY`
+          `SELECT ${CONTACT_FIELDS} FROM dbo.contacts ${where}
+           ORDER BY name ASC OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY`
         );
         return { total, items: dataRes.recordset, page, pageSize };
       } catch (err) {
         console.warn('DB fetchContacts failed, using in-memory:', err.message);
       }
     }
-    const filtered = search ? inMemoryContacts.filter(c => contactMatchesSearch(c, search)) : inMemoryContacts;
+    const filtered = search
+      ? inMemoryContacts.filter(c => contactMatchesSearch(c, search))
+      : inMemoryContacts;
     const offset = page * pageSize;
     return { total: filtered.length, items: filtered.slice(offset, offset + pageSize), page, pageSize };
   },
@@ -64,7 +108,7 @@ module.exports = {
         const pool = await db.connect();
         const res = await pool.request()
           .input('id', db.mssql.NVarChar(50), id)
-          .query('SELECT id, name, email, phone, company, notes, createdAt, updatedAt FROM dbo.contacts WHERE id = @id');
+          .query(`SELECT ${CONTACT_FIELDS} FROM dbo.contacts WHERE id = @id`);
         return res.recordset[0] || null;
       } catch (err) {
         console.warn('DB getContactById failed, using in-memory:', err.message);
@@ -73,14 +117,22 @@ module.exports = {
     return inMemoryContacts.find(c => c.id === id) || null;
   },
 
-  async createContact({ name, email, phone, company, notes }) {
+  async createContact({ name, email, phone, whatsappPhone, telegramId, webIdentifier, company, notes, tags, customFields, status, tenantId }) {
     const contact = {
       id: uuidv4(),
+      tenantId: tenantId || DEFAULT_TENANT_ID,
       name: name || '',
       email: email || null,
       phone: phone || null,
+      whatsappPhone: whatsappPhone || null,
+      telegramId: telegramId || null,
+      webIdentifier: webIdentifier || null,
       company: company || null,
       notes: notes || null,
+      tags: tags || null,
+      customFields: customFields || null,
+      lastInteractionAt: null,
+      status: status || 'lead',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -88,13 +140,22 @@ module.exports = {
       try {
         const pool = await db.connect();
         await pool.request()
-          .input('id',      db.mssql.NVarChar(50),  contact.id)
-          .input('name',    db.mssql.NVarChar(200), contact.name)
-          .input('email',   db.mssql.NVarChar(100), contact.email)
-          .input('phone',   db.mssql.NVarChar(50),  contact.phone)
-          .input('company', db.mssql.NVarChar(200), contact.company)
-          .input('notes',   db.mssql.NVarChar(db.mssql.MAX), contact.notes)
-          .query('INSERT INTO dbo.contacts (id, name, email, phone, company, notes) VALUES (@id, @name, @email, @phone, @company, @notes)');
+          .input('id',            db.mssql.NVarChar(50),           contact.id)
+          .input('tenantId',      db.mssql.NVarChar(50),           contact.tenantId)
+          .input('name',          db.mssql.NVarChar(200),          contact.name)
+          .input('email',         db.mssql.NVarChar(100),          contact.email)
+          .input('phone',         db.mssql.NVarChar(50),           contact.phone)
+          .input('whatsappPhone', db.mssql.NVarChar(20),           contact.whatsappPhone)
+          .input('telegramId',    db.mssql.NVarChar(50),           contact.telegramId)
+          .input('webIdentifier', db.mssql.NVarChar(100),          contact.webIdentifier)
+          .input('company',       db.mssql.NVarChar(200),          contact.company)
+          .input('notes',         db.mssql.NVarChar(db.mssql.MAX), contact.notes)
+          .input('tags',          db.mssql.NVarChar(db.mssql.MAX), contact.tags)
+          .input('customFields',  db.mssql.NVarChar(db.mssql.MAX), contact.customFields)
+          .input('status',        db.mssql.NVarChar(50),           contact.status)
+          .query(`INSERT INTO dbo.contacts
+            (id, tenantId, name, email, phone, whatsappPhone, telegramId, webIdentifier, company, notes, tags, customFields, status)
+            VALUES (@id, @tenantId, @name, @email, @phone, @whatsappPhone, @telegramId, @webIdentifier, @company, @notes, @tags, @customFields, @status)`);
         return contact;
       } catch (err) {
         console.warn('DB createContact failed, using in-memory:', err.message);
@@ -109,14 +170,14 @@ module.exports = {
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
-        await pool.request()
-          .input('id',      db.mssql.NVarChar(50),  id)
-          .input('name',    db.mssql.NVarChar(200), patch.name    ?? null)
-          .input('email',   db.mssql.NVarChar(100), patch.email   ?? null)
-          .input('phone',   db.mssql.NVarChar(50),  patch.phone   ?? null)
-          .input('company', db.mssql.NVarChar(200), patch.company ?? null)
-          .input('notes',   db.mssql.NVarChar(db.mssql.MAX), patch.notes ?? null)
-          .query('UPDATE dbo.contacts SET name=@name, email=@email, phone=@phone, company=@company, notes=@notes, updatedAt=SYSUTCDATETIME() WHERE id=@id');
+        await buildUpdateRequest(pool, id, patch).query(`
+          UPDATE dbo.contacts
+          SET name=@name, email=@email, phone=@phone, whatsappPhone=@whatsappPhone,
+              telegramId=@telegramId, webIdentifier=@webIdentifier, company=@company,
+              notes=@notes, tags=@tags, customFields=@customFields, status=@status,
+              updatedAt=SYSUTCDATETIME()
+          WHERE id=@id
+        `);
         return { ...patch, id, updatedAt };
       } catch (err) {
         console.warn('DB updateContact failed, using in-memory:', err.message);
