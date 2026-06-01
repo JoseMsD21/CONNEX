@@ -2,22 +2,35 @@
  * Builds a configured Fastify instance for integration tests.
  * Does NOT call listen() — uses fastify.inject() instead.
  * Does NOT register rate-limit to avoid hitting limits during tests.
+ *
+ * Forces db.isConfigured = false so all services use the in-memory fallback.
+ * This makes tests self-contained and independent of SQL Server availability.
  */
 const fastify = require('fastify');
 const bcrypt  = require('bcryptjs');
 
 const TEST_BCRYPT_ROUNDS = 1;
 
+const TEST_USER_EMAIL    = 'testuser@connex.test';
+const TEST_USER_PASSWORD = 'TestPass123!';
+
 async function buildApp() {
+  // Force in-memory mode on the db module before any controller reads db.isConfigured
+  const db = require('../../src/db/sqlServer');
+  db.isConfigured = false;
+
+  const authRoutes     = require('../../src/routes/authRoutes');
+  const chatRoutes     = require('../../src/routes/chatRoutes');
+  const contactsRoutes = require('../../src/routes/contactsRoutes');
+  const errorHandler   = require('../../src/middleware/errorHandler');
+  const { inMemoryUsers } = require('../../src/controllers/authController');
+
   const app = fastify({ logger: false });
 
-  // CORS permissive for tests
   await app.register(require('@fastify/cors'), { origin: '*' });
-
-  // Routes — same prefixes as production
-  await app.register(require('../../src/routes/authRoutes'),     { prefix: '/api/auth' });
-  await app.register(require('../../src/routes/chatRoutes'),     { prefix: '/api/chat' });
-  await app.register(require('../../src/routes/contactsRoutes'), { prefix: '/api/contacts' });
+  app.register(authRoutes,     { prefix: '/api/auth' });
+  app.register(chatRoutes,     { prefix: '/api/chat' });
+  app.register(contactsRoutes, { prefix: '/api/contacts' });
 
   app.get('/api/health', async () => ({
     status: 'OK',
@@ -25,21 +38,23 @@ async function buildApp() {
     timestamp: new Date().toISOString(),
   }));
 
-  app.setErrorHandler(require('../../src/middleware/errorHandler'));
+  app.setErrorHandler(errorHandler);
 
-  // Seed one test user into the in-memory store before the app is ready
-  const { inMemoryUsers } = require('../../src/controllers/authController');
-  const hash = await bcrypt.hash('TestPass123!', TEST_BCRYPT_ROUNDS);
-  inMemoryUsers.push({
-    id:       'test-user-001',
-    email:    'testuser@connex.test',
-    name:     'Test User',
-    password: hash,
-    role:     'user',
-  });
+  // Seed test user if not already present (guard for shared module cache)
+  const alreadySeeded = inMemoryUsers.some(u => u.email === TEST_USER_EMAIL);
+  if (!alreadySeeded) {
+    const hash = await bcrypt.hash(TEST_USER_PASSWORD, TEST_BCRYPT_ROUNDS);
+    inMemoryUsers.push({
+      id:       'test-user-001',
+      email:    TEST_USER_EMAIL,
+      name:     'Test User',
+      password: hash,
+      role:     'user',
+    });
+  }
 
   await app.ready();
   return app;
 }
 
-module.exports = { buildApp };
+module.exports = { buildApp, TEST_USER_EMAIL, TEST_USER_PASSWORD };
