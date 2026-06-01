@@ -122,7 +122,7 @@ module.exports = {
       channel: payload.channel || 'web',
       lastMessage: null,
       status: DEFAULT_STATUS,
-      assignedTo: null,
+      assignedToMember: null,
       createdAt: new Date().toISOString(),
       messages: [],
     };
@@ -195,11 +195,13 @@ module.exports = {
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
+        // Use assignedToMember (members.id) as the canonical assignment field (DB-01 migration).
+        // The legacy assignedTo column (agents.id) is left untouched for backward compatibility.
         await pool.request()
           .input('conversationId', db.mssql.NVarChar(50), conversationId)
-          .input('agentId', db.mssql.NVarChar(50), agentId)
-          .query('UPDATE dbo.conversations SET assignedTo = @agentId WHERE id = @conversationId');
-        return { ...conv, assignedTo: agentId, assignedAt };
+          .input('memberId', db.mssql.NVarChar(50), agentId)
+          .query('UPDATE dbo.conversations SET assignedToMember = @memberId WHERE id = @conversationId');
+        return { ...conv, assignedToMember: agentId, assignedAt };
       } catch (err) {
         console.warn('DB assignConversationToAgent failed, falling back to memory:', err.message || err);
       }
@@ -207,7 +209,7 @@ module.exports = {
 
     const convInMemory = conversations.find(c => c.id === conversationId);
     if (convInMemory) {
-      convInMemory.assignedTo = agentId;
+      convInMemory.assignedToMember = agentId;
       convInMemory.assignedAt = assignedAt;
       return convInMemory;
     }

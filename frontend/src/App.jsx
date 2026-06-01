@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-ro
 import { SettingsProvider } from './context/SettingsContext';
 import { ToastProvider } from './hooks/useToast';
 import ToastContainer from './components/ui/ToastContainer';
+import OnboardingWizard from './components/OnboardingWizard';
 import Sidebar from './components/Sidebar';
 import Dashboard from './components/Dashboard';
 import Landing from './components/Landing';
@@ -15,6 +16,8 @@ import BlogPage from './components/pages/BlogPage';
 import ContactoPage from './components/pages/ContactoPage';
 import TerminosPage from './components/pages/TerminosPage';
 import PrivacidadPage from './components/pages/PrivacidadPage';
+
+const ONBOARDING_KEY = 'connex_onboarding_completed';
 
 // Returns true only if the stored JWT exists and has not expired.
 // Decodes the payload without verifying the signature (signature is verified
@@ -51,8 +54,20 @@ function AppRoutes() {
   const [currentView, setCurrentView] = useState('inbox');
   // Initialize from localStorage only if the stored token has not expired
   const [isAuthenticated, setIsAuthenticated] = useState(() => readStoredToken());
+  // Show onboarding wizard when authenticated user has not completed it yet
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Check onboarding state whenever authentication changes
+  useEffect(() => {
+    if (isAuthenticated) {
+      const hasCompleted = localStorage.getItem(ONBOARDING_KEY) === 'true';
+      setShowOnboarding(!hasCompleted);
+    } else {
+      setShowOnboarding(false);
+    }
+  }, [isAuthenticated]);
 
   const handleEnterLogin = () => {
     navigate('/login');
@@ -72,6 +87,10 @@ function AppRoutes() {
     setIsAuthenticated(false);
     setCurrentView('inbox');
     navigate('/');
+  };
+
+  const handleOnboardingComplete = () => {
+    setShowOnboarding(false);
   };
 
   // Keep page title in sync with route
@@ -94,12 +113,17 @@ function AppRoutes() {
   // Authenticated dashboard has its own layout, outside the routes below
   if (isAuthenticated) {
     return (
-      <div className="flex h-screen bg-gray-900 text-white">
-        <Sidebar setCurrentView={setCurrentView} currentView={currentView} onLogout={handleLogout} />
-        <main className="flex-grow overflow-hidden">
-          <Dashboard currentView={currentView} setCurrentView={setCurrentView} onLogout={handleLogout} />
-        </main>
-      </div>
+      <>
+        <div className="flex h-screen bg-gray-900 text-white">
+          <Sidebar setCurrentView={setCurrentView} currentView={currentView} onLogout={handleLogout} />
+          <main className="flex-grow overflow-hidden">
+            <Dashboard currentView={currentView} setCurrentView={setCurrentView} onLogout={handleLogout} />
+          </main>
+        </div>
+        {showOnboarding && (
+          <OnboardingWizard onComplete={handleOnboardingComplete} />
+        )}
+      </>
     );
   }
 
