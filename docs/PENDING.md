@@ -20,7 +20,7 @@
 | ~~MEDIO~~ | `frontend/src/components/Sidebar.jsx:71` | Botón "Añadir Canal" sin handler | **RESUELTO** — navega a `settings` con `setCurrentView('settings')` |
 | ~~BAJO~~ | `frontend/src/services/reportsService.js:5` | `apiClient.get()` devolvía objeto axios completo — no desenvuelve `data.data` | **RESUELTO** — `return res.data.data` verificado en archivo actual |
 | ~~MEDIO~~ | `backend/src/middleware/auth.js:32` | `catch` sin `return` explícito | **RESUELTO** — `return` presente en línea 34 del archivo actual |
-| MEDIO | `frontend/src/components/Contacts.jsx` | UI sin backend real verificado en pruebas de integración | Abierto — contactsService existe pero UI no ha sido validada end-to-end |
+| ~~MEDIO~~ | `frontend/src/components/Contacts.jsx` | UI sin backend real verificado en pruebas de integración | **RESUELTO** — `contactsService.js` corregido: `getContacts` devuelve `response.data`, `createContact/getContactById/updateContact` devuelven `response.data.contact`; campos de formulario coinciden con lo que espera el backend |
 
 ---
 

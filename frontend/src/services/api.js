@@ -34,7 +34,6 @@ apiClient.interceptors.response.use(
       } catch (_e) {}
       window.location.href = '/login';
     }
-    console.error('API Error:', error.response?.data || error.message);
     throw error;
   }
 );

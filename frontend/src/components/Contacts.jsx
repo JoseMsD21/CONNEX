@@ -167,10 +167,12 @@ export default function Contacts({ searchTerm = '' }) {
             setIsMockData(false);
           }
         }
-      } catch (_err) {
+      } catch (err) {
         if (!cancelled) {
+          // Show demo data but surface a non-blocking warning so the user knows
           setContacts(MOCK_CONTACTS);
           setIsMockData(true);
+          console.error('Failed to load contacts from API:', err.message);
         }
       } finally {
         if (!cancelled) setLoading(false);

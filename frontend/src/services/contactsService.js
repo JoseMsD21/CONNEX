@@ -1,21 +1,25 @@
 import apiClient from './api';
 
 const getContacts = async (params = {}) => {
+  // sendSuccess spreads payload: { success, total, items, page, pageSize, timestamp }
   const response = await apiClient.get('/contacts', { params });
-  return response;
+  return { items: response.items || [], total: response.total || 0, page: response.page || 0 };
 };
 
 const getContactById = async (id) => {
+  // sendSuccess spreads payload: { success, contact, timestamp }
   const response = await apiClient.get(`/contacts/${id}`);
   return response.contact;
 };
 
 const createContact = async (payload) => {
+  // sendSuccess spreads payload: { success, contact, timestamp }
   const response = await apiClient.post('/contacts', payload);
   return response.contact;
 };
 
 const updateContact = async (id, payload) => {
+  // sendSuccess spreads payload: { success, contact, timestamp }
   const response = await apiClient.put(`/contacts/${id}`, payload);
   return response.contact;
 };
