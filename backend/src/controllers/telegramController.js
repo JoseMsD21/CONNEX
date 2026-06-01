@@ -1,46 +1,41 @@
 const telegramService = require('../services/telegramService');
 const chatService = require('../services/chatService');
 const { sendSuccess, sendError } = require('../utils/response');
+const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
+const webhookQueue = require('../utils/webhookQueue');
 
 const TELEGRAM_SECRET_HEADER = 'x-telegram-bot-api-secret-token';
-
-const emitSocketEvent = (server, room, event, data) => {
-  try {
-    if (server?.io) server.io.to(room).emit(event, data);
-  } catch (_err) {
-    // Socket.IO failure is non-critical — message is already stored
-  }
-};
 
 // Telegram sends updates to this endpoint. Secured by mandatory secret token header.
 exports.receiveWebhook = async (request, reply) => {
   const config = await telegramService.getFullConfig();
   const incomingSecret = request.headers[TELEGRAM_SECRET_HEADER];
 
+  // Token validation runs synchronously BEFORE enqueuing — never skip this
   if (!config.secretToken || incomingSecret !== config.secretToken) {
     request.log.warn('Telegram webhook rejected — invalid or missing secret token');
     return reply.status(403).send({ error: 'Forbidden' });
   }
 
-  // Respond 200 after auth check — Telegram retries on 5xx, not on 403
+  // Reply 200 immediately — Telegram retries on 5xx, not on 403
   reply.status(200).send({ status: 'ok' });
 
-  try {
-    const result = await telegramService.processIncomingWebhook(request.body || {});
-    if (!result) return;
+  // Capture values needed inside the job before the request object is recycled
+  const body = request.body || {};
+  const server = request.server;
+  const logger = request.log;
 
-    const room = `conversation:${result.conversation.id}`;
-    emitSocketEvent(request.server, room, 'message', {
-      conversationId: result.conversation.id,
-      message: result.message,
-    });
-
-    if (request.server?.io) {
-      request.server.io.emit('newTelegramMessage', { conversation: result.conversation });
+  webhookQueue.enqueue(async () => {
+    try {
+      const result = await telegramService.processIncomingWebhook(body);
+      if (!result) return;
+      const room = `conversation:${result.conversation.id}`;
+      emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: result.message });
+      emitBroadcast(server, 'newTelegramMessage', { conversation: result.conversation });
+    } catch (err) {
+      logger.error({ err }, 'telegram receiveWebhook queue job error');
     }
-  } catch (error) {
-    request.log.error({ err: error }, 'telegram receiveWebhook processing error');
-  }
+  });
 };
 
 exports.getConfig = async (request, reply) => {
@@ -107,7 +102,7 @@ exports.sendReply = async (request, reply) => {
 
     await telegramService.sendTelegramMessage(chatId, content, config.botToken);
     const savedMessage = await chatService.addMessage(conversationId, { senderId: 'agent', content });
-    emitSocketEvent(request.server, `conversation:${conversationId}`, 'message', {
+    emitToRoom(request.server, `conversation:${conversationId}`, 'message', {
       conversationId,
       message: savedMessage,
     });

@@ -1,7 +1,7 @@
 # CONNEX — Database Reference
 
-> **Version:** 1.0  
-> **Last updated:** 2026-06-01  
+> **Version:** 1.1  
+> **Last updated:** 2026-06-01 — notification_prefs movida de Planned a tabla activa (verificado en initDb.js). whatsapp_channels appSecret documentado.  
 > **Engine:** SQL Server (mssql 9.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
@@ -23,6 +23,7 @@
   - [whatsapp_channels](#whatsapp_channels)
   - [telegram_channels](#telegram_channels)
   - [contacts](#contacts)
+  - [notification_prefs](#notification_prefs)
   - [conversation_audit](#conversation_audit)
 - [Indexes](#indexes)
 - [SQL Type Conventions](#sql-type-conventions)
@@ -65,6 +66,8 @@ Cada service tiene su propio array de fallback. Los datos son transitorios (se p
 | contactsService.js | `contacts[]` | vacío |
 | whatsappService.js | `channelConfig` | objeto vacío |
 | telegramService.js | `channelConfig` | objeto vacío |
+| notificationsService.js | `inMemoryPrefs[]` | vacío |
+| reportsService.js | — | datos estáticos de demo |
 
 **Prefijos de IDs en memoria:**
 - Conversaciones: `conv-{uuid}`
@@ -99,6 +102,18 @@ Cada service tiene su propio array de fallback. Los datos son transitorios (se p
 │ UNIQUE(tenantId, userId)                 │
 └──────────────────────────────────────────┘
 
+                         ┌──────────────────────────┐
+                         │    notification_prefs    │
+                         │──────────────────────────│
+                         │ id (PK)                  │
+                         │ userId (FK→users.id)     │
+                         │ emailAlerts              │
+                         │ newConversation          │
+                         │ messageReceived          │
+                         │ agentAssigned            │
+                         │ UNIQUE(userId)           │
+                         └──────────────────────────┘
+
 ┌──────────────┐
 │    agents    │
 │──────────────│
@@ -115,6 +130,7 @@ Cada service tiene su propio array de fallback. Los datos son transitorios (se p
                          │ lastMessage     │
                          │ status          │
                          │ assignedTo→agents│
+                         │ assignedToMember│ (sin FK aún — Fase 2)
                          │ tenantId        │
                          │ priority        │
                          │ slaDeadline     │
@@ -151,9 +167,9 @@ Cada service tiene su propio array de fallback. Los datos son transitorios (se p
 │ phoneNumberId       │     │ botUsername           │
 │ accessToken ⚠️ NEVER │     │ botToken ⚠️ NEVER      │
 │ verifyToken         │     │ webhookUrl            │
-│ isConnected         │     │ secretToken           │
-└─────────────────────┘     │ isConnected           │
-                            └──────────────────────┘
+│ appSecret           │     │ secretToken           │
+│ isConnected         │     │ isConnected           │
+└─────────────────────┘     └──────────────────────┘
 
 ┌──────────────────────────────────────┐
 │               contacts               │
@@ -229,7 +245,7 @@ Agentes de atención al cliente que pueden ser asignados a conversaciones.
 | status | NVARCHAR(20) | — | `'available'` | `available` \| `busy` \| `offline` |
 | createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
 
-> **Nota:** La tabla `agents` es distinta de `users`. Un agente puede o no tener cuenta de usuario. En fases futuras se relacionarán.
+> **Nota (DB-01):** La tabla `agents` es tabla legacy. En Fase 2, la asignación migrará a usar `assignedToMember` → `tenant_members`. Ambas coexisten hasta completar la migración.
 
 ---
 
@@ -266,7 +282,7 @@ Conversaciones con clientes, agrupando mensajes por canal y participante.
 | participantId | NVARCHAR(100) | NULL | — | ID del cliente en el canal (chatId, teléfono, etc.) |
 | channel | NVARCHAR(50) | NULL | — | `web` \| `whatsapp` \| `telegram` \| `facebook` \| `email` |
 | lastMessage | NVARCHAR(MAX) | NULL | — | Texto del último mensaje (desnormalizado para performance) |
-| assignedTo | NVARCHAR(50) | NULL, FK→agents.id | — | Agente asignado |
+| assignedTo | NVARCHAR(50) | NULL, FK→agents.id | — | Agente asignado (legacy — ver DB-01) |
 | status | NVARCHAR(20) | — | `'open'` | `open` \| `resolved` \| `waiting` |
 | assignedAt | DATETIME2 | NULL | — | Timestamp de asignación |
 | tenantId | NVARCHAR(50) | NOT NULL | `'default'` | Tenant owner |
@@ -320,6 +336,7 @@ Configuración del canal WhatsApp Business Cloud API por tenant.
 | businessAccountId | NVARCHAR(200) | NULL | — | ID de la cuenta Business de Meta |
 | accessToken | NVARCHAR(500) | NULL | — | ⚠️ Token de Meta — **NUNCA devolver en GET** |
 | verifyToken | NVARCHAR(200) | NULL | — | Token de verificación del webhook |
+| appSecret | NVARCHAR(200) | NULL | — | ⚠️ App Secret para HMAC-SHA256 (SEC-06) — **NUNCA devolver en GET** |
 | isConnected | BIT | — | `0` | Estado de la conexión |
 | createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
 | updatedAt | DATETIME2 | — | SYSUTCDATETIME() | Última actualización |
@@ -371,6 +388,29 @@ CRM básico de contactos/clientes unificado por canal.
 
 ---
 
+### notification_prefs
+
+Preferencias de notificación por usuario. Creada con upsert — un registro por usuario.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID |
+| userId | NVARCHAR(50) | NOT NULL, FK→users.id | — | Usuario al que pertenecen las prefs |
+| emailAlerts | BIT | NOT NULL | `1` | Alertas por email activadas |
+| newConversation | BIT | NOT NULL | `1` | Notificación al recibir conversación nueva |
+| messageReceived | BIT | NOT NULL | `1` | Notificación al recibir mensaje nuevo |
+| agentAssigned | BIT | NOT NULL | `1` | Notificación al ser asignado a conversación |
+| createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | — | SYSUTCDATETIME() | Última actualización |
+
+**Constraints:**
+- `FK_NotificationPrefs_Users`: userId → users.id
+- `UQ_NotificationPrefs_User`: UNIQUE(userId) — un registro por usuario
+
+**Endpoint:** `GET /api/notifications/prefs` y `PUT /api/notifications/prefs`
+
+---
+
 ### conversation_audit
 
 Registro inmutable de cambios de estado en conversaciones. Permite auditar quién cambió qué y cuándo.
@@ -387,7 +427,7 @@ Registro inmutable de cambios de estado en conversaciones. Permite auditar quié
 
 **Constraint:** `FK_ConvAudit_Conversations`: conversationId → conversations.id
 
-**Uso previsto:** Insertar un registro cada vez que `chatService.js` cambie el `status`, `assignedTo`, o `priority` de una conversación. Implementar en Fase 2 cuando se agreguen los endpoints de gestión de conversaciones.
+**Uso previsto:** Insertar un registro cada vez que `chatService.js` cambie el `status`, `assignedTo`, o `priority` de una conversación. Implementar escritura en Fase 2 cuando se agreguen los endpoints de gestión avanzada de conversaciones.
 
 ---
 
@@ -450,10 +490,11 @@ IF NOT EXISTS (SELECT * FROM sys.columns
 6. `messages` + migraciones core + migraciones media
 7. `whatsapp_channels`
 8. `telegram_channels`
-9. Migración de `tenantId` en canales
-10. `contacts` + migraciones de canales + migraciones CRM
-11. `notification_prefs`
-12. `conversation_audit` + índice IX_ConvAudit_Conversation
+9. Migración de `appSecret` en whatsapp_channels
+10. Migración de `tenantId` en canales
+11. `contacts` + migraciones de canales + migraciones CRM
+12. `notification_prefs`
+13. `conversation_audit` + índice IX_ConvAudit_Conversation
 
 > **Regla:** Si agregas una tabla nueva, agrégala también al `initDb.js` y llámala en la función `initDb()` en el orden correcto.
 
@@ -467,17 +508,17 @@ Los siguientes campos **nunca** se devuelven en respuestas de la API:
 |-------|---------|-------|
 | users | passwordHash | Credencial de autenticación |
 | whatsapp_channels | accessToken | Token de Meta con permisos amplios |
+| whatsapp_channels | appSecret | Secret para verificar firma HMAC |
 | telegram_channels | botToken | Token del bot con control total |
 
 ---
 
 ## Planned Tables (Roadmap)
 
-Tablas planeadas para fases futuras (no existen todavía):
+Tablas planeadas para fases futuras (no existen todavía en initDb.js):
 
 | Tabla | Fase | Columnas principales |
 |-------|------|---------------------|
-| `notification_prefs` | Fase 1 | id, userId, emailAlerts, autoResponder, tenantId |
 | `workflows` | Fase 3 | id, name, trigger, conditions, actions, isActive, tenantId |
 | `knowledge_base` | Fase 3 | id, title, content, embedding (VARBINARY), tenantId |
 | `api_keys` | Fase 5 | id, tenantId, keyHash, permissions, lastUsed, expiresAt |

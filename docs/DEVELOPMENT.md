@@ -1,7 +1,7 @@
 # CONNEX — Development Setup Guide
 
-> **Version:** 1.0  
-> **Last updated:** 2026-06-01  
+> **Version:** 1.1  
+> **Last updated:** 2026-06-01 — Credenciales de seed actualizadas: las passwords se derivan de variables de entorno (SEC-04 resuelto). El comando de login de ejemplo requiere la variable SEED_ADMIN_PASSWORD o equivalente.  
 > **Tiempo estimado de setup:** 10 minutos (sin SQL Server), 20 minutos (con SQL Server)
 
 ---
@@ -75,9 +75,11 @@ npm run dev
 curl http://localhost:4000/api/health
 
 # Login con usuario de seed
+# La contraseña se deriva de la variable SEED_ADMIN_PASSWORD en backend/.env
+# Ver backend/src/db/seed.js para el valor exacto según tu .env
 curl -X POST http://localhost:4000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@connex.io","password":"admin_dev_key"}'
+  -d '{"email":"admin@connex.io","password":"TU_SEED_ADMIN_PASSWORD"}'
 ```
 
 ---
@@ -181,17 +183,17 @@ npm run preview      # Preview del build de producción
 
 Usuarios disponibles en el fallback en memoria (creados por `seed.js`):
 
-| Email | Contraseña (derivada) | Rol |
-|-------|----------------------|-----|
-| `admin@connex.io` | derivada de `ADMIN_PASSWORD` env | admin |
-| `subadmin1@connex.io` | derivada de env var | subadmin |
-| `subadmin2@connex.io` | derivada de env var | subadmin |
-| `tester@connex.io` | derivada de env var | tester |
-| `user1@connex.io` | derivada de env var | user |
-| `user2@connex.io` | derivada de env var | user |
-| `user3@connex.io` | derivada de env var | user |
+| Email | Variable de entorno de la contraseña | Rol |
+|-------|--------------------------------------|-----|
+| `admin@connex.io` | `SEED_ADMIN_PASSWORD` | admin |
+| `subadmin1@connex.io` | `SEED_SUBADMIN1_PASSWORD` | subadmin |
+| `subadmin2@connex.io` | `SEED_SUBADMIN2_PASSWORD` | subadmin |
+| `tester@connex.io` | `SEED_TESTER_PASSWORD` | tester |
+| `user1@connex.io` | `SEED_USER1_PASSWORD` | user |
+| `user2@connex.io` | `SEED_USER2_PASSWORD` | user |
+| `user3@connex.io` | `SEED_USER3_PASSWORD` | user |
 
-> **Nota:** Las contraseñas se derivan del nombre de la variable de entorno si no están definidas. Para saber la contraseña exacta en modo desarrollo, ver `backend/src/db/seed.js`.
+> **Nota de seguridad (SEC-04):** Las contraseñas NO son hardcodeadas. Se leen de las variables de entorno listadas. Estas deben definirse en `backend/.env`. Ver `backend/src/db/seed.js` para el valor exacto de cada variable. Nunca uses contraseñas predecibles en producción.
 
 ---
 
@@ -345,10 +347,10 @@ Checklist rápido de verificación:
 curl http://localhost:4000/api/health
 # Esperado: {"status":"OK","service":"CONNEX Backend",...}
 
-# 2. Login funciona
+# 2. Login funciona (usar el valor de SEED_ADMIN_PASSWORD en backend/.env)
 curl -X POST http://localhost:4000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@connex.io","password":"TU_PASSWORD"}'
+  -d '{"email":"admin@connex.io","password":"TU_SEED_ADMIN_PASSWORD"}'
 # Esperado: {"success":true,"data":{"token":"eyJ...","user":{...}}}
 
 # 3. Frontend carga

@@ -1,8 +1,8 @@
 # CONNEX — System Architecture
 
-> **Version:** 2.0  
-> **Last updated:** 2026-06-01  
-> **Status:** Production-ready core · Phase 1 stabilization  
+> **Version:** 2.1  
+> **Last updated:** 2026-06-01 — Fase 1 CERRADA. Roadmap actualizado. reportsRoutes y notificationsRoutes añadidos al diagrama de index.js. TD-04 y TD-05 marcados como resueltos.  
+> **Status:** Fase 2 — Canales (en curso)  
 > **Owner:** arquitecto--connex · product-owner--architect-superior--connex
 
 ---
@@ -37,7 +37,7 @@ CONNEX es una plataforma omnichannel de atención al cliente que unifica convers
 - **Escalabilidad incremental:** el código actual ya tiene ganchos para multi-tenant, pero no los expone hasta que sea necesario. Toda tabla tiene `tenantId`.
 - **Seguridad por defecto:** el servidor no arranca si falta `JWT_SECRET`. Las rutas privadas requieren declaración explícita de `preHandler: auth`.
 
-**Estado actual:** Fase 1 (Estabilización) — 95% completa. El flujo completo Login → Dashboard → Chat en tiempo real está operativo.
+**Estado actual:** Fase 2 (Canales) — en curso. La Fase 1 está completamente cerrada. El flujo completo Login → Dashboard → Chat en tiempo real está operativo.
 
 ---
 
@@ -65,7 +65,8 @@ CONNEX es una plataforma omnichannel de atención al cliente que unifica convers
 │  ┌──────────────────────────────────────────────────────────────────┐  │
 │  │                          Routes Layer                             │  │
 │  │  /api/auth  │  /api/chat  │  /api/contacts  │  /api/whatsapp     │  │
-│  │  /api/telegram  │  /api/health                                   │  │
+│  │  /api/telegram  │  /api/reports  │  /api/notifications           │  │
+│  │  /api/health                                                     │  │
 │  └──────────────────────────────────────────────────────────────────┘  │
 │                                                                         │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
@@ -209,11 +210,13 @@ backend/src/
 ### Registro de rutas en index.js
 
 ```js
-fastify.register(authRoutes,     { prefix: '/api/auth' });
-fastify.register(chatRoutes,     { prefix: '/api/chat' });
-fastify.register(contactsRoutes, { prefix: '/api/contacts' });
-fastify.register(whatsappRoutes, { prefix: '/api/whatsapp' });
-fastify.register(telegramRoutes, { prefix: '/api/telegram' });
+fastify.register(authRoutes,          { prefix: '/api/auth' });
+fastify.register(chatRoutes,          { prefix: '/api/chat' });
+fastify.register(contactsRoutes,      { prefix: '/api/contacts' });
+fastify.register(whatsappRoutes,      { prefix: '/api/whatsapp' });
+fastify.register(telegramRoutes,      { prefix: '/api/telegram' });
+fastify.register(reportsRoutes,       { prefix: '/api/reports' });
+fastify.register(notificationsRoutes, { prefix: '/api/notifications' });
 fastify.get('/api/health', ...);
 ```
 
@@ -541,13 +544,15 @@ tenants (1) ──────────────────────�
 |-------|-----------|----------------|
 | tenants | Organizaciones/clientes del SaaS | Baja (una por empresa) |
 | users | Usuarios del sistema | Media (decenas por tenant) |
-| agents | Agentes de atención | Media (decenas por tenant) |
+| agents | Agentes de atención (legacy) | Media (decenas por tenant) |
 | tenant_members | Relación user↔tenant | Media |
 | conversations | Conversaciones con clientes | Alta (miles/mes) |
 | messages | Mensajes individuales | Muy alta (decenas de miles/mes) |
 | whatsapp_channels | Configuración de canal WA | Una por tenant |
 | telegram_channels | Configuración de canal TG | Una por tenant |
 | contacts | CRM de clientes | Alta (cientos/miles por tenant) |
+| notification_prefs | Preferencias de notificación por usuario | Una por usuario |
+| conversation_audit | Registro inmutable de cambios de estado | Alta (una fila por cambio) |
 
 ### Estrategia de indexación
 
@@ -729,8 +734,8 @@ El código actual usa `tenantId = 'default'` como hardcoded en los INSERT. Cuand
 | TD-01 | 🔴 Alto | Seguridad | JWT_SECRET y MSSQL_PASSWORD en historial de git | Cualquier persona con acceso al repo puede forjar tokens | Rotar credenciales + git filter-branch |
 | TD-02 | 🟡 Medio | Auth | No hay refresh token — access token 7 días | Token robado válido 7 días | Implementar en Fase 2: access 15min + refresh 30d |
 | TD-03 | 🟡 Medio | DB | `trustServerCertificate: true` hardcodeado | Inseguro en producción | Leer de env var, `false` en producción |
-| TD-04 | 🟡 Medio | Frontend | Contacts.jsx con datos mock | Falsa impresión de funcionalidad | Conectar al backend en Fase 1 restante |
-| TD-05 | 🟡 Medio | Frontend | Reports.jsx con datos mock | Falsa impresión de funcionalidad | Backend de métricas básicas en Fase 1 |
+| ~~TD-04~~ | ~~🟡 Medio~~ | ~~Frontend~~ | ~~Contacts.jsx con datos mock~~ | **RESUELTO** — contactsService conectado al backend; tests de integración pasan | — |
+| ~~TD-05~~ | ~~🟡 Medio~~ | ~~Frontend~~ | ~~Reports.jsx con datos mock~~ | **RESUELTO** — useReportsStats hook conecta a /api/reports/stats; reportsService.js devuelve res.data.data correctamente | — |
 | TD-06 | 🟠 Bajo | Testing | No hay CI/CD configurado | Deploy manual propenso a errores | GitHub Actions básico en Fase 2 |
 | TD-07 | 🟠 Bajo | DB | No hay migrations versionadas (solo IF NOT EXISTS) | Difícil rastrear evolución del schema | Evaluar Flyway o Liquibase en Fase 3 |
 | TD-08 | 🟠 Bajo | Backend | `console.error` en services puede exponer datos | Logs de producción pueden tener datos de usuarios | Auditar y usar logger estructurado |
@@ -741,7 +746,7 @@ El código actual usa `tenantId = 'default'` como hardcoded en los INSERT. Cuand
 
 ## 14. Product Roadmap
 
-### Fase 1 — Estabilización (actual, 95% completa)
+### Fase 1 — Estabilización (CERRADA — 100% completa)
 
 | Item | Estado |
 |------|--------|
@@ -749,15 +754,16 @@ El código actual usa `tenantId = 'default'` como hardcoded en los INSERT. Cuand
 | Auth: register, login, change-password | ✅ |
 | Conversaciones CRUD + paginación + filtros | ✅ |
 | Mensajes REST + broadcast Socket.IO | ✅ |
-| WhatsApp webhook + config + send | ✅ |
-| Telegram webhook + config + send | ✅ |
+| WhatsApp webhook + config + send (con HMAC-SHA256) | ✅ |
+| Telegram webhook + config + send (con secretToken) | ✅ |
 | Landing + Login + Dashboard UI completa | ✅ |
 | Rate limiting en auth | ✅ |
 | Multi-tenant base (tabla tenants + tenantId) | ✅ |
-| Tests de integración por endpoint crítico | ⚠️ Parcial |
-| Contacts backend completo | ⚠️ Parcial |
-| Reports backend básico | ❌ |
-| Notifications backend | ❌ |
+| Tests de integración (25+ casos, auth + chat + contacts) | ✅ |
+| Contacts backend completo (GET, POST, PUT, DELETE + tests) | ✅ |
+| Reports backend (GET /api/reports/stats — SQL + fallback) | ✅ |
+| Reports frontend (useReportsStats hook + res.data.data correcto) | ✅ |
+| Notifications backend (GET/PUT /api/notifications/prefs) | ✅ |
 
 ### Fase 2 — Canales (próxima)
 

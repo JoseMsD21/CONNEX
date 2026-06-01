@@ -1,6 +1,7 @@
 const https = require('https');
 const db = require('../db/sqlServer');
 const chatService = require('./chatService');
+const { findOrCreateConversationByParticipant, retryWithBackoff } = require('../utils/channelBase');
 
 const WHATSAPP_API_VERSION = 'v18.0';
 
@@ -133,13 +134,25 @@ const postToWhatsAppApi = (phoneNumberId, accessToken, payload) => {
   });
 };
 
-const sendWhatsAppMessage = (toPhone, messageText, config) =>
-  postToWhatsAppApi(config.phoneNumberId, config.accessToken, {
-    messaging_product: 'whatsapp',
-    to: toPhone,
-    type: 'text',
-    text: { body: messageText },
-  });
+const recordSendError = (errorMessage) => {
+  channelConfigMemory.lastError = errorMessage;
+};
+
+const sendWhatsAppMessage = async (toPhone, messageText, config) => {
+  try {
+    return await retryWithBackoff(() =>
+      postToWhatsAppApi(config.phoneNumberId, config.accessToken, {
+        messaging_product: 'whatsapp',
+        to: toPhone,
+        type: 'text',
+        text: { body: messageText },
+      })
+    );
+  } catch (err) {
+    recordSendError(err.message);
+    throw err;
+  }
+};
 
 const extractWebhookPayload = (webhookBody) => {
   if (webhookBody.object !== 'whatsapp_business_account') return null;
@@ -154,20 +167,11 @@ const extractWebhookPayload = (webhookBody) => {
   };
 };
 
-const findOrCreateConversationByPhone = async (fromPhone, profileName) => {
-  const existing = await chatService.fetchConversations({ search: fromPhone });
-  const match = existing.items.find(
-    (c) => c.channel === 'whatsapp' && c.participantId === fromPhone && c.status !== 'closed'
-  );
-  if (match) return match;
-  return chatService.createConversation({ name: profileName, participantId: fromPhone, channel: 'whatsapp' });
-};
-
 const processIncomingWebhook = async (webhookBody) => {
   const payload = extractWebhookPayload(webhookBody);
   if (!payload) return null;
   const { fromPhone, textContent, contactName } = payload;
-  const conversation = await findOrCreateConversationByPhone(fromPhone, contactName);
+  const conversation = await findOrCreateConversationByParticipant(fromPhone, contactName, 'whatsapp');
   const message = await chatService.addMessage(conversation.id, { senderId: fromPhone, content: textContent });
   return { conversation, message };
 };

@@ -1,6 +1,7 @@
 const https = require('https');
 const db = require('../db/sqlServer');
 const chatService = require('./chatService');
+const { findOrCreateConversationByParticipant, retryWithBackoff } = require('../utils/channelBase');
 
 const TELEGRAM_API_HOST = 'api.telegram.org';
 
@@ -132,8 +133,20 @@ const callTelegramApi = (botToken, method, payload) => {
   });
 };
 
-const sendTelegramMessage = (chatId, text, botToken) =>
-  callTelegramApi(botToken, 'sendMessage', { chat_id: chatId, text });
+const recordSendError = (errorMessage) => {
+  channelConfigMemory.lastError = errorMessage;
+};
+
+const sendTelegramMessage = async (chatId, text, botToken) => {
+  try {
+    return await retryWithBackoff(() =>
+      callTelegramApi(botToken, 'sendMessage', { chat_id: chatId, text })
+    );
+  } catch (err) {
+    recordSendError(err.message);
+    throw err;
+  }
+};
 
 const setWebhook = (botToken, webhookUrl, secretToken) =>
   callTelegramApi(botToken, 'setWebhook', {
@@ -163,20 +176,11 @@ const extractWebhookPayload = (updateBody) => {
   };
 };
 
-const findOrCreateConversationByChat = async (chatId, contactName) => {
-  const existing = await chatService.fetchConversations({ search: chatId });
-  const match = existing.items.find(
-    (c) => c.channel === 'telegram' && c.participantId === chatId && c.status !== 'closed'
-  );
-  if (match) return match;
-  return chatService.createConversation({ name: contactName, participantId: chatId, channel: 'telegram' });
-};
-
 const processIncomingWebhook = async (updateBody) => {
   const payload = extractWebhookPayload(updateBody);
   if (!payload) return null;
   const { chatId, text, contactName } = payload;
-  const conversation = await findOrCreateConversationByChat(chatId, contactName);
+  const conversation = await findOrCreateConversationByParticipant(chatId, contactName, 'telegram');
   const message = await chatService.addMessage(conversation.id, { senderId: chatId, content: text });
   return { conversation, message };
 };

@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 1.0  
-> **Last updated:** 2026-06-01  
+> **Version:** 1.1  
+> **Last updated:** 2026-06-01 — Agregados endpoints /api/reports y /api/notifications verificados en código fuente.  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Bearer JWT en header `Authorization`
@@ -18,6 +18,8 @@
 - [Contacts — /api/contacts](#contacts)
 - [WhatsApp — /api/whatsapp](#whatsapp)
 - [Telegram — /api/telegram](#telegram)
+- [Reports — /api/reports](#reports)
+- [Notifications — /api/notifications](#notifications)
 - [Socket.IO Events](#socketio-events)
 - [Rate Limiting](#rate-limiting)
 
@@ -140,7 +142,7 @@ Inicia sesión. No requiere autenticación.
 ```bash
 curl -X POST http://localhost:4000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@connex.io","password":"admin123"}'
+  -d '{"email":"admin@connex.io","password":"TU_PASSWORD"}'
 ```
 
 ---
@@ -581,6 +583,7 @@ Verificación de webhook de Meta. Meta llama a este endpoint al registrar el web
 
 Recibe mensajes entrantes de Meta Business.  
 **Nota:** Siempre responde 200 primero — Meta reintenta si recibe 5xx.  
+**Seguridad:** Verifica firma HMAC-SHA256 con `appSecret` (SEC-06).  
 **Side effects:** Crea/busca conversación, crea mensaje, emite `newWhatsAppMessage` y `message` via Socket.IO.
 
 ```bash
@@ -625,7 +628,8 @@ Guarda o actualiza la configuración del canal WhatsApp.
   "phoneNumberId": "123456789",
   "businessAccountId": "987654321",
   "accessToken": "EAAxxxxx...",
-  "verifyToken": "mi_verify_token"
+  "verifyToken": "mi_verify_token",
+  "appSecret": "mi_app_secret"
 }
 ```
 
@@ -635,7 +639,7 @@ Guarda o actualiza la configuración del canal WhatsApp.
 curl -X PUT http://localhost:4000/api/whatsapp/config \
   -H "Authorization: Bearer TU_JWT" \
   -H "Content-Type: application/json" \
-  -d '{"phoneNumberId":"123456789","businessAccountId":"987654321","accessToken":"EAA...","verifyToken":"mi_token"}'
+  -d '{"phoneNumberId":"123456789","businessAccountId":"987654321","accessToken":"EAA...","verifyToken":"mi_token","appSecret":"mi_secret"}'
 ```
 
 ---
@@ -672,7 +676,7 @@ curl -X POST http://localhost:4000/api/whatsapp/send \
 ### POST /api/telegram/webhook *(público)*
 
 Recibe updates de Telegram.  
-**Validación:** Header `x-telegram-bot-api-secret-token` debe coincidir con el `secretToken` configurado.  
+**Validación:** Header `x-telegram-bot-api-secret-token` debe coincidir con el `secretToken` configurado (SEC-07).  
 **Side effects:** Crea/busca conversación, crea mensaje, emite `newTelegramMessage` y `message` via Socket.IO.
 
 ---
@@ -770,6 +774,141 @@ curl -X POST http://localhost:4000/api/telegram/send \
 
 ---
 
+## Reports
+
+**Prefijo:** `/api/reports`  
+Todos los endpoints **requieren JWT**.
+
+---
+
+### GET /api/reports/stats
+
+Obtiene métricas de conversaciones para el período indicado.
+
+**Query params:**
+| Param | Tipo | Default | Valores válidos |
+|-------|------|---------|----------------|
+| range | string | `week` | `day` \| `week` \| `month` \| `year` |
+
+Los rangos corresponden a: `day`=1 día, `week`=7 días, `month`=30 días, `year`=365 días.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "totals": {
+      "conversations": 42,
+      "open": 15,
+      "resolved": 24,
+      "waiting": 3
+    },
+    "byChannel": [
+      { "channel": "whatsapp", "count": 20, "percentage": 48 },
+      { "channel": "telegram", "count": 12, "percentage": 29 },
+      { "channel": "web", "count": 10, "percentage": 23 }
+    ],
+    "byDay": [
+      { "day": "2026-05-26", "count": 5 },
+      { "day": "2026-05-27", "count": 8 }
+    ]
+  }
+}
+```
+
+**Fallback:** Si SQL Server no está disponible, devuelve datos estáticos de demostración (totales: 12 convs, byChannel con WhatsApp/Telegram/web/Email, byDay con counts en 0).
+
+```bash
+# Rango semanal (default)
+curl "http://localhost:4000/api/reports/stats" \
+  -H "Authorization: Bearer TU_JWT"
+
+# Rango mensual
+curl "http://localhost:4000/api/reports/stats?range=month" \
+  -H "Authorization: Bearer TU_JWT"
+
+# Rango diario
+curl "http://localhost:4000/api/reports/stats?range=day" \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+## Notifications
+
+**Prefijo:** `/api/notifications`  
+Todos los endpoints **requieren JWT**.
+
+---
+
+### GET /api/notifications/prefs
+
+Obtiene las preferencias de notificación del usuario autenticado.  
+Si el usuario no tiene preferencias guardadas, devuelve los valores por defecto (todos activados).
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "pref-uuid",
+    "userId": "user-uuid",
+    "emailAlerts": true,
+    "newConversation": true,
+    "messageReceived": true,
+    "agentAssigned": true
+  }
+}
+```
+
+```bash
+curl http://localhost:4000/api/notifications/prefs \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### PUT /api/notifications/prefs
+
+Guarda las preferencias de notificación del usuario autenticado.  
+Hace upsert: crea si no existen, actualiza si ya existen.
+
+**Request:**
+```json
+{
+  "emailAlerts": true,
+  "newConversation": false,
+  "messageReceived": true,
+  "agentAssigned": true
+}
+```
+
+Todos los campos son opcionales — solo se actualizan los que se envían.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "pref-uuid",
+    "userId": "user-uuid",
+    "emailAlerts": true,
+    "newConversation": false,
+    "messageReceived": true,
+    "agentAssigned": true
+  }
+}
+```
+
+```bash
+curl -X PUT http://localhost:4000/api/notifications/prefs \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"emailAlerts":true,"newConversation":false,"messageReceived":true,"agentAssigned":true}'
+```
+
+---
+
 ## Socket.IO Events
 
 **URL de conexión:** `http://localhost:4000` (mismo servidor)
@@ -843,8 +982,9 @@ Respuesta al superar el límite:
   channel: 'web' | 'whatsapp' | 'telegram' | 'facebook' | 'email';
   lastMessage: string | null;
   status: 'open' | 'resolved' | 'waiting';
-  assignedTo: string | null;   // agentId
+  assignedTo: string | null;   // agentId (legacy)
   assignedAt: string | null;   // ISO 8601
+  assignedToMember: string | null; // tenant_members.id (Fase 2)
   tenantId: string;
   priority: 'normal' | 'high' | 'urgent';
   createdAt: string;           // ISO 8601
@@ -860,7 +1000,7 @@ Respuesta al superar el límite:
   conversationId: string;
   senderId: string;        // userId | 'agent' | chatId externo | 'system'
   content: string;
-  messageType: 'text' | string;
+  messageType: 'text' | 'image' | 'file' | 'audio' | 'video';
   deliveryStatus: 'sent' | 'delivered' | 'read' | 'failed';
   readAt: string | null;   // ISO 8601
   metadata: string | null; // JSON string
@@ -901,5 +1041,40 @@ Respuesta al superar el límite:
   role: 'admin' | 'subadmin' | 'tester' | 'user';
   iat: number;    // issued at (unix timestamp)
   exp: number;    // expiration (unix timestamp)
+}
+```
+
+### ReportsStats
+
+```typescript
+{
+  totals: {
+    conversations: number;
+    open: number;
+    resolved: number;
+    waiting: number;
+  };
+  byChannel: Array<{
+    channel: string;
+    count: number;
+    percentage: number;
+  }>;
+  byDay: Array<{
+    day: string;    // ISO 8601 date: "2026-06-01"
+    count: number;
+  }>;
+}
+```
+
+### NotificationPrefs
+
+```typescript
+{
+  id: string;
+  userId: string;
+  emailAlerts: boolean;
+  newConversation: boolean;
+  messageReceived: boolean;
+  agentAssigned: boolean;
 }
 ```

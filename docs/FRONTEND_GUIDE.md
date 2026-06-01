@@ -1,7 +1,7 @@
 # CONNEX — Frontend Developer Guide
 
-> **Version:** 1.0  
-> **Last updated:** 2026-06-01  
+> **Version:** 1.1  
+> **Last updated:** 2026-06-01 — Reports.jsx conectado a /api/reports/stats (ya no usa datos mock). Inbox.jsx usa mockConversations.js como fallback cuando el backend no devuelve conversaciones. reportsService.js devuelve res.data.data correctamente. authService.js guarda también connex_user en localStorage.  
 > **Stack:** React 18 + Vite + Tailwind CSS + React Router 6 + axios + Socket.IO
 
 ---
@@ -65,9 +65,9 @@ frontend/src/
 │   ├── Landing.jsx              — Página pública principal con hero y CTA
 │   ├── Login.jsx                — Form login/register → POST /api/auth/*
 │   ├── Dashboard.jsx            — Contenedor autenticado: Sidebar + Header + vista
-│   ├── Inbox.jsx                — Lista de conversaciones + chat en tiempo real
-│   ├── Contacts.jsx             — Gestión de contactos (backend parcial)
-│   ├── Reports.jsx              — Métricas y reportes (datos mock actualmente)
+│   ├── Inbox.jsx                — Lista de conversaciones + chat; fallback a mockConversations.js si backend vacío
+│   ├── Contacts.jsx             — Gestión de contactos (contactsService funcional)
+│   ├── Reports.jsx              — Métricas y reportes conectados a /api/reports/stats
 │   ├── Settings.jsx             — Configuración en tabs:
 │   │                              - General (nombre, idioma, timezone)
 │   │                              - Seguridad (cambiar contraseña)
@@ -87,12 +87,15 @@ frontend/src/
 │       └── PageLayout.jsx       — Layout wrapper para páginas públicas
 │
 ├── hooks/
-│   └── useConversations.js      — Estado de conversaciones + carga
+│   ├── useConversations.js      — Estado de conversaciones + carga
+│   ├── useReportsStats.js       — Llama a /api/reports/stats; maneja loading/error
+│   └── useToast.jsx             — Sistema de notificaciones toast (ToastProvider)
 │
 ├── services/
 │   ├── api.js                   — axios instance + interceptor JWT automático
 │   │                              baseURL: VITE_API_URL
 │   ├── authService.js           — login(), register(), changePassword()
+│   │                              Guarda connex_token y connex_user en localStorage
 │   ├── chatService.js           — getConversations(), getConversation(),
 │   │                              sendMessage(), createConversation(),
 │   │                              assignAgent(), updateStatus()
@@ -102,12 +105,14 @@ frontend/src/
 │   │                              joinConversation(), leaveConversation(),
 │   │                              onMessage(), sendMessage()
 │   ├── whatsappService.js       — getConfig(), saveConfig(), sendReply()
-│   └── telegramService.js       — getConfig(), saveConfig(), getInfo(), sendReply()
+│   ├── telegramService.js       — getConfig(), saveConfig(), getInfo(), sendReply()
+│   └── reportsService.js        — getStats(range) → res.data.data
 │
 ├── context/
 │   └── SettingsContext.jsx      — Idioma, timezone, tema (en-memoria, no persiste)
 │
 └── data/
+    ├── mockConversations.js     — Datos demo para Inbox cuando el backend está vacío
     ├── i18n.js                  — Traducciones ES/EN para la UI
     ├── plans.js                 — Definición de planes de precios (Landing)
     └── timezones.js             — Lista de zonas horarias para Settings
@@ -169,30 +174,33 @@ npm run preview    # Previsualizar el build de producción
 ## Authentication Flow
 
 ```
-App.jsx inicializa:
+App.jsx inicializa (VERIFICADO — sin bugs):
   isAuthenticated = !!localStorage.getItem('connex_token')
+  // Persiste a través de recargas de página
   
   ┌─────────────────────────────────────────────────────┐
   │ Si isAuthenticated=true                             │
-  │   → render <Dashboard />                           │
-  │   → (no pasa por React Router)                    │
+  │   → render <Dashboard /> con Sidebar                │
+  │   → (no pasa por React Router)                     │
   └─────────────────────────────────────────────────────┘
   
   ┌─────────────────────────────────────────────────────┐
   │ Si isAuthenticated=false                            │
-  │   → render <Router>                                │
+  │   → render <BrowserRouter>                         │
   │   → / muestra <Landing />                          │
   │   → /login muestra <Login />                       │
   └─────────────────────────────────────────────────────┘
   
-Login.jsx:
+Login.jsx (authService.js):
   1. POST /api/auth/login { email, password }
   2. localStorage.setItem('connex_token', token)
-  3. setIsAuthenticated(true)  → App.jsx re-renderiza Dashboard
+  3. localStorage.setItem('connex_user', JSON.stringify(user))
+  4. setIsAuthenticated(true) → App.jsx re-renderiza Dashboard
   
-Logout (Sidebar.jsx):
+Logout (Sidebar.jsx o Header.jsx → UserMenu.jsx):
   1. localStorage.removeItem('connex_token')
-  2. setIsAuthenticated(false)  → App.jsx re-renderiza Landing/Router
+  2. localStorage.removeItem('connex_user')
+  3. setIsAuthenticated(false) → App.jsx re-renderiza Landing/Router
   
 Axios interceptor (api.js):
   config.headers.Authorization = `Bearer ${localStorage.getItem('connex_token')}`

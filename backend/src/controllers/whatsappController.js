@@ -2,16 +2,10 @@ const crypto = require('crypto');
 const whatsappService = require('../services/whatsappService');
 const chatService = require('../services/chatService');
 const { sendSuccess, sendError } = require('../utils/response');
+const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
+const webhookQueue = require('../utils/webhookQueue');
 
 const WHATSAPP_SIGNATURE_HEADER = 'x-hub-signature-256';
-
-const emitSocketEvent = (server, room, event, data) => {
-  try {
-    if (server?.io) server.io.to(room).emit(event, data);
-  } catch (_err) {
-    // Socket.IO failure is non-critical — message is already stored
-  }
-};
 
 const computeHmacSignature = (rawBody, appSecret) =>
   `sha256=${crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex')}`;
@@ -38,29 +32,31 @@ exports.receiveWebhook = async (request, reply) => {
   const signature = request.headers[WHATSAPP_SIGNATURE_HEADER];
   const config = await whatsappService.getFullConfig();
 
+  // Signature validation runs synchronously BEFORE enqueuing — never skip this
   if (!isValidWhatsAppSignature(request.rawBody, signature, config.appSecret)) {
     request.log.warn('WhatsApp webhook rejected — invalid or missing HMAC signature');
     return reply.status(403).send({ error: 'Invalid signature' });
   }
 
-  // Respond 200 after signature check — Meta retries if it sees 5xx
+  // Reply 200 immediately — Meta retries on 5xx, not on 200
   reply.status(200).send({ status: 'ok' });
 
-  try {
-    const result = await whatsappService.processIncomingWebhook(request.body || {});
-    if (!result) return;
+  // Capture values needed inside the job before the request object is recycled
+  const body = request.body || {};
+  const server = request.server;
+  const logger = request.log;
 
-    const room = `conversation:${result.conversation.id}`;
-    emitSocketEvent(request.server, room, 'message', {
-      conversationId: result.conversation.id,
-      message: result.message,
-    });
-    if (request.server?.io) {
-      request.server.io.emit('newWhatsAppMessage', { conversation: result.conversation });
+  webhookQueue.enqueue(async () => {
+    try {
+      const result = await whatsappService.processIncomingWebhook(body);
+      if (!result) return;
+      const room = `conversation:${result.conversation.id}`;
+      emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: result.message });
+      emitBroadcast(server, 'newWhatsAppMessage', { conversation: result.conversation });
+    } catch (err) {
+      logger.error({ err }, 'whatsapp receiveWebhook queue job error');
     }
-  } catch (error) {
-    request.log.error({ err: error }, 'receiveWebhook processing error');
-  }
+  });
 };
 
 exports.getConfig = async (request, reply) => {
@@ -106,7 +102,7 @@ exports.sendReply = async (request, reply) => {
     }
     await whatsappService.sendWhatsAppMessage(toPhone, content, config);
     const savedMessage = await chatService.addMessage(conversationId, { senderId: 'agent', content });
-    emitSocketEvent(request.server, `conversation:${conversationId}`, 'message', {
+    emitToRoom(request.server, `conversation:${conversationId}`, 'message', {
       conversationId,
       message: savedMessage,
     });

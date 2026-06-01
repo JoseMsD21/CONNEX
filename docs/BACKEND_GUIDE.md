@@ -1,7 +1,7 @@
 # CONNEX — Backend Developer Guide
 
-> **Version:** 1.0  
-> **Last updated:** 2026-06-01  
+> **Version:** 1.1  
+> **Last updated:** 2026-06-01 — initDb.js ahora crea 11 tablas. reportsRoutes y notificationsRoutes añadidos al index.js.  
 > **Stack:** Node.js + Fastify 4 + SQL Server + Socket.IO + JWT
 
 ---
@@ -88,13 +88,15 @@ backend/
 │   │   ├── chatRoutes.js          — /api/chat
 │   │   ├── contactsRoutes.js      — /api/contacts
 │   │   ├── whatsappRoutes.js      — /api/whatsapp
-│   │   └── telegramRoutes.js      — /api/telegram
+│   │   ├── telegramRoutes.js      — /api/telegram
+│   │   ├── reportsRoutes.js       — /api/reports (GET /stats con auth JWT)
+│   │   └── notificationsRoutes.js — /api/notifications (GET/PUT /prefs con auth JWT)
 │   ├── middleware/
 │   │   ├── auth.js                — jwt.verify → request.user = { sub, email, role }
 │   │   └── errorHandler.js        — Fastify setErrorHandler centralizado
 │   ├── db/
 │   │   ├── sqlServer.js           — exports: { connect, mssql, config, isConfigured }
-│   │   ├── initDb.js              — CREATE TABLE IF NOT EXISTS para 9 tablas
+│   │   ├── initDb.js              — CREATE TABLE IF NOT EXISTS para 11 tablas
 │   │   ├── seed.js                — popula authController.inMemoryUsers con 7 usuarios
 │   │   └── testConnection.js      — script de diagnóstico de conexión
 │   └── utils/
