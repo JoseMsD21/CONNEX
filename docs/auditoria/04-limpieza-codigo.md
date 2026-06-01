@@ -14,42 +14,30 @@ El proyecto está bien estructurado en general. Los hallazgos principales son op
 ## 1. ARCHIVOS MUERTOS — Nunca importados
 
 ### LIMPIAR-01 — `frontend/src/data/i18n.js`
-**Estado:** Archivo completo de traducción trilingüe (español, inglés, portugués) que **nunca se importa en ningún componente**.
+**Estado:** ~~Archivo muerto~~ **ACTIVO** — `SettingsContext.jsx` importa `{ translations }` de este archivo (línea 2) y lo usa en la función `t()` del contexto global de configuración.
 
-Se preparó la infraestructura para internacionalización pero nunca se implementó el sistema de i18n en la UI.
+> Auditoría 2026-05-31 estaba incorrecta. Archivo conectado al sistema de traducciones de la app.
 
-**Acción:** Eliminar el archivo. Si en el futuro se necesita i18n, implementar correctamente con `react-i18next` en lugar de un objeto estático.
+**Acción:** ~~Eliminar~~ **No eliminar.** Si se quiere migrar a `react-i18next`, primero hay que reemplazar `SettingsContext` y todos los consumidores de `useSettings().t()`.
 
 ---
 
 ### LIMPIAR-02 — `backend/src/utils/AppError.js`
-**Estado:** Clase `AppError` definida con `statusCode` y `message` que **nunca se importa en ningún controller ni service**.
+**Estado:** ✅ **RESUELTO** — Archivo eliminado (2026-06-01).
 
-Todos los controladores usan directamente `sendError()` de `response.js`. La clase existe pero es código muerto.
-
-**Acción:** Eliminar el archivo. Si se necesita en el futuro, el `errorHandler.js` ya cubre el manejo centralizado.
+Todos los controladores usan directamente `sendError()` de `response.js`. La clase existía pero era código muerto.
 
 ---
 
 ## 2. DEPENDENCIAS NO USADAS EN `package.json`
 
 ### LIMPIAR-03 — `backend/package.json` — `@fastify/cookie`
-**Estado:** Instalada pero nunca importada. El proyecto usa JWT stateless; las cookies no son parte de la arquitectura actual.
-
-**Acción:**
-```bash
-cd backend && npm uninstall @fastify/cookie
-```
+**Estado:** ✅ **RESUELTO** — Desinstalada (2026-06-01). El proyecto usa JWT stateless; las cookies no son parte de la arquitectura actual.
 
 ---
 
 ### LIMPIAR-04 — `backend/package.json` — `@fastify/session`
-**Estado:** Instalada pero nunca importada. Misma razón que `@fastify/cookie` — JWT hace innecesarias las sesiones.
-
-**Acción:**
-```bash
-cd backend && npm uninstall @fastify/session
-```
+**Estado:** ✅ **RESUELTO** — Desinstalada (2026-06-01). JWT hace innecesarias las sesiones.
 
 ---
 
@@ -202,10 +190,10 @@ Estos comentarios deben eliminarse — el código ya es autoexplicativo:
    2. LIMPIAR-08 — Normalizar retorno de whatsappService y telegramService
 
 🟠 ESTA SEMANA (dependencias y archivos muertos):
-   3. LIMPIAR-03 — Desinstalar @fastify/cookie del backend
-   4. LIMPIAR-04 — Desinstalar @fastify/session del backend
-   5. LIMPIAR-01 — Eliminar frontend/src/data/i18n.js
-   6. LIMPIAR-02 — Eliminar backend/src/utils/AppError.js
+   3. ~~LIMPIAR-03~~ ✅ — @fastify/cookie desinstalada (2026-06-01)
+   4. ~~LIMPIAR-04~~ ✅ — @fastify/session desinstalada (2026-06-01)
+   5. LIMPIAR-01 — ⚠️ NO ELIMINAR — i18n.js está activo en SettingsContext.jsx
+   6. ~~LIMPIAR-02~~ ✅ — AppError.js eliminado (2026-06-01)
    7. LIMPIAR-10 — Verificar si useConversations.js se usa; si no, eliminar
 
 🟡 PRÓXIMAS 2 SEMANAS (refactoring de calidad):
