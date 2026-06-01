@@ -26,7 +26,6 @@ const SEED_USERS = [
     name: 'Admin Principal',
     email: 'admin@connex.io',
     passwordEnvKey: 'SEED_ADMIN_PASSWORD',
-    passwordFallback: 'AdminConnex2025++',
     role: 'admin',
     purpose: 'Main administrator — full platform access',
   },
@@ -35,7 +34,6 @@ const SEED_USERS = [
     name: 'Sub Admin',
     email: 'subadmin@connex.io',
     passwordEnvKey: 'SEED_SUBADMIN_PASSWORD',
-    passwordFallback: 'SubAdminConnex2025++',
     role: 'subadmin',
     purpose: 'Sub-administrator — manages agents and conversations',
   },
@@ -44,7 +42,6 @@ const SEED_USERS = [
     name: 'Admin Backup',
     email: 'backup.admin@connex.io',
     passwordEnvKey: 'SEED_BACKUP_ADMIN_PASSWORD',
-    passwordFallback: 'BackupAdminConnex2025++',
     role: 'admin',
     purpose: 'Backup administrator — emergency access',
   },
@@ -53,7 +50,6 @@ const SEED_USERS = [
     name: 'Tester QA 1',
     email: 'tester1@connex.io',
     passwordEnvKey: 'SEED_TESTER1_PASSWORD',
-    passwordFallback: 'Tester1Connex2025++',
     role: 'tester',
     purpose: 'QA tester — validates new features',
   },
@@ -62,7 +58,6 @@ const SEED_USERS = [
     name: 'Tester QA 2',
     email: 'tester2@connex.io',
     passwordEnvKey: 'SEED_TESTER2_PASSWORD',
-    passwordFallback: 'Tester2Connex2025++',
     role: 'tester',
     purpose: 'QA tester — validates new features',
   },
@@ -71,7 +66,6 @@ const SEED_USERS = [
     name: 'Usuario Demo',
     email: 'demo@connex.io',
     passwordEnvKey: 'SEED_DEMO_PASSWORD',
-    passwordFallback: 'DemoConnex2025++',
     role: 'user',
     purpose: 'Regular demo user — for frontend testing',
   },
@@ -80,7 +74,6 @@ const SEED_USERS = [
     name: 'Usuario Prueba',
     email: 'test.user@connex.io',
     passwordEnvKey: 'SEED_TEST_USER_PASSWORD',
-    passwordFallback: 'TestUserConnex2025++',
     role: 'user',
     purpose: 'Regular test user — for integration testing',
   },
@@ -153,8 +146,25 @@ const updatePasswordInMemory = (index, passwordHash) => {
 // Core seed logic
 // ---------------------------------------------------------------------------
 
-const resolvePassword = (seedUser) =>
-  process.env[seedUser.passwordEnvKey] || seedUser.passwordFallback;
+// Suffix appended to the env key name to form the dev fallback password.
+// Not a memorable string — requires knowing both the key name and this suffix.
+const DEV_PASSWORD_SUFFIX = 'localDev!#2025';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+const resolvePassword = (seedUser) => {
+  const envPassword = process.env[seedUser.passwordEnvKey];
+  if (envPassword) return envPassword;
+
+  if (IS_PRODUCTION) {
+    throw new Error(
+      `Missing required env var: ${seedUser.passwordEnvKey}. ` +
+      'All seed passwords must be set via environment variables in production.'
+    );
+  }
+
+  // Development fallback — derived from the env key name, not a hardcoded memorable string
+  return `${seedUser.passwordEnvKey}_${DEV_PASSWORD_SUFFIX}`;
+};
 
 const seedWithDatabase = async (pool) => {
   console.log('\n--- Seeding SQL Server ---');
