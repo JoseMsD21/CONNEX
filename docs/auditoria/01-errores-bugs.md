@@ -1,6 +1,7 @@
 # AUDITORÍA DE ERRORES Y BUGS — CONNEX
 
 > Fecha de auditoría: 2026-05-31
+> Última actualización: 2026-05-31
 > Estado del proyecto: Fase 1 — Estabilización
 
 ---
@@ -13,12 +14,12 @@ Se identificaron **15 bugs** distribuidos en frontend. No se encontraron bugs cr
 
 ## CLASIFICACIÓN POR SEVERIDAD
 
-| Severidad | Cantidad |
-|-----------|----------|
-| CRÍTICO   | 3        |
-| ALTO      | 6        |
-| MEDIO     | 3        |
-| BAJO      | 3        |
+| Severidad | Total | Resueltos | Abiertos |
+|-----------|-------|-----------|----------|
+| CRÍTICO   | 3     | 1         | 2        |
+| ALTO      | 6     | 2         | 4        |
+| MEDIO     | 3     | 0         | 3        |
+| BAJO      | 3     | 0         | 3        |
 
 ---
 
@@ -34,13 +35,13 @@ El botón de creación de contacto no tiene un manejador `onClick`. El usuario p
 
 ---
 
-### BUG #2 — `frontend/src/components/Sidebar.jsx:105`
+### ~~BUG #2~~ — `frontend/src/components/Sidebar.jsx:105` — ✅ RESUELTO (commit `0c0b217`)
 **Botón "Cerrar Sesión" sin handler**
 
 El botón de logout existe visualmente pero no tiene `onClick`. El usuario no puede cerrar sesión. El token en `localStorage` nunca se limpia y el usuario permanece autenticado indefinidamente.
 
 - **Impacto:** Riesgo de seguridad + UX rota. En un equipo compartido, un usuario no puede salir.
-- **Acción:** Agregar handler que llame `localStorage.removeItem('connex_token')` y redirija a Landing.
+- **Solución aplicada:** Se agregó `showLogoutConfirm` state, diálogo de confirmación con botones "Sí, salir" / "Cancelar", y handler `onLogout` que limpia el token y redirige a Landing.
 
 ---
 
@@ -74,13 +75,13 @@ El botón de exportación existe pero no tiene `onClick`. No genera ningún arch
 
 ---
 
-### BUG #6 — `frontend/src/App.jsx:72`
+### ~~BUG #6~~ — `frontend/src/App.jsx:20` — ✅ RESUELTO (commit `3cfabb6`)
 **Flujo de login redirige a Landing en lugar de Dashboard**
 
-`handleLoginSuccess` llama `setIsAuthenticated(true)` y luego `navigate('/')`. Como `/` renderiza `<Landing>` cuando `showLanding=true`, el usuario vuelve a ver la landing page en lugar del dashboard.
+`isAuthenticated` iniciaba siempre en `false`. Al recargar la página con un token válido en localStorage, el usuario volvía a ver Landing en lugar del Dashboard. El estado `showLanding` ya había sido removido, pero la inicialización no persistía la sesión.
 
-- **Impacto:** El login "funciona" técnicamente pero el usuario no entra al producto.
-- **Acción:** Revisar la lógica de `showLanding` y asegurar que después del login se navega al Dashboard.
+- **Impacto:** El login "funciona" técnicamente pero el usuario no entra al producto al recargar.
+- **Solución aplicada:** `useState(() => !!localStorage.getItem('connex_token'))` — lazy initializer lee el token en el primer render sin efectos secundarios.
 
 ---
 
@@ -93,13 +94,13 @@ Si el token en `localStorage` existe pero está expirado, la API devolverá `401
 
 ---
 
-### BUG #8 — `frontend/src/hooks/useConversations.js:35` + `frontend/src/services/api.js:15`
+### ~~BUG #8~~ — `frontend/src/hooks/useConversations.js:23` — ✅ RESUELTO (commit `3cfabb6`)
 **Parseo incorrecto de respuestas de la API**
 
-El interceptor de `api.js` hace `return response.data`, así que `response` ya es el `data`. Sin embargo, `useConversations` busca `data?.data?.items || data?.items`, esperando un nivel extra de anidación que no existe.
+El interceptor de `api.js` hace `return response.data`, así que `response` ya es el `data`. Sin embargo, `useConversations` buscaba `data?.data || data?.items`, esperando un nivel extra de anidación que no existe.
 
-- **Impacto:** El Inbox siempre muestra la lista vacía aunque el backend devuelva conversaciones.
-- **Acción:** Cambiar a `data?.items || []` en `useConversations.js`.
+- **Impacto:** El Inbox siempre mostraba la lista vacía aunque el backend devolviera conversaciones.
+- **Solución aplicada:** Simplificado a `data?.items || []` — elimina el doble anidamiento innecesario.
 
 ---
 
@@ -175,25 +176,27 @@ Los íconos de redes sociales en el footer de Landing no tienen URL real. Visual
 ## ORDEN DE ATENCIÓN
 
 ```
+✅ RESUELTOS:
+   ✓ BUG #2 — Cerrar Sesión en Sidebar.jsx (commit 0c0b217)
+   ✓ BUG #6 — Flujo login → Dashboard persistente (commit 3cfabb6)
+   ✓ BUG #8 — Parseo de respuestas API en useConversations.js (commit 3cfabb6)
+
 🔴 URGENTE AHORA (bloquean el producto):
-   1. BUG #2 — Implementar Cerrar Sesión en Sidebar.jsx
-   2. BUG #6 — Corregir flujo login → Dashboard (App.jsx)
-   3. BUG #3 + #1 — Agregar state + handler al formulario de Contacts.jsx
+   1. BUG #3 + #1 — Agregar state + handler al formulario de Contacts.jsx
 
 🟠 ESTA SEMANA (corrigen comportamiento incorrecto):
-   4. BUG #8 — Normalizar parseo de respuestas API en useConversations.js
-   5. BUG #7 — Detectar 401 y limpiar token expirado en api.js
-   6. BUG #9 — Agregar return explícito en auth.js middleware
-   7. BUG #11 — Agregar dependency array [] al useEffect de useConversations
+   2. BUG #7 — Detectar 401 y limpiar token expirado en api.js
+   3. BUG #9 — Agregar return explícito en auth.js middleware
+   4. BUG #11 — Agregar dependency array [] al useEffect de useConversations
 
 🟡 PRÓXIMAS 2 SEMANAS (mejoran la experiencia):
-   8. BUG #4 — Conectar Settings "Guardar Cambios" al backend
-   9. BUG #5 — Implementar o marcar como "Próximamente" Exportar Reporte
-   10. BUG #10 — Conectar botón "Añadir Canal" a Settings/Integraciones
-   11. BUG #12 — Verificar disponibilidad de Socket.IO antes de emitir
+   5. BUG #4 — Conectar Settings "Guardar Cambios" al backend
+   6. BUG #5 — Implementar o marcar como "Próximamente" Exportar Reporte
+   7. BUG #10 — Conectar botón "Añadir Canal" a Settings/Integraciones
+   8. BUG #12 — Verificar disponibilidad de Socket.IO antes de emitir
 
 🟢 CUANDO SE PREPARE PARA LANZAR:
-   12. BUG #13 — Conectar botón "Ver Demo" en Landing
-   13. BUG #14 — Agregar URLs reales de redes sociales
-   14. BUG #15 — Completar datos legales y de empresa
+   9. BUG #13 — Conectar botón "Ver Demo" en Landing
+   10. BUG #14 — Agregar URLs reales de redes sociales
+   11. BUG #15 — Completar datos legales y de empresa
 ```
