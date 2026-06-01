@@ -288,6 +288,14 @@ async function createTelegramChannelsTable(pool) {
   console.log('✓ Table [telegram_channels] ready');
 }
 
+async function migrateWhatsAppAppSecret(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.whatsapp_channels') AND name = 'appSecret')
+      ALTER TABLE dbo.whatsapp_channels ADD appSecret NVARCHAR(200) NULL
+  `);
+  console.log('✓ Table [whatsapp_channels] appSecret column ready');
+}
+
 async function migrateChannelTenantId(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.whatsapp_channels') AND name = 'tenantId')
@@ -386,6 +394,7 @@ async function initDb() {
     await migrateMessagesMedia(pool);
     await createWhatsAppChannelsTable(pool);
     await createTelegramChannelsTable(pool);
+    await migrateWhatsAppAppSecret(pool);
     await migrateChannelTenantId(pool);
     await createContactsTable(pool);
     await migrateContactsChannels(pool);

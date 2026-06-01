@@ -1,6 +1,9 @@
+const crypto = require('crypto');
 const whatsappService = require('../services/whatsappService');
 const chatService = require('../services/chatService');
 const { sendSuccess, sendError } = require('../utils/response');
+
+const WHATSAPP_SIGNATURE_HEADER = 'x-hub-signature-256';
 
 const emitSocketEvent = (server, room, event, data) => {
   try {
@@ -8,6 +11,16 @@ const emitSocketEvent = (server, room, event, data) => {
   } catch (_err) {
     // Socket.IO failure is non-critical — message is already stored
   }
+};
+
+const computeHmacSignature = (rawBody, appSecret) =>
+  `sha256=${crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex')}`;
+
+const isValidWhatsAppSignature = (rawBody, signature, appSecret) => {
+  if (!appSecret || !signature || !rawBody) return false;
+  const expected = computeHmacSignature(rawBody, appSecret);
+  if (expected.length !== signature.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
 };
 
 exports.verifyWebhook = async (request, reply) => {
@@ -22,7 +35,15 @@ exports.verifyWebhook = async (request, reply) => {
 };
 
 exports.receiveWebhook = async (request, reply) => {
-  // Always respond 200 immediately — Meta retries if it sees 5xx
+  const signature = request.headers[WHATSAPP_SIGNATURE_HEADER];
+  const config = await whatsappService.getFullConfig();
+
+  if (!isValidWhatsAppSignature(request.rawBody, signature, config.appSecret)) {
+    request.log.warn('WhatsApp webhook rejected — invalid or missing HMAC signature');
+    return reply.status(403).send({ error: 'Invalid signature' });
+  }
+
+  // Respond 200 after signature check — Meta retries if it sees 5xx
   reply.status(200).send({ status: 'ok' });
 
   try {
@@ -34,7 +55,6 @@ exports.receiveWebhook = async (request, reply) => {
       conversationId: result.conversation.id,
       message: result.message,
     });
-    // Notify sidebar so badge counters can update
     if (request.server?.io) {
       request.server.io.emit('newWhatsAppMessage', { conversation: result.conversation });
     }
@@ -55,7 +75,7 @@ exports.getConfig = async (request, reply) => {
 
 exports.saveConfig = async (request, reply) => {
   try {
-    const { phoneNumberId, businessAccountId, accessToken, verifyToken } = request.body || {};
+    const { phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret } = request.body || {};
     if (!phoneNumberId || !accessToken || !verifyToken) {
       return sendError(reply, 'phoneNumberId, accessToken y verifyToken son requeridos', 400);
     }
@@ -64,8 +84,9 @@ exports.saveConfig = async (request, reply) => {
       businessAccountId,
       accessToken,
       verifyToken,
+      appSecret: appSecret !== undefined ? appSecret : '',
     });
-    const { accessToken: _omit, ...safeConfig } = saved;
+    const { accessToken: _omitToken, appSecret: _omitSecret, ...safeConfig } = saved;
     sendSuccess(reply, { config: safeConfig }, 200);
   } catch (error) {
     request.log.error({ err: error }, 'saveConfig error');
@@ -100,9 +121,9 @@ exports.sendReply = async (request, reply) => {
  * curl de prueba — verificación de webhook (Meta llama esto al activar el webhook):
  * curl "http://localhost:4000/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=TU_VERIFY_TOKEN&hub.challenge=test123"
  *
- * curl de prueba — guardar config (reemplaza los valores):
+ * curl de prueba — guardar config con appSecret (reemplaza los valores):
  * curl -X PUT http://localhost:4000/api/whatsapp/config \
  *   -H "Authorization: Bearer TU_JWT" \
  *   -H "Content-Type: application/json" \
- *   -d '{"phoneNumberId":"123","businessAccountId":"456","accessToken":"EAAx...","verifyToken":"mi_token"}'
+ *   -d '{"phoneNumberId":"123","businessAccountId":"456","accessToken":"EAAx...","verifyToken":"mi_token","appSecret":"TU_APP_SECRET"}'
  */

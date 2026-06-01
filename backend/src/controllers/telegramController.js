@@ -12,23 +12,20 @@ const emitSocketEvent = (server, room, event, data) => {
   }
 };
 
-// Telegram sends updates to this endpoint. No auth required — secured by secret token header.
+// Telegram sends updates to this endpoint. Secured by mandatory secret token header.
 exports.receiveWebhook = async (request, reply) => {
-  // Always respond 200 immediately — Telegram retries if it sees 4xx/5xx
+  const config = await telegramService.getFullConfig();
+  const incomingSecret = request.headers[TELEGRAM_SECRET_HEADER];
+
+  if (!config.secretToken || incomingSecret !== config.secretToken) {
+    request.log.warn('Telegram webhook rejected — invalid or missing secret token');
+    return reply.status(403).send({ error: 'Forbidden' });
+  }
+
+  // Respond 200 after auth check — Telegram retries on 5xx, not on 403
   reply.status(200).send({ status: 'ok' });
 
   try {
-    const config = await telegramService.getFullConfig();
-
-    // Validate secret token to reject spoofed requests
-    if (config.secretToken) {
-      const incomingSecret = request.headers[TELEGRAM_SECRET_HEADER];
-      if (incomingSecret !== config.secretToken) {
-        request.log.warn('Telegram webhook secret token mismatch — request ignored');
-        return;
-      }
-    }
-
     const result = await telegramService.processIncomingWebhook(request.body || {});
     if (!result) return;
 

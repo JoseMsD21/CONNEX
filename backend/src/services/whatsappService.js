@@ -10,34 +10,37 @@ let channelConfigMemory = {
   businessAccountId: '',
   accessToken: '',
   verifyToken: '',
+  appSecret: '',
   isConnected: false,
 };
 
 const queryDbConfig = async () => {
   const pool = await db.connect();
   const result = await pool.request().query(
-    `SELECT phoneNumberId, businessAccountId, accessToken, verifyToken, isConnected
+    `SELECT phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret, isConnected
      FROM dbo.whatsapp_channels WHERE id = 'default'`
   );
   return result.recordset[0] || null;
 };
 
+// Returns config without sensitive credentials — safe for API responses
 const fetchChannelConfig = async () => {
   if (db.isConfigured) {
     try {
       const row = await queryDbConfig();
       if (row) {
-        const { accessToken, ...safeConfig } = row;
+        const { accessToken, appSecret, ...safeConfig } = row;
         return safeConfig;
       }
     } catch (err) {
       console.warn('DB fetchChannelConfig failed, using memory:', err.message);
     }
   }
-  const { accessToken, ...safeConfig } = channelConfigMemory;
+  const { accessToken, appSecret, ...safeConfig } = channelConfigMemory;
   return safeConfig;
 };
 
+// Returns full config including secrets — for internal use only (sending messages, HMAC verification)
 const getFullConfig = async () => {
   if (db.isConfigured) {
     try {
@@ -56,6 +59,8 @@ const buildUpdatedConfig = (incoming) => ({
   businessAccountId: incoming.businessAccountId || channelConfigMemory.businessAccountId,
   accessToken: incoming.accessToken || channelConfigMemory.accessToken,
   verifyToken: incoming.verifyToken || channelConfigMemory.verifyToken,
+  // Allow explicit empty string to clear appSecret; undefined preserves existing value
+  appSecret: incoming.appSecret !== undefined ? incoming.appSecret : channelConfigMemory.appSecret,
   isConnected: true,
 });
 
@@ -65,15 +70,17 @@ const upsertConfigToDb = async (pool, config) => {
     .input('businessAccountId', db.mssql.NVarChar(200), config.businessAccountId)
     .input('accessToken', db.mssql.NVarChar(500), config.accessToken)
     .input('verifyToken', db.mssql.NVarChar(200), config.verifyToken)
+    .input('appSecret', db.mssql.NVarChar(200), config.appSecret)
     .query(`
       MERGE dbo.whatsapp_channels AS target
       USING (VALUES ('default')) AS source(id) ON target.id = source.id
       WHEN MATCHED THEN UPDATE SET
         phoneNumberId = @phoneNumberId, businessAccountId = @businessAccountId,
         accessToken = @accessToken, verifyToken = @verifyToken,
+        appSecret = @appSecret,
         isConnected = 1, updatedAt = SYSUTCDATETIME()
-      WHEN NOT MATCHED THEN INSERT (id, phoneNumberId, businessAccountId, accessToken, verifyToken, isConnected)
-        VALUES ('default', @phoneNumberId, @businessAccountId, @accessToken, @verifyToken, 1);
+      WHEN NOT MATCHED THEN INSERT (id, phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret, isConnected)
+        VALUES ('default', @phoneNumberId, @businessAccountId, @accessToken, @verifyToken, @appSecret, 1);
     `);
 };
 

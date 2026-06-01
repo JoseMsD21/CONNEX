@@ -17,7 +17,7 @@ Se identificaron **10 vulnerabilidades** reales en el código fuente. De ellas, 
 | Severidad | Total | Resueltas | Abiertas |
 |-----------|-------|-----------|---------|
 | CRÍTICA   | 3     | 3         | 0       |
-| ALTA      | 4     | 1         | 3       |
+| ALTA      | 4     | 3         | 1       |
 | MEDIA     | 3     | 0         | 3       |
 
 ---
@@ -159,64 +159,33 @@ exports.getConfig = async (request, reply) => {
 
 ---
 
-### SEC-06 — `backend/src/routes/whatsappRoutes.js:12-13`
+### ~~SEC-06~~ — `backend/src/routes/whatsappRoutes.js` — ✅ RESUELTO
 **Webhook de WhatsApp sin verificación de firma HMAC**
 
-El endpoint POST `/api/whatsapp/webhook` responde `200` inmediatamente sin verificar la firma criptográfica de Meta:
+El endpoint POST `/api/whatsapp/webhook` respondía `200` sin verificar la firma criptográfica de Meta.
 
-```javascript
-fastify.post('/webhook', receiveWebhook); // sin signature check
-```
+**Fix aplicado:**
+- `whatsappRoutes.js`: `addContentTypeParser` con `parseAs: 'buffer'` captura el raw body antes de que Fastify parsee JSON, lo expone como `request.rawBody`
+- `whatsappController.js`: `isValidWhatsAppSignature()` verifica `X-Hub-Signature-256` con `crypto.timingSafeEqual` antes de responder
+- `whatsappService.js`: campo `appSecret` agregado a config en memoria y en DB
+- `initDb.js`: migración `migrateWhatsAppAppSecret` agrega columna `appSecret NVARCHAR(200)` a `whatsapp_channels`
+- Ahora devuelve `403` si la firma es inválida o falta `appSecret` configurado
 
-**Impacto real:** Cualquiera puede enviar un POST y crear conversaciones o mensajes falsos en el sistema.
-
-**Cómo se explota:**
-```bash
-curl -X POST http://localhost:4000/api/whatsapp/webhook \
-  -H "Content-Type: application/json" \
-  -d '{"object":"whatsapp_business_account","entry":[...]}'
-# Crea una conversación falsa en el sistema
-```
-
-**Solución:**
-```javascript
-const verifyWhatsAppSignature = (rawBody, signature, appSecret) => {
-  const expected = crypto
-    .createHmac('sha256', appSecret)
-    .update(rawBody)
-    .digest('hex');
-  return `sha256=${expected}` === signature;
-};
-```
+**Nota operacional:** El `appSecret` se configura via `PUT /api/whatsapp/config` con el campo `appSecret` (valor del Facebook App Secret del panel de Meta).
 
 ---
 
-### SEC-07 — `backend/src/routes/telegramRoutes.js:11`
-**Webhook de Telegram con validación condicional — salta si no está configurado**
+### ~~SEC-07~~ — `backend/src/controllers/telegramController.js` — ✅ RESUELTO
+**Webhook de Telegram con validación condicional — saltaba si no estaba configurado**
 
-La validación del `secretToken` se ejecuta solo si el campo existe en la config:
+**Fix aplicado:** Validación ahora obligatoria y anterior al `reply.status(200)`:
 ```javascript
-if (config.secretToken) { // si es undefined, se salta toda la validación
-  const incomingSecret = request.headers[TELEGRAM_SECRET_HEADER];
-  if (incomingSecret !== config.secretToken) { return; }
+if (!config.secretToken || incomingSecret !== config.secretToken) {
+  return reply.status(403).send({ error: 'Forbidden' });
 }
+reply.status(200).send({ status: 'ok' });
 ```
-
-Además, el `200` se envía antes de validar (race condition potencial).
-
-**Impacto real:** Si el bot de Telegram se configuró sin `secretToken`, cualquiera puede inyectar updates falsos.
-
-**Solución:** Hacer la validación obligatoria y antes de responder:
-```javascript
-exports.receiveWebhook = async (request, reply) => {
-  const config = await telegramService.getFullConfig();
-  if (!config.secretToken || request.headers[TELEGRAM_SECRET_HEADER] !== config.secretToken) {
-    return reply.status(403).send({ error: 'Forbidden' });
-  }
-  reply.status(200).send({ status: 'ok' });
-  // ... procesar
-};
-```
+Si `secretToken` no está configurado en CONNEX, el webhook rechaza todo con `403`.
 
 ---
 
@@ -310,8 +279,8 @@ reply.status(statusCode).send({
              → PENDIENTE MANUAL: rotar JWT_SECRET y MSSQL_PASSWORD en .env local
 
 🟠 ESTA SEMANA (previenen ataques en staging/producción):
-   1. SEC-06 — Implementar verificación HMAC en webhook de WhatsApp
-   2. SEC-07 — Hacer validación de secretToken obligatoria en webhook de Telegram
+   ✅ SEC-06 — HMAC verification en webhook de WhatsApp (rawBody + timingSafeEqual)
+   ✅ SEC-07 — secretToken obligatorio en webhook de Telegram (403 si falta)
    3. SEC-05 — Garantizar filtrado de accessToken en whatsappController (no solo en service)
 
 🟡 PRÓXIMAS 2 SEMANAS (hardening):
