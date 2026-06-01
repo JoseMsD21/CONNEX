@@ -5,6 +5,7 @@ import Settings from './Settings';
 import Reports from './Reports';
 import Header from './Header';
 import WhatsAppSetup from './WhatsAppSetup';
+import ChannelStatusPanel from './ChannelStatusPanel';
 
 export default function Dashboard({ currentView = 'inbox', setCurrentView, onLogout }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -40,6 +41,7 @@ export default function Dashboard({ currentView = 'inbox', setCurrentView, onLog
         onLogout={onLogout}
         onSettings={handleSettings}
       />
+      {currentView === 'inbox' && <ChannelStatusPanel />}
       <div className="flex-1 overflow-auto">
         {renderView()}
       </div>

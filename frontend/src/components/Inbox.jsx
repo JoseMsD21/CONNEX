@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, Send, Zap, AlertCircle, User } from 'lucide-react';
+import { MessageCircle, Send, Zap, AlertCircle, User, Clock } from 'lucide-react';
 import { chatService } from '../services/chatService';
 import { socketService } from '../services/socketService';
 import telegramService from '../services/telegramService';
@@ -24,7 +24,37 @@ const STATUS_META = {
   closed:  { label: 'Cerrada',   color: 'bg-gray-700/60 text-gray-400 border border-gray-600/50' },
 };
 
+// Thresholds for unanswered-time urgency badges (in minutes)
+const URGENCY_HIGH_MIN = 180;  // >3h = red
+const URGENCY_MED_MIN  = 60;   // >1h = orange
+
 const getChannelMeta = (channel) => CHANNEL_META[channel] || CHANNEL_META.web;
+
+// Returns the ISO timestamp of the last message sent by a non-agent, or null
+const getLastClientMessageAt = (conversation) => {
+  const messages = conversation.messages || [];
+  const clientMessages = messages.filter((m) => m.senderId !== 'agent');
+  if (clientMessages.length === 0) return null;
+  return clientMessages[clientMessages.length - 1].createdAt || null;
+};
+
+// Returns minutes elapsed since a given ISO timestamp
+const minutesSince = (isoTimestamp) => {
+  if (!isoTimestamp) return 0;
+  return (Date.now() - new Date(isoTimestamp).getTime()) / 60_000;
+};
+
+// Returns null | 'medium' | 'high' depending on how long the last client message
+// has been waiting for an agent reply on an open conversation
+const getResponseUrgency = (conversation) => {
+  if (conversation.status === 'closed') return null;
+  const lastClientAt = getLastClientMessageAt(conversation);
+  const referenceAt  = lastClientAt || conversation.createdAt;
+  const elapsed      = minutesSince(referenceAt);
+  if (elapsed >= URGENCY_HIGH_MIN) return 'high';
+  if (elapsed >= URGENCY_MED_MIN)  return 'medium';
+  return null;
+};
 
 // Routes the send to the correct channel service
 const dispatchSendMessage = (conversation, content) => {
@@ -41,6 +71,22 @@ function DemoBanner({ onDismiss }) {
       <span className="flex-1">Vista de demostración — conecta un canal real en <strong>Configuración → Integraciones</strong> para ver conversaciones reales.</span>
       <button onClick={onDismiss} className="text-blue-400 hover:text-white transition text-xs shrink-0">✕</button>
     </div>
+  );
+}
+
+// Pill badge showing how long the last client message has been waiting
+function ResponseUrgencyBadge({ urgency }) {
+  if (!urgency) return null;
+  const isHigh = urgency === 'high';
+  const styles = isHigh
+    ? 'bg-red-900/40 text-red-400 border border-red-700/50'
+    : 'bg-orange-900/40 text-orange-400 border border-orange-700/50';
+  const label = isHigh ? '>3h sin respuesta' : '>1h sin respuesta';
+  return (
+    <span className={`flex items-center gap-0.5 text-xs px-1.5 py-0.5 rounded font-medium ${styles}`}>
+      <Clock size={10} />
+      {label}
+    </span>
   );
 }
 
@@ -137,6 +183,12 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     return matchesSearch && matchesStatus;
   });
 
+  // Total unread count shown in the conversation list header
+  const totalUnread = filteredConversations.reduce(
+    (sum, conv) => sum + (typeof conv.unread === 'number' ? conv.unread : 0),
+    0
+  );
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -153,88 +205,102 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
 
       <div className="flex flex-1 min-h-0">
         {/* Conversation list */}
-        <div className="w-96 border-r border-gray-700 overflow-y-auto">
-          {filteredConversations.length === 0 ? (
-            <EmptyStateWithCTA
-              icon={MessageCircle}
-              title={t('inbox.empty')}
-              subtitle={t('inbox.emptyDesc')}
-              ctaLabel="Conectar un canal"
-              onCTA={onNavigateToSettings}
-            />
-          ) : (
-            filteredConversations.map((conv) => {
-              const meta = getChannelMeta(conv.channel);
-              const statusMeta = STATUS_META[conv.status] || STATUS_META.open;
-              const isUrgent = conv.priority === 'urgent';
-              const unreadCount = typeof conv.unread === 'number' ? conv.unread : 0;
-              const displayTimestamp = conv.timestamp || '';
-              const agentLabel = conv.agentName || '';
-              return (
-                <div
-                  key={conv.id}
-                  onClick={() => setSelectedConversation(conv)}
-                  className={`p-4 border-b border-gray-800 cursor-pointer transition ${
-                    selectedConversation?.id === conv.id ? 'bg-gray-800' : 'hover:bg-gray-800/50'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    {/* Avatar with channel indicator dot */}
-                    <div className="relative shrink-0">
-                      <div className="w-11 h-11 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
-                        {(conv.contactAvatar || conv.name || 'U').slice(0, 2).toUpperCase()}
-                      </div>
-                      <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-900 ${meta.dot}`} />
-                    </div>
+        <div className="w-96 border-r border-gray-700 flex flex-col">
+          {/* Unread counter header */}
+          {totalUnread > 0 && (
+            <div className="px-4 py-2 border-b border-gray-700/50 flex items-center gap-2">
+              <span className="text-xs text-gray-400">Sin leer</span>
+              <span className="min-w-[22px] h-5 px-1.5 bg-red-600 text-white text-xs font-bold rounded-full flex items-center justify-center">
+                {totalUnread > 99 ? '99+' : totalUnread}
+              </span>
+            </div>
+          )}
 
-                    <div className="flex-1 min-w-0">
-                      {/* Row 1: name + timestamp */}
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className={`font-semibold truncate ${unreadCount > 0 ? 'text-white' : 'text-gray-200'}`}>
-                          {conv.contactName || conv.name || 'Sin nombre'}
-                        </h3>
-                        <span className="shrink-0 text-xs text-gray-500">{displayTimestamp}</span>
-                      </div>
-
-                      {/* Row 2: last message + unread badge */}
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <p className={`text-sm truncate flex-1 ${unreadCount > 0 ? 'text-gray-200 font-medium' : 'text-gray-400'}`}>
-                          {conv.lastMessage || 'Sin mensajes'}
-                        </p>
-                        {unreadCount > 0 && (
-                          <span className="shrink-0 min-w-[20px] h-5 px-1.5 bg-blue-600 text-white text-xs font-bold rounded-full flex items-center justify-center">
-                            {unreadCount}
-                          </span>
-                        )}
+          <div className="flex-1 overflow-y-auto">
+            {filteredConversations.length === 0 ? (
+              <EmptyStateWithCTA
+                icon={MessageCircle}
+                title={t('inbox.empty')}
+                subtitle={t('inbox.emptyDesc')}
+                ctaLabel="Conectar un canal"
+                onCTA={onNavigateToSettings}
+              />
+            ) : (
+              filteredConversations.map((conv) => {
+                const meta         = getChannelMeta(conv.channel);
+                const statusMeta   = STATUS_META[conv.status] || STATUS_META.open;
+                const isUrgent     = conv.priority === 'urgent';
+                const urgency      = getResponseUrgency(conv);
+                const unreadCount  = typeof conv.unread === 'number' ? conv.unread : 0;
+                const displayTimestamp = conv.timestamp || '';
+                const agentLabel   = conv.agentName || '';
+                return (
+                  <div
+                    key={conv.id}
+                    onClick={() => setSelectedConversation(conv)}
+                    className={`p-4 border-b border-gray-800 cursor-pointer transition ${
+                      selectedConversation?.id === conv.id ? 'bg-gray-800' : 'hover:bg-gray-800/50'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      {/* Avatar with channel indicator dot */}
+                      <div className="relative shrink-0">
+                        <div className="w-11 h-11 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
+                          {(conv.contactAvatar || conv.name || 'U').slice(0, 2).toUpperCase()}
+                        </div>
+                        <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-900 ${meta.dot}`} />
                       </div>
 
-                      {/* Row 3: channel + status + urgency + agent */}
-                      <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                        <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${meta.color}`}>
-                          {meta.label}
-                        </span>
-                        <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${statusMeta.color}`}>
-                          {statusMeta.label}
-                        </span>
-                        {isUrgent && (
-                          <span className="flex items-center gap-0.5 text-xs px-1.5 py-0.5 rounded bg-red-900/40 text-red-400 border border-red-700/50 font-medium">
-                            <AlertCircle size={10} />
-                            Urgente
+                      <div className="flex-1 min-w-0">
+                        {/* Row 1: name + timestamp */}
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className={`font-semibold truncate ${unreadCount > 0 ? 'text-white' : 'text-gray-200'}`}>
+                            {conv.contactName || conv.name || 'Sin nombre'}
+                          </h3>
+                          <span className="shrink-0 text-xs text-gray-500">{displayTimestamp}</span>
+                        </div>
+
+                        {/* Row 2: last message + unread badge */}
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <p className={`text-sm truncate flex-1 ${unreadCount > 0 ? 'text-gray-200 font-medium' : 'text-gray-400'}`}>
+                            {conv.lastMessage || 'Sin mensajes'}
+                          </p>
+                          {unreadCount > 0 && (
+                            <span className="shrink-0 min-w-[20px] h-5 px-1.5 bg-blue-600 text-white text-xs font-bold rounded-full flex items-center justify-center">
+                              {unreadCount}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Row 3: channel + status + response urgency + priority urgency + agent */}
+                        <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${meta.color}`}>
+                            {meta.label}
                           </span>
-                        )}
-                        {agentLabel && (
-                          <span className="flex items-center gap-0.5 text-xs text-gray-500 ml-auto">
-                            <User size={10} />
-                            {agentLabel}
+                          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${statusMeta.color}`}>
+                            {statusMeta.label}
                           </span>
-                        )}
+                          <ResponseUrgencyBadge urgency={urgency} />
+                          {isUrgent && (
+                            <span className="flex items-center gap-0.5 text-xs px-1.5 py-0.5 rounded bg-red-900/40 text-red-400 border border-red-700/50 font-medium">
+                              <AlertCircle size={10} />
+                              Urgente
+                            </span>
+                          )}
+                          {agentLabel && (
+                            <span className="flex items-center gap-0.5 text-xs text-gray-500 ml-auto">
+                              <User size={10} />
+                              {agentLabel}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </div>
         </div>
 
         {/* Conversation detail */}
