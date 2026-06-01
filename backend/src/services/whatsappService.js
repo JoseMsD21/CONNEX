@@ -13,6 +13,8 @@ let channelConfigMemory = {
   verifyToken: '',
   appSecret: '',
   isConnected: false,
+  lastMessageAt: null,
+  lastError: null,
 };
 
 const queryDbConfig = async () => {

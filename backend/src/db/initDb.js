@@ -299,6 +299,26 @@ async function migrateWhatsAppAppSecret(pool) {
   console.log('✓ Table [whatsapp_channels] appSecret column ready');
 }
 
+async function migrateChannelStatusColumns(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.whatsapp_channels') AND name = 'lastMessageAt')
+      ALTER TABLE dbo.whatsapp_channels ADD lastMessageAt DATETIME2 NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.whatsapp_channels') AND name = 'lastError')
+      ALTER TABLE dbo.whatsapp_channels ADD lastError NVARCHAR(500) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.telegram_channels') AND name = 'lastMessageAt')
+      ALTER TABLE dbo.telegram_channels ADD lastMessageAt DATETIME2 NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.telegram_channels') AND name = 'lastError')
+      ALTER TABLE dbo.telegram_channels ADD lastError NVARCHAR(500) NULL
+  `);
+  console.log('✓ Channel tables [lastMessageAt, lastError] columns ready');
+}
+
 async function migrateChannelTenantId(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.whatsapp_channels') AND name = 'tenantId')
@@ -456,6 +476,7 @@ async function initDb() {
     await createTelegramChannelsTable(pool);
     await migrateWhatsAppAppSecret(pool);
     await migrateChannelTenantId(pool);
+    await migrateChannelStatusColumns(pool);
     await createContactsTable(pool);
     await migrateContactsChannels(pool);
     await migrateContactsCRM(pool);

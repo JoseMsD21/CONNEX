@@ -12,6 +12,8 @@ let channelConfigMemory = {
   webhookUrl: '',
   secretToken: '',
   isConnected: false,
+  lastMessageAt: null,
+  lastError: null,
 };
 
 // ---------------------------------------------------------------------------
