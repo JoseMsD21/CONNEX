@@ -13,6 +13,11 @@ const authService = {
     return { token };
   },
 
+  async changePassword(currentPassword, newPassword) {
+    const response = await apiClient.post('/auth/change-password', { currentPassword, newPassword });
+    return response;
+  },
+
   logout() {
     localStorage.removeItem('connex_token');
   },

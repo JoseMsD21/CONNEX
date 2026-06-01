@@ -1,82 +1,93 @@
+const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 
+const IN_MEMORY_AGENTS = [
+  { id: '1', name: 'Agent Demo', email: 'agent1@connex.io', status: 'available' },
+  { id: '2', name: 'Agent Support', email: 'agent2@connex.io', status: 'available' },
+];
+
+const fetchAllFromDb = async () => {
+  const pool = await db.connect();
+  const result = await pool.request()
+    .query('SELECT id, name, email, status FROM dbo.agents ORDER BY name');
+  return result.recordset;
+};
+
+const insertAgentInDb = async (pool, agent) => {
+  await pool.request()
+    .input('id', db.mssql.NVarChar(50), agent.id)
+    .input('name', db.mssql.NVarChar(100), agent.name)
+    .input('email', db.mssql.NVarChar(100), agent.email || null)
+    .input('status', db.mssql.NVarChar(20), agent.status || 'available')
+    .query('INSERT INTO dbo.agents (id, name, email, status) VALUES (@id, @name, @email, @status)');
+};
+
+const fetchByIdFromDb = async (pool, agentId) => {
+  const result = await pool.request()
+    .input('id', db.mssql.NVarChar(50), agentId)
+    .query('SELECT id, name, email, status FROM dbo.agents WHERE id = @id');
+  return result.recordset[0] || null;
+};
+
+const updateStatusInDb = async (pool, agentId, status) => {
+  await pool.request()
+    .input('id', db.mssql.NVarChar(50), agentId)
+    .input('status', db.mssql.NVarChar(20), status)
+    .query('UPDATE dbo.agents SET status = @status WHERE id = @id');
+};
+
 const agentService = {
-  // Obtener todos los agentes
   async getAllAgents() {
-    try {
-      if (db.isConfigured) {
-        const result = await db.connect().then(pool =>
-          pool.request().query('SELECT id, name, email, status FROM agents ORDER BY name')
-        );
-        return result.recordset;
+    if (db.isConfigured) {
+      try {
+        return await fetchAllFromDb();
+      } catch (err) {
+        console.warn('DB getAllAgents failed, using in-memory:', err.message);
       }
-      return [
-        { id: '1', name: 'Agent 1', email: 'agent1@connex.io', status: 'available' },
-        { id: '2', name: 'Agent 2', email: 'agent2@connex.io', status: 'available' },
-      ];
-    } catch (err) {
-      console.error('Error fetching agents:', err);
-      return [];
     }
+    return IN_MEMORY_AGENTS;
   },
 
-  // Crear un agente
-  async createAgent(agent) {
-    try {
-      if (db.isConfigured) {
+  async createAgent(agentPayload) {
+    const agent = { id: uuidv4(), ...agentPayload, status: agentPayload.status || 'available' };
+    if (db.isConfigured) {
+      try {
         const pool = await db.connect();
-        const query = `
-          INSERT INTO agents (id, name, email, status)
-          VALUES (@id, @name, @email, @status)
-        `;
-        await pool.request()
-          .input('id', db.mssql.TYPES.NVarChar, agent.id)
-          .input('name', db.mssql.TYPES.NVarChar, agent.name)
-          .input('email', db.mssql.TYPES.NVarChar, agent.email || null)
-          .input('status', db.mssql.TYPES.NVarChar, agent.status || 'available')
-          .query(query);
+        await insertAgentInDb(pool, agent);
         return { success: true, agent };
+      } catch (err) {
+        console.warn('DB createAgent failed, using in-memory:', err.message);
       }
-      return { success: true, agent };
-    } catch (err) {
-      console.error('Error creating agent:', err);
-      return { success: false, error: err.message };
     }
+    IN_MEMORY_AGENTS.push(agent);
+    return { success: true, agent };
   },
 
-  // Obtener agente por ID
   async getAgentById(agentId) {
-    try {
-      if (db.isConfigured) {
+    if (db.isConfigured) {
+      try {
         const pool = await db.connect();
-        const result = await pool.request()
-          .input('id', db.mssql.TYPES.NVarChar, agentId)
-          .query('SELECT id, name, email, status FROM agents WHERE id = @id');
-        return result.recordset[0] || null;
+        return await fetchByIdFromDb(pool, agentId);
+      } catch (err) {
+        console.warn('DB getAgentById failed, using in-memory:', err.message);
       }
-      return { id: agentId, name: `Agent ${agentId}` };
-    } catch (err) {
-      console.error('Error fetching agent:', err);
-      return null;
     }
+    return IN_MEMORY_AGENTS.find(a => a.id === agentId) || null;
   },
 
-  // Actualizar estado del agente
   async updateAgentStatus(agentId, status) {
-    try {
-      if (db.isConfigured) {
+    if (db.isConfigured) {
+      try {
         const pool = await db.connect();
-        await pool.request()
-          .input('id', db.mssql.TYPES.NVarChar, agentId)
-          .input('status', db.mssql.TYPES.NVarChar, status)
-          .query('UPDATE agents SET status = @status WHERE id = @id');
+        await updateStatusInDb(pool, agentId, status);
         return { success: true };
+      } catch (err) {
+        console.warn('DB updateAgentStatus failed, using in-memory:', err.message);
       }
-      return { success: true };
-    } catch (err) {
-      console.error('Error updating agent status:', err);
-      return { success: false, error: err.message };
     }
+    const agent = IN_MEMORY_AGENTS.find(a => a.id === agentId);
+    if (agent) agent.status = status;
+    return { success: true };
   },
 };
 

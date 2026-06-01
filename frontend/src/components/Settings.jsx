@@ -1,180 +1,540 @@
-import React, { useState } from 'react';
-import { Settings as SettingsIcon, Save, User, Lock, Bell, Zap } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import {
+  Save, User, Lock, Bell, Zap,
+  CheckCircle, XCircle, Loader, ExternalLink, Eye, EyeOff,
+} from 'lucide-react';
+import telegramService from '../services/telegramService';
+import whatsappService from '../services/whatsappService';
+import authService from '../services/authService';
 
-export default function Settings() {
-  const [formData, setFormData] = useState({
-    companyName: 'Mi Empresa',
-    email: 'info@miempresa.com',
-    timezone: 'Europe/Madrid',
-    notifications: true,
-    autoResponder: true,
-    language: 'es'
-  });
+const TABS = [
+  { id: 'general', label: 'General', icon: User },
+  { id: 'security', label: 'Seguridad', icon: Lock },
+  { id: 'notifications', label: 'Notificaciones', icon: Bell },
+  { id: 'integrations', label: 'Integraciones', icon: Zap },
+];
+
+// ---------------------------------------------------------------------------
+// Shared sub-components
+// ---------------------------------------------------------------------------
+
+function StatusBanner({ isConnected, primaryText, secondaryText, colorConnected, colorDisconnected }) {
+  const connected = isConnected;
+  return (
+    <div className={`flex items-center gap-3 p-4 rounded-xl border ${
+      connected ? colorConnected : colorDisconnected
+    }`}>
+      {connected
+        ? <CheckCircle size={20} className="text-green-400 shrink-0" />
+        : <XCircle size={20} className="text-gray-500 shrink-0" />}
+      <div>
+        <p className={`font-semibold text-sm ${connected ? 'text-green-300' : 'text-gray-400'}`}>
+          {primaryText}
+        </p>
+        {secondaryText && <p className="text-xs text-gray-500 truncate max-w-sm">{secondaryText}</p>}
+      </div>
+    </div>
+  );
+}
+
+function FeedbackAlert({ feedback }) {
+  if (!feedback) return null;
+  const isSuccess = feedback.type === 'success';
+  return (
+    <div className={`flex items-start gap-2 p-3 rounded-lg text-sm ${
+      isSuccess
+        ? 'bg-green-900/30 border border-green-700 text-green-300'
+        : 'bg-red-900/30 border border-red-700 text-red-400'
+    }`}>
+      {isSuccess
+        ? <CheckCircle size={15} className="mt-0.5 shrink-0" />
+        : <XCircle size={15} className="mt-0.5 shrink-0" />}
+      {feedback.text}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Telegram Panel
+// ---------------------------------------------------------------------------
+
+function TelegramPanel() {
+  const [botToken, setBotToken] = useState('');
+  const [webhookUrl, setWebhookUrl] = useState('');
+  const [secretToken, setSecretToken] = useState('');
+  const [config, setConfig] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const data = await telegramService.getConfig();
+        if (!cancelled) { setConfig(data); setWebhookUrl(data.webhookUrl || ''); }
+      } catch (_err) {
+        if (!cancelled) setFeedback({ type: 'error', text: 'No se pudo cargar la configuración de Telegram.' });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!botToken.trim()) { setFeedback({ type: 'error', text: 'El Bot Token es obligatorio.' }); return; }
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const result = await telegramService.saveConfig({ botToken, webhookUrl, secretToken });
+      setConfig(result.config);
+      setBotToken('');
+      const botName = result.botInfo?.username ? `@${result.botInfo.username}` : '';
+      setFeedback({ type: 'success', text: `Bot ${botName} conectado.${webhookUrl ? ' Webhook registrado.' : ''}` });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.response?.data?.error || err.message || 'Error al guardar.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="flex items-center gap-2 text-gray-400 py-4"><Loader size={16} className="animate-spin" />Cargando...</div>;
+  }
+
+  return (
+    <div className="space-y-5">
+      <StatusBanner
+        isConnected={config?.isConnected}
+        primaryText={config?.isConnected ? `Conectado${config.botUsername ? ` — @${config.botUsername}` : ''}` : 'No configurado'}
+        secondaryText={config?.webhookUrl}
+        colorConnected="bg-green-900/20 border-green-700/50"
+        colorDisconnected="bg-gray-700/40 border-gray-600"
+      />
+      <FeedbackAlert feedback={feedback} />
+      <div className="p-4 bg-blue-900/20 border border-blue-700/40 rounded-xl text-sm text-blue-300 space-y-2">
+        <p className="font-semibold">Pasos para conectar</p>
+        <ol className="list-decimal list-inside space-y-1 text-blue-400 text-xs">
+          <li>Habla con <span className="font-mono bg-blue-900/40 px-1 rounded">@BotFather</span> → <span className="font-mono bg-blue-900/40 px-1 rounded">/newbot</span></li>
+          <li>Copia el Bot Token que te entrega BotFather</li>
+          <li>Expón el backend con <a href="https://ngrok.com" target="_blank" rel="noreferrer" className="underline inline-flex items-center gap-0.5">ngrok <ExternalLink size={10} /></a>: <span className="font-mono bg-blue-900/40 px-1 rounded">ngrok http 4000</span></li>
+          <li>URL del webhook: <span className="font-mono bg-blue-900/40 px-1 rounded">https://TU_NGROK/api/telegram/webhook</span></li>
+        </ol>
+      </div>
+      <form onSubmit={handleSave} className="space-y-4">
+        <div>
+          <label className="block text-sm text-gray-300 mb-1.5">Bot Token <span className="text-red-400">*</span></label>
+          <input type="password" value={botToken} onChange={(e) => setBotToken(e.target.value)}
+            placeholder={config?.isConnected ? '(deja en blanco para conservar)' : '123456789:AABBcc...'}
+            className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
+        </div>
+        <div>
+          <label className="block text-sm text-gray-300 mb-1.5">URL del Webhook</label>
+          <input type="url" value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)}
+            placeholder="https://TU_DOMINIO/api/telegram/webhook"
+            className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm" />
+          <p className="text-xs text-gray-500 mt-1">Debe ser HTTPS. En desarrollo usa ngrok.</p>
+        </div>
+        <div>
+          <label className="block text-sm text-gray-300 mb-1.5">Token Secreto (recomendado)</label>
+          <input type="text" value={secretToken} onChange={(e) => setSecretToken(e.target.value)}
+            placeholder="clave_secreta_aleatoria"
+            className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm" />
+        </div>
+        <button type="submit" disabled={saving}
+          className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
+          {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
+          {saving ? 'Guardando...' : 'Guardar y activar webhook'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// WhatsApp Panel
+// ---------------------------------------------------------------------------
+
+function WhatsAppSetupGuide() {
+  return (
+    <div className="p-4 bg-green-900/20 border border-green-700/40 rounded-xl text-sm text-green-300 space-y-2">
+      <p className="font-semibold">Pasos para conectar</p>
+      <ol className="list-decimal list-inside space-y-1 text-green-400 text-xs">
+        <li>Entra a <a href="https://developers.facebook.com" target="_blank" rel="noreferrer" className="underline inline-flex items-center gap-0.5">Meta for Developers <ExternalLink size={10} /></a> y crea una App de tipo Business</li>
+        <li>Agrega el producto <strong>WhatsApp</strong> y obtén el Phone Number ID y Access Token</li>
+        <li>Expón el backend: <span className="font-mono bg-green-900/40 px-1 rounded">ngrok http 4000</span></li>
+        <li>URL del webhook: <span className="font-mono bg-green-900/40 px-1 rounded">https://TU_NGROK/api/whatsapp/webhook</span></li>
+        <li>Usa el Verify Token que definas abajo al configurar el webhook en Meta</li>
+      </ol>
+    </div>
+  );
+}
+
+function WhatsAppFormFields({ form, onChange, isConnected }) {
+  return (
+    <div className="space-y-4">
+      <div>
+        <label className="block text-sm text-gray-300 mb-1.5">Phone Number ID <span className="text-red-400">*</span></label>
+        <input type="text" name="phoneNumberId" value={form.phoneNumberId} onChange={onChange}
+          placeholder="123456789012345"
+          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
+        <p className="text-xs text-gray-500 mt-1">Lo encuentras en Meta → WhatsApp → API Setup</p>
+      </div>
+      <div>
+        <label className="block text-sm text-gray-300 mb-1.5">Business Account ID</label>
+        <input type="text" name="businessAccountId" value={form.businessAccountId} onChange={onChange}
+          placeholder="987654321098765 (opcional)"
+          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
+      </div>
+      <div>
+        <label className="block text-sm text-gray-300 mb-1.5">Access Token <span className="text-red-400">*</span></label>
+        <input type="password" name="accessToken" value={form.accessToken} onChange={onChange}
+          placeholder={isConnected ? '(deja en blanco para conservar)' : 'EAAx...'}
+          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
+      </div>
+      <div>
+        <label className="block text-sm text-gray-300 mb-1.5">Verify Token <span className="text-red-400">*</span></label>
+        <input type="text" name="verifyToken" value={form.verifyToken} onChange={onChange}
+          placeholder="mi_token_secreto_para_meta"
+          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm" />
+        <p className="text-xs text-gray-500 mt-1">Tú lo defines. Meta lo usará para verificar el webhook.</p>
+      </div>
+    </div>
+  );
+}
+
+function WhatsAppPanel() {
+  const EMPTY_FORM = { phoneNumberId: '', businessAccountId: '', accessToken: '', verifyToken: '' };
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [config, setConfig] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const data = await whatsappService.getConfig();
+        if (!cancelled) {
+          setConfig(data);
+          setForm((prev) => ({ ...prev, phoneNumberId: data.phoneNumberId || '', businessAccountId: data.businessAccountId || '' }));
+        }
+      } catch (_err) {
+        if (!cancelled) setFeedback({ type: 'error', text: 'No se pudo cargar la configuración de WhatsApp.' });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, []);
 
   const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData({
-      ...formData,
-      [name]: type === 'checkbox' ? checked : value
-    });
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!form.phoneNumberId.trim() || !form.verifyToken.trim()) {
+      setFeedback({ type: 'error', text: 'Phone Number ID y Verify Token son obligatorios.' });
+      return;
+    }
+    if (!config?.isConnected && !form.accessToken.trim()) {
+      setFeedback({ type: 'error', text: 'El Access Token es obligatorio para la primera conexión.' });
+      return;
+    }
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const saved = await whatsappService.saveConfig(form);
+      setConfig(saved);
+      setForm((prev) => ({ ...prev, accessToken: '' }));
+      setFeedback({ type: 'success', text: `Canal de WhatsApp configurado. Número: ${saved.phoneNumberId}` });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.response?.data?.error || err.message || 'Error al guardar.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="flex items-center gap-2 text-gray-400 py-4"><Loader size={16} className="animate-spin" />Cargando...</div>;
+  }
+
+  return (
+    <div className="space-y-5">
+      <StatusBanner
+        isConnected={config?.isConnected}
+        primaryText={config?.isConnected ? `Conectado — Número: ${config.phoneNumberId}` : 'No configurado'}
+        secondaryText={config?.isConnected ? 'Webhook activo' : null}
+        colorConnected="bg-green-900/20 border-green-700/50"
+        colorDisconnected="bg-gray-700/40 border-gray-600"
+      />
+      <FeedbackAlert feedback={feedback} />
+      <WhatsAppSetupGuide />
+      <form onSubmit={handleSave} className="space-y-4">
+        <WhatsAppFormFields form={form} onChange={handleChange} isConnected={config?.isConnected} />
+        <button type="submit" disabled={saving}
+          className="flex items-center gap-2 px-6 py-2.5 bg-green-600 hover:bg-green-500 disabled:bg-green-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
+          {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
+          {saving ? 'Guardando...' : 'Guardar configuración'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Security Tab (change password)
+// ---------------------------------------------------------------------------
+
+function usePasswordForm() {
+  const [form, setForm] = useState({ current: '', next: '', confirm: '' });
+  const [show, setShow] = useState({ current: false, next: false });
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const toggleShow = (field) => setShow((prev) => ({ ...prev, [field]: !prev[field] }));
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setFeedback(null);
+    if (!form.current || !form.next || !form.confirm) {
+      setFeedback({ type: 'error', text: 'Todos los campos son obligatorios.' });
+      return;
+    }
+    if (form.next.length < 6) {
+      setFeedback({ type: 'error', text: 'La nueva contraseña debe tener al menos 6 caracteres.' });
+      return;
+    }
+    if (form.next !== form.confirm) {
+      setFeedback({ type: 'error', text: 'La nueva contraseña y la confirmación no coinciden.' });
+      return;
+    }
+    setSaving(true);
+    try {
+      await authService.changePassword(form.current, form.next);
+      setForm({ current: '', next: '', confirm: '' });
+      setFeedback({ type: 'success', text: 'Contraseña actualizada correctamente.' });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.response?.data?.error || 'Error al cambiar la contraseña.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return { form, show, saving, feedback, handleChange, toggleShow, handleSubmit };
+}
+
+function PasswordField({ label, name, value, onChange, show, onToggle, placeholder }) {
+  return (
+    <div>
+      <label className="block text-sm text-gray-300 mb-1.5">{label}</label>
+      <div className="relative">
+        <input type={show ? 'text' : 'password'} name={name} value={value} onChange={onChange}
+          placeholder={placeholder}
+          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 pr-10" />
+        {onToggle && (
+          <button type="button" onClick={onToggle} className="absolute right-3 top-2.5 text-gray-400 hover:text-gray-200">
+            {show ? <EyeOff size={18} /> : <Eye size={18} />}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SecurityTab() {
+  const { form, show, saving, feedback, handleChange, toggleShow, handleSubmit } = usePasswordForm();
+
+  return (
+    <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+      <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
+        <Lock size={20} className="text-blue-400" />
+        Cambiar Contraseña
+      </h2>
+      <FeedbackAlert feedback={feedback} />
+      <form onSubmit={handleSubmit} className="space-y-4 mt-4">
+        <PasswordField label="Contraseña actual" name="current" value={form.current}
+          onChange={handleChange} show={show.current} onToggle={() => toggleShow('current')} placeholder="••••••••" />
+        <PasswordField label="Nueva contraseña" name="next" value={form.next}
+          onChange={handleChange} show={show.next} onToggle={() => toggleShow('next')} placeholder="Mínimo 6 caracteres" />
+        <PasswordField label="Confirmar nueva contraseña" name="confirm" value={form.confirm}
+          onChange={handleChange} show={false} onToggle={null} placeholder="••••••••" />
+        <div className="flex justify-end pt-2">
+          <button type="submit" disabled={saving}
+            className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
+            {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
+            {saving ? 'Guardando...' : 'Actualizar Contraseña'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main Settings component
+// ---------------------------------------------------------------------------
+
+export default function Settings() {
+  const [activeTab, setActiveTab] = useState('general');
+  const [generalForm, setGeneralForm] = useState({
+    companyName: 'Mi Empresa',
+    email: 'info@miempresa.com',
+    timezone: 'America/Bogota',
+    language: 'es',
+  });
+  const [notifications, setNotifications] = useState({
+    emailAlerts: true,
+    autoResponder: true,
+  });
+
+  const handleGeneralChange = (e) => {
+    const { name, value } = e.target;
+    setGeneralForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleNotifChange = (e) => {
+    const { name, checked } = e.target;
+    setNotifications((prev) => ({ ...prev, [name]: checked }));
   };
 
   return (
     <div className="max-w-4xl mx-auto">
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        {/* Sidebar */}
+
+        {/* Tab navigation */}
         <div className="md:col-span-1">
-          <div className="space-y-2 sticky top-20">
-            <button className="w-full flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold transition">
-              <User size={18} />
-              General
-            </button>
-            <button className="w-full flex items-center gap-2 px-4 py-2 hover:bg-gray-700 rounded-lg text-gray-300 font-semibold transition">
-              <Lock size={18} />
-              Seguridad
-            </button>
-            <button className="w-full flex items-center gap-2 px-4 py-2 hover:bg-gray-700 rounded-lg text-gray-300 font-semibold transition">
-              <Bell size={18} />
-              Notificaciones
-            </button>
-            <button className="w-full flex items-center gap-2 px-4 py-2 hover:bg-gray-700 rounded-lg text-gray-300 font-semibold transition">
-              <Zap size={18} />
-              Integraciones
-            </button>
+          <div className="space-y-1 sticky top-20">
+            {TABS.map(({ id, label, icon: Icon }) => (
+              <button key={id} onClick={() => setActiveTab(id)}
+                className={`w-full flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-sm transition ${
+                  activeTab === id ? 'bg-blue-600 text-white' : 'hover:bg-gray-700 text-gray-300'
+                }`}>
+                <Icon size={17} />
+                {label}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Main Content */}
+        {/* Tab content */}
         <div className="md:col-span-3 space-y-6">
-          {/* General Settings */}
-          <div className="bg-gray-800 rounded-lg p-6 border border-gray-700">
-            <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
-              <User size={24} className="text-blue-500" />
-              Configuración General
-            </h2>
 
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm text-gray-300 mb-2">Nombre de la Empresa</label>
-                <input
-                  type="text"
-                  name="companyName"
-                  value={formData.companyName}
-                  onChange={handleChange}
-                  className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-300 mb-2">Correo de Contacto</label>
-                <input
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-300 mb-2">Zona Horaria</label>
-                <select
-                  name="timezone"
-                  value={formData.timezone}
-                  onChange={handleChange}
-                  className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500"
-                >
-                  <option value="Europe/Madrid">Europe/Madrid</option>
-                  <option value="Europe/London">Europe/London</option>
-                  <option value="America/New_York">America/New_York</option>
-                  <option value="America/Los_Angeles">America/Los_Angeles</option>
-                  <option value="America/Mexico_City">America/Mexico_City</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-300 mb-2">Idioma</label>
-                <select
-                  name="language"
-                  value={formData.language}
-                  onChange={handleChange}
-                  className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500"
-                >
-                  <option value="es">Español</option>
-                  <option value="en">English</option>
-                  <option value="pt">Português</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Notifications Settings */}
-          <div className="bg-gray-800 rounded-lg p-6 border border-gray-700">
-            <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
-              <Bell size={24} className="text-blue-500" />
-              Notificaciones
-            </h2>
-
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
+          {activeTab === 'general' && (
+            <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+              <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
+                <User size={20} className="text-blue-400" />
+                Configuración General
+              </h2>
+              <div className="space-y-4">
                 <div>
-                  <p className="text-white font-semibold">Notificaciones por Email</p>
-                  <p className="text-sm text-gray-400">Recibe alertas de nuevos mensajes</p>
+                  <label className="block text-sm text-gray-300 mb-1.5">Nombre de la Empresa</label>
+                  <input type="text" name="companyName" value={generalForm.companyName} onChange={handleGeneralChange}
+                    className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500" />
                 </div>
-                <input
-                  type="checkbox"
-                  name="notifications"
-                  checked={formData.notifications}
-                  onChange={handleChange}
-                  className="w-6 h-6 rounded"
-                />
-              </div>
-
-              <div className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
                 <div>
-                  <p className="text-white font-semibold">Respuestas Automáticas</p>
-                  <p className="text-sm text-gray-400">Activa las respuestas automáticas</p>
+                  <label className="block text-sm text-gray-300 mb-1.5">Correo de Contacto</label>
+                  <input type="email" name="email" value={generalForm.email} onChange={handleGeneralChange}
+                    className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500" />
                 </div>
-                <input
-                  type="checkbox"
-                  name="autoResponder"
-                  checked={formData.autoResponder}
-                  onChange={handleChange}
-                  className="w-6 h-6 rounded"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Integrations */}
-          <div className="bg-gray-800 rounded-lg p-6 border border-gray-700">
-            <h2 className="text-2xl font-bold text-white mb-6 flex items-center gap-2">
-              <Zap size={24} className="text-blue-500" />
-              Integraciones
-            </h2>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {['WhatsApp', 'Telegram', 'Facebook', 'Instagram'].map((platform) => (
-                <div key={platform} className="p-4 bg-gray-700 rounded-lg hover:bg-gray-600 transition cursor-pointer">
-                  <p className="text-white font-semibold mb-2">{platform}</p>
-                  <button className="text-blue-400 hover:text-blue-300 text-sm font-semibold">
-                    Conectar →
+                <div>
+                  <label className="block text-sm text-gray-300 mb-1.5">Zona Horaria</label>
+                  <select name="timezone" value={generalForm.timezone} onChange={handleGeneralChange}
+                    className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500">
+                    <option value="America/Bogota">América/Bogotá (COT)</option>
+                    <option value="America/Mexico_City">América/Ciudad de México (CST)</option>
+                    <option value="America/New_York">América/Nueva York (EST)</option>
+                    <option value="America/Los_Angeles">América/Los Ángeles (PST)</option>
+                    <option value="Europe/Madrid">Europa/Madrid (CET)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm text-gray-300 mb-1.5">Idioma</label>
+                  <select name="language" value={generalForm.language} onChange={handleGeneralChange}
+                    className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500">
+                    <option value="es">Español</option>
+                    <option value="en">English</option>
+                    <option value="pt">Português</option>
+                  </select>
+                </div>
+                <div className="flex justify-end pt-2">
+                  <button className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 rounded-lg text-white font-semibold text-sm transition">
+                    <Save size={16} />
+                    Guardar Cambios
                   </button>
                 </div>
-              ))}
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* Save Button */}
-          <div className="flex justify-end gap-3">
-            <button className="px-6 py-2 hover:bg-gray-700 rounded-lg text-gray-300 font-semibold transition">
-              Cancelar
-            </button>
-            <button className="flex items-center gap-2 px-6 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold transition">
-              <Save size={18} />
-              Guardar Cambios
-            </button>
-          </div>
+          {activeTab === 'security' && <SecurityTab />}
+
+          {activeTab === 'notifications' && (
+            <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+              <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
+                <Bell size={20} className="text-blue-400" />
+                Notificaciones
+              </h2>
+              <div className="space-y-3">
+                {[
+                  { name: 'emailAlerts', label: 'Alertas por email', desc: 'Recibe un email cuando llegue un mensaje nuevo' },
+                  { name: 'autoResponder', label: 'Respuestas automáticas', desc: 'Envía una respuesta automática fuera de horario' },
+                ].map(({ name, label, desc }) => (
+                  <div key={name} className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
+                    <div>
+                      <p className="text-white font-semibold text-sm">{label}</p>
+                      <p className="text-gray-400 text-xs mt-0.5">{desc}</p>
+                    </div>
+                    <input type="checkbox" name={name} checked={notifications[name]} onChange={handleNotifChange}
+                      className="w-5 h-5 rounded accent-blue-500 cursor-pointer" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'integrations' && (
+            <div className="space-y-6">
+              <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+                <div className="flex items-center gap-3 mb-1">
+                  <div className="w-9 h-9 bg-green-500/20 rounded-lg flex items-center justify-center">
+                    <span className="text-green-400 font-bold text-sm">WA</span>
+                  </div>
+                  <h2 className="text-xl font-bold text-white">WhatsApp Business</h2>
+                </div>
+                <p className="text-gray-400 text-sm mb-6">
+                  Recibe y responde mensajes de WhatsApp directamente desde CONNEX.
+                </p>
+                <WhatsAppPanel />
+              </div>
+
+              <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+                <div className="flex items-center gap-3 mb-1">
+                  <div className="w-9 h-9 bg-blue-500/20 rounded-lg flex items-center justify-center">
+                    <span className="text-blue-400 font-bold text-sm">TG</span>
+                  </div>
+                  <h2 className="text-xl font-bold text-white">Telegram</h2>
+                </div>
+                <p className="text-gray-400 text-sm mb-6">
+                  Recibe y responde mensajes de Telegram directamente desde CONNEX.
+                </p>
+                <TelegramPanel />
+              </div>
+            </div>
+          )}
+
         </div>
       </div>
     </div>

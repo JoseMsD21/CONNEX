@@ -4,8 +4,9 @@ import Contacts from './Contacts';
 import Settings from './Settings';
 import Reports from './Reports';
 import Header from './Header';
+import WhatsAppSetup from './WhatsAppSetup';
 
-export default function Dashboard({ currentView = 'inbox' }) {
+export default function Dashboard({ currentView = 'inbox', setCurrentView }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all');
 
@@ -16,9 +17,11 @@ export default function Dashboard({ currentView = 'inbox' }) {
       case 'contacts':
         return <Contacts searchTerm={searchTerm} />;
       case 'settings':
-        return <Settings />;
+        return <Settings setCurrentView={setCurrentView} />;
       case 'reports':
         return <Reports />;
+      case 'whatsapp-setup':
+        return <WhatsAppSetup onBack={() => setCurrentView?.('settings')} />;
       default:
         return <Inbox searchTerm={searchTerm} filterStatus={filterStatus} />;
     }

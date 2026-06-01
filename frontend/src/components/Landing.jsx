@@ -1,5 +1,7 @@
 import React from 'react';
-import { ArrowRight, MessageCircle, Users, BarChart3, Zap, Globe, Lock } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, MessageCircle, Users, BarChart3, Zap, Globe, Lock, Check } from 'lucide-react';
+import { PLANS } from '../data/plans';
 
 export default function Landing({ onEnter = () => {} }) {
   return (
@@ -14,8 +16,8 @@ export default function Landing({ onEnter = () => {} }) {
             <span className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-blue-600 bg-clip-text text-transparent">CONNEX</span>
           </div>
           <div className="flex items-center gap-6">
-            <a href="#features" className="text-gray-300 hover:text-white transition">Características</a>
-            <a href="#pricing" className="text-gray-300 hover:text-white transition">Precios</a>
+            <Link to="/caracteristicas" className="text-gray-300 hover:text-white transition">Características</Link>
+            <Link to="/precios" className="text-gray-300 hover:text-white transition">Precios</Link>
             <button onClick={onEnter} className="px-6 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold transition">
               Iniciar Sesión
             </button>
@@ -100,38 +102,83 @@ export default function Landing({ onEnter = () => {} }) {
       {/* Pricing */}
       <section id="pricing" className="py-20 px-6 bg-gray-800/50 border-y border-gray-700">
         <div className="max-w-6xl mx-auto">
-          <h2 className="text-4xl font-bold text-white mb-16 text-center">Planes Simples y Transparentes</h2>
+          <h2 className="text-4xl font-bold text-white mb-4 text-center">Planes Simples y Transparentes</h2>
+          <p className="text-gray-400 text-center mb-12">
+            Sin costos ocultos. Diseñados para el mercado colombiano y latinoamericano.
+          </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {[
-              { name: 'Startup', price: '$29', features: ['Hasta 1,000 conversaciones', 'Un canal', 'Soporte por email'] },
-              { name: 'Profesional', price: '$99', features: ['Hasta 10,000 conversaciones', '5 canales', 'IA integrada', 'Soporte prioritario'], highlighted: true },
-              { name: 'Enterprise', price: 'Custom', features: ['Conversaciones ilimitadas', 'Todos los canales', 'IA avanzada', 'Integración personalizada', 'Soporte 24/7'] }
-            ].map((plan, idx) => (
-              <div key={idx} className={`p-8 rounded-lg border transition ${
-                plan.highlighted
-                  ? 'bg-blue-600/10 border-blue-500 ring-2 ring-blue-500/20'
-                  : 'bg-gray-700/50 border-gray-600 hover:border-gray-500'
-              }`}>
-                <h3 className="text-2xl font-bold text-white mb-2">{plan.name}</h3>
-                <p className="text-gray-400 mb-6">{plan.price}/mes</p>
-                <ul className="space-y-3 mb-8">
-                  {plan.features.map((feature, i) => (
-                    <li key={i} className="flex items-center gap-2 text-gray-300">
-                      <div className="w-2 h-2 bg-blue-400 rounded-full"></div>
-                      {feature}
-                    </li>
-                  ))}
-                </ul>
-                <button onClick={onEnter} className={`w-full py-2 rounded-lg font-semibold transition ${
-                  plan.highlighted
-                    ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                    : 'bg-gray-700 hover:bg-gray-600 text-white'
-                }`}>
-                  Comenzar Ahora
-                </button>
-              </div>
-            ))}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {PLANS.map((plan) => {
+              const Icon = plan.icon;
+              const previewFeatures = plan.features.slice(0, 3);
+              const extraCount = plan.features.length - 3;
+              return (
+                <div
+                  key={plan.id}
+                  className={`relative flex flex-col p-6 rounded-xl border transition ${
+                    plan.highlighted
+                      ? 'bg-blue-600/10 border-blue-500 ring-2 ring-blue-500/20'
+                      : 'bg-gray-800 border-gray-700 hover:border-gray-500'
+                  }`}
+                >
+                  {plan.badge && (
+                    <span className={`absolute -top-3 left-5 px-3 py-0.5 rounded-full text-xs font-bold ${
+                      plan.highlighted ? 'bg-blue-500 text-white' : 'bg-gray-600 text-gray-200'
+                    }`}>
+                      {plan.badge}
+                    </span>
+                  )}
+
+                  <div className="flex items-center gap-2 mb-3">
+                    <Icon size={18} className={plan.highlighted ? 'text-blue-400' : 'text-gray-400'} />
+                    <h3 className="text-lg font-bold text-white">{plan.name}</h3>
+                  </div>
+
+                  <div className="mb-4">
+                    <span className="text-2xl font-bold text-white">
+                      {plan.usd ? `$${plan.usd} USD` : 'A medida'}
+                    </span>
+                    {plan.usd && <span className="text-gray-500 text-xs ml-1">/{plan.period} · +IVA</span>}
+                  </div>
+
+                  <ul className="space-y-1.5 mb-4 flex-grow">
+                    {previewFeatures.map((feature, i) => (
+                      <li key={i} className="flex items-start gap-2 text-sm text-gray-300">
+                        <Check size={13} className="text-green-400 mt-0.5 shrink-0" />
+                        {feature}
+                      </li>
+                    ))}
+                    {extraCount > 0 && (
+                      <li className="text-xs text-gray-500 pl-5">+{extraCount} beneficios más</li>
+                    )}
+                  </ul>
+
+                  <Link
+                    to="/precios"
+                    className={`block text-center w-full py-2.5 rounded-lg font-semibold text-sm transition mt-auto ${
+                      plan.highlighted
+                        ? 'bg-blue-600 hover:bg-blue-500 text-white'
+                        : 'bg-gray-700 hover:bg-gray-600 text-white'
+                    }`}
+                  >
+                    Ver más información
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-10 text-center">
+            <p className="text-gray-500 text-sm mb-4">
+              14 días gratis en todos los planes · Sin tarjeta de crédito · Cancela cuando quieras
+            </p>
+            <Link
+              to="/precios"
+              className="inline-flex items-center gap-2 text-blue-400 hover:text-blue-300 font-semibold transition"
+            >
+              Ver todos los planes y comparar
+              <ArrowRight size={16} />
+            </Link>
           </div>
         </div>
       </section>
@@ -153,29 +200,30 @@ export default function Landing({ onEnter = () => {} }) {
           <div>
             <h4 className="text-white font-semibold mb-4">Producto</h4>
             <ul className="space-y-2 text-gray-400 text-sm">
-              <li><a href="#" className="hover:text-white transition">Características</a></li>
-              <li><a href="#" className="hover:text-white transition">Precios</a></li>
-              <li><a href="#" className="hover:text-white transition">Seguridad</a></li>
+              <li><Link to="/caracteristicas" className="hover:text-white transition">Características</Link></li>
+              <li><Link to="/precios" className="hover:text-white transition">Precios</Link></li>
+              <li><Link to="/seguridad" className="hover:text-white transition">Seguridad</Link></li>
             </ul>
           </div>
           <div>
             <h4 className="text-white font-semibold mb-4">Empresa</h4>
             <ul className="space-y-2 text-gray-400 text-sm">
-              <li><a href="#" className="hover:text-white transition">Acerca de</a></li>
-              <li><a href="#" className="hover:text-white transition">Blog</a></li>
-              <li><a href="#" className="hover:text-white transition">Contacto</a></li>
+              <li><Link to="/acerca" className="hover:text-white transition">Acerca de</Link></li>
+              <li><Link to="/blog" className="hover:text-white transition">Blog</Link></li>
+              <li><Link to="/contacto" className="hover:text-white transition">Contacto</Link></li>
             </ul>
           </div>
           <div>
             <h4 className="text-white font-semibold mb-4">Legal</h4>
             <ul className="space-y-2 text-gray-400 text-sm">
-              <li><a href="#" className="hover:text-white transition">Términos</a></li>
-              <li><a href="#" className="hover:text-white transition">Privacidad</a></li>
+              <li><Link to="/terminos" className="hover:text-white transition">Términos</Link></li>
+              <li><Link to="/privacidad" className="hover:text-white transition">Privacidad</Link></li>
             </ul>
           </div>
           <div>
             <h4 className="text-white font-semibold mb-4">Conecta</h4>
             <ul className="space-y-2 text-gray-400 text-sm">
+              {/* TODO: Replace with real social media links before launch */}
               <li><a href="#" className="hover:text-white transition">Twitter</a></li>
               <li><a href="#" className="hover:text-white transition">LinkedIn</a></li>
               <li><a href="#" className="hover:text-white transition">GitHub</a></li>
@@ -183,7 +231,7 @@ export default function Landing({ onEnter = () => {} }) {
           </div>
         </div>
         <div className="text-center text-gray-600 text-sm border-t border-gray-700 pt-8">
-          <p>&copy; 2024 CONNEX. Todos los derechos reservados. Conecta, Atiende, Crece.</p>
+          <p>&copy; 2025 CONNEX. Todos los derechos reservados. Conecta, Atiende, Crece.</p>
         </div>
       </footer>
     </div>

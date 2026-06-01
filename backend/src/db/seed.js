@@ -1,12 +1,13 @@
 /**
- * Seed script — creates initial users in SQL Server (or in-memory fallback).
+ * Seed script — creates or updates initial users in SQL Server (or in-memory fallback).
  *
  * Usage:
  *   node backend/src/db/seed.js
  *
- * The script is idempotent: it skips users whose email already exists.
- * It works whether SQL Server is reachable or not (falls back to memory and
- * prints a summary, which is useful for verifying the data structure).
+ * The script is idempotent with upsert semantics:
+ *   - existing users get their password updated
+ *   - new users are inserted
+ * Works whether SQL Server is reachable or not.
  */
 
 require('dotenv').config();
@@ -18,8 +19,6 @@ const BCRYPT_ROUNDS = 10;
 
 // ---------------------------------------------------------------------------
 // Seed definitions
-// Each entry produces exactly one user row.
-// Passwords come from env vars so they are never hard-coded in this file.
 // ---------------------------------------------------------------------------
 const SEED_USERS = [
   {
@@ -27,7 +26,7 @@ const SEED_USERS = [
     name: 'Admin Principal',
     email: 'admin@connex.io',
     passwordEnvKey: 'SEED_ADMIN_PASSWORD',
-    passwordFallback: 'Admin@Connex2025!',
+    passwordFallback: 'AdminConnex2025++',
     role: 'admin',
     purpose: 'Main administrator — full platform access',
   },
@@ -36,7 +35,7 @@ const SEED_USERS = [
     name: 'Sub Admin',
     email: 'subadmin@connex.io',
     passwordEnvKey: 'SEED_SUBADMIN_PASSWORD',
-    passwordFallback: 'SubAdmin@Connex2025!',
+    passwordFallback: 'SubAdminConnex2025++',
     role: 'subadmin',
     purpose: 'Sub-administrator — manages agents and conversations',
   },
@@ -45,7 +44,7 @@ const SEED_USERS = [
     name: 'Admin Backup',
     email: 'backup.admin@connex.io',
     passwordEnvKey: 'SEED_BACKUP_ADMIN_PASSWORD',
-    passwordFallback: 'BackupAdmin@Connex2025!',
+    passwordFallback: 'BackupAdminConnex2025++',
     role: 'admin',
     purpose: 'Backup administrator — emergency access',
   },
@@ -54,7 +53,7 @@ const SEED_USERS = [
     name: 'Tester QA 1',
     email: 'tester1@connex.io',
     passwordEnvKey: 'SEED_TESTER1_PASSWORD',
-    passwordFallback: 'Tester1@Connex2025!',
+    passwordFallback: 'Tester1Connex2025++',
     role: 'tester',
     purpose: 'QA tester — validates new features',
   },
@@ -63,7 +62,7 @@ const SEED_USERS = [
     name: 'Tester QA 2',
     email: 'tester2@connex.io',
     passwordEnvKey: 'SEED_TESTER2_PASSWORD',
-    passwordFallback: 'Tester2@Connex2025!',
+    passwordFallback: 'Tester2Connex2025++',
     role: 'tester',
     purpose: 'QA tester — validates new features',
   },
@@ -72,7 +71,7 @@ const SEED_USERS = [
     name: 'Usuario Demo',
     email: 'demo@connex.io',
     passwordEnvKey: 'SEED_DEMO_PASSWORD',
-    passwordFallback: 'Demo@Connex2025!',
+    passwordFallback: 'DemoConnex2025++',
     role: 'user',
     purpose: 'Regular demo user — for frontend testing',
   },
@@ -81,7 +80,7 @@ const SEED_USERS = [
     name: 'Usuario Prueba',
     email: 'test.user@connex.io',
     passwordEnvKey: 'SEED_TEST_USER_PASSWORD',
-    passwordFallback: 'TestUser@Connex2025!',
+    passwordFallback: 'TestUserConnex2025++',
     role: 'user',
     purpose: 'Regular test user — for integration testing',
   },
@@ -111,13 +110,19 @@ const insertSeedUserInDb = async (pool, user, passwordHash) => {
     `);
 };
 
+const updatePasswordInDb = async (pool, email, passwordHash) => {
+  await pool.request()
+    .input('email', db.mssql.NVarChar(100), email)
+    .input('passwordHash', db.mssql.NVarChar(200), passwordHash)
+    .query('UPDATE dbo.users SET passwordHash = @passwordHash WHERE email = @email');
+};
+
 // ---------------------------------------------------------------------------
 // In-memory helpers (for fallback mode)
 // ---------------------------------------------------------------------------
 
 // Shared in-memory store — imported from authController so the running server
 // and the seed script see the same array when loaded in the same process.
-// When seed.js is run standalone (node seed.js), this is a local array.
 let inMemoryUsersRef;
 try {
   const authCtrl = require('../controllers/authController');
@@ -127,8 +132,8 @@ try {
   inMemoryUsersRef = [];
 }
 
-const checkEmailExistsInMemory = (email) =>
-  inMemoryUsersRef.some(u => u.email === email);
+const findInMemoryIndex = (email) =>
+  inMemoryUsersRef.findIndex(u => u.email === email);
 
 const insertSeedUserInMemory = (user, passwordHash) => {
   inMemoryUsersRef.push({
@@ -138,6 +143,10 @@ const insertSeedUserInMemory = (user, passwordHash) => {
     password: passwordHash,
     role: user.role,
   });
+};
+
+const updatePasswordInMemory = (index, passwordHash) => {
+  inMemoryUsersRef[index].password = passwordHash;
 };
 
 // ---------------------------------------------------------------------------
@@ -153,18 +162,18 @@ const seedWithDatabase = async (pool) => {
 
   for (const seedUser of SEED_USERS) {
     const plainPassword = resolvePassword(seedUser);
+    const passwordHash = await bcrypt.hash(plainPassword, BCRYPT_ROUNDS);
     const alreadyExists = await checkEmailExistsInDb(pool, seedUser.email);
 
     if (alreadyExists) {
-      console.log(`  SKIP  ${seedUser.email} (already exists)`);
-      results.push({ email: seedUser.email, status: 'skipped' });
-      continue;
+      await updatePasswordInDb(pool, seedUser.email, passwordHash);
+      console.log(`  UPDATE ${seedUser.email} — password refreshed`);
+      results.push({ email: seedUser.email, status: 'updated' });
+    } else {
+      await insertSeedUserInDb(pool, seedUser, passwordHash);
+      console.log(`  OK    ${seedUser.email} [${seedUser.role}] — ${seedUser.purpose}`);
+      results.push({ email: seedUser.email, role: seedUser.role, status: 'created' });
     }
-
-    const passwordHash = await bcrypt.hash(plainPassword, BCRYPT_ROUNDS);
-    await insertSeedUserInDb(pool, seedUser, passwordHash);
-    console.log(`  OK    ${seedUser.email} [${seedUser.role}] — ${seedUser.purpose}`);
-    results.push({ email: seedUser.email, role: seedUser.role, status: 'created' });
   }
 
   return results;
@@ -176,18 +185,18 @@ const seedInMemory = async () => {
 
   for (const seedUser of SEED_USERS) {
     const plainPassword = resolvePassword(seedUser);
-    const alreadyExists = checkEmailExistsInMemory(seedUser.email);
-
-    if (alreadyExists) {
-      console.log(`  SKIP  ${seedUser.email} (already exists)`);
-      results.push({ email: seedUser.email, status: 'skipped' });
-      continue;
-    }
-
     const passwordHash = await bcrypt.hash(plainPassword, BCRYPT_ROUNDS);
-    insertSeedUserInMemory(seedUser, passwordHash);
-    console.log(`  OK    ${seedUser.email} [${seedUser.role}] — ${seedUser.purpose}`);
-    results.push({ email: seedUser.email, role: seedUser.role, status: 'created' });
+    const existingIndex = findInMemoryIndex(seedUser.email);
+
+    if (existingIndex >= 0) {
+      updatePasswordInMemory(existingIndex, passwordHash);
+      console.log(`  UPDATE ${seedUser.email} — password refreshed`);
+      results.push({ email: seedUser.email, status: 'updated' });
+    } else {
+      insertSeedUserInMemory(seedUser, passwordHash);
+      console.log(`  OK    ${seedUser.email} [${seedUser.role}] — ${seedUser.purpose}`);
+      results.push({ email: seedUser.email, role: seedUser.role, status: 'created' });
+    }
   }
 
   return results;
@@ -219,15 +228,15 @@ const runSeed = async () => {
   }
 
   const created = results.filter(r => r.status === 'created').length;
-  const skipped = results.filter(r => r.status === 'skipped').length;
+  const updated = results.filter(r => r.status === 'updated').length;
 
-  console.log(`\nSeed complete — ${created} created, ${skipped} skipped`);
+  console.log(`\nSeed complete — ${created} created, ${updated} updated`);
   console.log('\nCredentials summary:');
   console.log('--------------------');
   for (const seedUser of SEED_USERS) {
     const pwSource = process.env[seedUser.passwordEnvKey]
       ? `env:${seedUser.passwordEnvKey}`
-      : 'fallback (set env var for production)';
+      : 'fallback';
     console.log(`  ${seedUser.email.padEnd(30)} role=${seedUser.role.padEnd(10)} pw-source=${pwSource}`);
   }
 

@@ -6,6 +6,8 @@ export default defineConfig({
   server: {
     port: 5173,
     open: true,
+    // Allow deep-link navigation to any route without 404 on page refresh
+    historyApiFallback: true,
   },
   build: {
     outDir: 'dist',

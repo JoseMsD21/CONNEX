@@ -1,7 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, Send, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
+import { MessageCircle, Send } from 'lucide-react';
 import { chatService } from '../services/chatService';
 import { socketService } from '../services/socketService';
+import telegramService from '../services/telegramService';
+import whatsappService from '../services/whatsappService';
+
+// Channel display metadata
+const CHANNEL_META = {
+  telegram: { label: 'Telegram',  color: 'bg-blue-500/20 text-blue-300',    dot: 'bg-blue-400' },
+  whatsapp: { label: 'WhatsApp',  color: 'bg-green-500/20 text-green-300',  dot: 'bg-green-400' },
+  facebook: { label: 'Facebook',  color: 'bg-indigo-500/20 text-indigo-300', dot: 'bg-indigo-400' },
+  email:    { label: 'Email',     color: 'bg-yellow-500/20 text-yellow-300', dot: 'bg-yellow-400' },
+  web:      { label: 'Web',       color: 'bg-gray-500/20 text-gray-300',    dot: 'bg-gray-400' },
+};
+
+const getChannelMeta = (channel) => CHANNEL_META[channel] || CHANNEL_META.web;
+
+// Routes the send to the correct channel service
+const dispatchSendMessage = (conversation, content) => {
+  const { id: conversationId, channel, participantId } = conversation;
+  if (channel === 'telegram') return telegramService.sendReply(conversationId, participantId, content);
+  if (channel === 'whatsapp') return whatsappService.sendReply(conversationId, participantId, content);
+  return chatService.sendMessage(conversationId, { senderId: 'agent', content });
+};
 
 export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
   const [selectedConversation, setSelectedConversation] = useState(null);
@@ -11,20 +32,12 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
   const [error, setError] = useState(null);
   const messagesEndRef = useRef(null);
 
-  // Initialize Socket.IO and load conversations
   useEffect(() => {
     socketService.connect();
     loadConversations();
-
-    // Listen for real-time messages
     socketService.onMessage((data) => {
-      console.log('New message received:', data);
       updateConversationWithMessage(data);
     });
-
-    return () => {
-      // socketService.disconnect(); // Keep connection alive
-    };
   }, []);
 
   const loadConversations = async () => {
@@ -42,21 +55,16 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
   };
 
   const updateConversationWithMessage = (messageData) => {
-    // messageData: { conversationId, message: { id, senderId, content, createdAt } }
-    setConversations((prevConvs) =>
-      prevConvs.map((conv) => {
-        if (conv.id === messageData.conversationId) {
-          return {
-            ...conv,
-            lastMessage: messageData.message.content,
-            messages: [...(conv.messages || []), messageData.message],
-          };
-        }
-        return conv;
+    setConversations((prev) =>
+      prev.map((conv) => {
+        if (conv.id !== messageData.conversationId) return conv;
+        return {
+          ...conv,
+          lastMessage: messageData.message.content,
+          messages: [...(conv.messages || []), messageData.message],
+        };
       })
     );
-
-    // Update selected conversation if it's the active one
     if (selectedConversation?.id === messageData.conversationId) {
       setSelectedConversation((prev) => ({
         ...prev,
@@ -67,50 +75,33 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
   };
 
   const handleSendMessage = async () => {
-    if (!messageText.trim()) {
-      setError('El mensaje no puede estar vacío');
+    if (!messageText.trim()) { setError('El mensaje no puede estar vacío'); return; }
+    if (!selectedConversation) { setError('Selecciona una conversación primero'); return; }
+    if (!localStorage.getItem('connex_token')) {
+      setError('Sesión expirada. Por favor inicia sesión nuevamente.');
       return;
     }
-
-    if (!selectedConversation) {
-      setError('Selecciona una conversación primero');
-      return;
-    }
-
     try {
-      const token = localStorage.getItem('connex_token');
-      if (!token) {
-        setError('Sesión expirada. Por favor inicia sesión nuevamente.');
-        return;
-      }
-
-      await chatService.sendMessage(selectedConversation.id, {
-        senderId: 'current-user',
-        content: messageText,
-      });
-
+      await dispatchSendMessage(selectedConversation, messageText);
       setMessageText('');
       setError(null);
     } catch (err) {
       console.error('Error sending message:', err);
-      const errorMessage = err.response?.data?.message || 'Error enviando mensaje';
-      setError(errorMessage);
+      setError(err.response?.data?.error || 'Error enviando mensaje');
     }
   };
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [selectedConversation?.messages]);
 
-  const filteredConversations = conversations.filter(conv => {
-    const matchesSearch = !searchTerm || 
-      (conv.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
-      (conv.lastMessage || '').toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesSearch;
+  const filteredConversations = conversations.filter((conv) => {
+    const term = searchTerm.toLowerCase();
+    return (
+      !searchTerm ||
+      (conv.name || '').toLowerCase().includes(term) ||
+      (conv.lastMessage || '').toLowerCase().includes(term)
+    );
   });
 
   if (loading) {
@@ -123,7 +114,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
 
   return (
     <div className="flex h-full bg-gray-900">
-      {/* Conversation List */}
+      {/* Conversation list */}
       <div className="w-96 border-r border-gray-700 overflow-y-auto">
         {filteredConversations.length === 0 ? (
           <div className="flex items-center justify-center h-full text-gray-400">
@@ -134,63 +125,70 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
             </div>
           </div>
         ) : (
-          filteredConversations.map((conv) => (
-            <div
-              key={conv.id}
-              onClick={() => setSelectedConversation(conv)}
-              className={`p-4 border-b border-gray-800 cursor-pointer transition ${
-                selectedConversation?.id === conv.id
-                  ? 'bg-gray-800'
-                  : 'hover:bg-gray-800/50'
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <div className="w-12 h-12 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold flex-shrink-0">
-                  {(conv.name || 'U').charAt(0).toUpperCase()}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-semibold text-white truncate">{conv.name || 'Sin nombre'}</h3>
-                  <p className="text-sm text-gray-400 truncate">{conv.lastMessage || 'Sin mensajes'}</p>
-                  <div className="flex items-center justify-between mt-2 text-xs text-gray-500">
-                    <span>{conv.channel || 'web'}</span>
+          filteredConversations.map((conv) => {
+            const meta = getChannelMeta(conv.channel);
+            return (
+              <div
+                key={conv.id}
+                onClick={() => setSelectedConversation(conv)}
+                className={`p-4 border-b border-gray-800 cursor-pointer transition ${
+                  selectedConversation?.id === conv.id ? 'bg-gray-800' : 'hover:bg-gray-800/50'
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <div className="relative shrink-0">
+                    <div className="w-11 h-11 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
+                      {(conv.name || 'U').charAt(0).toUpperCase()}
+                    </div>
+                    <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-900 ${meta.dot}`} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-semibold text-white truncate">{conv.name || 'Sin nombre'}</h3>
+                      <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${meta.color}`}>
+                        {meta.label}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-400 truncate mt-0.5">{conv.lastMessage || 'Sin mensajes'}</p>
                   </div>
                 </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
-      {/* Conversation Detail */}
+      {/* Conversation detail */}
       {selectedConversation ? (
         <div className="flex-1 flex flex-col bg-gray-800">
-          {/* Header */}
-          <div className="p-4 border-b border-gray-700">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
-                  {(selectedConversation.name || 'U').charAt(0).toUpperCase()}
-                </div>
-                <div>
-                  <h2 className="text-white font-semibold">{selectedConversation.name}</h2>
-                  <p className="text-sm text-gray-400">{selectedConversation.channel || 'web'}</p>
-                </div>
+          <div className="p-4 border-b border-gray-700 flex items-center gap-3">
+            <div className="relative">
+              <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
+                {(selectedConversation.name || 'U').charAt(0).toUpperCase()}
               </div>
+              <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-800 ${getChannelMeta(selectedConversation.channel).dot}`} />
+            </div>
+            <div>
+              <h2 className="text-white font-semibold">{selectedConversation.name}</h2>
+              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${getChannelMeta(selectedConversation.channel).color}`}>
+                {getChannelMeta(selectedConversation.channel).label}
+              </span>
             </div>
           </div>
 
-          {/* Messages */}
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {selectedConversation.messages && selectedConversation.messages.length > 0 ? (
+            {selectedConversation.messages?.length > 0 ? (
               selectedConversation.messages.map((msg) => (
-                <div key={msg.id} className={`flex ${msg.senderId === 'current-user' ? 'justify-end' : 'justify-start'}`}>
-                  <div className={`rounded-lg px-4 py-2 max-w-xs ${
-                    msg.senderId === 'current-user'
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-gray-700 text-gray-100'
+                <div key={msg.id} className={`flex ${msg.senderId === 'agent' ? 'justify-end' : 'justify-start'}`}>
+                  <div className={`rounded-2xl px-4 py-2 max-w-xs shadow-sm ${
+                    msg.senderId === 'agent'
+                      ? 'bg-blue-600 text-white rounded-br-sm'
+                      : 'bg-gray-700 text-gray-100 rounded-bl-sm'
                   }`}>
                     <p className="text-sm">{msg.content}</p>
-                    <p className="text-xs mt-1 opacity-70">{new Date(msg.createdAt).toLocaleTimeString()}</p>
+                    <p className="text-xs mt-1 opacity-60 text-right">
+                      {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </p>
                   </div>
                 </div>
               ))
@@ -202,7 +200,6 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Message Input */}
           <div className="p-4 border-t border-gray-700">
             {error && <p className="text-red-400 text-sm mb-2">{error}</p>}
             <div className="flex gap-2">
@@ -210,14 +207,14 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all' }) {
                 type="text"
                 value={messageText}
                 onChange={(e) => setMessageText(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
-                placeholder="Escribe un mensaje..."
-                className="flex-1 bg-gray-700 text-white placeholder-gray-400 rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-blue-500"
+                onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSendMessage()}
+                placeholder={`Responder por ${getChannelMeta(selectedConversation.channel).label}...`}
+                className="flex-1 bg-gray-700 text-white placeholder-gray-400 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm"
               />
               <button
                 onClick={handleSendMessage}
                 disabled={!messageText.trim()}
-                className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 text-white rounded-lg px-4 py-2 transition flex items-center gap-2"
+                className="bg-blue-600 hover:bg-blue-500 disabled:bg-gray-600 text-white rounded-xl px-4 py-2.5 transition"
               >
                 <Send size={18} />
               </button>

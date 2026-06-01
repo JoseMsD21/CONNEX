@@ -1,11 +1,34 @@
 require('dotenv').config();
 const fastify = require('fastify')({ logger: true });
+const { runSeed } = require('./db/seed');
+
+// CORS — must be registered before routes
+// Accept both localhost and 127.0.0.1 to handle IPv4/IPv6 Vite dev server variations
+const ALLOWED_ORIGINS = process.env.CORS_ORIGIN
+  ? [process.env.CORS_ORIGIN]
+  : ['http://localhost:5173', 'http://127.0.0.1:5173'];
+
+fastify.register(require('@fastify/cors'), {
+  origin: ALLOWED_ORIGINS,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true,
+});
+
+// Rate limiting — global: false means limits only apply to routes that set config.rateLimit
+fastify.register(require('@fastify/rate-limit'), {
+  global: false,
+});
 
 // Routes
 const chatRoutes = require('./routes/chatRoutes');
 const authRoutes = require('./routes/authRoutes');
+const whatsappRoutes = require('./routes/whatsappRoutes');
+const telegramRoutes = require('./routes/telegramRoutes');
 fastify.register(authRoutes, { prefix: '/api/auth' });
 fastify.register(chatRoutes, { prefix: '/api/chat' });
+fastify.register(whatsappRoutes, { prefix: '/api/whatsapp' });
+fastify.register(telegramRoutes, { prefix: '/api/telegram' });
 
 // Health check route
 fastify.get('/api/health', async (request, reply) => {
@@ -74,6 +97,13 @@ const start = async () => {
       setupSocketIO(fastify.server);
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'Socket.IO initialization failed');
+    }
+
+    // Seed initial users so in-memory fallback has working credentials
+    try {
+      await runSeed();
+    } catch (err) {
+      fastify.log.warn({ err: err.message }, 'Seed failed — proceeding without seed data');
     }
   } catch (err) {
     fastify.log.error(err);

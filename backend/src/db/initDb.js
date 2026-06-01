@@ -127,6 +127,44 @@ async function initDb() {
     await pool.request().query(createMessages);
     console.log('✓ Table [messages] ready');
 
+    // whatsapp_channels table — one row per tenant (id = 'default' until multi-tenant)
+    const createWhatsAppChannels = `
+      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[whatsapp_channels]') AND type = N'U')
+      BEGIN
+        CREATE TABLE [dbo].[whatsapp_channels] (
+          id NVARCHAR(50) PRIMARY KEY,
+          phoneNumberId NVARCHAR(200) NULL,
+          businessAccountId NVARCHAR(200) NULL,
+          accessToken NVARCHAR(500) NULL,
+          verifyToken NVARCHAR(200) NULL,
+          isConnected BIT DEFAULT 0,
+          createdAt DATETIME2 DEFAULT SYSUTCDATETIME(),
+          updatedAt DATETIME2 DEFAULT SYSUTCDATETIME()
+        )
+      END
+    `;
+    await pool.request().query(createWhatsAppChannels);
+    console.log('✓ Table [whatsapp_channels] ready');
+
+    // telegram_channels table — one row per tenant (id = 'default' until multi-tenant)
+    const createTelegramChannels = `
+      IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[telegram_channels]') AND type = N'U')
+      BEGIN
+        CREATE TABLE [dbo].[telegram_channels] (
+          id           NVARCHAR(50)  PRIMARY KEY,
+          botToken     NVARCHAR(500) NULL,
+          botUsername  NVARCHAR(100) NULL,
+          webhookUrl   NVARCHAR(500) NULL,
+          secretToken  NVARCHAR(200) NULL,
+          isConnected  BIT           DEFAULT 0,
+          createdAt    DATETIME2     DEFAULT SYSUTCDATETIME(),
+          updatedAt    DATETIME2     DEFAULT SYSUTCDATETIME()
+        )
+      END
+    `;
+    await pool.request().query(createTelegramChannels);
+    console.log('✓ Table [telegram_channels] ready');
+
     // Add assignedAt column to conversations if it doesn't exist (migration)
     const addAssignedAt = `
       IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'assignedAt')

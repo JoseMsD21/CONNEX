@@ -46,10 +46,23 @@ export default function Sidebar({ setCurrentView, currentView }) {
             Canales
           </h3>
           <div className="space-y-2 px-2">
-            {['WhatsApp', 'Telegram', 'Facebook', 'Email'].map((channel) => (
+            {/* WhatsApp — navigates to integration setup */}
+            <button
+              onClick={() => setCurrentView('whatsapp-setup')}
+              className={`w-full text-left px-4 py-2 rounded-lg transition text-sm flex items-center gap-2 ${
+                currentView === 'whatsapp-setup'
+                  ? 'bg-green-700/40 text-green-300'
+                  : 'text-gray-400 hover:text-white hover:bg-gray-700'
+              }`}
+            >
+              <span className="w-2 h-2 bg-green-500 rounded-full flex-shrink-0" />
+              WhatsApp
+            </button>
+            {['Telegram', 'Facebook', 'Email'].map((channel) => (
               <button
                 key={channel}
-                className="w-full text-left px-4 py-2 text-gray-400 hover:text-white hover:bg-gray-700 rounded-lg transition text-sm"
+                className="w-full text-left px-4 py-2 text-gray-600 rounded-lg transition text-sm cursor-not-allowed"
+                disabled
               >
                 {channel}
               </button>
