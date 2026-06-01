@@ -1,0 +1,360 @@
+# CONNEX — Development Setup Guide
+
+> **Version:** 1.0  
+> **Last updated:** 2026-06-01  
+> **Tiempo estimado de setup:** 10 minutos (sin SQL Server), 20 minutos (con SQL Server)
+
+---
+
+## Table of Contents
+
+- [Prerequisites](#prerequisites)
+- [Quick Start (sin SQL Server)](#quick-start-sin-sql-server)
+- [Full Setup (con SQL Server)](#full-setup-con-sql-server)
+- [Environment Variables](#environment-variables)
+- [Available Commands](#available-commands)
+- [Default Credentials](#default-credentials)
+- [Running Tests](#running-tests)
+- [Development with SQL Server](#development-with-sql-server)
+- [Troubleshooting](#troubleshooting)
+
+---
+
+## Prerequisites
+
+| Herramienta | Versión mínima | Verificar |
+|-------------|----------------|-----------|
+| Node.js | 16.x | `node --version` |
+| npm | 8.x | `npm --version` |
+| Git | cualquiera | `git --version` |
+| SQL Server | 2019+ (opcional) | Solo si quieres persistencia real |
+
+**No son requeridos:** Docker, Redis, MongoDB, nginx.
+
+---
+
+## Quick Start (sin SQL Server)
+
+El backend tiene un fallback en memoria completo. Puedes desarrollar sin ninguna base de datos.
+
+```bash
+# 1. Clonar el repositorio
+git clone <url-del-repo> CONNEX
+cd CONNEX
+
+# 2. Instalar dependencias del backend
+cd backend
+npm install
+
+# 3. Crear archivo de variables de entorno
+copy .env.example .env
+# En Windows PowerShell:
+# Copy-Item .env.example .env
+
+# 4. OBLIGATORIO: Agregar JWT_SECRET a backend/.env
+# Abrir backend/.env y agregar:
+# JWT_SECRET=cualquier_string_largo_y_random_aqui_minimo_32_chars
+
+# 5. Iniciar el backend
+npm run dev
+# ✓ Servidor corriendo en http://localhost:4000
+# ✓ Seed ejecutado — 7 usuarios disponibles en memoria
+
+# 6. En otra terminal: instalar dependencias del frontend
+cd ../frontend
+npm install
+
+# 7. Iniciar el frontend
+npm run dev
+# ✓ App disponible en http://localhost:5173
+```
+
+**Verificar que funciona:**
+```bash
+# Health check
+curl http://localhost:4000/api/health
+
+# Login con usuario de seed
+curl -X POST http://localhost:4000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@connex.io","password":"admin_dev_key"}'
+```
+
+---
+
+## Full Setup (con SQL Server)
+
+### Opción A: SQL Server local (Windows)
+
+1. Instalar SQL Server 2019 Express o Developer Edition
+2. Habilitar autenticación SQL (no solo Windows)
+3. Crear login `sa` o un usuario dedicado
+4. Configurar `backend/.env`:
+
+```env
+MSSQL_SERVER=localhost
+MSSQL_DATABASE=connex_dev
+MSSQL_USER=sa
+MSSQL_PASSWORD=TuPassword123!
+MSSQL_PORT=1433
+MSSQL_TRUST_CERT=true
+```
+
+5. Crear las tablas:
+```bash
+cd backend
+npm run db:init
+```
+
+### Opción B: SQL Server en Docker
+
+```bash
+# Iniciar SQL Server con Docker
+docker run -e 'ACCEPT_EULA=Y' \
+  -e 'SA_PASSWORD=TuPassword123!' \
+  -p 1433:1433 \
+  --name connex-sqlserver \
+  -d mcr.microsoft.com/mssql/server:2019-latest
+
+# Esperar ~30 segundos y luego:
+cd backend
+npm run db:init
+npm run seed
+```
+
+---
+
+## Environment Variables
+
+### Backend (`backend/.env`)
+
+| Variable | Tipo | Default | Obligatoria | Descripción |
+|----------|------|---------|-------------|-------------|
+| `JWT_SECRET` | string | — | **SÍ** | Secreto para firmar tokens JWT. Mínimo 32 chars. El servidor NO arranca sin esto. |
+| `PORT` | number | `4000` | No | Puerto del servidor Fastify |
+| `HOST` | string | `127.0.0.1` | No | Host de escucha. Usar `0.0.0.0` para exposición en red. |
+| `NODE_ENV` | string | `development` | No | `development` o `production` |
+| `CORS_ORIGIN` | string | `http://localhost:5173` | No | Origen del frontend. En producción: `https://tu-dominio.com` |
+| `MSSQL_SERVER` | string | — | No | Host del SQL Server. Si no está, usa fallback en memoria. |
+| `MSSQL_DATABASE` | string | `connex_dev` | No | Nombre de la base de datos |
+| `MSSQL_USER` | string | — | No | Usuario SQL Server |
+| `MSSQL_PASSWORD` | string | — | No | Contraseña SQL Server |
+| `MSSQL_PORT` | number | `1433` | No | Puerto SQL Server |
+| `MSSQL_TRUST_CERT` | boolean | `true` | No | `false` en producción |
+
+### Frontend (`frontend/.env`)
+
+| Variable | Default | Descripción |
+|----------|---------|-------------|
+| `VITE_API_URL` | `http://localhost:4000` | URL base del backend |
+| `VITE_WS_URL` | `http://localhost:4000` | URL para Socket.IO (generalmente igual al API) |
+
+---
+
+## Available Commands
+
+### Backend
+
+```bash
+# Desde el directorio /backend
+
+npm run dev          # Desarrollo con nodemon (hot-reload)
+npm start            # Producción
+npm run db:init      # Crear/actualizar tablas en SQL Server
+npm run seed         # Poblar usuarios de prueba
+npm test             # Correr suite de tests
+```
+
+### Frontend
+
+```bash
+# Desde el directorio /frontend
+
+npm run dev          # Servidor de desarrollo Vite (puerto 5173)
+npm run build        # Build de producción → dist/
+npm run preview      # Preview del build de producción
+```
+
+---
+
+## Default Credentials
+
+Usuarios disponibles en el fallback en memoria (creados por `seed.js`):
+
+| Email | Contraseña (derivada) | Rol |
+|-------|----------------------|-----|
+| `admin@connex.io` | derivada de `ADMIN_PASSWORD` env | admin |
+| `subadmin1@connex.io` | derivada de env var | subadmin |
+| `subadmin2@connex.io` | derivada de env var | subadmin |
+| `tester@connex.io` | derivada de env var | tester |
+| `user1@connex.io` | derivada de env var | user |
+| `user2@connex.io` | derivada de env var | user |
+| `user3@connex.io` | derivada de env var | user |
+
+> **Nota:** Las contraseñas se derivan del nombre de la variable de entorno si no están definidas. Para saber la contraseña exacta en modo desarrollo, ver `backend/src/db/seed.js`.
+
+---
+
+## Running Tests
+
+Los tests corren en modo fallback in-memory — no requieren SQL Server.
+
+```bash
+cd backend
+npm test
+
+# Corre en orden:
+# - test/auth.test.js      → register, login, change-password
+# - test/chat.test.js      → conversations, messages
+# - test/contacts.test.js  → CRUD de contactos
+```
+
+**Helper compartido:** `test/helpers/buildApp.js` — inicializa la app Fastify sin el servidor HTTP para tests.
+
+---
+
+## Development with SQL Server
+
+### Inicializar base de datos (idempotente)
+
+```bash
+npm run db:init
+# Crea todas las tablas con IF NOT EXISTS
+# Seguro de correr múltiples veces
+# Crea tenant 'default' automáticamente
+```
+
+### Verificar conexión
+
+```bash
+node src/db/testConnection.js
+```
+
+### Poblar datos iniciales
+
+```bash
+npm run seed
+# Inserta 7 usuarios en dbo.users (si no existen)
+```
+
+### Comportamiento del fallback
+
+Si `MSSQL_SERVER` no está definido en `.env`, el servidor arranca normalmente pero usa arrays en memoria para todo. Se registra un `console.warn` por cada operación que cae al fallback:
+
+```
+WARN: DB fetchConversations failed, falling back to memory: connect ECONNREFUSED 127.0.0.1:1433
+```
+
+Esto es **comportamiento esperado** en modo sin SQL Server.
+
+---
+
+## Troubleshooting
+
+### Error: "JWT_SECRET environment variable is not defined"
+
+**Causa:** El archivo `backend/.env` no existe o no tiene `JWT_SECRET`.
+
+**Solución:**
+```bash
+# Verificar que .env existe
+ls backend/.env
+
+# Crear desde el ejemplo si no existe
+copy backend\.env.example backend\.env
+
+# Agregar JWT_SECRET al archivo .env:
+# JWT_SECRET=mi_secreto_super_seguro_de_al_menos_32_caracteres
+```
+
+---
+
+### Error: CORS al conectar frontend con backend
+
+**Causa:** El frontend corre en un puerto diferente al configurado en CORS.
+
+**Solución:**
+```env
+# backend/.env
+CORS_ORIGIN=http://localhost:5173
+# O si Vite usa otro puerto:
+CORS_ORIGIN=http://localhost:5174
+```
+
+---
+
+### Error: "connect ECONNREFUSED 127.0.0.1:1433"
+
+**Causa:** SQL Server no está corriendo o `MSSQL_SERVER` está definido pero el servidor no responde.
+
+**Solución A:** Remover las variables `MSSQL_*` del `.env` para usar el fallback en memoria.  
+**Solución B:** Verificar que SQL Server está corriendo y las credenciales son correctas.
+
+---
+
+### Frontend muestra pantalla en blanco / no carga
+
+**Causa:** `VITE_API_URL` apunta a un backend que no responde.
+
+**Solución:**
+1. Verificar que el backend está corriendo: `curl http://localhost:4000/api/health`
+2. Verificar `frontend/.env`: `VITE_API_URL=http://localhost:4000`
+3. Revisar la consola del navegador para ver el error específico
+
+---
+
+### Seed no crea usuarios / Login falla con "Credenciales inválidas"
+
+**Causa:** El seed crea usuarios en `inMemoryUsers` que se pierde si el proceso del backend se reinicia entre el seed y el login.
+
+**Solución:** El seed se ejecuta automáticamente al arrancar el servidor (`npm run dev`). No es necesario correrlo manualmente. Si el server se restarteó, los usuarios están en memoria nuevamente.
+
+---
+
+### Puerto 4000 o 5173 ya está en uso
+
+```bash
+# Encontrar el proceso
+netstat -ano | findstr :4000
+
+# En PowerShell:
+Get-Process -Id (Get-NetTCPConnection -LocalPort 4000).OwningProcess
+
+# Terminar el proceso o cambiar el puerto en .env:
+# PORT=4001
+```
+
+---
+
+### Tests fallan con "Cannot find module"
+
+```bash
+cd backend
+npm install
+npm test
+```
+
+---
+
+## Verify Everything Works
+
+Checklist rápido de verificación:
+
+```bash
+# 1. Backend responde
+curl http://localhost:4000/api/health
+# Esperado: {"status":"OK","service":"CONNEX Backend",...}
+
+# 2. Login funciona
+curl -X POST http://localhost:4000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@connex.io","password":"TU_PASSWORD"}'
+# Esperado: {"success":true,"data":{"token":"eyJ...","user":{...}}}
+
+# 3. Frontend carga
+# Abrir http://localhost:5173 en el navegador
+# Debe mostrar la Landing page de CONNEX
+
+# 4. Login desde el frontend
+# Ir a /login, ingresar credenciales, debe redirigir al Dashboard
+```

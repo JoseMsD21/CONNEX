@@ -1,0 +1,349 @@
+# CONNEX — Agent Quick Reference
+
+> **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
+> **Última actualización:** 2026-06-01
+
+---
+
+## ¿Qué es CONNEX?
+
+Plataforma omnichannel de atención al cliente. Los agentes humanos responden conversaciones que llegan por WhatsApp, Telegram y web desde un único dashboard. Backend con fallback en memoria para desarrollar sin infraestructura.
+
+---
+
+## Stack Exacto
+
+| Componente | Tecnología | Versión |
+|------------|-----------|---------|
+| Backend runtime | Node.js | >= 16.x |
+| HTTP server | Fastify | 4.24 |
+| Real-time | Socket.IO | 4.7 (server) / 4.8.3 (client) |
+| Base de datos | SQL Server (mssql) | 9.x |
+| Auth | jsonwebtoken + bcryptjs | 9.x / 2.4.3 |
+| Rate limiting | @fastify/rate-limit | 9.x |
+| IDs | uuid v4 | 9.x |
+| Frontend | React | 18.2 |
+| Build | Vite | 4.3 |
+| CSS | Tailwind CSS | 3.3 |
+| Router | React Router | 6.14 |
+| HTTP client | axios | 1.4 |
+| Icons | lucide-react | 0.575 |
+
+---
+
+## Estructura de Carpetas
+
+```
+CONNEX/
+├── backend/src/
+│   ├── index.js              ← servidor, plugins, Socket.IO, rutas
+│   ├── controllers/          ← HTTP handlers (no business logic)
+│   │   ├── authController.js     login, register, changePassword
+│   │   ├── chatController.js     conversations + messages
+│   │   ├── contactsController.js
+│   │   ├── whatsappController.js
+│   │   └── telegramController.js
+│   ├── services/             ← business logic + dual DB/memory
+│   │   ├── chatService.js
+│   │   ├── agentService.js
+│   │   ├── contactsService.js
+│   │   ├── whatsappService.js
+│   │   ├── telegramService.js
+│   │   └── tenantMembersService.js
+│   ├── routes/               ← Fastify route declarations
+│   │   ├── authRoutes.js         /api/auth (rate-limited)
+│   │   ├── chatRoutes.js         /api/chat
+│   │   ├── contactsRoutes.js     /api/contacts
+│   │   ├── whatsappRoutes.js     /api/whatsapp
+│   │   └── telegramRoutes.js     /api/telegram
+│   ├── middleware/
+│   │   ├── auth.js               jwt.verify → request.user
+│   │   └── errorHandler.js       Fastify setErrorHandler
+│   ├── db/
+│   │   ├── sqlServer.js          { connect, mssql, isConfigured }
+│   │   ├── initDb.js             CREATE TABLE IF NOT EXISTS
+│   │   └── seed.js               7 usuarios de prueba
+│   └── utils/
+│       ├── response.js           sendSuccess(), sendError()
+│       └── AppError.js
+│
+├── frontend/src/
+│   ├── App.jsx               ← router, isAuthenticated, showLanding
+│   ├── components/
+│   │   ├── Landing.jsx           página pública principal
+│   │   ├── Login.jsx             formulario auth → JWT
+│   │   ├── Dashboard.jsx         contenedor autenticado
+│   │   ├── Inbox.jsx             conversaciones + chat real-time
+│   │   ├── Contacts.jsx          UI contactos (backend parcial)
+│   │   ├── Reports.jsx           UI métricas (datos mock)
+│   │   ├── Settings.jsx          tabs: General, Seguridad, Integraciones
+│   │   ├── Sidebar.jsx + Header.jsx
+│   │   └── pages/                páginas públicas del landing
+│   ├── hooks/
+│   │   └── useConversations.js
+│   ├── services/
+│   │   ├── api.js                axios + interceptor JWT automático
+│   │   ├── authService.js
+│   │   ├── chatService.js
+│   │   ├── contactsService.js
+│   │   ├── socketService.js
+│   │   ├── whatsappService.js
+│   │   └── telegramService.js
+│   └── context/
+│       └── SettingsContext.jsx
+│
+└── docs/                     ← Documentación (empieza aquí)
+    ├── AGENTS_QUICK_REF.md   ← ESTE archivo
+    ├── ARCHITECTURE.md       ← arquitectura completa
+    ├── API_REFERENCE.md      ← todos los endpoints
+    ├── DATABASE.md           ← schema completo
+    ├── BACKEND_GUIDE.md      ← cómo agregar features al backend
+    ├── FRONTEND_GUIDE.md     ← cómo agregar features al frontend
+    ├── SECURITY.md           ← modelo de seguridad
+    ├── DEVELOPMENT.md        ← setup del entorno local
+    └── PENDING.md            ← bugs activos y roadmap
+```
+
+---
+
+## Patrones Obligatorios
+
+### Patrón Dual DB (todos los services):
+
+```js
+if (db.isConfigured) {
+  try {
+    const pool = await db.connect();
+    const result = await pool.request()
+      .input('id', db.mssql.NVarChar(50), id)
+      .query('SELECT id, name FROM dbo.tabla WHERE id = @id');
+    return result.recordset[0];
+  } catch (err) {
+    console.warn('DB failed, falling back to memory:', err.message);
+  }
+}
+// fallback en array JS
+return inMemoryItems.find(i => i.id === id) || null;
+```
+
+### Response utilities (todos los controllers):
+
+```js
+const { sendSuccess, sendError } = require('../utils/response');
+// Éxito: { success: true, data: payload }
+return sendSuccess(reply, payload, 200);
+// Error: { success: false, message: msg }
+return sendError(reply, 'Mensaje de error', 400);
+```
+
+### Ruta protegida con JWT:
+
+```js
+const auth = require('../middleware/auth');
+fastify.get('/privado', { preHandler: auth }, controller.method);
+// En el controller: const userId = request.user.sub;
+```
+
+### Emitir Socket.IO desde controller:
+
+```js
+request.server?.io?.to(`conversation:${id}`).emit('message', data);
+request.server?.io?.emit('newWhatsAppMessage', { conversation });
+```
+
+### Servicio frontend:
+
+```js
+import apiClient from './api'; // ya tiene interceptor JWT
+const service = {
+  getAll: async () => {
+    const res = await apiClient.get('/api/endpoint');
+    return res.data.data; // unwrap { success: true, data: [...] }
+  },
+};
+```
+
+### Hook con cleanup (evitar memory leaks):
+
+```js
+useEffect(() => {
+  let cancelled = false;
+  const load = async () => {
+    const data = await service.get();
+    if (!cancelled) setState(data);
+  };
+  load();
+  return () => { cancelled = true; };
+}, []);
+```
+
+---
+
+## Reglas de Calidad
+
+| Regla | Detalle |
+|-------|---------|
+| Funciones | Máximo 30 líneas. Si es más larga, dividir en auxiliares. |
+| IDs | Siempre `uuidv4()`. Nunca incrementales ni `Math.random()`. |
+| Fechas | Siempre `new Date().toISOString()`. Nunca objetos `Date` en JSON. |
+| Números mágicos | Siempre usar constante: `const MAX_PAGE_SIZE = 100` |
+| SQL | Siempre parámetros nombrados `.input()`. Nunca concatenación. |
+| Imports frontend | Los componentes nunca importan `apiClient` directamente. |
+| Async | Consistente: `async/await` en todo el archivo. No mezclar con `.then()` |
+
+---
+
+## Reglas de Seguridad Críticas
+
+| Regla | Consecuencia si se viola |
+|-------|--------------------------|
+| `JWT_SECRET` en env — el server NO arranca sin él | Servidor no inicia |
+| bcrypt 10 rounds mínimo | Passwords vulnerables |
+| Errores de auth siempre genéricos: "Credenciales inválidas" | Enumeración de usuarios |
+| `passwordHash` nunca en respuestas GET | Exposición de credenciales |
+| `accessToken` WhatsApp, `botToken` Telegram nunca en GET | Compromiso de canales |
+| CORS solo al origen del frontend | Acceso cross-origin no autorizado |
+| Queries SQL con parámetros nombrados | SQL injection |
+| Rutas privadas con `{ preHandler: auth }` | Acceso no autorizado a datos |
+
+---
+
+## Endpoints — Resumen Rápido
+
+| Método | Ruta | Auth | Descripción |
+|--------|------|------|-------------|
+| POST | /api/auth/register | No | Registrar usuario |
+| POST | /api/auth/login | No | Login → JWT |
+| POST | /api/auth/change-password | JWT | Cambiar contraseña |
+| GET | /api/health | No | Estado del servidor |
+| GET | /api/chat/conversations | JWT | Listar conversaciones |
+| GET | /api/chat/conversations/:id | JWT | Ver conversación + mensajes |
+| POST | /api/chat/conversations | JWT | Crear conversación |
+| POST | /api/chat/conversations/:id/messages | JWT | Enviar mensaje |
+| PUT | /api/chat/conversations/:id/assign | JWT | Asignar agente |
+| PUT | /api/chat/conversations/:id/status | JWT | Cambiar estado |
+| GET | /api/contacts | JWT | Listar contactos |
+| GET | /api/contacts/:id | JWT | Ver contacto |
+| POST | /api/contacts | JWT | Crear contacto |
+| PUT | /api/contacts/:id | JWT | Actualizar contacto |
+| DELETE | /api/contacts/:id | JWT | Eliminar contacto |
+| GET | /api/whatsapp/webhook | No | Verificación Meta |
+| POST | /api/whatsapp/webhook | No | Mensajes entrantes Meta |
+| GET | /api/whatsapp/config | JWT | Config WhatsApp |
+| PUT | /api/whatsapp/config | JWT | Guardar config WhatsApp |
+| POST | /api/whatsapp/send | JWT | Enviar mensaje WA |
+| POST | /api/telegram/webhook | No | Updates Telegram |
+| GET | /api/telegram/config | JWT | Config Telegram |
+| PUT | /api/telegram/config | JWT | Guardar config Telegram |
+| GET | /api/telegram/info | JWT | Info del bot |
+| POST | /api/telegram/send | JWT | Enviar mensaje Telegram |
+
+**Rate limit auth:** 5 req/IP/15min en login y register.
+
+---
+
+## Base de Datos — Tablas Activas
+
+| Tabla | Columnas clave | Notas |
+|-------|---------------|-------|
+| tenants | id, name, slug, plan, maxAgents, isActive | 'default' pre-insertado |
+| users | id, username, email, passwordHash, role | roles: admin/subadmin/tester/user |
+| agents | id, name, email, status | status: available/busy/offline |
+| tenant_members | id, tenantId↑, userId↑, role, permissions | UNIQUE(tenantId,userId) |
+| conversations | id, name, channel, status, assignedTo↑, tenantId, priority | status: open/resolved/waiting |
+| messages | id, conversationId↑, senderId, content, messageType, tenantId | senderId puede ser userId/'agent'/'system' |
+| whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken | accessToken NUNCA en GET |
+| telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken | botToken NUNCA en GET |
+| contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId | status: lead/customer/churned/blocked |
+
+**↑** = Foreign Key | **⚠️** = Campo sensible, nunca devolver en GET
+
+---
+
+## Socket.IO — Eventos
+
+| Evento | De→A | Payload |
+|--------|------|---------|
+| joinConversation | cliente→server | `{ conversationId }` |
+| leaveConversation | cliente→server | `{ conversationId }` |
+| sendMessage | cliente→server | `{ conversationId, content }` |
+| message | server→room | `{ conversationId, message }` |
+| agentAssigned | server→room | `{ conversationId, agentId }` |
+| newWhatsAppMessage | server→todos | `{ conversation }` |
+| newTelegramMessage | server→todos | `{ conversation }` |
+
+Room naming: `conversation:{conversationId}`
+
+---
+
+## Bugs Activos
+
+| Severidad | Componente | Descripción |
+|-----------|-----------|-------------|
+| MEDIO | Contacts.jsx | UI sin backend conectado — no persiste contactos reales |
+| MEDIO | Reports.jsx | Datos mock — no conecta a endpoints reales |
+| DEUDA 🔴 | .env / git history | JWT_SECRET y MSSQL_PASSWORD en historial — rotar manualmente |
+| DEUDA | authController | No hay refresh token — access token válido 7 días |
+| DEUDA | sqlServer.js | trustServerCertificate: true hardcodeado — cambiar en prod |
+
+---
+
+## Estado del Proyecto
+
+**Fase actual:** Fase 1 — Estabilización (95% completa)
+
+| Ítem | Estado |
+|------|--------|
+| Servidor Fastify + CORS + Socket.IO | ✅ Completo |
+| Auth: login, register, change-password | ✅ Completo |
+| JWT obligatorio en endpoints privados | ✅ Completo |
+| Rate limiting en auth | ✅ Completo |
+| Conversaciones CRUD + paginación | ✅ Completo |
+| Mensajes REST + Socket.IO real-time | ✅ Completo |
+| WhatsApp webhook + config + send | ✅ Completo |
+| Telegram webhook + config + send | ✅ Completo |
+| Contacts backend básico | ✅ Completo (parcial) |
+| Landing + Login + Dashboard UI | ✅ Completo |
+| Multi-tenant base (tabla tenants) | ✅ Completo |
+| Tests de integración | ⚠️ Parcial |
+| Reports backend | ❌ Pendiente |
+| Notifications backend | ❌ Pendiente |
+
+---
+
+## Checklists para Agentes
+
+### Antes de escribir código:
+
+- [ ] ¿Leí `docs/PENDING.md` para ver bugs activos que podrían afectar mi tarea?
+- [ ] ¿El endpoint que necesito ya existe? Ver `docs/API_REFERENCE.md`
+- [ ] ¿La tabla que necesito ya existe? Ver `docs/DATABASE.md`
+- [ ] ¿El componente que necesito ya existe? Ver `docs/FRONTEND_GUIDE.md`
+- [ ] ¿Mi cambio puede romper el fallback en memoria?
+
+### Antes de marcar tarea completa:
+
+- [ ] ¿Funciona el happy path?
+- [ ] ¿Funciona cuando el input es inválido?
+- [ ] ¿Funciona cuando SQL Server no está disponible (fallback)?
+- [ ] ¿Las rutas nuevas tienen `{ preHandler: auth }` si son privadas?
+- [ ] ¿Las tablas nuevas están en `initDb.js`?
+- [ ] ¿Los campos sensibles no se devuelven en GET?
+- [ ] ¿No hay `console.log` de debug (solo `console.error` para errores reales)?
+- [ ] ¿Las funciones tienen máximo 30 líneas?
+- [ ] ¿Los IDs se generan con `uuidv4()`?
+
+---
+
+## Archivos Clave — Por Tema
+
+| Necesito... | Leer... |
+|-------------|---------|
+| Agregar endpoint nuevo | `docs/BACKEND_GUIDE.md` |
+| Entender un endpoint existente | `docs/API_REFERENCE.md` |
+| Agregar columna a una tabla | `docs/DATABASE.md` → sección Migration Strategy |
+| Agregar componente frontend | `docs/FRONTEND_GUIDE.md` |
+| Revisar bugs activos | `docs/PENDING.md` |
+| Setup entorno local | `docs/DEVELOPMENT.md` |
+| Revisar arquitectura general | `docs/ARCHITECTURE.md` |
+| Revisar modelo de seguridad | `docs/SECURITY.md` |

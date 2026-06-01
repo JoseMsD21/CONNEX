@@ -1,0 +1,905 @@
+# CONNEX — API Reference
+
+> **Version:** 1.0  
+> **Last updated:** 2026-06-01  
+> **Base URL (dev):** `http://localhost:4000`  
+> **Content-Type:** `application/json`  
+> **Auth:** Bearer JWT en header `Authorization`
+
+---
+
+## Table of Contents
+
+- [Response Format](#response-format)
+- [Error Codes](#error-codes)
+- [Authentication — /api/auth](#authentication)
+- [Health — /api/health](#health)
+- [Chat — /api/chat](#chat)
+- [Contacts — /api/contacts](#contacts)
+- [WhatsApp — /api/whatsapp](#whatsapp)
+- [Telegram — /api/telegram](#telegram)
+- [Socket.IO Events](#socketio-events)
+- [Rate Limiting](#rate-limiting)
+
+---
+
+## Response Format
+
+Todas las respuestas siguen este envelope:
+
+**Éxito:**
+```json
+{ "success": true, "data": { ... } }
+```
+
+**Error:**
+```json
+{ "success": false, "message": "Descripción del error" }
+```
+
+---
+
+## Error Codes
+
+| Código | Significado |
+|--------|-------------|
+| 400 | Bad Request — campos faltantes o inválidos |
+| 401 | Unauthorized — JWT inválido, expirado, o credenciales incorrectas |
+| 403 | Forbidden — autenticado pero sin permiso |
+| 404 | Not Found — recurso no existe |
+| 409 | Conflict — recurso ya existe (ej: email duplicado) |
+| 429 | Too Many Requests — rate limit alcanzado |
+| 500 | Internal Server Error |
+
+---
+
+## Authentication
+
+**Prefijo:** `/api/auth`  
+**Rate limit:** 5 solicitudes por IP cada 15 minutos en `login` y `register`
+
+---
+
+### POST /api/auth/register
+
+Registra un usuario nuevo. No requiere autenticación.
+
+**Request:**
+```json
+{
+  "email": "usuario@ejemplo.com",
+  "password": "minimo6chars",
+  "name": "Nombre Opcional"
+}
+```
+
+**Response 201:**
+```json
+{
+  "success": true,
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "user": {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "email": "usuario@ejemplo.com",
+      "name": "Nombre Opcional",
+      "role": "user"
+    }
+  }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "email y password requeridos" |
+| 409 | "Usuario ya existe" |
+
+```bash
+curl -X POST http://localhost:4000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"nuevo@test.com","password":"pass123","name":"Test User"}'
+```
+
+---
+
+### POST /api/auth/login
+
+Inicia sesión. No requiere autenticación.
+
+**Request:**
+```json
+{
+  "email": "usuario@ejemplo.com",
+  "password": "minimo6chars"
+}
+```
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "user": {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "email": "usuario@ejemplo.com",
+      "name": "Admin User",
+      "role": "admin"
+    }
+  }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "email y password requeridos" |
+| 401 | "Credenciales inválidas" (siempre genérico — previene enumeración) |
+
+```bash
+curl -X POST http://localhost:4000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@connex.io","password":"admin123"}'
+```
+
+---
+
+### POST /api/auth/change-password
+
+Cambia la contraseña del usuario autenticado. **Requiere JWT.**
+
+**Request:**
+```json
+{
+  "currentPassword": "passwordActual",
+  "newPassword": "nuevaPassword"
+}
+```
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": { "message": "Contraseña actualizada correctamente" }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "currentPassword y newPassword son requeridos" |
+| 400 | "La nueva contraseña debe tener al menos 6 caracteres" |
+| 401 | "La contraseña actual es incorrecta" |
+| 404 | "Usuario no encontrado" |
+
+```bash
+curl -X POST http://localhost:4000/api/auth/change-password \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"currentPassword":"actual123","newPassword":"nueva123"}'
+```
+
+---
+
+## Health
+
+### GET /api/health
+
+Verifica el estado del servidor. No requiere autenticación.
+
+**Response 200:**
+```json
+{
+  "status": "OK",
+  "service": "CONNEX Backend",
+  "timestamp": "2026-06-01T12:00:00.000Z",
+  "environment": "development"
+}
+```
+
+```bash
+curl http://localhost:4000/api/health
+```
+
+---
+
+## Chat
+
+**Prefijo:** `/api/chat`  
+Todos los endpoints **requieren JWT**.
+
+---
+
+### GET /api/chat/conversations
+
+Lista conversaciones con paginación y filtros opcionales.
+
+**Query params:**
+| Param | Tipo | Default | Descripción |
+|-------|------|---------|-------------|
+| search | string | — | Filtra por name, participantId, o lastMessage |
+| status | string | — | `open` \| `resolved` \| `waiting` |
+| page | number | 0 | Número de página (base 0) |
+| pageSize | number | 20 | Tamaño de página. Máximo: 100 |
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "total": 42,
+    "items": [
+      {
+        "id": "conv-uuid",
+        "name": "Cliente WhatsApp",
+        "participantId": "573001234567",
+        "channel": "whatsapp",
+        "lastMessage": "Hola, necesito ayuda",
+        "status": "open",
+        "assignedTo": null,
+        "assignedAt": null,
+        "tenantId": "default",
+        "createdAt": "2026-06-01T10:00:00.000Z"
+      }
+    ],
+    "page": 0,
+    "pageSize": 20
+  }
+}
+```
+
+```bash
+curl "http://localhost:4000/api/chat/conversations?status=open&page=0&pageSize=20" \
+  -H "Authorization: Bearer TU_JWT"
+
+# Con búsqueda
+curl "http://localhost:4000/api/chat/conversations?search=cliente&status=open" \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### GET /api/chat/conversations/:id
+
+Obtiene una conversación con todos sus mensajes ordenados cronológicamente.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "conv-uuid",
+    "name": "Demo Conversation",
+    "channel": "web",
+    "status": "open",
+    "messages": [
+      {
+        "id": "m-uuid",
+        "conversationId": "conv-uuid",
+        "senderId": "user-id",
+        "content": "Hola, necesito ayuda",
+        "messageType": "text",
+        "deliveryStatus": "sent",
+        "createdAt": "2026-06-01T10:00:00.000Z"
+      }
+    ]
+  }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 404 | "Conversation not found" |
+
+```bash
+curl http://localhost:4000/api/chat/conversations/conv-uuid \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### POST /api/chat/conversations
+
+Crea una conversación nueva.
+
+**Request:**
+```json
+{
+  "name": "Cliente Nuevo",
+  "participantId": "573001234567",
+  "channel": "whatsapp"
+}
+```
+
+Valores válidos para `channel`: `web`, `whatsapp`, `telegram`, `facebook`, `email`
+
+**Response 201:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "conv-uuid",
+    "name": "Cliente Nuevo",
+    "participantId": "573001234567",
+    "channel": "whatsapp",
+    "lastMessage": null,
+    "status": "open",
+    "assignedTo": null,
+    "createdAt": "2026-06-01T10:00:00.000Z"
+  }
+}
+```
+
+```bash
+curl -X POST http://localhost:4000/api/chat/conversations \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Cliente Nuevo","participantId":"573001234567","channel":"web"}'
+```
+
+---
+
+### POST /api/chat/conversations/:id/messages
+
+Envía un mensaje a una conversación.  
+**Side effect:** Emite evento Socket.IO `message` al room `conversation:{id}`.
+
+**Request:**
+```json
+{
+  "content": "Hola, ¿en qué puedo ayudarte?",
+  "senderId": "agent-id"
+}
+```
+
+`senderId` es opcional — puede ser userId, `'agent'`, chatId externo, o `'system'`.
+
+**Response 201:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "m-uuid",
+    "conversationId": "conv-uuid",
+    "senderId": "agent-id",
+    "content": "Hola, ¿en qué puedo ayudarte?",
+    "messageType": "text",
+    "deliveryStatus": "sent",
+    "createdAt": "2026-06-01T10:05:00.000Z"
+  }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "content is required" |
+| 404 | "Conversation not found" |
+
+```bash
+curl -X POST http://localhost:4000/api/chat/conversations/conv-uuid/messages \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"content":"Hola, en qué te puedo ayudar?","senderId":"agent"}'
+```
+
+---
+
+### PUT /api/chat/conversations/:id/assign
+
+Asigna un agente a la conversación.  
+**Side effect:** Emite evento Socket.IO `agentAssigned` al room.
+
+**Request:**
+```json
+{ "agentId": "agent-uuid" }
+```
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "conv-uuid",
+    "assignedTo": "agent-uuid",
+    "assignedAt": "2026-06-01T10:10:00.000Z"
+  }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 404 | "Conversation not found" o "Agent not found" |
+
+```bash
+curl -X PUT http://localhost:4000/api/chat/conversations/conv-uuid/assign \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"agentId":"agent-uuid"}'
+```
+
+---
+
+### PUT /api/chat/conversations/:id/status
+
+Actualiza el estado de una conversación.
+
+**Request:**
+```json
+{ "status": "resolved" }
+```
+
+Valores válidos: `open`, `resolved`, `waiting`
+
+**Response 200:**
+```json
+{ "success": true, "data": { "success": true } }
+```
+
+```bash
+curl -X PUT http://localhost:4000/api/chat/conversations/conv-uuid/status \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"status":"resolved"}'
+```
+
+---
+
+## Contacts
+
+**Prefijo:** `/api/contacts`  
+Todos los endpoints **requieren JWT**.
+
+---
+
+### GET /api/contacts
+
+Lista todos los contactos del tenant.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "name": "Juan Pérez",
+      "email": "juan@empresa.com",
+      "phone": "+573001234567",
+      "company": "Empresa S.A.",
+      "status": "customer",
+      "createdAt": "2026-06-01T09:00:00.000Z"
+    }
+  ]
+}
+```
+
+```bash
+curl http://localhost:4000/api/contacts \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### GET /api/contacts/:id
+
+Obtiene un contacto por ID.
+
+**Response 200:** Contact completo  
+**Error 404:** "Contact not found"
+
+```bash
+curl http://localhost:4000/api/contacts/contact-uuid \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### POST /api/contacts
+
+Crea un contacto nuevo.
+
+**Request:**
+```json
+{
+  "name": "Juan Pérez",
+  "email": "juan@empresa.com",
+  "phone": "+573001234567",
+  "whatsappPhone": "573001234567",
+  "company": "Empresa S.A.",
+  "notes": "Cliente VIP"
+}
+```
+
+**Response 201:** Contact creado
+
+```bash
+curl -X POST http://localhost:4000/api/contacts \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Juan Pérez","email":"juan@test.com","phone":"+573001234567"}'
+```
+
+---
+
+### PUT /api/contacts/:id
+
+Actualiza un contacto existente.
+
+**Request:** Cualquier subconjunto de campos del contacto  
+**Response 200:** Contact actualizado  
+**Error 404:** "Contact not found"
+
+```bash
+curl -X PUT http://localhost:4000/api/contacts/contact-uuid \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"status":"customer","notes":"Actualizado"}'
+```
+
+---
+
+### DELETE /api/contacts/:id
+
+Elimina un contacto.
+
+**Response 200:**
+```json
+{ "success": true, "data": { "success": true } }
+```
+
+```bash
+curl -X DELETE http://localhost:4000/api/contacts/contact-uuid \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+## WhatsApp
+
+**Prefijo:** `/api/whatsapp`
+
+---
+
+### GET /api/whatsapp/webhook *(público)*
+
+Verificación de webhook de Meta. Meta llama a este endpoint al registrar el webhook.
+
+**Query params requeridos por Meta:**
+- `hub.mode=subscribe`
+- `hub.verify_token=TU_VERIFY_TOKEN`
+- `hub.challenge=CHALLENGE_STRING`
+
+**Response 200:** Devuelve el valor de `hub.challenge` si el `verify_token` coincide con el configurado.
+
+---
+
+### POST /api/whatsapp/webhook *(público)*
+
+Recibe mensajes entrantes de Meta Business.  
+**Nota:** Siempre responde 200 primero — Meta reintenta si recibe 5xx.  
+**Side effects:** Crea/busca conversación, crea mensaje, emite `newWhatsAppMessage` y `message` via Socket.IO.
+
+```bash
+# Meta llama automáticamente — no se llama manualmente en producción
+```
+
+---
+
+### GET /api/whatsapp/config *(requiere JWT)*
+
+Obtiene la configuración del canal WhatsApp.  
+**Nota de seguridad:** El campo `accessToken` nunca se devuelve en respuestas GET.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "default",
+    "phoneNumberId": "123456789",
+    "businessAccountId": "987654321",
+    "verifyToken": "mi_verify_token",
+    "isConnected": true
+  }
+}
+```
+
+```bash
+curl http://localhost:4000/api/whatsapp/config \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### PUT /api/whatsapp/config *(requiere JWT)*
+
+Guarda o actualiza la configuración del canal WhatsApp.
+
+**Request:**
+```json
+{
+  "phoneNumberId": "123456789",
+  "businessAccountId": "987654321",
+  "accessToken": "EAAxxxxx...",
+  "verifyToken": "mi_verify_token"
+}
+```
+
+**Response 200:** Config guardada
+
+```bash
+curl -X PUT http://localhost:4000/api/whatsapp/config \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"phoneNumberId":"123456789","businessAccountId":"987654321","accessToken":"EAA...","verifyToken":"mi_token"}'
+```
+
+---
+
+### POST /api/whatsapp/send *(requiere JWT)*
+
+Envía un mensaje proactivo por WhatsApp.
+
+**Request:**
+```json
+{
+  "to": "573001234567",
+  "message": "Hola, te contactamos desde CONNEX"
+}
+```
+
+**Response 200:** Resultado del envío de Meta API
+
+```bash
+curl -X POST http://localhost:4000/api/whatsapp/send \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"to":"573001234567","message":"Hola!"}'
+```
+
+---
+
+## Telegram
+
+**Prefijo:** `/api/telegram`
+
+---
+
+### POST /api/telegram/webhook *(público)*
+
+Recibe updates de Telegram.  
+**Validación:** Header `x-telegram-bot-api-secret-token` debe coincidir con el `secretToken` configurado.  
+**Side effects:** Crea/busca conversación, crea mensaje, emite `newTelegramMessage` y `message` via Socket.IO.
+
+---
+
+### GET /api/telegram/config *(requiere JWT)*
+
+Obtiene la configuración del bot de Telegram.  
+**Nota de seguridad:** El campo `botToken` nunca se devuelve.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "default",
+    "botUsername": "mi_bot",
+    "webhookUrl": "https://mi-dominio.com/api/telegram/webhook",
+    "isConnected": true
+  }
+}
+```
+
+```bash
+curl http://localhost:4000/api/telegram/config \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### PUT /api/telegram/config *(requiere JWT)*
+
+Guarda la config del bot. Valida el token con Telegram `getMe()` y registra el webhook automáticamente.
+
+**Request:**
+```json
+{
+  "botToken": "1234567890:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw",
+  "webhookUrl": "https://mi-dominio.com/api/telegram/webhook"
+}
+```
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "config": { "id": "default", "botUsername": "mi_bot", "isConnected": true },
+    "botInfo": { "id": 123456, "first_name": "Mi Bot", "username": "mi_bot" }
+  }
+}
+```
+
+```bash
+curl -X PUT http://localhost:4000/api/telegram/config \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"botToken":"1234567890:AAH...","webhookUrl":"https://mi-dominio.com/api/telegram/webhook"}'
+```
+
+---
+
+### GET /api/telegram/info *(requiere JWT)*
+
+Obtiene información del bot conectado desde la API de Telegram.
+
+**Response 200:** `botInfo` de la Telegram Bot API
+
+```bash
+curl http://localhost:4000/api/telegram/info \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### POST /api/telegram/send *(requiere JWT)*
+
+Envía un mensaje por Telegram.
+
+**Request:**
+```json
+{
+  "chatId": "123456789",
+  "message": "Hola desde CONNEX"
+}
+```
+
+**Response 200:** Resultado de la Telegram Bot API
+
+```bash
+curl -X POST http://localhost:4000/api/telegram/send \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"chatId":"123456789","message":"Hola!"}'
+```
+
+---
+
+## Socket.IO Events
+
+**URL de conexión:** `http://localhost:4000` (mismo servidor)
+
+### Eventos del cliente → servidor
+
+| Evento | Payload | Descripción |
+|--------|---------|-------------|
+| `joinConversation` | `{ conversationId: string }` | Unirse al room de una conversación |
+| `leaveConversation` | `{ conversationId: string }` | Salir del room |
+| `sendMessage` | `{ conversationId: string, content: string, senderId?: string }` | Broadcast P2P alternativo al REST |
+
+### Eventos del servidor → cliente
+
+| Evento | Destino | Payload | Descripción |
+|--------|---------|---------|-------------|
+| `message` | room `conversation:{id}` | `{ conversationId, message }` | Nuevo mensaje en conversación |
+| `agentAssigned` | room `conversation:{id}` | `{ conversationId, agentId }` | Agente asignado |
+| `newWhatsAppMessage` | broadcast (todos) | `{ conversation }` | Nueva conversación WhatsApp |
+| `newTelegramMessage` | broadcast (todos) | `{ conversation }` | Nueva conversación Telegram |
+
+### Ejemplo de conexión (frontend):
+```js
+import { io } from 'socket.io-client';
+
+const socket = io('http://localhost:4000');
+
+// Unirse a una conversación
+socket.emit('joinConversation', { conversationId: 'conv-uuid' });
+
+// Escuchar mensajes
+socket.on('message', (data) => {
+  console.log('Nuevo mensaje:', data.message);
+});
+
+// Salir al desmontar el componente
+socket.emit('leaveConversation', { conversationId: 'conv-uuid' });
+socket.disconnect();
+```
+
+---
+
+## Rate Limiting
+
+| Endpoint | Límite | Ventana |
+|----------|--------|---------|
+| POST /api/auth/login | 5 solicitudes por IP | 15 minutos |
+| POST /api/auth/register | 5 solicitudes por IP | 15 minutos |
+| Todos los demás | Sin límite configurado actualmente | — |
+
+Respuesta al superar el límite:
+```json
+{
+  "statusCode": 429,
+  "error": "Too Many Requests",
+  "message": "Rate limit exceeded, retry in N seconds"
+}
+```
+
+---
+
+## Data Types Reference
+
+### Conversation
+
+```typescript
+{
+  id: string;              // UUID con prefijo "conv-"
+  name: string | null;
+  participantId: string | null;
+  channel: 'web' | 'whatsapp' | 'telegram' | 'facebook' | 'email';
+  lastMessage: string | null;
+  status: 'open' | 'resolved' | 'waiting';
+  assignedTo: string | null;   // agentId
+  assignedAt: string | null;   // ISO 8601
+  tenantId: string;
+  priority: 'normal' | 'high' | 'urgent';
+  createdAt: string;           // ISO 8601
+  messages?: Message[];        // solo en GET /:id
+}
+```
+
+### Message
+
+```typescript
+{
+  id: string;              // UUID con prefijo "m-"
+  conversationId: string;
+  senderId: string;        // userId | 'agent' | chatId externo | 'system'
+  content: string;
+  messageType: 'text' | string;
+  deliveryStatus: 'sent' | 'delivered' | 'read' | 'failed';
+  readAt: string | null;   // ISO 8601
+  metadata: string | null; // JSON string
+  attachmentUrl: string | null;
+  createdAt: string;       // ISO 8601
+}
+```
+
+### Contact
+
+```typescript
+{
+  id: string;
+  tenantId: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  whatsappPhone: string | null;  // formato E.164 recomendado
+  telegramId: string | null;     // chatId de Telegram
+  webIdentifier: string | null;
+  company: string | null;
+  notes: string | null;
+  tags: string | null;           // JSON array como string
+  customFields: string | null;   // JSON object como string
+  status: 'lead' | 'customer' | 'churned' | 'blocked';
+  lastInteractionAt: string | null;  // ISO 8601
+  createdAt: string;
+  updatedAt: string;
+}
+```
+
+### User (JWT payload)
+
+```typescript
+{
+  sub: string;    // userId
+  email: string;
+  role: 'admin' | 'subadmin' | 'tester' | 'user';
+  iat: number;    // issued at (unix timestamp)
+  exp: number;    // expiration (unix timestamp)
+}
+```
