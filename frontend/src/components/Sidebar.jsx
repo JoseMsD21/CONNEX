@@ -113,13 +113,37 @@ export default function Sidebar({ setCurrentView, currentView, onLogout }) {
           </p>
           <p className="text-xs text-gray-400">Plan Profesional</p>
         </div>
-        <button
-          onClick={onLogout}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2 hover:bg-gray-700 rounded-lg text-gray-300 transition text-sm"
-        >
-          <LogOut size={16} />
-          {t('nav.logout')}
-        </button>
+
+        {showLogoutConfirm ? (
+          <div className="p-3 bg-gray-800 border border-red-800/60 rounded-lg space-y-2">
+            <div className="flex items-center gap-2 text-red-400 text-xs font-semibold">
+              <AlertTriangle size={14} />
+              ¿Cerrar sesión?
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={onLogout}
+                className="flex-1 py-1.5 bg-red-700 hover:bg-red-600 text-white rounded-md text-xs font-semibold transition"
+              >
+                Sí, salir
+              </button>
+              <button
+                onClick={() => setShowLogoutConfirm(false)}
+                className="flex-1 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-md text-xs font-semibold transition"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            onClick={() => setShowLogoutConfirm(true)}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 hover:bg-red-900/30 hover:text-red-400 rounded-lg text-gray-300 transition text-sm"
+          >
+            <LogOut size={16} />
+            {t('nav.logout')}
+          </button>
+        )}
       </div>
     </aside>
   );
