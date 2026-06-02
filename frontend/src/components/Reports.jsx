@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { BarChart3, TrendingUp, MessageCircle, Clock, AlertCircle, Loader } from 'lucide-react';
+import { BarChart3, TrendingUp, MessageCircle, Clock, AlertCircle, Loader, Download } from 'lucide-react';
 import useReportsStats from '../hooks/useReportsStats';
 import { useToast } from '../hooks/useToast';
+import apiClient from '../services/api';
 
 const KPI_CONFIGS = [
   { key: 'conversations', label: 'Conversaciones Totales', icon: MessageCircle, color: 'text-blue-400' },
@@ -106,13 +107,45 @@ function ActivityChart({ byDay }) {
   );
 }
 
+const DATE_RANGE_DAYS = { day: 1, week: 7, month: 30, year: 365 };
+
+const buildExportUrl = (range) => {
+  const to = new Date().toISOString();
+  const days = DATE_RANGE_DAYS[range] ?? 7;
+  const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  return `/chat/conversations/export?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+};
+
 export default function Reports() {
   const [dateRange, setDateRange] = useState('week');
+  const [exporting, setExporting] = useState(false);
   const { stats, loading, error } = useReportsStats(dateRange);
   const { toast } = useToast();
 
-  const handleExport = () => {
-    toast.info('Exportación de reportes próximamente disponible');
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      // Use axios with responseType blob to force binary download
+      const response = await apiClient.get(buildExportUrl(dateRange), {
+        responseType: 'blob',
+        transformResponse: [(data) => data],
+      });
+      const blob = new Blob([response], { type: 'text/csv' });
+      const url  = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const dateTag = new Date().toISOString().slice(0, 10);
+      link.href     = url;
+      link.download = `conversations-${dateTag}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      toast.success('Archivo CSV descargado correctamente');
+    } catch (_err) {
+      toast.error('Error al exportar. Intenta de nuevo.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -179,9 +212,14 @@ export default function Reports() {
       <div className="flex justify-end">
         <button
           onClick={handleExport}
-          className="px-6 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold transition"
+          disabled={exporting}
+          className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-400 rounded-lg text-white font-semibold transition"
         >
-          Exportar Reporte
+          {exporting
+            ? <Loader size={16} className="animate-spin" />
+            : <Download size={16} />
+          }
+          {exporting ? 'Exportando...' : 'Exportar CSV'}
         </button>
       </div>
     </div>

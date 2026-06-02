@@ -247,6 +247,51 @@ module.exports = {
     return null;
   },
 
+  // Returns all conversations matching optional filters — used by the CSV export endpoint.
+  // No pagination — caller is responsible for limiting scope via date/channel/status filters.
+  fetchConversationsForExport: async ({ from, to, channel, status } = {}) => {
+    if (db.isConfigured) {
+      try {
+        const pool = await db.connect();
+        const req = pool.request();
+        let where = 'WHERE 1=1';
+
+        if (from) {
+          req.input('from', db.mssql.DateTime2, new Date(from));
+          where += ' AND createdAt >= @from';
+        }
+        if (to) {
+          req.input('to', db.mssql.DateTime2, new Date(to));
+          where += ' AND createdAt <= @to';
+        }
+        if (channel) {
+          req.input('channel', db.mssql.NVarChar(50), channel);
+          where += ' AND channel = @channel';
+        }
+        if (status) {
+          req.input('status', db.mssql.NVarChar(20), status);
+          where += ' AND status = @status';
+        }
+
+        const res = await req.query(
+          `SELECT id, channel, name, participantId, status, assignedToMember,
+                  lastMessage, createdAt, updatedAt
+           FROM dbo.conversations ${where} ORDER BY createdAt DESC`
+        );
+        return res.recordset;
+      } catch (err) {
+        console.warn('DB fetchConversationsForExport failed, falling back to memory:', err.message);
+      }
+    }
+
+    let filtered = conversations;
+    if (from)    filtered = filtered.filter(c => new Date(c.createdAt) >= new Date(from));
+    if (to)      filtered = filtered.filter(c => new Date(c.createdAt) <= new Date(to));
+    if (channel) filtered = filtered.filter(c => c.channel === channel);
+    if (status)  filtered = filtered.filter(c => c.status === status);
+    return filtered;
+  },
+
   updateConversationStatus: async (conversationId, status) => {
     if (db.isConfigured) {
       try {
