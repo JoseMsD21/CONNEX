@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01 — SEC-08/SEC-14 RESUELTOS: cookies HttpOnly (`connex_access` 15 min + `connex_refresh` 7 días), endpoints `POST /api/auth/refresh` y `POST /api/auth/logout` operativos, rate limiting en `/refresh`. Sin bugs CRÍTICO o ALTO activos.
+> **Última actualización:** 2026-06-02 — BUG-WA-01/02/03 resueltos: flujo WhatsApp end-to-end operativo. `receiveWebhook` salta HMAC si `appSecret` vacío (testing mode). `whatsappService.js` frontend usa `response.data.config` correctamente. `docs/WHATSAPP_SETUP.md` creado. `npm test` 52/52.
 
 ---
 
@@ -124,6 +124,7 @@ CONNEX/
     ├── SECURITY.md                  ← modelo de seguridad
     ├── DEVELOPMENT.md               ← setup del entorno local
     ├── PENDING.md                   ← bugs activos y roadmap
+    ├── WHATSAPP_SETUP.md            ← guia completa para conectar WhatsApp Business Cloud API
     └── auditoria/                   ← auditorías técnicas (2026-05-31)
         ├── 01-errores-bugs.md    ← 15 bugs encontrados, todos resueltos
         ├── 02-seguridad.md       ← 10 vulnerabilidades, 7 resueltas
@@ -274,7 +275,9 @@ useEffect(() => {
 | GET | /api/chat/conversations/:id | JWT | Ver conversación + mensajes |
 | POST | /api/chat/conversations | JWT | Crear conversación |
 | POST | /api/chat/conversations/:id/messages | JWT | Enviar mensaje |
-| PUT | /api/chat/conversations/:id/assign | JWT | Asignar agente |
+| PUT | /api/chat/conversations/:id/assign | JWT | Asignar agente (legacy — tabla agents) |
+| PATCH | /api/chat/conversations/:id/assign | JWT | Asignar miembro tenant — body `{ memberId }` — emite `conversationAssigned` Socket.IO |
+| GET | /api/chat/conversations/export | JWT | Exportar CSV — query params opcionales: `from`, `to`, `channel`, `status` — BOM UTF-8, filename `conversaciones-YYYY-MM-DD.csv` |
 | PUT | /api/chat/conversations/:id/status | JWT | Cambiar estado |
 | GET | /api/contacts | JWT | Listar contactos |
 | GET | /api/contacts/:id | JWT | Ver contacto |
@@ -351,6 +354,8 @@ Room naming: `conversation:{conversationId}`
 | ~~DEUDA~~ | ~~errorHandler.js~~ | ~~SEC-10~~ CERRADO — errores 5xx devuelven mensaje genérico en producción; detalles solo en logs del servidor |
 | ~~DEUDA~~ | ~~authController~~ | **SEC-14 RESUELTO** 2026-06-01 — `POST /api/auth/refresh` implementado; access token 15 min; refresh token 7 días en cookie HttpOnly |
 | ~~DEUDA~~ | ~~api.js~~ | **SEC-08 RESUELTO** 2026-06-01 — JWT ya no vive en localStorage; `withCredentials: true`; interceptor silencioso de refresh ante `TOKEN_EXPIRED` |
+| ~~CRÍTICO~~ | ~~`backend/src/index.js`~~ | ~~Bug A~~ **RESUELTO** 2026-06-02 — CORS `methods` incluye `'PATCH'`; el preflight del browser ya no bloquea `PATCH /api/chat/conversations/:id/assign`. |
+| ~~ALTO~~ | ~~`backend/src/controllers/authController.js`~~ | ~~Bug B~~ **RESUELTO** 2026-06-02 — `refresh()` hace lookup del usuario completo antes de firmar; `request.user.email` y `request.user.role` ya no quedan `undefined` tras el primer refresh. |
 | DEUDA | sqlServer.js | trustServerCertificate: true hardcodeado — cambiar en prod |
 
 > Sin bugs CRÍTICO o ALTO activos. Todos los bugs bloqueantes de Fase 1 y Fase 2 están RESUELTOS. Ver `docs/PENDING.md` para detalle completo.
@@ -423,3 +428,4 @@ Room naming: `conversation:{conversationId}`
 | Setup entorno local | `docs/DEVELOPMENT.md` |
 | Revisar arquitectura general | `docs/ARCHITECTURE.md` |
 | Revisar modelo de seguridad | `docs/SECURITY.md` |
+| Conectar WhatsApp Business Cloud API | `docs/WHATSAPP_SETUP.md` |

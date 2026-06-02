@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 — SEC-08 y SEC-14 resueltos: cookies HttpOnly + refresh token implementados. Rate limiting extendido a `/refresh`. Endpoints `POST /api/auth/refresh` y `POST /api/auth/logout` documentados.
+> Última actualización: 2026-06-02 — BUG-WA-01 y BUG-WA-02/03 resueltos: flujo WhatsApp end-to-end operativo. `receiveWebhook` ya no rechaza 403 cuando `appSecret` está vacío (modo testing). `whatsappService.js` frontend corregido: `getConfig` y `saveConfig` usan `response.data.config` (path correcto tras interceptor). `npm test` 52/52. Documentación `docs/WHATSAPP_SETUP.md` creada.
 > Fase actual: **Fase 2 — Canales** (completo) · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
 
 ---
@@ -11,6 +11,8 @@
 |-----------|---------|-----|--------|
 | ~~MEDIO~~ | `frontend/src/services/authService.js:15` | Campo `companyName` enviado al backend en lugar de `name` — el backend desestructura `name` en `authController.js:123` | **RESUELTO** 2026-06-01 — corregido a `name` en `authService.js` |
 | ~~CRITICO~~ | `frontend/src/services/whatsappService.js` | `response.data.config` → `response.config` | **RESUELTO** |
+| ~~ALTO~~ | `backend/src/controllers/whatsappController.js:36` | `receiveWebhook` rechazaba 403 cuando `appSecret` estaba vacío — bloqueaba todas las pruebas sin App Secret configurado | **RESUELTO** 2026-06-02 — si `appSecret` está vacío se salta la verificación HMAC con `request.log.warn` (testing mode). Si `appSecret` está configurado, HMAC sigue siendo obligatorio (SEC-06 intacto). |
+| ~~ALTO~~ | `frontend/src/services/whatsappService.js:5,9` | `getConfig` y `saveConfig` usaban `response.config` — el interceptor de `api.js` aplana a `response.data` por lo que la ruta correcta es `response.data.config`. El panel de WhatsApp siempre mostraba "No configurado" incluso después de guardar. | **RESUELTO** 2026-06-02 — corregido a `response.data.config` en ambas funciones. |
 | ~~ALTO~~ | `backend/src/services/agentService.js` | `db.mssql.TYPES.NVarChar` → `db.mssql.NVarChar` | **RESUELTO** |
 | ~~CRITICO~~ | `frontend/src/components/Settings.jsx` | WhatsApp panel mostraba "próximamente" — el backend existe | **RESUELTO** |
 | ~~MEDIO~~ | `backend/src/routes/chatRoutes.js` | GET /conversations sin auth JWT | **RESUELTO** |
@@ -70,7 +72,7 @@
 ### Pendiente UX/Comercial
 
 - [ ] **Settings → Guardar Cambios** — conectar al backend o guardar en `localStorage`
-- [ ] **OnboardingWizard** — modal 4 pasos en primer login: bienvenida → canal → mensaje de prueba → tour
+- [x] **OnboardingWizard (T15)** — COMPLETADO 2026-06-02 — modal 4 pasos: empresa → invitar agentes → configurar canal → listo con botón "Ir al Inbox". Condición: `localStorage.getItem('connex_onboarding_completed')`. Integrado en `App.jsx`.
 - [ ] **Mobile responsive** — Sidebar colapsa a hamburger, Inbox list apilable
 
 ### Pendiente Limpieza de Código (deuda técnica)
@@ -292,6 +294,12 @@ F1 (necesita B2, C2, D3 — al final) --------+
 F2 (necesita D3, F1 — ultima tarea) ---------+
 ```
 
+### Completado adicional (actualizado 2026-06-02)
+
+- [x] **Asignación de conversaciones a agentes (T16)** — COMPLETADO 2026-06-02 — `PATCH /api/chat/conversations/:id/assign` con auth JWT, body `{ memberId }`, emite `conversationAssigned` via Socket.IO. `Inbox.jsx` escucha `conversationAssigned` para actualizar UI en tiempo real sin recarga. CORS actualizado para incluir `PATCH` en los methods permitidos. `agentService.assignConversation` en frontend usa el endpoint correcto.
+- [x] **Bug A — CORS PATCH** — RESUELTO 2026-06-02 — `methods` en `@fastify/cors` ahora incluye `'PATCH'`. Preflight del browser ya no bloquea el endpoint de asignación.
+- [x] **Bug B — Refresh token pierde claims** — RESUELTO 2026-06-02 — `authController.refresh()` hace lookup del usuario completo antes de firmar el nuevo access token. `request.user.email` y `request.user.role` ya no quedan `undefined` después del primer refresh.
+
 ### Criterio de "done" para Fase 2
 
 - [x] `GET /api/channels/status` con JWT devuelve estado real de WA y Telegram
@@ -357,7 +365,7 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
   - Vista de cliente 360°
 - [ ] **PQR Colombia** — módulo de derechos de petición automatizados
 - [ ] **Etiquetas y segmentación** — tags en conversaciones y contactos
-- [ ] **Exportación de datos** — CSV / Excel
+- [x] **Exportación de datos — CSV (T17)** — COMPLETADO 2026-06-02 — `GET /api/chat/conversations/export` con auth JWT, query params opcionales `from/to/channel/status`, BOM UTF-8 para Excel, filename `conversaciones-YYYY-MM-DD.csv`, campos: id, channel, status, participantName, participantId, assignedAgentName, messageCount, createdAt, updatedAt, lastMessage. Fallback in-memory funcional.
 
 ---
 
