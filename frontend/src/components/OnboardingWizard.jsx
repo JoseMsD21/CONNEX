@@ -1,18 +1,17 @@
 import React, { useState } from 'react';
 import {
   MessageSquare, Send, ChevronRight, ChevronLeft, Check, X,
-  Inbox, Users, BarChart2, Settings, ArrowRight,
+  Users, Mail, Plus, Inbox,
 } from 'lucide-react';
 import whatsappService from '../services/whatsappService';
 import telegramService from '../services/telegramService';
-import chatService from '../services/chatService';
 
 const ONBOARDING_KEY = 'connex_onboarding_completed';
 const TOTAL_STEPS = 4;
 
-// ── Step 1: Welcome + company name ───────────────────────────────────────────
+// ── Step 1: Company name + description ────────────────────────────────────────
 
-function StepWelcome({ companyName, onChange }) {
+function StepCompany({ companyName, onChange }) {
   return (
     <div className="space-y-6">
       <div className="text-center space-y-2">
@@ -21,62 +20,151 @@ function StepWelcome({ companyName, onChange }) {
         </div>
         <h2 className="text-2xl font-bold text-white">Bienvenido a CONNEX</h2>
         <p className="text-gray-400 text-sm">
-          Configura tu espacio en menos de 2 minutos. Empieza por el nombre de tu empresa.
+          Configura tu espacio de atención al cliente en menos de 2 minutos.
         </p>
       </div>
-      <div>
-        <label className="block text-sm font-medium text-gray-300 mb-1.5">
-          Nombre de la empresa
-        </label>
-        <input
-          type="text"
-          value={companyName}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder="Ej: Distribuidora García S.A.S."
-          className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
-        />
-      </div>
-      <div className="flex items-center justify-center">
-        <div className="w-24 h-24 bg-gray-700 border-2 border-dashed border-gray-600 rounded-xl flex flex-col items-center justify-center gap-1 text-gray-500 cursor-pointer hover:border-blue-500 transition">
-          <Users size={24} />
-          <span className="text-xs">Logo</span>
+      <div className="space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-300 mb-1.5">
+            Nombre de la empresa
+          </label>
+          <input
+            type="text"
+            value={companyName}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder="Ej: Distribuidora García S.A.S."
+            className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
+          />
         </div>
+        <p className="text-xs text-gray-500">
+          Puedes cambiar el nombre de tu empresa después en Configuración.
+        </p>
       </div>
     </div>
   );
 }
 
-// ── Step 2: Channel selection + credentials ──────────────────────────────────
+// ── Step 2: Invite agents (UI only — endpoint coming soon) ────────────────────
 
-const CHANNEL_CARDS = [
+function InviteRow({ email, onRemove }) {
+  return (
+    <div className="flex items-center gap-2 bg-gray-900/60 rounded-lg px-3 py-2">
+      <Mail size={14} className="text-gray-400 shrink-0" />
+      <span className="flex-1 text-sm text-gray-200 truncate">{email}</span>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="text-gray-500 hover:text-gray-300 transition"
+        aria-label="Eliminar invitación"
+      >
+        <X size={14} />
+      </button>
+    </div>
+  );
+}
+
+function StepInviteAgents({ invites, onAdd, onRemove }) {
+  const [inputEmail, setInputEmail] = useState('');
+  const [emailError, setEmailError]  = useState('');
+
+  const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+  const handleAdd = () => {
+    if (!inputEmail.trim()) return;
+    if (!isValidEmail(inputEmail.trim())) {
+      setEmailError('Ingresa un email válido');
+      return;
+    }
+    onAdd(inputEmail.trim());
+    setInputEmail('');
+    setEmailError('');
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); handleAdd(); }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-xl font-bold text-white">Invita a tu equipo</h2>
+        <p className="text-gray-400 text-sm mt-1">
+          Agrega los agentes que atenderán conversaciones contigo.
+        </p>
+      </div>
+
+      <div className="flex gap-2">
+        <input
+          type="email"
+          value={inputEmail}
+          onChange={(e) => { setInputEmail(e.target.value); setEmailError(''); }}
+          onKeyDown={handleKeyDown}
+          placeholder="agente@empresa.com"
+          className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition text-sm"
+        />
+        <button
+          type="button"
+          onClick={handleAdd}
+          className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition text-sm font-medium shrink-0"
+        >
+          <Plus size={14} />
+          Agregar
+        </button>
+      </div>
+      {emailError && <p className="text-red-400 text-xs">{emailError}</p>}
+
+      {invites.length > 0 && (
+        <div className="space-y-2">
+          {invites.map((email) => (
+            <InviteRow key={email} email={email} onRemove={() => onRemove(email)} />
+          ))}
+        </div>
+      )}
+
+      <div className="flex items-start gap-2 bg-blue-900/20 border border-blue-700/30 rounded-xl p-3">
+        <Users size={14} className="text-blue-400 shrink-0 mt-0.5" />
+        <p className="text-xs text-blue-300">
+          <strong>Proximamente:</strong> los invitados recibirán un email con instrucciones para unirse.
+          Por ahora, puedes agregar agentes manualmente desde Configuración.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ── Step 3: Configure first channel ──────────────────────────────────────────
+
+const CHANNEL_OPTIONS = [
   {
     id: 'whatsapp',
     label: 'WhatsApp',
-    description: 'WhatsApp Business Cloud API',
+    description: 'WhatsApp Business Cloud API de Meta',
     icon: Send,
     iconColor: 'text-green-400',
     activeBorder: 'border-green-500',
     activeBg: 'bg-green-900/20',
+    instructions: 'Ve a Meta for Developers, crea una app, activa WhatsApp Business y copia el Access Token y Phone Number ID.',
     fields: [
-      { key: 'accessToken',   label: 'Access Token',     placeholder: 'EAAxxxxxxx...' },
-      { key: 'phoneNumberId', label: 'Phone Number ID',  placeholder: '12345678901234' },
+      { key: 'accessToken',   label: 'Access Token',    placeholder: 'EAAxxxxxxx...' },
+      { key: 'phoneNumberId', label: 'Phone Number ID', placeholder: '12345678901234' },
     ],
   },
   {
     id: 'telegram',
     label: 'Telegram',
-    description: 'Bot de Telegram',
+    description: 'Bot de Telegram via BotFather',
     icon: MessageSquare,
     iconColor: 'text-blue-400',
     activeBorder: 'border-blue-500',
     activeBg: 'bg-blue-900/20',
+    instructions: 'Habla con @BotFather en Telegram, usa /newbot y copia el token que te entrega.',
     fields: [
       { key: 'botToken', label: 'Bot Token', placeholder: '123456789:AAH...' },
     ],
   },
 ];
 
-function ChannelCard({ channel, isSelected, onSelect }) {
+function ChannelOption({ channel, isSelected, onSelect }) {
   const Icon = channel.icon;
   return (
     <button
@@ -86,8 +174,7 @@ function ChannelCard({ channel, isSelected, onSelect }) {
         relative flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition w-full
         ${isSelected
           ? `${channel.activeBorder} ${channel.activeBg}`
-          : 'border-gray-700 bg-gray-900/40 hover:border-gray-600'
-        }
+          : 'border-gray-700 bg-gray-900/40 hover:border-gray-600'}
       `}
     >
       {isSelected && (
@@ -106,20 +193,21 @@ function ChannelCard({ channel, isSelected, onSelect }) {
   );
 }
 
-function StepChannel({ selectedChannel, onSelectChannel, credentials, onCredentialChange, saveStatus }) {
-  const activeCard = CHANNEL_CARDS.find((c) => c.id === selectedChannel);
+function StepConfigureChannel({ selectedChannel, onSelectChannel, credentials, onCredentialChange, saveStatus }) {
+  const activeChannel = CHANNEL_OPTIONS.find((c) => c.id === selectedChannel);
 
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-bold text-white">Selecciona un canal</h2>
+        <h2 className="text-xl font-bold text-white">Configura tu primer canal</h2>
         <p className="text-gray-400 text-sm mt-1">
-          Elige el primer canal por el que recibirás mensajes.
+          Elige el canal por el que empezarás a recibir mensajes.
         </p>
       </div>
+
       <div className="grid grid-cols-2 gap-3">
-        {CHANNEL_CARDS.map((ch) => (
-          <ChannelCard
+        {CHANNEL_OPTIONS.map((ch) => (
+          <ChannelOption
             key={ch.id}
             channel={ch}
             isSelected={selectedChannel === ch.id}
@@ -128,12 +216,12 @@ function StepChannel({ selectedChannel, onSelectChannel, credentials, onCredenti
         ))}
       </div>
 
-      {activeCard && (
+      {activeChannel && (
         <div className="space-y-3 pt-1">
-          <p className="text-xs text-gray-500">
-            Ingresa las credenciales de {activeCard.label}. Puedes cambiarlas después en Configuración.
+          <p className="text-xs text-gray-400 bg-gray-900/60 rounded-lg px-3 py-2 leading-relaxed">
+            {activeChannel.instructions}
           </p>
-          {activeCard.fields.map((field) => (
+          {activeChannel.fields.map((field) => (
             <div key={field.key}>
               <label className="block text-sm font-medium text-gray-300 mb-1">
                 {field.label}
@@ -147,6 +235,7 @@ function StepChannel({ selectedChannel, onSelectChannel, credentials, onCredenti
               />
             </div>
           ))}
+
           {saveStatus === 'saving' && (
             <p className="text-blue-400 text-xs">Guardando configuración...</p>
           )}
@@ -156,150 +245,70 @@ function StepChannel({ selectedChannel, onSelectChannel, credentials, onCredenti
             </p>
           )}
           {saveStatus === 'error' && (
-            <p className="text-red-400 text-xs">Error al guardar. Puedes continuar y configurar después.</p>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── Step 3: Test message ──────────────────────────────────────────────────────
-
-function StepTestMessage({ selectedChannel, credentials, testText, onTestTextChange, testStatus, onSendTest }) {
-  const hasCredentials = selectedChannel === 'whatsapp'
-    ? (credentials.accessToken && credentials.phoneNumberId)
-    : selectedChannel === 'telegram'
-      ? Boolean(credentials.botToken)
-      : false;
-
-  return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-xl font-bold text-white">Envía un mensaje de prueba</h2>
-        <p className="text-gray-400 text-sm mt-1">
-          Verifica que la integración funcione correctamente.
-        </p>
-      </div>
-
-      {!selectedChannel ? (
-        <div className="bg-gray-900/60 rounded-xl p-4 text-sm text-gray-400 text-center">
-          No seleccionaste un canal en el paso anterior. Puedes omitir este paso.
-        </div>
-      ) : !hasCredentials ? (
-        <div className="bg-yellow-900/20 border border-yellow-700/40 rounded-xl p-4 text-sm text-yellow-400">
-          Las credenciales de {selectedChannel} no están completas. Configúralas en Configuración para habilitar el envío de prueba.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          <div>
-            <label className="block text-sm font-medium text-gray-300 mb-1.5">
-              Mensaje de prueba
-            </label>
-            <input
-              type="text"
-              value={testText}
-              onChange={(e) => onTestTextChange(e.target.value)}
-              placeholder="Hola, este es un mensaje de prueba de CONNEX"
-              className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition text-sm"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={onSendTest}
-            disabled={!testText.trim() || testStatus === 'sending'}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-lg transition text-sm font-medium"
-          >
-            <Send size={14} />
-            {testStatus === 'sending' ? 'Enviando...' : 'Enviar prueba'}
-          </button>
-          {testStatus === 'success' && (
-            <p className="text-green-400 text-sm flex items-center gap-1">
-              <Check size={14} /> Mensaje enviado correctamente
+            <p className="text-red-400 text-xs">
+              Error al guardar. Puedes continuar y configurar después en Ajustes.
             </p>
           )}
-          {testStatus === 'error' && (
-            <p className="text-red-400 text-sm">Error al enviar. Verifica las credenciales.</p>
-          )}
         </div>
+      )}
+
+      {!selectedChannel && (
+        <p className="text-xs text-gray-500 text-center">
+          Puedes omitir este paso y configurar un canal después en Configuración.
+        </p>
       )}
     </div>
   );
 }
 
-// ── Step 4: Tour ─────────────────────────────────────────────────────────────
+// ── Step 4: Done — summary + go to Inbox ─────────────────────────────────────
 
-const TOUR_SECTIONS = [
-  {
-    view: 'inbox',
-    label: 'Inbox',
-    description: 'Responde conversaciones de todos tus canales en un solo lugar.',
-    icon: Inbox,
-    iconColor: 'text-blue-400',
-    iconBg: 'bg-blue-900/30',
-  },
-  {
-    view: 'contacts',
-    label: 'Contactos',
-    description: 'Gestiona tu base de clientes con historial completo.',
-    icon: Users,
-    iconColor: 'text-purple-400',
-    iconBg: 'bg-purple-900/30',
-  },
-  {
-    view: 'reports',
-    label: 'Reportes',
-    description: 'Métricas de conversaciones, canales y rendimiento del equipo.',
-    icon: BarChart2,
-    iconColor: 'text-green-400',
-    iconBg: 'bg-green-900/30',
-  },
-  {
-    view: 'settings',
-    label: 'Configuración',
-    description: 'Integra canales, gestiona el equipo y personaliza CONNEX.',
-    icon: Settings,
-    iconColor: 'text-orange-400',
-    iconBg: 'bg-orange-900/30',
-  },
-];
-
-function StepTour({ onNavigateTo }) {
+function SummaryItem({ label, value }) {
+  if (!value) return null;
   return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="text-xl font-bold text-white">Explora CONNEX</h2>
-        <p className="text-gray-400 text-sm mt-1">
-          Conoce las 4 secciones principales de la plataforma.
+    <div className="flex justify-between text-sm">
+      <span className="text-gray-400">{label}</span>
+      <span className="text-white font-medium truncate max-w-[180px]">{value}</span>
+    </div>
+  );
+}
+
+function StepDone({ companyName, selectedChannel, invites, onGoToInbox }) {
+  const channelLabel = CHANNEL_OPTIONS.find((c) => c.id === selectedChannel)?.label;
+
+  return (
+    <div className="space-y-6">
+      <div className="text-center space-y-2">
+        <div className="w-16 h-16 bg-green-600 rounded-2xl flex items-center justify-center mx-auto">
+          <Check size={32} className="text-white" />
+        </div>
+        <h2 className="text-2xl font-bold text-white">Todo listo</h2>
+        <p className="text-gray-400 text-sm">
+          Tu espacio CONNEX está configurado. Aquí está el resumen:
         </p>
       </div>
-      <div className="space-y-2">
-        {TOUR_SECTIONS.map((section) => {
-          const Icon = section.icon;
-          return (
-            <div
-              key={section.view}
-              className="flex items-center gap-3 p-3 bg-gray-900/60 rounded-xl border border-gray-700/50"
-            >
-              <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${section.iconBg}`}>
-                <Icon size={18} className={section.iconColor} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-white text-sm font-semibold">{section.label}</p>
-                <p className="text-gray-400 text-xs truncate">{section.description}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigateTo(section.view)}
-                className="shrink-0 flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 transition font-medium"
-              >
-                Ir
-                <ArrowRight size={12} />
-              </button>
-            </div>
-          );
-        })}
+
+      <div className="bg-gray-900/60 rounded-xl p-4 space-y-3 border border-gray-700/50">
+        <SummaryItem label="Empresa"        value={companyName || '(sin nombre)'} />
+        <SummaryItem label="Canal configurado" value={channelLabel || 'Ninguno — configura después'} />
+        <SummaryItem
+          label="Agentes invitados"
+          value={
+            invites.length > 0
+              ? `${invites.length} email${invites.length > 1 ? 's' : ''} pendiente${invites.length > 1 ? 's' : ''}`
+              : null
+          }
+        />
       </div>
+
+      <button
+        type="button"
+        onClick={onGoToInbox}
+        className="w-full flex items-center justify-center gap-2 px-5 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition font-semibold"
+      >
+        <Inbox size={18} />
+        Ir al Inbox
+      </button>
     </div>
   );
 }
@@ -327,13 +336,12 @@ function ProgressBar({ currentStep }) {
 // ── Main wizard component ─────────────────────────────────────────────────────
 
 export default function OnboardingWizard({ onComplete, onNavigateTo }) {
-  const [step, setStep]                     = useState(1);
-  const [companyName, setCompanyName]       = useState('');
+  const [step, setStep]                       = useState(1);
+  const [companyName, setCompanyName]         = useState('');
+  const [invites, setInvites]                 = useState([]);
   const [selectedChannel, setSelectedChannel] = useState('');
-  const [credentials, setCredentials]       = useState({});
-  const [saveStatus, setSaveStatus]         = useState(null);
-  const [testText, setTestText]             = useState('');
-  const [testStatus, setTestStatus]         = useState(null);
+  const [credentials, setCredentials]         = useState({});
+  const [saveStatus, setSaveStatus]           = useState(null);
 
   const handleCredentialChange = (key, value) => {
     setCredentials((prev) => ({ ...prev, [key]: value }));
@@ -343,6 +351,14 @@ export default function OnboardingWizard({ onComplete, onNavigateTo }) {
     setSelectedChannel(channelId);
     setCredentials({});
     setSaveStatus(null);
+  };
+
+  const handleAddInvite = (email) => {
+    setInvites((prev) => (prev.includes(email) ? prev : [...prev, email]));
+  };
+
+  const handleRemoveInvite = (email) => {
+    setInvites((prev) => prev.filter((e) => e !== email));
   };
 
   const saveChannelConfig = async () => {
@@ -363,36 +379,22 @@ export default function OnboardingWizard({ onComplete, onNavigateTo }) {
     }
   };
 
-  const handleSendTest = async () => {
-    if (!testText.trim()) return;
-    setTestStatus('sending');
-    try {
-      // Create a demo conversation and send the test message through it
-      const conv = await chatService.createConversation({
-        name: 'Test desde Onboarding',
-        channel: selectedChannel || 'web',
-        participantId: 'onboarding-test',
-      });
-      const convId = conv?.data?.id || conv?.id;
-      if (convId) {
-        await chatService.sendMessage(convId, { content: testText, senderId: 'agent' });
-      }
-      setTestStatus('success');
-    } catch (_err) {
-      setTestStatus('error');
-    }
-  };
-
   const handleNext = async () => {
-    // When leaving step 2, try to persist the channel config before advancing
-    if (step === 2 && selectedChannel && Object.keys(credentials).length > 0) {
+    // When leaving step 3 (channel config), persist credentials before advancing
+    if (step === 3 && selectedChannel && Object.keys(credentials).length > 0) {
       await saveChannelConfig();
     }
     setStep((s) => s + 1);
   };
 
-  const handleFinish = () => {
+  const completeOnboarding = () => {
     localStorage.setItem(ONBOARDING_KEY, 'true');
+    onComplete();
+  };
+
+  const handleGoToInbox = () => {
+    localStorage.setItem(ONBOARDING_KEY, 'true');
+    if (onNavigateTo) onNavigateTo('inbox');
     onComplete();
   };
 
@@ -401,12 +403,7 @@ export default function OnboardingWizard({ onComplete, onNavigateTo }) {
     onComplete();
   };
 
-  const handleTourNavigate = (view) => {
-    localStorage.setItem(ONBOARDING_KEY, 'true');
-    if (onNavigateTo) onNavigateTo(view);
-    onComplete();
-  };
-
+  // Step 1 requires a company name to advance; all other steps are optional
   const canAdvance = step === 1 ? companyName.trim().length > 0 : true;
   const isLastStep = step === TOTAL_STEPS;
 
@@ -428,10 +425,17 @@ export default function OnboardingWizard({ onComplete, onNavigateTo }) {
         <ProgressBar currentStep={step} />
 
         {step === 1 && (
-          <StepWelcome companyName={companyName} onChange={setCompanyName} />
+          <StepCompany companyName={companyName} onChange={setCompanyName} />
         )}
         {step === 2 && (
-          <StepChannel
+          <StepInviteAgents
+            invites={invites}
+            onAdd={handleAddInvite}
+            onRemove={handleRemoveInvite}
+          />
+        )}
+        {step === 3 && (
+          <StepConfigureChannel
             selectedChannel={selectedChannel}
             onSelectChannel={handleSelectChannel}
             credentials={credentials}
@@ -439,58 +443,42 @@ export default function OnboardingWizard({ onComplete, onNavigateTo }) {
             saveStatus={saveStatus}
           />
         )}
-        {step === 3 && (
-          <StepTestMessage
+        {step === 4 && (
+          <StepDone
+            companyName={companyName}
             selectedChannel={selectedChannel}
-            credentials={credentials}
-            testText={testText}
-            onTestTextChange={setTestText}
-            testStatus={testStatus}
-            onSendTest={handleSendTest}
+            invites={invites}
+            onGoToInbox={handleGoToInbox}
           />
         )}
-        {step === 4 && (
-          <StepTour onNavigateTo={handleTourNavigate} />
+
+        {/* Navigation — hidden on last step (step 4 has its own CTA) */}
+        {!isLastStep && (
+          <div className="flex items-center justify-between mt-8 gap-3">
+            <div>
+              {step > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setStep((s) => s - 1)}
+                  className="flex items-center gap-1.5 px-4 py-2.5 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition text-sm font-medium"
+                >
+                  <ChevronLeft size={16} />
+                  Anterior
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleNext}
+              disabled={!canAdvance}
+              className="flex items-center gap-1.5 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-lg transition text-sm font-medium"
+            >
+              Siguiente
+              <ChevronRight size={16} />
+            </button>
+          </div>
         )}
-
-        {/* Navigation */}
-        <div className="flex items-center justify-between mt-8 gap-3">
-          <div>
-            {step > 1 && (
-              <button
-                type="button"
-                onClick={() => setStep((s) => s - 1)}
-                className="flex items-center gap-1.5 px-4 py-2.5 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition text-sm font-medium"
-              >
-                <ChevronLeft size={16} />
-                Anterior
-              </button>
-            )}
-          </div>
-
-          <div>
-            {isLastStep ? (
-              <button
-                type="button"
-                onClick={handleFinish}
-                className="flex items-center gap-1.5 px-5 py-2.5 bg-green-600 hover:bg-green-500 text-white rounded-lg transition text-sm font-medium"
-              >
-                <Check size={16} />
-                Empezar a usar CONNEX
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleNext}
-                disabled={!canAdvance}
-                className="flex items-center gap-1.5 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-lg transition text-sm font-medium"
-              >
-                Siguiente
-                <ChevronRight size={16} />
-              </button>
-            )}
-          </div>
-        </div>
       </div>
     </div>
   );
