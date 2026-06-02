@@ -204,13 +204,16 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
         };
       })
     );
-    if (selectedConversation?.id === messageData.conversationId) {
-      setSelectedConversation((prev) => ({
+    // Use functional updater so the check runs against current state, not the
+    // stale closure value captured when onMessage was first registered.
+    setSelectedConversation((prev) => {
+      if (!prev || prev.id !== messageData.conversationId) return prev;
+      return {
         ...prev,
         lastMessage: messageData.message.content,
         messages: [...(prev.messages || []), messageData.message],
-      }));
-    }
+      };
+    });
   };
 
   const handleSendMessage = async () => {
