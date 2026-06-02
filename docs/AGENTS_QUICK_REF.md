@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01 — Diseño multi-tenant APROBADO: `docs/ARCHITECTURE_MULTITENANT.md` creado. El sistema ya tiene `tenants`, `tenant_members` y columnas `tenantId` — falta activar el middleware `resolveTenant` y propagar `tenantId` a los services (tareas MT-01 a MT-10 en PENDING.md). Sin bugs CRÍTICO o ALTO activos. 40/40 tests pasando.
+> **Última actualización:** 2026-06-01 — Sprint DB Fase 3 preparatorio: T15 delta (`channel`+`channelUserId`+`UQ_Contacts_ChannelIdentity` en contacts), T16 completo (tablas `roles`, `tenant_invitations`, `api_tokens`). T13/T14/T17 ya estaban implementados. Sin bugs CRÍTICO o ALTO activos.
 
 ---
 
@@ -254,7 +254,7 @@ useEffect(() => {
 | bcrypt 10 rounds mínimo | Passwords vulnerables |
 | Errores de auth siempre genéricos: "Credenciales inválidas" | Enumeración de usuarios |
 | `passwordHash` nunca en respuestas GET | Exposición de credenciales |
-| `accessToken` WhatsApp, `botToken` Telegram nunca en GET | Compromiso de canales |
+| `accessToken` WhatsApp, `botToken` Telegram, `tokenHash` api_tokens nunca en GET | Compromiso de canales / tokens de API |
 | CORS solo al origen del frontend | Acceso cross-origin no autorizado |
 | Queries SQL con parámetros nombrados | SQL injection |
 | Rutas privadas con `{ preHandler: auth }` | Acceso no autorizado a datos |
@@ -311,9 +311,12 @@ useEffect(() => {
 | messages | id, conversationId↑, senderId, content, messageType, deliveryStatus, metadata, tenantId | messageType: text/image/file/audio/video |
 | whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret, lastMessageAt, lastError | accessToken NUNCA en GET |
 | telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken, lastMessageAt, lastError | botToken NUNCA en GET |
-| contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId, company, tags | status: lead/customer/churned/blocked |
+| contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId, company, tags, channel, channelUserId | status: lead/customer/churned/blocked — UQ_Contacts_ChannelIdentity |
 | notification_prefs | id, userId↑, emailAlerts, newConversation, messageReceived, agentAssigned | UNIQUE(userId) — tabla EXISTENTE en initDb.js |
 | conversation_audit | id, conversationId↑, userId, action, oldValue, newValue, createdAt | Registro inmutable de cambios de estado |
+| roles | id, tenantId↑, name, permissions, isSystem | UNIQUE(tenantId, name) — roles granulares por tenant |
+| tenant_invitations | id, tenantId↑, email, role, token (único), expiresAt, acceptedAt, createdBy | Invitaciones por email; token UUID de un solo uso |
+| api_tokens | id, tenantId↑, name, tokenHash⚠️, lastUsedAt, expiresAt, createdBy, isActive | tokenHash NUNCA en GET — IX_ApiTokens_Tenant |
 
 **↑** = Foreign Key | **⚠️** = Campo sensible, nunca devolver en GET
 

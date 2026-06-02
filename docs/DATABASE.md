@@ -1,7 +1,7 @@
 # CONNEX — Database Reference
 
-> **Version:** 1.2  
-> **Last updated:** 2026-06-01 — Columnas lastMessageAt y lastError añadidas a whatsapp_channels y telegram_channels (Fase 2 — migrateChannelStatusColumns en initDb.js). Bug Contacts.jsx marcado como RESUELTO en AGENTS_QUICK_REF. DB-01 marcado como RESUELTO en PENDING.md.  
+> **Version:** 1.3  
+> **Last updated:** 2026-06-01 — T15 delta: columnas `channel` + `channelUserId` + índice `UQ_Contacts_ChannelIdentity` añadidos a `contacts`. T16: tablas `roles`, `tenant_invitations` y `api_tokens` creadas. T13/T14/T17 ya estaban completos. Orden de ejecución en initDb() actualizado.  
 > **Engine:** SQL Server (mssql 9.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
@@ -25,6 +25,9 @@
   - [contacts](#contacts)
   - [notification_prefs](#notification_prefs)
   - [conversation_audit](#conversation_audit)
+  - [roles](#roles)
+  - [tenant_invitations](#tenant_invitations)
+  - [api_tokens](#api_tokens)
 - [Indexes](#indexes)
 - [SQL Type Conventions](#sql-type-conventions)
 - [Migration Strategy](#migration-strategy)
@@ -181,10 +184,24 @@ Cada service tiene su propio array de fallback. Los datos son transitorios (se p
 │ name                                 │
 │ email / phone / whatsappPhone        │
 │ telegramId / webIdentifier           │
+│ channel / channelUserId              │ ← T15 delta
 │ company / notes / tags / customFields│
 │ status                               │
 │ lastInteractionAt                    │
+│ UQ_Contacts_ChannelIdentity (idx)    │
 └──────────────────────────────────────┘
+
+┌──────────────┐  ┌──────────────────────────┐  ┌─────────────────────┐
+│    roles     │  │   tenant_invitations     │  │     api_tokens      │
+│──────────────│  │──────────────────────────│  │─────────────────────│
+│ id (PK)      │  │ id (PK)                  │  │ id (PK)             │
+│ tenantId↑    │  │ tenantId↑                │  │ tenantId↑           │
+│ name UNIQUE  │  │ email                    │  │ name                │
+│ permissions  │  │ role                     │  │ tokenHash ⚠️ NEVER   │
+│ isSystem     │  │ token UNIQUE             │  │ lastUsedAt          │
+└──────────────┘  │ expiresAt / acceptedAt   │  │ expiresAt / isActive│
+                  │ createdBy                │  │ createdBy           │
+                  └──────────────────────────┘  └─────────────────────┘
 ```
 
 ---
@@ -387,10 +404,14 @@ CRM básico de contactos/clientes unificado por canal.
 | customFields | NVARCHAR(MAX) | NULL | — | JSON object de campos personalizados |
 | lastInteractionAt | DATETIME2 | NULL | — | Última interacción registrada |
 | status | NVARCHAR(50) | — | `'lead'` | `lead` \| `customer` \| `churned` \| `blocked` |
+| channel | NVARCHAR(50) | NULL | — | Canal de origen: `whatsapp` \| `telegram` \| `web` |
+| channelUserId | NVARCHAR(200) | NULL | — | ID del contacto en el canal (teléfono E.164, chatId, etc.) |
 | createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
 | updatedAt | DATETIME2 | — | SYSUTCDATETIME() | Última actualización |
 
-**Constraint:** `FK_Contacts_Tenants`: tenantId → tenants.id
+**Constraints:**
+- `FK_Contacts_Tenants`: tenantId → tenants.id
+- `UQ_Contacts_ChannelIdentity`: UNIQUE INDEX filtrado en `(tenantId, channel, channelUserId) WHERE channel IS NOT NULL AND channelUserId IS NOT NULL` — evita duplicados por canal sin restringir registros sin canal
 
 ---
 
@@ -437,6 +458,69 @@ Registro inmutable de cambios de estado en conversaciones. Permite auditar quié
 
 ---
 
+### roles
+
+Conjuntos de permisos nombrados por tenant. Los roles con `isSystem = 1` son pre-definidos y no pueden eliminarse (owner, admin, agent, viewer).
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID del rol |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
+| name | NVARCHAR(100) | NOT NULL | — | Nombre del rol: `owner` \| `admin` \| `agent` \| `viewer` |
+| permissions | NVARCHAR(MAX) | NULL | — | JSON object de permisos granulares |
+| isSystem | BIT | — | `0` | `1` = rol del sistema (no eliminable) |
+| createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
+
+**Constraints:**
+- `FK_Roles_Tenants`: tenantId → tenants.id
+- `UQ_Role_TenantName`: UNIQUE(tenantId, name)
+
+---
+
+### tenant_invitations
+
+Invitaciones pendientes por email para unirse a un tenant. El `token` se envía en el link de invitación y es de un solo uso. Una vez aceptada, `acceptedAt` registra el timestamp.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID de la invitación |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant que extiende la invitación |
+| email | NVARCHAR(100) | NOT NULL | — | Email del invitado |
+| role | NVARCHAR(50) | NOT NULL | `'agent'` | Rol que se asignará al aceptar |
+| token | NVARCHAR(200) | NOT NULL UNIQUE | — | UUID de un solo uso enviado en el link |
+| expiresAt | DATETIME2 | NOT NULL | — | Fecha de expiración del link |
+| acceptedAt | DATETIME2 | NULL | — | Timestamp de aceptación (NULL = pendiente) |
+| createdBy | NVARCHAR(50) | NULL | — | userId del miembro que invitó |
+| createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
+
+**Constraint:** `FK_TenantInvitations_Tenants`: tenantId → tenants.id
+
+---
+
+### api_tokens
+
+Tokens de API para acceso machine-to-machine por tenant. Solo se almacena el hash del token (bcrypt) — el token raw se muestra una única vez al crearlo.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID del token |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
+| name | NVARCHAR(200) | NOT NULL | — | Nombre descriptivo del token |
+| tokenHash | NVARCHAR(200) | NOT NULL | — | Hash bcrypt del token — **nunca devolver en GET** |
+| lastUsedAt | DATETIME2 | NULL | — | Último uso del token |
+| expiresAt | DATETIME2 | NULL | — | Expiración (NULL = no expira) |
+| createdBy | NVARCHAR(50) | NULL | — | userId que creó el token |
+| isActive | BIT | — | `1` | Estado del token |
+| createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
+
+**Constraints:**
+- `FK_ApiTokens_Tenants`: tenantId → tenants.id
+- `IX_ApiTokens_Tenant`: INDEX en (tenantId, isActive)
+
+> **Nota de seguridad:** `tokenHash` aplica la misma política que `passwordHash` en users — nunca exponer en respuestas GET.
+
+---
+
 ## Indexes
 
 | Índice | Tabla | Columnas | Propósito |
@@ -444,6 +528,8 @@ Registro inmutable de cambios de estado en conversaciones. Permite auditar quié
 | IX_Conversations_Tenant | conversations | (tenantId, status, createdAt) | Acelerar filtrado por tenant y estado |
 | IX_Messages_Tenant | messages | (tenantId, conversationId, createdAt) | Acelerar carga de mensajes por conversación |
 | IX_ConvAudit_Conversation | conversation_audit | (conversationId, createdAt) | Acelerar consultas de historial por conversación |
+| UQ_Contacts_ChannelIdentity | contacts | (tenantId, channel, channelUserId) WHERE NOT NULL | Evitar duplicados de contacto por canal dentro del mismo tenant |
+| IX_ApiTokens_Tenant | api_tokens | (tenantId, isActive) | Acelerar lookup de tokens activos por tenant |
 
 ---
 
@@ -499,9 +585,12 @@ IF NOT EXISTS (SELECT * FROM sys.columns
 9. Migración de `appSecret` en whatsapp_channels
 10. Migración de `tenantId` en canales
 11. Migración de `lastMessageAt` + `lastError` en ambos canales (Fase 2 — `migrateChannelStatusColumns`)
-12. `contacts` + migraciones de canales + migraciones CRM
+12. `contacts` + migraciones de canales + migraciones CRM + migración `channel`/`channelUserId` + índice `UQ_Contacts_ChannelIdentity`
 13. `notification_prefs`
-14. `conversation_audit` + índice IX_ConvAudit_Conversation
+14. `conversation_audit` + índice `IX_ConvAudit_Conversation`
+15. `roles` (FK → tenants)
+16. `tenant_invitations` (FK → tenants)
+17. `api_tokens` (FK → tenants) + índice `IX_ApiTokens_Tenant`
 
 > **Regla:** Si agregas una tabla nueva, agrégala también al `initDb.js` y llámala en la función `initDb()` en el orden correcto.
 
@@ -517,6 +606,7 @@ Los siguientes campos **nunca** se devuelven en respuestas de la API:
 | whatsapp_channels | accessToken | Token de Meta con permisos amplios |
 | whatsapp_channels | appSecret | Secret para verificar firma HMAC |
 | telegram_channels | botToken | Token del bot con control total |
+| api_tokens | tokenHash | Hash bcrypt del token de API — misma política que passwordHash |
 
 ---
 
@@ -528,5 +618,6 @@ Tablas planeadas para fases futuras (no existen todavía en initDb.js):
 |-------|------|---------------------|
 | `workflows` | Fase 3 | id, name, trigger, conditions, actions, isActive, tenantId |
 | `knowledge_base` | Fase 3 | id, title, content, embedding (VARBINARY), tenantId |
-| `api_keys` | Fase 5 | id, tenantId, keyHash, permissions, lastUsed, expiresAt |
 | `billing_plans` | Fase 5 | id, name, price, maxAgents, maxConversations, features |
+
+> **Nota:** `roles`, `tenant_invitations` y `api_tokens` (antes en Fase 5) ya fueron creadas como parte del sprint de DB Fase 3 preparatorio (2026-06-01). `api_keys` fue renombrado a `api_tokens` con diseño actualizado.

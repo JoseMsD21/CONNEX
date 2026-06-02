@@ -396,6 +396,95 @@ async function migrateContactsCRM(pool) {
   `);
 }
 
+// T15 delta: adds channel + channelUserId to contacts and the unique index
+// that prevents duplicate contacts per (tenant, channel, channelUserId).
+async function migrateContactsChannelIdentity(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'channel')
+      ALTER TABLE dbo.contacts ADD channel NVARCHAR(50) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'channelUserId')
+      ALTER TABLE dbo.contacts ADD channelUserId NVARCHAR(200) NULL
+  `);
+  // Unique index on (tenantId, channel, channelUserId) — NULL values are excluded
+  // automatically by SQL Server filtered unique indexes, so duplicate NULLs are allowed.
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'UQ_Contacts_ChannelIdentity')
+      CREATE UNIQUE INDEX UQ_Contacts_ChannelIdentity
+        ON dbo.contacts(tenantId, channel, channelUserId)
+        WHERE channel IS NOT NULL AND channelUserId IS NOT NULL
+  `);
+}
+
+// T16: roles table — stores named permission sets per tenant.
+// isSystem flags built-in roles that cannot be deleted.
+async function createRolesTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[roles]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[roles] (
+        id          NVARCHAR(50)  PRIMARY KEY,
+        tenantId    NVARCHAR(50)  NOT NULL,
+        name        NVARCHAR(100) NOT NULL,
+        permissions NVARCHAR(MAX) NULL,
+        isSystem    BIT           DEFAULT 0,
+        createdAt   DATETIME2     DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_Roles_Tenants FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id),
+        CONSTRAINT UQ_Role_TenantName UNIQUE (tenantId, name)
+      )
+    END
+  `);
+}
+
+// T16: tenant_invitations — pending email invitations to join a tenant.
+// token is a one-time UUID sent in the invite link; acceptedAt marks completion.
+async function createTenantInvitationsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[tenant_invitations]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[tenant_invitations] (
+        id         NVARCHAR(50)  PRIMARY KEY,
+        tenantId   NVARCHAR(50)  NOT NULL,
+        email      NVARCHAR(100) NOT NULL,
+        role       NVARCHAR(50)  NOT NULL DEFAULT 'agent',
+        token      NVARCHAR(200) NOT NULL UNIQUE,
+        expiresAt  DATETIME2     NOT NULL,
+        acceptedAt DATETIME2     NULL,
+        createdBy  NVARCHAR(50)  NULL,
+        createdAt  DATETIME2     DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_TenantInvitations_Tenants FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+      )
+    END
+  `);
+}
+
+// T16: api_tokens — hashed API keys for machine-to-machine access per tenant.
+// tokenHash stores bcrypt hash of the raw token (raw token shown once at creation).
+async function createApiTokensTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[api_tokens]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[api_tokens] (
+        id          NVARCHAR(50)  PRIMARY KEY,
+        tenantId    NVARCHAR(50)  NOT NULL,
+        name        NVARCHAR(200) NOT NULL,
+        tokenHash   NVARCHAR(200) NOT NULL,
+        lastUsedAt  DATETIME2     NULL,
+        expiresAt   DATETIME2     NULL,
+        createdBy   NVARCHAR(50)  NULL,
+        isActive    BIT           DEFAULT 1,
+        createdAt   DATETIME2     DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_ApiTokens_Tenants FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.api_tokens') AND name = 'IX_ApiTokens_Tenant')
+      CREATE INDEX IX_ApiTokens_Tenant ON dbo.api_tokens(tenantId, isActive)
+  `);
+}
+
 // Adds assignedToMember to conversations as a zero-downtime migration.
 // assignedTo (FK->agents) is kept intact for backward compatibility.
 // Code should migrate to use assignedToMember (FK->tenant_members) in Phase 2.
@@ -453,8 +542,12 @@ async function initDb() {
     await createContactsTable(pool);
     await migrateContactsChannels(pool);
     await migrateContactsCRM(pool);
+    await migrateContactsChannelIdentity(pool);
     await createNotificationPrefsTable(pool);
     await createConversationAuditTable(pool);
+    await createRolesTable(pool);
+    await createTenantInvitationsTable(pool);
+    await createApiTokensTable(pool);
 
     console.warn('\n✓ SQL Server: base de datos y tablas inicializadas correctamente');
     return true;
