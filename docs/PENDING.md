@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 (limpieza código muerto) — `useConversations.js` eliminado (código muerto confirmado, cero imports). `AppError.js` no existe en disco (BUG-6 cerrado). `i18n.js` ACTIVO — importado por SettingsContext.jsx, no eliminar. Sin bugs CRÍTICO o ALTO activos. 40/40 tests pasando.
-> Fase actual: **Fase 2 — Canales** (completo — listo para Fase 3)
+> Última actualización: 2026-06-01 — Diseño multi-tenant APROBADO (`docs/ARCHITECTURE_MULTITENANT.md`). Tareas MT-01 a MT-10 listadas abajo. Sin bugs CRÍTICO o ALTO activos. 40/40 tests pasando.
+> Fase actual: **Fase 2 — Canales** (completo) · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT)
 
 ---
 
@@ -307,6 +307,32 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 ---
 
+## Arquitectura Multi-Tenant — Implementación (Fase 3 en adelante)
+
+> Diseño completo aprobado: `docs/ARCHITECTURE_MULTITENANT.md` — leer antes de codificar cualquier tarea MT.
+> El sistema ya tiene las tablas (`tenants`, `tenant_members`) y columnas `tenantId` en todas las tablas de datos. Lo que falta es **activar** el flujo end-to-end.
+
+| # | Tarea | Agente | Prerequisito | Criterio de éxito |
+|---|-------|--------|-------------|-------------------|
+| MT-01 | Migraciones DB (índices + `tenant_invitations`) + crear `middleware/resolveTenant.js` | `db--admin--connex` + `backend--dev--connex` | Ninguno | `npm run db:init` sin errores. Middleware importable. `npm test` 40/40. |
+| MT-02 | `authController`: incluir `tenantId`+`tenantRole` en JWT + endpoint `POST /api/auth/switch-tenant` | `backend--dev--connex` | MT-01 | `curl POST /api/auth/login` devuelve token con `tenantId`. Switch-tenant devuelve token nuevo. |
+| MT-03 | Services (`chatService`, `contactsService`, `reportsService`, `channelBase`) — reemplazar `'default'` hardcodeado por parámetro `tenantId` real | `backend--dev--connex` | MT-02 | Queries SQL tienen `WHERE tenantId = @tenantId`. Fallback filtra por tenantId. `npm test` 40/40. |
+| MT-04 | Controllers y Routes — extraer `request.tenantId`, agregar `[auth, resolveTenant]` a todas las rutas privadas. Webhooks públicos resuelven tenant por `phoneNumberId`/`secretToken` | `backend--dev--connex` | MT-03 | Sin JWT con tenantId → 400. Con JWT de tenant válido → solo datos de ese tenant. |
+| MT-05 | Socket.IO rooms con `tenant:{tenantId}:conversation:{id}`. Decorar socket con `tenantId` del JWT. Frontend: enviar token en handshake + `joinConversation` con tenantId | `backend--dev--connex` + `frontend--dev--connex` | MT-04 | Cliente de tenant A no recibe eventos de tenant B. |
+| MT-06 | Endpoints CRUD de gestión de members del tenant (`tenant_members`) | `backend--dev--connex` | MT-05 | `POST /api/tenants/:id/members` invita, `DELETE` remueve, `GET` lista. |
+| MT-07 | Componente `TenantSwitcher` en el Header (solo visible con múltiples membresías) | `ux-ui--designer--connex` + `frontend--dev--connex` | MT-05 | Usuario con 2 tenants ve selector y puede cambiar sin logout. |
+| MT-08 | Tests de integración multi-tenant (`backend/test/multitenant.test.js`) | `qa--tester--connex` | MT-06 | Test A no puede leer datos de tenant B. Switch-tenant emite nuevo JWT. Webhook resuelve tenant correcto. |
+| MT-09 | Code review completo de la implementación MT antes de marcar como completa | `code--reviewer--connex` | MT-08 | Sin vulnerabilidades de cross-tenant data leakage. |
+| MT-10 | Actualizar `API_REFERENCE.md`, `DATABASE.md`, `AGENTS_QUICK_REF.md` con estado multi-tenant completo | `tech--writer--connex` | MT-09 | Los 3 docs reflejan endpoints y schema actuales. |
+
+**Restricciones no negociables (ver `docs/ARCHITECTURE_MULTITENANT.md` sección 15):**
+- Un request autenticado NUNCA puede acceder a datos de un tenant al que el usuario no pertenece
+- Toda tabla nueva de Fase 3 en adelante requiere `tenantId NOT NULL`
+- El superadmin de plataforma NO puede leer conversaciones ni contactos de ningún tenant
+- El fallback in-memory siempre filtra por `tenantId`
+
+---
+
 ## Fase 3 — IA y Automatización
 
 - [ ] **Integración Claude API / OpenAI** — respuestas automáticas configurables por canal
@@ -335,11 +361,8 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 ## Fase 5 — Empresarial
 
-- [ ] **Multi-tenant** — cada empresa tiene su espacio aislado
-  - Tabla `tenants` en DB
-  - Columna `tenantId` en todas las tablas de datos
-  - Middleware que inyecta `tenantId` desde el JWT
-- [ ] **Roles y permisos granulares** — por tenant y por recurso
+- [ ] **Multi-tenant** — diseño APROBADO en `docs/ARCHITECTURE_MULTITENANT.md`. Implementación en tareas MT-01 a MT-10 (ver sección Arquitectura Multi-Tenant arriba). Las tablas `tenants`, `tenant_members` y columnas `tenantId` ya existen.
+- [ ] **Roles y permisos granulares** — 4 roles definidos (`owner`, `admin`, `agent`, `viewer`) en el campo `role` de `tenant_members`. Permisos granulares via campo `permissions` JSON (Fase 5).
 - [ ] **Analytics avanzado** — tiempo de respuesta, SLA, volumen por canal
 - [ ] **API pública** — documentada con Swagger/OpenAPI, protegida por API key
 - [ ] **Facturación y planes** — Stripe o similar

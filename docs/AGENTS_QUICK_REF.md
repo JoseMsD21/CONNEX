@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01 — Limpieza de código muerto: `useConversations.js` ELIMINADO (cero imports, memory leak potencial). `AppError.js` no existía en disco. `i18n.js` ACTIVO (importado por SettingsContext.jsx). Sin bugs CRÍTICO o ALTO activos.
+> **Última actualización:** 2026-06-01 — Diseño multi-tenant APROBADO: `docs/ARCHITECTURE_MULTITENANT.md` creado. El sistema ya tiene `tenants`, `tenant_members` y columnas `tenantId` — falta activar el middleware `resolveTenant` y propagar `tenantId` a los services (tareas MT-01 a MT-10 en PENDING.md). Sin bugs CRÍTICO o ALTO activos. 40/40 tests pasando.
 
 ---
 
@@ -115,16 +115,17 @@ CONNEX/
 │       └── SettingsContext.jsx
 │
 └── docs/                     ← Documentación (empieza aquí)
-    ├── AGENTS_QUICK_REF.md   ← ESTE archivo
-    ├── ARCHITECTURE.md       ← arquitectura completa
-    ├── API_REFERENCE.md      ← todos los endpoints
-    ├── DATABASE.md           ← schema completo
-    ├── BACKEND_GUIDE.md      ← cómo agregar features al backend
-    ├── FRONTEND_GUIDE.md     ← cómo agregar features al frontend
-    ├── SECURITY.md           ← modelo de seguridad
-    ├── DEVELOPMENT.md        ← setup del entorno local
-    ├── PENDING.md            ← bugs activos y roadmap
-    └── auditoria/            ← auditorías técnicas (2026-05-31)
+    ├── AGENTS_QUICK_REF.md          ← ESTE archivo
+    ├── ARCHITECTURE.md              ← arquitectura completa
+    ├── ARCHITECTURE_MULTITENANT.md  ← plano técnico multi-tenant APROBADO (leer antes de codificar Fase 3+)
+    ├── API_REFERENCE.md             ← todos los endpoints
+    ├── DATABASE.md                  ← schema completo
+    ├── BACKEND_GUIDE.md             ← cómo agregar features al backend
+    ├── FRONTEND_GUIDE.md            ← cómo agregar features al frontend
+    ├── SECURITY.md                  ← modelo de seguridad
+    ├── DEVELOPMENT.md               ← setup del entorno local
+    ├── PENDING.md                   ← bugs activos y roadmap
+    └── auditoria/                   ← auditorías técnicas (2026-05-31)
         ├── 01-errores-bugs.md    ← 15 bugs encontrados, todos resueltos
         ├── 02-seguridad.md       ← 10 vulnerabilidades, 7 resueltas
         ├── 03-ux-ui-comercial.md ← propuesta UX + componentes a crear
