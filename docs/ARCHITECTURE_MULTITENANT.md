@@ -1,7 +1,8 @@
 # CONNEX — Multi-Tenant Architecture
 
-> **Version:** 1.0  
+> **Version:** 2.0  
 > **Fecha de aprobación:** 2026-06-01  
+> **Amendment 1:** 2026-06-01 — Decisiones de implementación basadas en análisis del código real  
 > **Estado:** DISEÑO APROBADO — Implementación pendiente (Fase 3 en adelante)  
 > **Owner:** product-owner--architect-superior--connex · arquitecto--connex  
 > **PM:** PM Orchestrator CONNEX  
@@ -9,6 +10,10 @@
 > Este documento es el contrato de implementación para el sistema multi-tenant de CONNEX.
 > Ningún código de implementación multi-tenant debe escribirse sin referencia a este documento.
 > Cualquier desviación del diseño aquí descrito debe ser aprobada por el arquitecto antes de codificar.
+>
+> **v2.0 — Cambios respecto a v1.0:** El Amendment 1 (sección 17) incorpora las decisiones de
+> implementación que resuelven las 5 brechas detectadas entre el diseño v1.0 y el código real
+> tras el commit `396c3de` (migración JWT de localStorage a HttpOnly cookies).
 
 ---
 
@@ -30,6 +35,7 @@
 14. [Plan de Implementación Priorizado](#14-plan-de-implementación-priorizado)
 15. [Restricciones No Negociables](#15-restricciones-no-negociables)
 16. [Decisiones de Trade-off](#16-decisiones-de-trade-off)
+17. [Amendment 1 — Decisiones de Implementación (2026-06-01)](#17-amendment-1--decisiones-de-implementación-2026-06-01)
 
 ---
 
@@ -102,8 +108,9 @@ Esta restricción es **no negociable** por privacidad y compliance (Colombia —
 ### 2.6 Sesión y Cambio de Tenant
 
 - El `tenantId` va **dentro del JWT**.
-- Si un usuario pertenece a múltiples tenants, el cambio de tenant se hace mediante `POST /api/auth/switch-tenant` que retorna un nuevo JWT con el nuevo `tenantId`.
-- No se requiere logout. El frontend actualiza el token en localStorage.
+- Si un usuario pertenece a múltiples tenants, el cambio de tenant se hace mediante `POST /api/auth/switch-tenant` que retorna un nuevo par de cookies HttpOnly (`connex_access` + `connex_refresh`) con el nuevo `tenantId`.
+- No se requiere logout. El servidor setea las nuevas cookies; el frontend NO manipula cookies directamente.
+- El frontend actualiza únicamente el objeto `connex_user` en localStorage con los nuevos `tenantId` y `tenantRole` recibidos en el body de la respuesta. Ver detalles en [Amendment 1, Brecha 1](#brecha-1-httponlycookies-en-lugar-de-localstorage).
 
 ### 2.7 Estructura de URLs
 
@@ -304,7 +311,7 @@ POST /api/auth/login
 
 ```
 POST /api/auth/switch-tenant
-  preHandler: auth (requiere JWT válido)
+  preHandler: auth (requiere JWT válido en cookie connex_access)
   Body: { tenantId: "uuid-del-nuevo-tenant" }
         │
         ▼ Verificar que el usuario tiene membresía activa en ese tenant:
@@ -312,20 +319,35 @@ POST /api/auth/switch-tenant
         │
         ├── Sin membresía activa → 403
         └── Con membresía activa:
-              jwt.sign({
-                sub: userId,
-                email,
-                role: user.role,
-                tenantId: nuevoTenantId,
-                tenantRole: nuevaMembresía.role
-              }, JWT_SECRET, { expiresIn: '7d' })
+              Firmar newAccessToken y newRefreshToken con el nuevo tenantId.
+              Llamar a setAuthCookies(reply, newAccessToken, newRefreshToken)
+              — mismo patrón que POST /api/auth/login.
         │
-        ▼ Response: { token, tenantId, tenantRole }
+        ▼ Response body: { success: true, data: { tenantId, tenantRole } }
+          (las cookies connex_access y connex_refresh se setean en la respuesta)
 ```
 
-### 4.3 Retrocompatibilidad durante la Migración
+**Nota:** El frontend NO manipula cookies directamente. La función `switchTenant()` en `authService.js` solo actualiza el objeto `connex_user` en localStorage con los `tenantId` y `tenantRole` del body de respuesta. Ver código concreto en [Amendment 1, Brecha 1a](#brecha-1-httponlycookies-en-lugar-de-localstorage).
 
-Durante la transición (cuando el código actual todavía usa `'default'`), el login puede emitir `tenantId: 'default'` si el usuario no tiene membresías explícitas. El middleware `resolveTenant` tendrá un modo de compatibilidad durante esta fase.
+### 4.3 buildPublicUser — Campos Incluidos
+
+La función `buildPublicUser()` en `authController.js` incluye `tenantId` y `tenantRole` en el objeto usuario del body de respuesta. Esto permite que `App.jsx` lea el tenant activo desde `authService.getUser()` sin decodificar el JWT:
+
+```js
+// authController.js
+const buildPublicUser = (user, membership) => ({
+  id: user.id,
+  email: user.email,
+  name: user.name,
+  role: user.role,
+  tenantId: membership?.tenantId || null,
+  tenantRole: membership?.role || null,
+});
+```
+
+### 4.4 Retrocompatibilidad durante la Migración
+
+Durante la transición (cuando el código actual todavía usa `'default'`), el login puede emitir `tenantId: 'default'` si el usuario no tiene membresías explícitas. El middleware `resolveTenant` tiene un modo de compatibilidad controlado por la variable de entorno `MULTI_TENANT_STRICT`. Ver detalles en [Amendment 1, Brecha 3](#brecha-3-modo-de-compatibilidad-del-middleware-resolvetenant).
 
 ---
 
@@ -340,9 +362,13 @@ Durante la transición (cuando el código actual todavía usa `'default'`), el l
 ```js
 // backend/src/middleware/resolveTenant.js
 // Execute AFTER auth.js middleware. Validates that the JWT tenant is active.
+// MULTI_TENANT_STRICT=false (default): accepts tenantId='default' without DB lookup.
+// MULTI_TENANT_STRICT=true (MT-08 onwards): enforces tenant_members verification for all tenants.
 
 const { getMembership } = require('../services/tenantMembersService');
 const { sendError } = require('../utils/response');
+
+const IS_STRICT = process.env.MULTI_TENANT_STRICT === 'true';
 
 const resolveTenant = async (request, reply) => {
   const tenantId = request.user.tenantId;
@@ -350,6 +376,14 @@ const resolveTenant = async (request, reply) => {
   // JWT without tenantId — user never switched tenant
   if (!tenantId) {
     return sendError(reply, 'Tenant no seleccionado. Usa POST /api/auth/switch-tenant.', 400);
+  }
+
+  // Compatibility mode: accept 'default' tenant without DB verification
+  // This supports existing tests and single-tenant operation before MT-04
+  if (!IS_STRICT && tenantId === 'default') {
+    request.tenantId = 'default';
+    request.tenantRole = 'owner';
+    return;
   }
 
   // Verify tenant membership is still active
@@ -369,6 +403,15 @@ const resolveTenant = async (request, reply) => {
 
 module.exports = resolveTenant;
 ```
+
+### 5.5 Flag de Compatibilidad
+
+| Variable de entorno | Valor | Comportamiento |
+|--------------------|----|----------------|
+| `MULTI_TENANT_STRICT` | `false` (default) | Acepta `tenantId='default'` sin consultar `tenant_members`. Para desarrollo y tests. |
+| `MULTI_TENANT_STRICT` | `true` | Verifica membresía en `tenant_members` para todos los tenants. Activar en MT-08. |
+
+El valor por defecto es `false` para garantizar que los 52 tests existentes continúen pasando sin modificación hasta MT-04. Ver [Amendment 1, Brecha 3](#brecha-3-modo-de-compatibilidad-del-middleware-resolvetenant) para el plan de activación.
 
 ### 5.3 Aplicación en Rutas
 
@@ -533,23 +576,33 @@ socket.on('joinConversation', async ({ conversationId, tenantId }) => {
 
 ### 8.3 Decorar el Socket con tenantId
 
-Al conectar el socket, extraer el tenantId del JWT que el cliente envía:
+El sistema usa HttpOnly cookies desde el commit `396c3de`. El cliente envía las cookies automáticamente gracias a `withCredentials: true`. El handler de conexión lee la cookie del handshake:
 
 ```js
-// En index.js, handler de conexión de Socket.IO:
+// backend/src/index.js — Socket.IO connection handler:
 io.on('connection', (socket) => {
-  const token = socket.handshake.auth.token;
+  // Read JWT from the cookie header sent by the browser (withCredentials: true)
+  const cookieHeader = socket.handshake.headers.cookie;
+  const accessToken = parseCookieValue(cookieHeader, 'connex_access');
+
+  if (!accessToken) {
+    socket.disconnect(true);
+    return;
+  }
+
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(accessToken, process.env.JWT_SECRET);
     socket.tenantId = decoded.tenantId;
     socket.userId = decoded.sub;
   } catch (err) {
-    socket.disconnect(true); // Token inválido — desconectar
+    socket.disconnect(true); // Invalid token — disconnect
     return;
   }
-  // ... resto de los handlers
+  // ... remaining event handlers
 });
 ```
+
+`parseCookieValue(cookieHeader, name)` es una función utilitaria en `backend/src/utils/` que extrae el valor de una cookie por nombre desde el string del header `Cookie`.
 
 ### 8.4 Impacto en webhookHelper.js
 
@@ -633,37 +686,47 @@ const newConversation = { id: uuidv4(), name, channel, /* ... */ tenantId };
 
 ## 11. Impacto en el Frontend
 
+> **Nota v2.0:** El commit `396c3de` migró la autenticación de localStorage a HttpOnly cookies.
+> Las secciones a continuación reflejan ese cambio. El JWT ya no se almacena en localStorage
+> ni se envía manualmente en headers — el browser lo adjunta automáticamente via cookies.
+
 ### 11.1 `frontend/src/services/authService.js`
 
-Agregar la función `switchTenant(tenantId)`:
+Agregar la función `switchTenant(tenantId)`. El patrón es diferente al descrito en v1.0: el JWT es una cookie HttpOnly manejada por el servidor, no por el frontend.
 
 ```js
-// Nueva función:
+// authService.js — switchTenant correct pattern for HttpOnly cookies:
 const switchTenant = async (tenantId) => {
-  const res = await apiClient.post('/api/auth/switch-tenant', { tenantId });
-  const { token } = res.data.data;
-  localStorage.setItem('connex_token', token);
-  return token;
+  const data = await apiClient.post('/auth/switch-tenant', { tenantId });
+  // connex_access cookie is set by the server — do NOT manipulate it here
+  const user = authService.getUser();
+  if (user) {
+    const updatedUser = { ...user, tenantId: data.tenantId, tenantRole: data.tenantRole };
+    localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+  }
+  return data; // { tenantId, tenantRole }
 };
 ```
 
+`USER_KEY` es la constante que identifica el objeto usuario en localStorage (e.g. `'connex_user'`). Solo se almacena metadata del usuario — nunca el token JWT.
+
 ### 11.2 `frontend/src/services/api.js`
 
-Sin cambios. El interceptor ya adjunta el token automáticamente. El token nuevo incluirá `tenantId` de forma transparente.
+Sin cambios. El interceptor ya no adjunta el token manualmente — el browser envía la cookie `connex_access` automáticamente en cada request. El `withCredentials: true` debe estar configurado en el cliente axios/fetch.
 
 ### 11.3 `frontend/src/App.jsx`
 
-Leer el `tenantId` del token decodificado para mostrarlo en contexto:
+Leer `tenantId` desde `authService.getUser()` — sin decodificar el JWT (no está accesible en el frontend porque es HttpOnly):
 
 ```js
-// Al leer el token almacenado, decodificar el payload para extraer tenantId:
-import { jwtDecode } from 'jwt-decode'; // o implementar manualmente
-const token = localStorage.getItem('connex_token');
-if (token) {
-  const payload = JSON.parse(atob(token.split('.')[1]));
-  setActiveTenant({ id: payload.tenantId, role: payload.tenantRole });
+// App.jsx — read tenantId from the user object stored in localStorage:
+const user = authService.getUser(); // reads from localStorage USER_KEY
+if (user) {
+  setActiveTenant({ id: user.tenantId, role: user.tenantRole });
 }
 ```
+
+El objeto `user` en localStorage incluye `tenantId` y `tenantRole` porque `buildPublicUser()` los incluye en el body de respuesta del login y register. Ver [sección 4.3](#43-buildpublicuser--campos-incluidos).
 
 ### 11.4 Componente `TenantSwitcher` (nuevo, Fase 3)
 
@@ -674,20 +737,23 @@ Componente en el Header para cambiar de tenant:
 
 ### 11.5 `frontend/src/services/socketService.js`
 
-Al conectar el socket, enviar el token en el handshake:
+Con HttpOnly cookies, el socket usa `withCredentials: true` para que el browser envíe las cookies automáticamente en el handshake. No se envía token en `auth`:
 
 ```js
-// Asegurarse de que el token se envía en el handshake:
-const socket = io(SOCKET_URL, {
-  auth: { token: localStorage.getItem('connex_token') }
+// socketService.js — withCredentials sends cookies automatically:
+socket = io(SOCKET_URL, {
+  withCredentials: true,  // cookies sent automatically by the browser
+  reconnection: true,
 });
 ```
 
-Al emitir `joinConversation`, incluir `tenantId`:
+Al emitir `joinConversation`, incluir `tenantId` (leído de `authService.getUser().tenantId`):
 
 ```js
 socket.emit('joinConversation', { conversationId, tenantId: activeTenantId });
 ```
+
+**Precondición:** Verificar que `@fastify/cors` en el backend tiene `credentials: true` configurado. Sin esto, `withCredentials: true` del frontend será rechazado por CORS. Ver [Amendment 1, Riesgo 1](#riesgo-1--socketio-con-cookies-en-entornos-de-desarrollo-distintos-medio).
 
 ---
 
@@ -780,24 +846,39 @@ Las primeras 5 tareas de implementación, en orden de dependencia:
 **Prerequisito:** Ninguno.  
 **Entregable:**
 - `initDb.js` con las 5 nuevas migraciones idempotentes
-- `backend/src/middleware/resolveTenant.js` creado
-- `npm test` pasa 40/40
+- `backend/src/middleware/resolveTenant.js` creado con flag `MULTI_TENANT_STRICT` (default: `false`)
+- `.env.example` con `MULTI_TENANT_STRICT=false`
+- `npm test` pasa 52/52 (sin modificar los tests existentes)
 
-**Criterio de éxito:** `npm run db:init` corre sin errores. El middleware existe y está importable.
+**Precondiciones Amendment 1:**
+- El middleware `resolveTenant.js` implementa el modo de compatibilidad de la Brecha 3: acepta `tenantId='default'` sin consultar `tenant_members` cuando `MULTI_TENANT_STRICT=false`.
+- El middleware aún no se aplica a ninguna ruta — solo se crea.
+
+**Criterio de éxito:** `npm run db:init` corre sin errores. El middleware existe, es importable, y `npm test` sigue en 52/52.
 
 ---
 
-### Tarea MT-02: authController — tenantId en JWT y endpoint switch-tenant
+### Tarea MT-02: authController — tenantId en JWT, register crea tenant, endpoint switch-tenant
 
 **Agente:** `backend--dev--connex`  
 **Prerequisito:** MT-01  
 **Entregable:**
-- `authController.login()` incluye `tenantId` y `tenantRole` en el JWT
-- `authController.switchTenant()` implementado
+- `authController.login()` incluye `tenantId` y `tenantRole` en JWT y en el cookie de respuesta
+- `authController.register()` crea un tenant automáticamente (Brecha 2: flujo atómico usuario + tenant + membresía owner)
+- `authController.refresh()` incluye `tenantId`, `tenantRole` y todos los claims en el nuevo access token (Riesgo 2)
+- `buildPublicUser()` incluye `tenantId` y `tenantRole` en el body de respuesta
+- `authController.switchTenant()` implementado — llama a `setAuthCookies()` con las nuevas cookies
 - `authRoutes.js` registra `POST /switch-tenant`
-- Tests: login devuelve token con tenantId; switch-tenant devuelve token nuevo
+- Arrays `inMemoryTenants` e `inMemoryMemberships` en `authController.js` para fallback
+- Tests: login devuelve objeto user con `tenantId`; switch-tenant setea nuevas cookies
 
-**Criterio de éxito:** `curl POST /api/auth/login` devuelve token decodificable con `tenantId` presente.
+**Precondiciones Amendment 1:**
+- `register()` usa el patrón de generación de slug de la Brecha 2 (con sufijo numérico si hay colisión).
+- `switchTenant()` llama a `setAuthCookies(reply, newAccessToken, newRefreshToken)` — no retorna token en body.
+- El body de respuesta incluye `{ tenantId, tenantRole }` para que el frontend actualice `connex_user` en localStorage.
+- `seed.js` agrega función `seedTenantMemberships()` con el mapeo de roles de la Brecha 4.
+
+**Criterio de éxito:** `POST /api/auth/login` setea cookies `connex_access` y `connex_refresh`. El body incluye `user.tenantId`. `npm test` pasa 52/52.
 
 ---
 
@@ -809,9 +890,10 @@ Las primeras 5 tareas de implementación, en orden de dependencia:
 - `chatService.js` — todas las funciones reciben `tenantId`, eliminan `'default'` hardcodeado, fallback filtra por tenantId
 - `contactsService.js` — mismo patrón
 - `reportsService.js` — `getStats(tenantId, range)`
-- `channelBase.js` — `findOrCreateConversationByParticipant` recibe `tenantId`
+- `channelBase.js` — `findOrCreateConversationByParticipant` recibe `tenantId` (Riesgo 5: actualizar antes de MT-04)
+- Controllers pasan `request.tenantId || 'default'` temporalmente hasta MT-04
 
-**Criterio de éxito:** `npm test` pasa. Las queries SQL tienen `WHERE tenantId = @tenantId`. El fallback filtra por tenantId.
+**Criterio de éxito:** `npm test` pasa 52/52. Las queries SQL tienen `WHERE tenantId = @tenantId`. El fallback filtra por tenantId.
 
 ---
 
@@ -820,11 +902,16 @@ Las primeras 5 tareas de implementación, en orden de dependencia:
 **Agente:** `backend--dev--connex`  
 **Prerequisito:** MT-03  
 **Entregable:**
+- **Primer paso:** `backend/test/helpers/buildApp.js` actualizado para incluir `tenantId: 'default'` en el JWT de test (Riesgo 4 — hacer ANTES de conectar el middleware a las rutas)
 - `chatController.js`, `contactsController.js`, `reportsController.js` extraen `request.tenantId`
 - `chatRoutes.js`, `contactsRoutes.js`, `reportsRoutes.js` usan `preHandler: [auth, resolveTenant]`
 - `whatsappController.js` y `telegramController.js` resuelven tenantId por phoneNumberId/secretToken en webhooks públicos
 
-**Criterio de éxito:** `curl GET /api/chat/conversations` sin tenantId en JWT devuelve 400. Con JWT de tenant válido devuelve solo las conversaciones de ese tenant.
+**Precondiciones Amendment 1:**
+- `buildApp.js` se actualiza como primer commit de esta tarea — antes de aplicar `resolveTenant` a las rutas.
+- Verificar que `MULTI_TENANT_STRICT` no está seteado en el entorno de test (default `false`).
+
+**Criterio de éxito:** `curl GET /api/chat/conversations` sin tenantId en JWT devuelve 400. Con JWT de tenant válido devuelve solo las conversaciones de ese tenant. `npm test` pasa 52/52.
 
 ---
 
@@ -833,12 +920,17 @@ Las primeras 5 tareas de implementación, en orden de dependencia:
 **Agente:** `backend--dev--connex` + `frontend--dev--connex`  
 **Prerequisito:** MT-04  
 **Entregable:**
-- `index.js` Socket.IO decora socket con tenantId del JWT; `joinConversation` valida tenant
+- `backend/src/index.js` Socket.IO decora socket con tenantId desde la cookie del handshake (no desde `handshake.auth.token`)
+- `joinConversation` valida que `socket.tenantId === tenantId` solicitado
 - Room names actualizados a `tenant:{tenantId}:conversation:{conversationId}`
-- `socketService.js` frontend envía token en handshake
-- `authService.js` frontend agrega función `switchTenant()`
+- `socketService.js` frontend usa `withCredentials: true` (no envía token en `auth`)
+- `authService.js` frontend agrega función `switchTenant()` con el patrón de cookies de la Brecha 1a
 
-**Criterio de éxito:** Un cliente de Tenant A que intenta hacer join a una room de Tenant B recibe error. Los mensajes de Tenant A no aparecen en Tenant B.
+**Precondiciones Amendment 1:**
+- Verificar que `@fastify/cors` tiene `credentials: true` configurado ANTES de activar `withCredentials: true` en el frontend (Riesgo 1).
+- El handler de conexión usa `parseCookieValue(cookieHeader, 'connex_access')` para extraer el JWT.
+
+**Criterio de éxito:** Un cliente de Tenant A que intenta hacer join a una room de Tenant B recibe error. Los mensajes de Tenant A no aparecen en Tenant B. Las cookies se envían correctamente en el handshake de Socket.IO.
 
 ---
 
@@ -846,7 +938,7 @@ Las primeras 5 tareas de implementación, en orden de dependencia:
 
 - **MT-06:** `tenantMembersService.js` — endpoints CRUD para gestionar miembros de un tenant
 - **MT-07:** UI TenantSwitcher en Header
-- **MT-08:** Tests de integración multi-tenant (mínimo 1 test por flujo crítico)
+- **MT-08:** Tests de integración multi-tenant (mínimo 1 test por flujo crítico) + activar `MULTI_TENANT_STRICT=true` en `.env`
 - **MT-09:** `code--reviewer--connex` — revisar toda la implementación antes de marcar como completa
 - **MT-10:** `tech--writer--connex` — actualizar API_REFERENCE, DATABASE, AGENTS_QUICK_REF
 
@@ -883,3 +975,226 @@ Estas reglas **nunca** pueden violarse en ninguna implementación:
 | Rooms Socket.IO con tenantId en nombre | **Sí** | Costo: cambiar el string del room en 2 lugares. Beneficio: aislamiento total de eventos entre tenants. |
 | Webhook público multi-tenant: URL por tenant vs lookup por identifier | **Lookup por identifier** | URL única por canal simplifica la configuración en Meta y Telegram. El overhead de 1 query adicional por webhook es aceptable (< 5ms). |
 | Roles en tenant: 4 roles fijos vs permisos granulares desde el inicio | **4 roles fijos + campo permissions para futuro** | Los 4 roles cubren el 95% de casos de uso. Los permisos granulares se activan en Fase 5 usando el campo `permissions` JSON existente en `tenant_members`. |
+
+---
+
+## 17. Amendment 1 — Decisiones de Implementación (2026-06-01)
+
+> **Contexto:** El PM Orchestrator analizó el código real del proyecto e identificó 5 brechas entre
+> el diseño v1.0 y el estado actual. El commit `396c3de` migró JWT de localStorage a HttpOnly
+> cookies (`connex_access` + `connex_refresh`), invalidando los patrones descritos en las
+> secciones 2.6, 4.2, 11.1, 11.3 y 11.5 del documento original. Este Amendment incorpora las
+> decisiones concretas para resolver cada brecha y garantizar que la implementación multi-tenant
+> sea compatible con el sistema de autenticación actual.
+
+---
+
+### Brecha 1: HttpOnly Cookies en lugar de localStorage
+
+**Problema:** El plano v1.0 asumía en 3 lugares que el JWT se almacena en localStorage (`connex_token`). El commit `396c3de` migró a HttpOnly cookies. Los patrones de switch-tenant, Socket.IO y App.jsx descritos en v1.0 son incompatibles con el sistema actual.
+
+#### Decisión 1a — switch-tenant con cookies
+
+`POST /api/auth/switch-tenant` sigue el mismo patrón que `POST /api/auth/login`: el servidor llama a `setAuthCookies(reply, newAccessToken, newRefreshToken)`. El frontend NO manipula cookies directamente. La función `switchTenant()` en `authService.js` solo actualiza el objeto `connex_user` en localStorage:
+
+```js
+// authService.js — switchTenant correct pattern for HttpOnly cookies:
+const switchTenant = async (tenantId) => {
+  const data = await apiClient.post('/auth/switch-tenant', { tenantId });
+  // The connex_access cookie is set by the server — do NOT store or manipulate it here
+  const user = authService.getUser();
+  if (user) {
+    const updatedUser = { ...user, tenantId: data.tenantId, tenantRole: data.tenantRole };
+    localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+  }
+  return data; // { tenantId, tenantRole }
+};
+```
+
+#### Decisión 1b — Socket.IO con HttpOnly cookies
+
+`socketService.js` usa `withCredentials: true` para que el browser envíe las cookies automáticamente:
+
+```js
+// socketService.js:
+socket = io(SOCKET_URL, {
+  withCredentials: true,  // cookies sent automatically by the browser
+  reconnection: true,
+});
+```
+
+El handler de conexión en `backend/src/index.js` lee la cookie del handshake:
+
+```js
+// backend/src/index.js — connection handler reads JWT from cookie header:
+io.on('connection', (socket) => {
+  const cookieHeader = socket.handshake.headers.cookie;
+  // Parse connex_access from cookie header and verify JWT
+  // Inject socket.tenantId and socket.userId
+});
+```
+
+#### Decisión 1c — tenantId en App.jsx
+
+El backend incluye `tenantId` y `tenantRole` en el objeto `user` del body de respuesta del login (NO solo en la cookie). `buildPublicUser()` en `authController.js` se actualiza:
+
+```js
+// authController.js — buildPublicUser includes tenant context in response body:
+const buildPublicUser = (user, membership) => ({
+  id: user.id,
+  email: user.email,
+  name: user.name,
+  role: user.role,
+  tenantId: membership?.tenantId || null,
+  tenantRole: membership?.role || null,
+});
+```
+
+`App.jsx` lee `tenantId` de `authService.getUser().tenantId` — sin decodificar el JWT.
+
+**Archivos impactados:**
+- `backend/src/controllers/authController.js` — `buildPublicUser()`
+- `frontend/src/services/authService.js` — `switchTenant()`
+- `frontend/src/services/socketService.js` — `withCredentials: true`
+- `backend/src/index.js` — handler Socket.IO lee cookie del handshake
+
+---
+
+### Brecha 2: Creación de Tenant en el Flujo de Registro
+
+**Problema:** `POST /api/auth/register` no definía si creaba o no un tenant. El login con multi-tenant activo requiere que el usuario tenga al menos una membresía en `tenant_members`. Sin tenant al registrarse, el login fallaría con 403.
+
+**Decisión:** `POST /api/auth/register` crea automáticamente un tenant para el nuevo usuario. El flujo es atómico:
+
+1. Crear usuario en `users`
+2. Crear tenant en `tenants` (nombre = campo `name` del body, slug generado automáticamente)
+3. Crear membresía en `tenant_members` (userId, tenantId nuevo, role: `'owner'`, isActive: 1)
+4. Emitir JWT con el nuevo `tenantId` en la cookie `connex_access`
+
+Generación del slug:
+
+```js
+// authController.js — slug generation for tenant name:
+const generateSlug = (name) =>
+  name.toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .slice(0, 100);
+```
+
+Si el slug ya existe (UNIQUE constraint en `tenants.slug`), se agrega un sufijo numérico: `mi-empresa-2`, `mi-empresa-3`, etc.
+
+Para fallback in-memory: agregar arrays `inMemoryTenants` e `inMemoryMemberships` en `authController.js`.
+
+**Compatibilidad con tests existentes:** El campo `tenantId` se agrega al objeto user retornado. Es un cambio aditivo — no rompe ningún test que no verifique el payload completo.
+
+**Archivos impactados:**
+- `backend/src/controllers/authController.js` — `register()`, rama in-memory de `register()`
+
+---
+
+### Brecha 3: Modo de Compatibilidad del Middleware resolveTenant
+
+**Problema:** Los 52 tests existentes usan fallback in-memory. En ese fallback no hay registros en `tenant_members`. Si `resolveTenant` verifica membresía en `tenant_members` desde MT-01, todos los tests de rutas privadas fallan con 403.
+
+**Decisión:** `resolveTenant.js` implementa un flag controlado por variable de entorno:
+
+```
+MULTI_TENANT_STRICT=false  # default — accepts tenantId='default' without membership check
+MULTI_TENANT_STRICT=true   # activate in MT-08 — enforces tenant_members for all tenants
+```
+
+Comportamiento en modo no-estricto (default):
+- Si `tenantId === 'default'` en el JWT: inyectar `request.tenantId = 'default'` y `request.tenantRole = 'owner'` sin consultar DB
+- Si `tenantId` es cualquier otro valor: verificar membresía normalmente en `tenant_members`
+
+Para los tests existentes: `buildApp.js` no setea `MULTI_TENANT_STRICT`, el modo no-estricto opera por defecto. En MT-04 se actualiza `buildApp.js` para que el JWT de test incluya `tenantId: 'default'`.
+
+Activación del modo estricto: en MT-08 se agrega `MULTI_TENANT_STRICT=true` al `.env`.
+
+**Archivos impactados:**
+- `backend/src/middleware/resolveTenant.js` — implementación del flag (nuevo en MT-01)
+- `backend/test/helpers/buildApp.js` — incluir `tenantId: 'default'` en JWT de test (MT-04)
+- `.env.example` — agregar `MULTI_TENANT_STRICT=false`
+
+---
+
+### Brecha 4: Seed de Usuarios y Membresías
+
+**Problema:** `seed.js` crea 7 usuarios pero no inserta membresías en `tenant_members`. Con MT-02, el login requiere membresía para emitir un JWT con `tenantId`. Sin membresías sembradas, el login de usuarios de seed falla.
+
+**Decisión:** El seed crea membresías para todos los usuarios en el tenant `'default'`. La operación es idempotente (INSERT IF NOT EXISTS o equivalente).
+
+Mapeo de roles globales a roles de tenant:
+
+| `users.role` | `tenant_members.role` |
+|---|---|
+| `admin` | `owner` |
+| `subadmin` | `admin` |
+| `tester` | `agent` |
+| `user` | `agent` |
+
+Agregar función `seedTenantMemberships(pool, userIds)` en `seed.js`.
+
+Para fallback in-memory: agregar array `inMemoryMemberships` en `authController.js` y popularlo con las mismas membresías que el seed.
+
+**Archivos impactados:**
+- `backend/src/db/seed.js` — agregar `seedTenantMemberships()`
+- `backend/src/controllers/authController.js` — array `inMemoryMemberships`
+
+---
+
+### Brecha 5: Orden de Activación — No se Necesita Feature Flag Global
+
+**Problema:** El diseño v1.0 no especificaba si había un flag global para encender multi-tenant. Esto generaba ambigüedad sobre qué se rompería al activarlo.
+
+**Decisión:** No usar un feature flag global `MULTI_TENANT_ENABLED`. Cada tarea MT es aditiva:
+
+| Tarea | Qué hace | Impacto en sistema actual |
+|-------|----------|--------------------------|
+| MT-01 | Agrega migraciones DB (IF NOT EXISTS) y crea `resolveTenant.js` sin aplicarlo a rutas | Cero impacto — sistema idéntico |
+| MT-02 | `authController.login()` incluye `tenantId` en JWT y cookies | Solo el body de respuesta crece — additive |
+| MT-03 | Services aceptan `tenantId` como parámetro nuevo; controllers pasan `'default'` temporalmente | Cero impacto en comportamiento |
+| MT-04 | Routes usan `[auth, resolveTenant]`; `buildApp.js` actualizado primero | Tests no se rompen si `buildApp.js` se actualiza primero |
+
+**Único flag en el sistema:** `MULTI_TENANT_STRICT` (Brecha 3). No hay `MULTI_TENANT_ENABLED`.
+
+**Garantía de no regresión:** Cada tarea MT termina con `npm test` pasando los 52 tests existentes. Este es un criterio de aceptación no negociable en todas las tareas MT-01 a MT-10.
+
+**Archivos impactados:**
+- `.env.example` — agregar `MULTI_TENANT_STRICT=false`
+
+---
+
+### Riesgos Identificados
+
+#### Riesgo 1 — Socket.IO con cookies en entornos de desarrollo distintos (MEDIO)
+
+Si el frontend corre en `localhost:5173` y el backend en `localhost:4000`, son orígenes diferentes. `withCredentials: true` en Socket.IO requiere que `@fastify/cors` tenga `credentials: true` configurado. Sin esto, el browser rechaza las cookies en el handshake del WebSocket.
+
+**Mitigación:** Verificar la configuración de `@fastify/cors` antes de MT-05. Confirmar que `origin` en CORS lista explícitamente `http://localhost:5173` (no `'*'`).
+
+#### Riesgo 2 — Refresh token no incluye tenantId (ALTO)
+
+`authController.refresh()` actual firma el nuevo access token sin `tenantId`, `tenantRole` ni los demás claims de tenant. Después de MT-02, si el token expira y el usuario hace refresh, obtiene un token sin `tenantId` — el sistema regresa al estado pre-multi-tenant silenciosamente.
+
+**Mitigación:** MT-02 debe actualizar `authController.refresh()` para incluir todos los claims: `tenantId`, `tenantRole`, `role`, `email`. Es parte del entregable obligatorio de MT-02.
+
+#### Riesgo 3 — Slugs duplicados en tenants (BAJO)
+
+Dos empresas con el mismo nombre generan el mismo slug. El UNIQUE constraint en `tenants.slug` rechaza el segundo INSERT sin mensaje claro para el usuario.
+
+**Mitigación:** Implementar el sufijo numérico en `generateSlug()` (Brecha 2). Capturar el error de UNIQUE constraint y reintentar con sufijo incrementado hasta encontrar un slug disponible.
+
+#### Riesgo 4 — Tests usan fallback in-memory sin tenant_members (BAJO hasta MT-04)
+
+Desde MT-04, si `resolveTenant` se agrega a las rutas sin actualizar `buildApp.js` primero, todos los tests de chat y contacts fallan con 400 ("Tenant no seleccionado") porque el JWT de test no incluye `tenantId`.
+
+**Mitigación:** MT-04 actualiza `buildApp.js` como primer commit de la tarea — antes de modificar cualquier ruta. Esto es un criterio de aceptación de MT-04.
+
+#### Riesgo 5 — channelBase.findOrCreateConversationByParticipant sin tenantId (MEDIO)
+
+Si `resolveTenant` se activa en rutas de webhook antes de que `channelBase.js` acepte `tenantId` como parámetro, todos los mensajes entrantes de WhatsApp/Telegram se asignan al tenant `'default'` independientemente del canal que los reciba.
+
+**Mitigación:** MT-03 actualiza `channelBase.js` antes de MT-04. El orden de las tareas MT garantiza que `channelBase.js` se actualiza en MT-03 y los webhooks se conectan a `resolveTenant` en MT-04.

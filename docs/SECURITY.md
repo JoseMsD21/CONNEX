@@ -1,7 +1,7 @@
 # CONNEX — Security Model
 
-> **Version:** 1.1  
-> **Last updated:** 2026-06-01 — Deuda de seguridad actualizada: SEC-02 (SQL injection en initDb.js), SEC-03 (FALLBACK_SECRET), SEC-04 (passwords hardcodeados en seed.js), SEC-06 (HMAC WhatsApp), SEC-07 (secretToken Telegram) todos RESUELTOS.  
+> **Version:** 1.2  
+> **Last updated:** 2026-06-01 — SEC-08 y SEC-14 RESUELTOS: cookies HttpOnly implementadas, access token 15 min, refresh token 7 días, endpoints `/refresh` y `/logout` operativos, rate limiting extendido a `/refresh`.  
 > **Owner:** seguridad--connex  
 > **Ante cualquier duda entre conveniencia y seguridad: elige seguridad.**
 
@@ -26,24 +26,42 @@
 
 ## Authentication Architecture
 
-CONNEX usa **JWT stateless** — no hay sesiones en base de datos. Cada request se valida localmente contra el secreto.
+CONNEX usa **JWT stateless con cookies HttpOnly** — no hay sesiones en base de datos. Cada request se valida localmente contra el secreto. El access token tiene vida corta (15 min); el refresh token (7 días) permite renovarlo sin requerir password.
 
 ```
-┌────────────────────────────────────────────────────────────┐
-│  1. POST /api/auth/login                                    │
-│     → bcrypt.compare(password, hash)                        │
-│     → jwt.sign({ sub, email, role }, JWT_SECRET, 7d)       │
-│     → response: { token, user }                            │
-│                                                            │
-│  2. Frontend: localStorage.setItem('connex_token', token)  │
-│                                                            │
-│  3. Cada request subsecuente:                              │
-│     → Axios interceptor: Authorization: Bearer TOKEN       │
-│     → auth.js middleware: jwt.verify(token, JWT_SECRET)    │
-│     → inyecta request.user = { sub, email, role }          │
-│     → controller accede: request.user.sub (userId)         │
-└────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│  1. POST /api/auth/login                                      │
+│     → bcrypt.compare(password, hash)                          │
+│     → jwt.sign({ sub, email, role }, JWT_SECRET, '15m')      │  ← access
+│     → jwt.sign({ sub }, JWT_SECRET, '7d')                    │  ← refresh
+│     → Set-Cookie: connex_access (HttpOnly, SameSite=Strict)  │
+│     → Set-Cookie: connex_refresh (HttpOnly, SameSite=Strict) │
+│     → response body: { user } — sin token en body            │
+│                                                               │
+│  2. Cada request subsecuente:                                 │
+│     → Navegador envía cookie connex_access automáticamente    │
+│     → auth.js: lee request.cookies.connex_access primero     │
+│     → fallback: Authorization: Bearer <token> (para tests)   │
+│     → jwt.verify(token, JWT_SECRET)                          │
+│     → inyecta request.user = { sub, email, role }            │
+│     → controller accede: request.user.sub (userId)           │
+│                                                               │
+│  3. Si connex_access expira (401 + code: TOKEN_EXPIRED):      │
+│     → api.js interceptor llama POST /api/auth/refresh        │
+│     → servidor verifica connex_refresh contra refreshTokenStore│
+│     → emite nuevo connex_access (15 min) via Set-Cookie      │
+│     → api.js reintenta el request original — transparente    │
+│                                                               │
+│  4. POST /api/auth/logout                                     │
+│     → servidor elimina refreshTokenStore.delete(userId)       │
+│     → Set-Cookie: connex_access="" Max-Age=0                 │
+│     → Set-Cookie: connex_refresh="" Max-Age=0                │
+└──────────────────────────────────────────────────────────────┘
 ```
+
+### refreshTokenStore
+
+Los refresh tokens se guardan en un `Map` en memoria del proceso (`refreshTokenStore` en `authController.js`). Esto es aceptable para MVP — los tokens se pierden si el servidor reinicia (los usuarios deben hacer login de nuevo). Para escalar, reemplazar con una tabla DB o Redis.
 
 ### Startup validation
 
@@ -68,15 +86,28 @@ Esto garantiza **fail-fast**: el servidor nunca corre sin JWT_SECRET.
 | Constante | Valor | Definido en |
 |-----------|-------|-------------|
 | `JWT_SECRET` | `process.env.JWT_SECRET` | Obligatorio en `.env` |
-| `TOKEN_EXPIRES` | `'7d'` | `authController.js` |
+| `ACCESS_TOKEN_EXPIRES` | `'15m'` | `authController.js` |
+| `REFRESH_TOKEN_EXPIRES` | `'7d'` | `authController.js` |
 | Algoritmo | HS256 (default de jsonwebtoken) | — |
+| Cookie access | `connex_access` — HttpOnly, SameSite=Strict | `authController.js → setAuthCookies()` |
+| Cookie refresh | `connex_refresh` — HttpOnly, SameSite=Strict | `authController.js → setAuthCookies()` |
+| Flag Secure | Solo en `NODE_ENV=production` | `authController.js → setAuthCookies()` |
 
-**JWT Payload:**
+**JWT Payload — access token (`connex_access`):**
 ```json
 {
   "sub": "user-uuid",
   "email": "usuario@ejemplo.com",
   "role": "admin",
+  "iat": 1717200000,
+  "exp": 1717200900
+}
+```
+
+**JWT Payload — refresh token (`connex_refresh`):**
+```json
+{
+  "sub": "user-uuid",
   "iat": 1717200000,
   "exp": 1717804800
 }
@@ -89,9 +120,15 @@ const userRole = request.user.role;
 const userEmail = request.user.email;
 ```
 
-### Deuda conocida:
-- No hay refresh token. El access token dura 7 días. Si es robado, es válido por 7 días.
-- Futura implementación: access token 15 min + refresh token 30 días en cookie httpOnly.
+### Respuesta de auth.js ante token expirado:
+```json
+{
+  "success": false,
+  "error": "Token expired",
+  "code": "TOKEN_EXPIRED"
+}
+```
+El campo `code: 'TOKEN_EXPIRED'` permite al interceptor de `api.js` distinguir un token expirado (renovable) de un token inválido (requiere login).
 
 ---
 
@@ -157,6 +194,7 @@ Implementado con `@fastify/rate-limit 9.x`. Configurado globalmente con `global:
 |----------|--------|---------|------|
 | POST /api/auth/login | 5 req/IP | 15 minutos | Previene brute-force de contraseñas |
 | POST /api/auth/register | 5 req/IP | 15 minutos | Previene creación masiva de cuentas |
+| POST /api/auth/refresh | 5 req/IP | 15 minutos | Previene brute-force de refresh tokens |
 
 Respuesta al superar el límite (HTTP 429):
 ```json
@@ -167,7 +205,7 @@ Respuesta al superar el límite (HTTP 429):
 }
 ```
 
-**Pendiente:** Aplicar rate limiting a todos los endpoints o al menos a los más sensibles.
+**Pendiente (SEC-15):** Aplicar rate limiting a todos los endpoints o al menos a los más sensibles.
 
 ---
 
@@ -283,25 +321,25 @@ Deuda de seguridad conocida, ordenada por impacto. Solo incluye ítems abiertos.
 
 | ID | Severidad | Descripción | Impacto | Acción requerida |
 |----|-----------|-------------|---------|-----------------|
-| SEC-01 | 🔴 Alto | JWT_SECRET y MSSQL_PASSWORD antiguos en historial de git | Cualquier persona con acceso al repo puede forjar tokens o conectarse a SQL Server | Rotar credenciales manualmente en `.env` local + git filter-branch o BFG |
-| SEC-05 | 🟠 Bajo-Medio | `accessToken` de WhatsApp no filtrado en el controller (solo en service) | Exposición parcial si el flujo de error salta el filtro del service | Agregar filtro explícito en `whatsappController.js` antes de devolver la config |
-| SEC-08 | 🟠 Bajo | Token JWT en localStorage (no en httpOnly cookie) | Vulnerable a XSS si se inyecta script malicioso | Migrar a cookie httpOnly con SameSite=Strict en versión futura (junto con refresh token) |
-| SEC-09 | 🟠 Bajo | Token no se valida por expiración al leerlo de localStorage | Usuario parece autenticado pero recibe 401 | Decodificar el JWT en el cliente y verificar `exp` al inicializar App.jsx |
-| SEC-10 | 🟠 Bajo | Stack traces en logs de producción revelan rutas internas | Info disclosure para atacantes | Configurar Fastify para no devolver stack traces en prod (`NODE_ENV=production`) |
 | SEC-11 | 🟠 Bajo | No hay HTTPS enforced en el backend | Tráfico HTTP en texto plano posible | Configurar en reverse proxy (nginx/caddy) |
 | SEC-12 | 🟠 Bajo | No hay Content Security Policy (CSP) headers | Posible XSS si se agrega contenido externo | Agregar @fastify/helmet |
 | SEC-13 | 🟠 Bajo | `trustServerCertificate: true` hardcodeado en sqlServer.js | En producción acepta certificados no verificados | Leer de env var: `MSSQL_TRUST_CERT=false` en producción |
-| SEC-14 | 🟠 Bajo | No hay refresh token — access token dura 7 días | Token robado válido 7 días completos | Implementar access token 15min + refresh token en httpOnly cookie |
-| SEC-15 | 🟠 Bajo | Rate limiting solo en auth endpoints | Otros endpoints sin protección anti-abuse | Agregar rate limiting global moderado |
+| SEC-15 | 🟠 Bajo | Rate limiting solo en endpoints de auth | Otros endpoints sin protección anti-abuse | Agregar rate limiting global moderado |
 
 **Resueltos (referencia histórica):**
-| ID | Descripción | Commit |
-|----|-------------|--------|
+| ID | Descripción | Fecha / Commit |
+|----|-------------|----------------|
+| ~~SEC-01~~ | JWT_SECRET y MSSQL_PASSWORD antiguos en historial de git | Rotados — `.env` nunca commiteado |
 | ~~SEC-02~~ | SQL injection en `initDb.js` — query no parametrizada para nombre de DB | `333fe5d` |
 | ~~SEC-03~~ | `FALLBACK_SECRET` hardcodeado en `auth.js` y `authController.js` | `a0c12bd` |
 | ~~SEC-04~~ | Passwords hardcodeados en `seed.js` | `323ea60` |
+| ~~SEC-05~~ | `accessToken` de WhatsApp no filtrado en el controller | CERRADO — `receiveWebhook` solo lee `appSecret` internamente; `accessToken` nunca llega a respuesta |
 | ~~SEC-06~~ | Sin verificación HMAC-SHA256 en webhook WhatsApp | Implementado con `crypto.timingSafeEqual` |
 | ~~SEC-07~~ | Sin validación de `secretToken` en webhook Telegram | Implementado con validación de header obligatorio |
+| ~~SEC-08~~ | Token JWT en localStorage — vulnerable a XSS | **RESUELTO 2026-06-01** — `authController.js` emite `connex_access` y `connex_refresh` como cookies HttpOnly SameSite=Strict. `api.js` usa `withCredentials: true`. JWT eliminado de `localStorage`. |
+| ~~SEC-09~~ | Token no se valida por expiración al leerlo de localStorage | CERRADO — `readStoredToken()` en `App.jsx` decodifica payload y compara `exp` con `Date.now()/1000` |
+| ~~SEC-10~~ | Stack traces en logs de producción revelan rutas internas | CERRADO — `errorHandler.js` devuelve mensaje genérico en `NODE_ENV=production` |
+| ~~SEC-14~~ | No hay refresh token — access token dura 7 días | **RESUELTO 2026-06-01** — `POST /api/auth/refresh` implementado. Access token 15 min; refresh token 7 días en cookie HttpOnly. `refreshTokenStore` en memoria con rotación en logout. Rate-limited a 5 req/IP/15min. |
 
 ---
 
@@ -335,7 +373,10 @@ Antes de hacer cualquier deploy a producción, verificar:
 - [ ] SQL Server no accesible desde internet (solo desde el backend)
 
 ### Auth
-- [ ] Rate limiting activo en /api/auth/login y /api/auth/register
+- [ ] Rate limiting activo en /api/auth/login, /api/auth/register y /api/auth/refresh
 - [ ] Mensajes de error de auth son genéricos
 - [ ] `appSecret` de WhatsApp configurado para verificación HMAC-SHA256
 - [ ] `secretToken` de Telegram configurado para validación de webhook
+- [ ] `NODE_ENV=production` definido — activa flag `Secure` en cookies (`connex_access`, `connex_refresh`)
+- [ ] HTTPS configurado — las cookies `SameSite=Strict` + `Secure` requieren HTTPS para funcionar en producción
+- [ ] `refreshTokenStore` — evaluar migración a Redis o tabla DB antes de escalar horizontalmente (el Map en memoria se pierde al reiniciar)

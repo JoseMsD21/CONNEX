@@ -1,10 +1,10 @@
 # CONNEX — API Reference
 
-> **Version:** 1.2  
-> **Last updated:** 2026-06-01 — Fase 2: agregado endpoint GET /api/channels/status. Actualizado flujo de webhook con cola in-process y retry con backoff.  
+> **Version:** 1.3  
+> **Last updated:** 2026-06-01 — SEC-08/SEC-14 resueltos: flujo de auth migrado a cookies HttpOnly. Agregados endpoints `POST /api/auth/refresh` y `POST /api/auth/logout`. Rate limiting extendido a `/refresh`. Auth middleware lee cookie `connex_access` primero, Bearer como fallback.  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
-> **Auth:** Bearer JWT en header `Authorization`
+> **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
 
 ---
 
@@ -59,13 +59,14 @@ Todas las respuestas siguen este envelope:
 ## Authentication
 
 **Prefijo:** `/api/auth`  
-**Rate limit:** 5 solicitudes por IP cada 15 minutos en `login` y `register`
+**Rate limit:** 5 solicitudes por IP cada 15 minutos en `login`, `register` y `refresh`
 
 ---
 
 ### POST /api/auth/register
 
-Registra un usuario nuevo. No requiere autenticación.
+Registra un usuario nuevo. No requiere autenticación.  
+**Side effects:** Establece cookies HttpOnly `connex_access` (15 min) y `connex_refresh` (7 días) en la respuesta.
 
 **Request:**
 ```json
@@ -81,7 +82,6 @@ Registra un usuario nuevo. No requiere autenticación.
 {
   "success": true,
   "data": {
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
     "user": {
       "id": "550e8400-e29b-41d4-a716-446655440000",
       "email": "usuario@ejemplo.com",
@@ -90,6 +90,12 @@ Registra un usuario nuevo. No requiere autenticación.
     }
   }
 }
+```
+
+**Set-Cookie (en headers de respuesta):**
+```
+connex_access=<access_token>; HttpOnly; SameSite=Strict; Path=/
+connex_refresh=<refresh_token>; HttpOnly; SameSite=Strict; Path=/
 ```
 
 **Errores:**
@@ -101,6 +107,7 @@ Registra un usuario nuevo. No requiere autenticación.
 ```bash
 curl -X POST http://localhost:4000/api/auth/register \
   -H "Content-Type: application/json" \
+  -c cookies.txt \
   -d '{"email":"nuevo@test.com","password":"pass123","name":"Test User"}'
 ```
 
@@ -108,7 +115,8 @@ curl -X POST http://localhost:4000/api/auth/register \
 
 ### POST /api/auth/login
 
-Inicia sesión. No requiere autenticación.
+Inicia sesión. No requiere autenticación.  
+**Side effects:** Establece cookies HttpOnly `connex_access` (15 min) y `connex_refresh` (7 días). El body de la respuesta ya **no** incluye el token — el cliente no necesita guardarlo.
 
 **Request:**
 ```json
@@ -123,7 +131,6 @@ Inicia sesión. No requiere autenticación.
 {
   "success": true,
   "data": {
-    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
     "user": {
       "id": "550e8400-e29b-41d4-a716-446655440000",
       "email": "usuario@ejemplo.com",
@@ -134,6 +141,14 @@ Inicia sesión. No requiere autenticación.
 }
 ```
 
+**Set-Cookie (en headers de respuesta):**
+```
+connex_access=<access_token>; HttpOnly; SameSite=Strict; Path=/
+connex_refresh=<refresh_token>; HttpOnly; SameSite=Strict; Path=/
+```
+
+> **Nota sobre Secure:** En `NODE_ENV=production`, ambas cookies incluyen la flag `Secure` (solo HTTPS). En desarrollo, la flag está ausente para permitir HTTP local.
+
 **Errores:**
 | Código | Mensaje |
 |--------|---------|
@@ -143,6 +158,7 @@ Inicia sesión. No requiere autenticación.
 ```bash
 curl -X POST http://localhost:4000/api/auth/login \
   -H "Content-Type: application/json" \
+  -c cookies.txt \
   -d '{"email":"admin@connex.io","password":"TU_PASSWORD"}'
 ```
 
@@ -181,6 +197,76 @@ curl -X POST http://localhost:4000/api/auth/change-password \
   -H "Authorization: Bearer TU_JWT" \
   -H "Content-Type: application/json" \
   -d '{"currentPassword":"actual123","newPassword":"nueva123"}'
+```
+
+---
+
+### POST /api/auth/refresh
+
+Rota el access token usando el refresh token guardado en cookie. No requiere JWT en header.  
+**Rate limit:** 5 solicitudes por IP cada 15 minutos.
+
+**Credencial:** Cookie `connex_refresh` enviada automáticamente por el navegador (o con `--cookie` en curl).
+
+**Request:** Sin body.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {}
+}
+```
+
+**Set-Cookie (en headers de respuesta):**
+```
+connex_access=<nuevo_access_token>; HttpOnly; SameSite=Strict; Path=/
+```
+
+> El refresh token **no** rota — solo se emite un nuevo access token. El refresh token sigue siendo el mismo hasta que el usuario hace logout.
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 401 | "Invalid refresh token" — cookie ausente, token expirado, o token no coincide con el almacenado en servidor |
+
+```bash
+# Requiere la cookie connex_refresh guardada en cookies.txt (obtenida al hacer login)
+curl -X POST http://localhost:4000/api/auth/refresh \
+  -b cookies.txt \
+  -c cookies.txt
+```
+
+> **Nota para el frontend:** El interceptor de `api.js` llama a este endpoint automáticamente cuando recibe un 401 con `code: 'TOKEN_EXPIRED'`. El desarrollador no necesita llamarlo manualmente.
+
+---
+
+### POST /api/auth/logout
+
+Cierra la sesión del usuario. Invalida el refresh token en el servidor y borra las cookies del cliente.  
+No requiere JWT — usa la cookie `connex_refresh` para identificar la sesión a invalidar.
+
+**Request:** Sin body.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {}
+}
+```
+
+**Set-Cookie (en headers de respuesta — expiran inmediatamente):**
+```
+connex_access=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0
+connex_refresh=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0
+```
+
+> Si el refresh token ya estaba expirado o era inválido, el endpoint igualmente responde 200 y limpia las cookies. No se expone información sobre el estado del token.
+
+```bash
+curl -X POST http://localhost:4000/api/auth/logout \
+  -b cookies.txt
 ```
 
 ---
@@ -1017,6 +1103,7 @@ socket.disconnect();
 |----------|--------|---------|
 | POST /api/auth/login | 5 solicitudes por IP | 15 minutos |
 | POST /api/auth/register | 5 solicitudes por IP | 15 minutos |
+| POST /api/auth/refresh | 5 solicitudes por IP | 15 minutos |
 | Todos los demás | Sin límite configurado actualmente | — |
 
 Respuesta al superar el límite:
@@ -1094,13 +1181,23 @@ Respuesta al superar el límite:
 
 ### User (JWT payload)
 
+El access token (`connex_access`) tiene vida de **15 minutos**. El refresh token (`connex_refresh`) dura **7 días**.
+
 ```typescript
+// Access token payload (connex_access)
 {
   sub: string;    // userId
   email: string;
   role: 'admin' | 'subadmin' | 'tester' | 'user';
   iat: number;    // issued at (unix timestamp)
-  exp: number;    // expiration (unix timestamp)
+  exp: number;    // expiration — 15 min después de iat
+}
+
+// Refresh token payload (connex_refresh)
+{
+  sub: string;    // userId — solo el sub, sin email ni role
+  iat: number;
+  exp: number;    // expiration — 7 días después de iat
 }
 ```
 

@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01 — SEC-SEED-01 resuelto: seed passwords desincronizadas (.env corregido, rehash ejecutado). 52/52 tests pasando. Sin bugs CRÍTICO o ALTO activos.
+> **Última actualización:** 2026-06-01 — SEC-08/SEC-14 RESUELTOS: cookies HttpOnly (`connex_access` 15 min + `connex_refresh` 7 días), endpoints `POST /api/auth/refresh` y `POST /api/auth/logout` operativos, rate limiting en `/refresh`. Sin bugs CRÍTICO o ALTO activos.
 
 ---
 
@@ -97,7 +97,7 @@ CONNEX/
 │   │   ├── useReportsStats.js    llama a /api/reports/stats
 │   │   └── useToast.jsx
 │   ├── services/
-│   │   ├── api.js                axios + interceptor JWT automático
+│   │   ├── api.js                axios + withCredentials + interceptor refresh silencioso (TOKEN_EXPIRED)
 │   │   ├── authService.js        login(), register(), changePassword()
 │   │   ├── chatService.js
 │   │   ├── contactsService.js
@@ -264,8 +264,10 @@ useEffect(() => {
 
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
-| POST | /api/auth/register | No | Registrar usuario |
-| POST | /api/auth/login | No | Login → JWT |
+| POST | /api/auth/register | No | Registrar usuario — emite cookies `connex_access` + `connex_refresh` |
+| POST | /api/auth/login | No | Login — emite cookies HttpOnly `connex_access` (15 min) + `connex_refresh` (7 días) |
+| POST | /api/auth/refresh | Cookie `connex_refresh` | Rota `connex_access` sin requerir password — rate limited 5/15min |
+| POST | /api/auth/logout | No (lee cookie) | Invalida `refreshTokenStore` y borra ambas cookies del cliente |
 | POST | /api/auth/change-password | JWT | Cambiar contraseña |
 | GET | /api/health | No | Estado del servidor |
 | GET | /api/chat/conversations | JWT | Listar conversaciones |
@@ -294,7 +296,7 @@ useEffect(() => {
 | PUT | /api/notifications/prefs | JWT | Guardar preferencias de notificación |
 | GET | /api/channels/status | JWT | Estado de canales: isConnected, lastMessageAt, lastError, queueDepth |
 
-**Rate limit auth:** 5 req/IP/15min en login y register.
+**Rate limit auth:** 5 req/IP/15min en `/login`, `/register` y `/refresh`.
 
 ---
 
@@ -347,8 +349,8 @@ Room naming: `conversation:{conversationId}`
 | ~~DEUDA~~ | ~~whatsappController~~ | ~~SEC-05~~ CERRADO — accessToken nunca llega a respuesta HTTP; receiveWebhook solo lee appSecret internamente |
 | ~~DEUDA~~ | ~~App.jsx~~ | ~~SEC-09~~ CERRADO — readStoredToken() valida expiración del JWT antes de marcar isAuthenticated=true |
 | ~~DEUDA~~ | ~~errorHandler.js~~ | ~~SEC-10~~ CERRADO — errores 5xx devuelven mensaje genérico en producción; detalles solo en logs del servidor |
-| DEUDA | authController | No hay refresh token — access token válido 7 días |
-| DEUDA | api.js | JWT en localStorage — vulnerable a XSS; migrar a HttpOnly cookie (SEC-08) |
+| ~~DEUDA~~ | ~~authController~~ | **SEC-14 RESUELTO** 2026-06-01 — `POST /api/auth/refresh` implementado; access token 15 min; refresh token 7 días en cookie HttpOnly |
+| ~~DEUDA~~ | ~~api.js~~ | **SEC-08 RESUELTO** 2026-06-01 — JWT ya no vive en localStorage; `withCredentials: true`; interceptor silencioso de refresh ante `TOKEN_EXPIRED` |
 | DEUDA | sqlServer.js | trustServerCertificate: true hardcodeado — cambiar en prod |
 
 > Sin bugs CRÍTICO o ALTO activos. Todos los bugs bloqueantes de Fase 1 y Fase 2 están RESUELTOS. Ver `docs/PENDING.md` para detalle completo.

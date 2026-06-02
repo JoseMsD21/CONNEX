@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 — Bug SEC-SEED-01 resuelto: contraseñas de seed desincronizadas con documentación. 52/52 tests pasando.
+> Última actualización: 2026-06-01 — SEC-08 y SEC-14 resueltos: cookies HttpOnly + refresh token implementados. Rate limiting extendido a `/refresh`. Endpoints `POST /api/auth/refresh` y `POST /api/auth/logout` documentados.
 > Fase actual: **Fase 2 — Canales** (completo) · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
 
 ---
@@ -47,7 +47,7 @@
 - [x] SQL Server: tablas con migraciones idempotentes (IF NOT EXISTS)
 - [x] Fallback in-memory en todos los services
 - [x] **GET /conversations y GET /conversations/:id protegidos con JWT**
-- [x] **Rate limiting en auth**: máximo 5 intentos por IP cada 15 minutos (`@fastify/rate-limit` 9.x)
+- [x] **Rate limiting en auth**: máximo 5 intentos por IP cada 15 minutos (`@fastify/rate-limit` 9.x) en `/login`, `/register` y `/refresh`
 - [x] **Cambio de contraseña**: endpoint `POST /api/auth/change-password` + UI en Settings → Seguridad
 - [x] **`.env.example` actualizado** con todas las variables del proyecto
 - [x] `agentService.js` refactorizado con tipos SQL correctos y fallback in-memory
@@ -380,8 +380,8 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 | Seguridad | ~~**SEC-05**~~ — **CERRADO** — `receiveWebhook` llama `getFullConfig()` solo para leer `appSecret` en verificación HMAC. `accessToken` nunca se serializa ni aparece en la respuesta HTTP. | N/A |
 | Seguridad | ~~**SEC-09**~~ — **CERRADO** — `readStoredToken()` en `App.jsx` decodifica el payload JWT y compara `exp` con `Date.now()/1000`; limpia `localStorage` proactivamente si el token expiró; el usuario no aparece autenticado con token vencido. | N/A |
 | Seguridad | ~~**SEC-10**~~ — **CERRADO** — `errorHandler.js` detecta `NODE_ENV === 'production'`; los errores 5xx devuelven `'Error interno del servidor'` al cliente; el mensaje real solo aparece en los logs del servidor. | N/A |
-| Seguridad | **SEC-08** — JWT en `localStorage` es vulnerable a XSS; migrar a cookies `HttpOnly` cuando se implemente refresh token | Robo de sesión si hay XSS |
-| Backend | No hay refresh token — access token dura 7 días | Riesgo si el token es robado |
+| ~~Seguridad~~ | ~~**SEC-08**~~ — **CERRADO** 2026-06-01 — `authController.js` emite cookies `HttpOnly SameSite=Strict`: `connex_access` (15 min) y `connex_refresh` (7 días). `auth.js` lee `request.cookies.connex_access` primero; Bearer como fallback. `api.js` usa `withCredentials: true`. JWT ya no se guarda en `localStorage`. | N/A |
+| ~~Backend~~ | ~~No hay refresh token — access token dura 7 días~~ — **CERRADO** 2026-06-01 — `POST /api/auth/refresh` implementado en `authController.js` (`exports.refresh`). Lee `connex_refresh` cookie, verifica contra `refreshTokenStore`, rota `connex_access`. Rate-limited a 5 req/IP/15min. Frontend intercepta `TOKEN_EXPIRED` y reintenta silenciosamente. | N/A |
 | ~~Frontend~~ | ~~`console.log` de debug en `socketService.js`~~ — **CERRADO** — 4 `console.log` eliminados de `socketService.js`; 19 `console.log` de bootstrap eliminados de `initDb.js` (resumen final convertido a `console.warn`). Código de aplicación en `src/` tiene cero `console.log`. | N/A |
 | DB | `trustServerCertificate: true` hardcodeado | Inseguro en producción |
 | DB | No hay migrations versionadas (solo IF NOT EXISTS) | Difícil rastrear cambios de esquema |
