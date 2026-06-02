@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-02 — BUG-WA-01/02/03 resueltos: flujo WhatsApp end-to-end operativo. `receiveWebhook` salta HMAC si `appSecret` vacío (testing mode). `whatsappService.js` frontend usa `response.data.config` correctamente. `docs/WHATSAPP_SETUP.md` creado. `npm test` 52/52.
+> **Última actualización:** 2026-06-02 — BUG-RT-01 resuelto: mensajes en tiempo real funcionales. `socketService.js` — métodos `on*` devuelven `off()` para cleanup; `activeConversationId` + re-join automático tras reconexión. `Inbox.jsx` — `useEffect` cleanup llama todos los `off*`. `npm test` 52/52.
 
 ---
 
@@ -356,6 +356,7 @@ Room naming: `conversation:{conversationId}`
 | ~~DEUDA~~ | ~~api.js~~ | **SEC-08 RESUELTO** 2026-06-01 — JWT ya no vive en localStorage; `withCredentials: true`; interceptor silencioso de refresh ante `TOKEN_EXPIRED` |
 | ~~CRÍTICO~~ | ~~`backend/src/index.js`~~ | ~~Bug A~~ **RESUELTO** 2026-06-02 — CORS `methods` incluye `'PATCH'`; el preflight del browser ya no bloquea `PATCH /api/chat/conversations/:id/assign`. |
 | ~~ALTO~~ | ~~`backend/src/controllers/authController.js`~~ | ~~Bug B~~ **RESUELTO** 2026-06-02 — `refresh()` hace lookup del usuario completo antes de firmar; `request.user.email` y `request.user.role` ya no quedan `undefined` tras el primer refresh. |
+| ~~ALTO~~ | ~~`frontend/src/services/socketService.js` + `Inbox.jsx`~~ | ~~BUG-RT-01~~ **RESUELTO** 2026-06-02 — `socketService.on*` acumulaba listeners sin cleanup; reconexión del socket perdía membresía de rooms. `on*` ahora devuelven `off()`; `activeConversationId` + re-join en evento `connect`; `Inbox.jsx` cleanup llama `off*`. |
 | DEUDA | sqlServer.js | trustServerCertificate: true hardcodeado — cambiar en prod |
 
 > Sin bugs CRÍTICO o ALTO activos. Todos los bugs bloqueantes de Fase 1 y Fase 2 están RESUELTOS. Ver `docs/PENDING.md` para detalle completo.
