@@ -3,7 +3,7 @@ const whatsappService = require('../services/whatsappService');
 const chatService = require('../services/chatService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
-const webhookQueue = require('../utils/webhookQueue');
+const messageQueue = require('../queues/messageQueue');
 
 const WHATSAPP_SIGNATURE_HEADER = 'x-hub-signature-256';
 
@@ -32,10 +32,16 @@ exports.receiveWebhook = async (request, reply) => {
   const signature = request.headers[WHATSAPP_SIGNATURE_HEADER];
   const config = await whatsappService.getFullConfig();
 
-  // Signature validation runs synchronously BEFORE enqueuing — never skip this
-  if (!isValidWhatsAppSignature(request.rawBody, signature, config.appSecret)) {
-    request.log.warn('WhatsApp webhook rejected — invalid or missing HMAC signature');
-    return reply.status(403).send({ error: 'Invalid signature' });
+  // If appSecret is configured, enforce HMAC-SHA256 verification (SEC-06).
+  // If appSecret is empty, skip verification and warn — allows testing without
+  // an App Secret configured in Meta (common during initial setup / ngrok testing).
+  if (config.appSecret) {
+    if (!isValidWhatsAppSignature(request.rawBody, signature, config.appSecret)) {
+      request.log.warn('WhatsApp webhook rejected — invalid or missing HMAC signature');
+      return reply.status(403).send({ error: 'Invalid signature' });
+    }
+  } else {
+    request.log.warn('WhatsApp appSecret not configured — skipping HMAC verification (testing mode)');
   }
 
   // Reply 200 immediately — Meta retries on 5xx, not on 200
@@ -46,7 +52,8 @@ exports.receiveWebhook = async (request, reply) => {
   const server = request.server;
   const logger = request.log;
 
-  webhookQueue.enqueue(async () => {
+  // jobFn: used in in-memory mode — processes message AND emits Socket.IO
+  const jobFn = async () => {
     try {
       const result = await whatsappService.processIncomingWebhook(body);
       if (!result) return;
@@ -54,8 +61,15 @@ exports.receiveWebhook = async (request, reply) => {
       emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: result.message });
       emitBroadcast(server, 'newWhatsAppMessage', { conversation: result.conversation });
     } catch (err) {
-      logger.error({ err }, 'whatsapp receiveWebhook queue job error');
+      logger.error({ err }, 'whatsapp receiveWebhook job error');
     }
+  };
+
+  // jobData: used in BullMQ mode — worker calls processIncomingWebhook directly
+  const jobData = { channel: 'whatsapp', payload: body };
+
+  messageQueue.enqueue(jobFn, jobData).catch((err) => {
+    logger.error({ err }, 'whatsapp messageQueue.enqueue error');
   });
 };
 

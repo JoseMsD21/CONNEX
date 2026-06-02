@@ -2,7 +2,7 @@ const telegramService = require('../services/telegramService');
 const chatService = require('../services/chatService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
-const webhookQueue = require('../utils/webhookQueue');
+const messageQueue = require('../queues/messageQueue');
 
 const TELEGRAM_SECRET_HEADER = 'x-telegram-bot-api-secret-token';
 
@@ -25,7 +25,8 @@ exports.receiveWebhook = async (request, reply) => {
   const server = request.server;
   const logger = request.log;
 
-  webhookQueue.enqueue(async () => {
+  // jobFn: used in in-memory mode — processes message AND emits Socket.IO
+  const jobFn = async () => {
     try {
       const result = await telegramService.processIncomingWebhook(body);
       if (!result) return;
@@ -33,8 +34,15 @@ exports.receiveWebhook = async (request, reply) => {
       emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: result.message });
       emitBroadcast(server, 'newTelegramMessage', { conversation: result.conversation });
     } catch (err) {
-      logger.error({ err }, 'telegram receiveWebhook queue job error');
+      logger.error({ err }, 'telegram receiveWebhook job error');
     }
+  };
+
+  // jobData: used in BullMQ mode — worker calls processIncomingWebhook directly
+  const jobData = { channel: 'telegram', payload: body };
+
+  messageQueue.enqueue(jobFn, jobData).catch((err) => {
+    logger.error({ err }, 'telegram messageQueue.enqueue error');
   });
 };
 
