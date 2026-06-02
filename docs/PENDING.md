@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 — Sprint Fase 2b completo. ChannelStatusPanel + channelsService.js implementados y conectados al Dashboard. Bug channelsService (response.data.channels → response.channels) corregido. DB-01 verificada completa: assignedToMember en initDb.js + chatService.js. contacts.test.js extendido a 12 casos incluyendo PUT actualizar (200, 404, 401). 40/40 tests pasando.
+> Última actualización: 2026-06-01 (limpieza código muerto) — `useConversations.js` eliminado (código muerto confirmado, cero imports). `AppError.js` no existe en disco (BUG-6 cerrado). `i18n.js` ACTIVO — importado por SettingsContext.jsx, no eliminar. Sin bugs CRÍTICO o ALTO activos. 40/40 tests pasando.
 > Fase actual: **Fase 2 — Canales** (completo — listo para Fase 3)
 
 ---
@@ -76,7 +76,7 @@
 - [ ] **`channelConfigBase.js`** — extraer lógica duplicada WhatsApp/Telegram a `backend/src/services/channelConfigBase.js` (~120 líneas ahorradas)
 - [ ] **`webhookHelper.js`** — extraer `emitSocketEvent()` duplicada a `backend/src/utils/webhookHelper.js`
 - [x] **`socketService.js` logs** — eliminados 4 `console.log` de debug (líneas 12, 16, 25, 29). Solo queda `console.error` para errores reales de socket.
-- [ ] **`useConversations.js`** — verificar si el hook se usa; si no, eliminar el archivo
+- [x] **`useConversations.js`** — ELIMINADO (2026-06-01) — cero imports en componentes ni tests; era código muerto con memory leak potencial (cleanup `cancelled` no implementado)
 
 ---
 
@@ -360,7 +360,7 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 | ~~Frontend~~ | ~~`console.log` de debug en `socketService.js`~~ — **CERRADO** — 4 `console.log` eliminados de `socketService.js`; 19 `console.log` de bootstrap eliminados de `initDb.js` (resumen final convertido a `console.warn`). Código de aplicación en `src/` tiene cero `console.log`. | N/A |
 | DB | `trustServerCertificate: true` hardcodeado | Inseguro en producción |
 | DB | No hay migrations versionadas (solo IF NOT EXISTS) | Difícil rastrear cambios de esquema |
-| DB | **DB-01** — `conversations.assignedTo` apunta a `dbo.agents` (tabla legacy). `assignedToMember` (sin FK) es la columna destino que apuntará a `dbo.tenant_members`. Migrar `chatService.js` y `chatController.js` para usar `assignedToMember` en Fase 2. | El campo de asignación no refleja usuarios reales hasta completar la migración de código |
+| ~~DB~~ | ~~**DB-01**~~ — **CERRADO** — `assignedToMember NVARCHAR(50) NULL` añadida a `conversations` en `initDb.js` (`migrateConversationsAssignedMember`). `chatService.js` actualizado para leer y escribir `assignedToMember`. `assignedTo` (FK→agents) se mantiene por compatibilidad retroactiva. | N/A |
 | General | No hay CI/CD configurado | Deploy manual propenso a errores |
 
 ---

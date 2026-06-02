@@ -1,7 +1,7 @@
 # CONNEX — Database Reference
 
-> **Version:** 1.1  
-> **Last updated:** 2026-06-01 — notification_prefs movida de Planned a tabla activa (verificado en initDb.js). whatsapp_channels appSecret documentado.  
+> **Version:** 1.2  
+> **Last updated:** 2026-06-01 — Columnas lastMessageAt y lastError añadidas a whatsapp_channels y telegram_channels (Fase 2 — migrateChannelStatusColumns en initDb.js). Bug Contacts.jsx marcado como RESUELTO en AGENTS_QUICK_REF. DB-01 marcado como RESUELTO en PENDING.md.  
 > **Engine:** SQL Server (mssql 9.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
@@ -169,6 +169,8 @@ Cada service tiene su propio array de fallback. Los datos son transitorios (se p
 │ verifyToken         │     │ webhookUrl            │
 │ appSecret           │     │ secretToken           │
 │ isConnected         │     │ isConnected           │
+│ lastMessageAt       │     │ lastMessageAt         │
+│ lastError           │     │ lastError             │
 └─────────────────────┘     └──────────────────────┘
 
 ┌──────────────────────────────────────┐
@@ -338,6 +340,8 @@ Configuración del canal WhatsApp Business Cloud API por tenant.
 | verifyToken | NVARCHAR(200) | NULL | — | Token de verificación del webhook |
 | appSecret | NVARCHAR(200) | NULL | — | ⚠️ App Secret para HMAC-SHA256 (SEC-06) — **NUNCA devolver en GET** |
 | isConnected | BIT | — | `0` | Estado de la conexión |
+| lastMessageAt | DATETIME2 | NULL | — | Timestamp del último webhook recibido con éxito — actualizado en `processIncomingWebhook` |
+| lastError | NVARCHAR(500) | NULL | — | Mensaje del último error de envío tras agotar reintentos |
 | createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
 | updatedAt | DATETIME2 | — | SYSUTCDATETIME() | Última actualización |
 
@@ -356,6 +360,8 @@ Configuración del bot de Telegram por tenant.
 | webhookUrl | NVARCHAR(500) | NULL | — | URL donde Telegram envía updates |
 | secretToken | NVARCHAR(200) | NULL | — | Token validado en header `x-telegram-bot-api-secret-token` |
 | isConnected | BIT | — | `0` | Estado de la conexión |
+| lastMessageAt | DATETIME2 | NULL | — | Timestamp del último webhook recibido con éxito — actualizado en `processIncomingWebhook` |
+| lastError | NVARCHAR(500) | NULL | — | Mensaje del último error de envío tras agotar reintentos |
 | createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
 | updatedAt | DATETIME2 | — | SYSUTCDATETIME() | Última actualización |
 
@@ -492,9 +498,10 @@ IF NOT EXISTS (SELECT * FROM sys.columns
 8. `telegram_channels`
 9. Migración de `appSecret` en whatsapp_channels
 10. Migración de `tenantId` en canales
-11. `contacts` + migraciones de canales + migraciones CRM
-12. `notification_prefs`
-13. `conversation_audit` + índice IX_ConvAudit_Conversation
+11. Migración de `lastMessageAt` + `lastError` en ambos canales (Fase 2 — `migrateChannelStatusColumns`)
+12. `contacts` + migraciones de canales + migraciones CRM
+13. `notification_prefs`
+14. `conversation_audit` + índice IX_ConvAudit_Conversation
 
 > **Regla:** Si agregas una tabla nueva, agrégala también al `initDb.js` y llámala en la función `initDb()` en el orden correcto.
 

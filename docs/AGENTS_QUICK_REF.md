@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01 — Fase 2b completo: ChannelStatusPanel + channelsService.js (bug response.channels corregido), DB-01 verificada, contacts.test.js extendido a 12 casos (PUT añadido). 40/40 tests pasando.
+> **Última actualización:** 2026-06-01 — Limpieza de código muerto: `useConversations.js` ELIMINADO (cero imports, memory leak potencial). `AppError.js` no existía en disco. `i18n.js` ACTIVO (importado por SettingsContext.jsx). Sin bugs CRÍTICO o ALTO activos.
 
 ---
 
@@ -95,7 +95,6 @@ CONNEX/
 │   │   ├── EmptyStateWithCTA.jsx componente reutilizable de estado vacío
 │   │   └── pages/                páginas públicas del landing
 │   ├── hooks/
-│   │   ├── useConversations.js
 │   │   ├── useReportsStats.js    llama a /api/reports/stats
 │   │   └── useToast.jsx
 │   ├── services/
@@ -307,7 +306,7 @@ useEffect(() => {
 | users | id, username, email, passwordHash, role | roles: admin/subadmin/tester/user |
 | agents | id, name, email, status | status: available/busy/offline |
 | tenant_members | id, tenantId↑, userId↑, role, permissions | UNIQUE(tenantId,userId) |
-| conversations | id, name, channel, status, assignedTo↑, assignedToMember, tenantId, priority | assignedTo=legacy(agents); assignedToMember=futuro(tenant_members) — ver DB-01 |
+| conversations | id, name, channel, status, assignedTo↑, assignedToMember, tenantId, priority | assignedTo=legacy(agents); assignedToMember=activo(tenant_members) — DB-01 RESUELTO |
 | messages | id, conversationId↑, senderId, content, messageType, deliveryStatus, metadata, tenantId | messageType: text/image/file/audio/video |
 | whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret, lastMessageAt, lastError | accessToken NUNCA en GET |
 | telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken, lastMessageAt, lastError | botToken NUNCA en GET |
@@ -339,7 +338,7 @@ Room naming: `conversation:{conversationId}`
 
 | Severidad | Componente | Descripción |
 |-----------|-----------|-------------|
-| MEDIO | `frontend/src/components/Contacts.jsx` | UI sin validación end-to-end — contactsService existe pero el flujo completo no ha sido probado en integración |
+| ~~MEDIO~~ | ~~`frontend/src/components/Contacts.jsx`~~ | **RESUELTO** — `NewContactForm` completo con validación frontend (`name` requerido), submit handler con `setSaving`, estado de error en UI, y `contactsService.createContact` conectado al backend. Flujo probado en `contacts.test.js` (12 casos). |
 | ~~DEUDA~~ | ~~.env / git history~~ | ~~SEC-01~~ CERRADO — JWT_SECRET y MSSQL_PASSWORD rotados; backend/.env nunca commiteado; .gitignore verificado |
 | ~~DEUDA~~ | ~~whatsappController~~ | ~~SEC-05~~ CERRADO — accessToken nunca llega a respuesta HTTP; receiveWebhook solo lee appSecret internamente |
 | ~~DEUDA~~ | ~~App.jsx~~ | ~~SEC-09~~ CERRADO — readStoredToken() valida expiración del JWT antes de marcar isAuthenticated=true |
@@ -348,7 +347,7 @@ Room naming: `conversation:{conversationId}`
 | DEUDA | api.js | JWT en localStorage — vulnerable a XSS; migrar a HttpOnly cookie (SEC-08) |
 | DEUDA | sqlServer.js | trustServerCertificate: true hardcodeado — cambiar en prod |
 
-> Todos los bugs listados en versiones anteriores como CRITICO/ALTO están RESUELTOS. Ver `docs/PENDING.md` para detalle completo.
+> Sin bugs CRÍTICO o ALTO activos. Todos los bugs bloqueantes de Fase 1 y Fase 2 están RESUELTOS. Ver `docs/PENDING.md` para detalle completo.
 
 ---
 

@@ -15,9 +15,18 @@ fastify.register(require('@fastify/cors'), {
   credentials: true,
 });
 
-// Rate limiting — global: false means limits only apply to routes that set config.rateLimit
+// Rate limiting — global: false means limits only apply to routes that set config.rateLimit.
+// errorResponseBuilder returns an Error with statusCode 429 so the centralized
+// errorHandler can render the project-standard { success, message } shape.
+const AUTH_RATE_LIMIT_MESSAGE = 'Demasiados intentos. Intenta de nuevo en 15 minutos.';
+
 fastify.register(require('@fastify/rate-limit'), {
   global: false,
+  errorResponseBuilder: (_req, _ctx) => {
+    const err = new Error(AUTH_RATE_LIMIT_MESSAGE);
+    err.statusCode = 429;
+    return err;
+  },
 });
 
 // Routes

@@ -4,13 +4,25 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 // stack traces to potential attackers (SEC-10).
 const GENERIC_SERVER_ERROR = 'Error interno del servidor';
 
+const HTTP_STATUS_TOO_MANY_REQUESTS = 429;
+
+// Builds the response body for rate-limit errors (HTTP 429).
+// Uses { success, message } instead of { success, error } to match
+// the project security spec: generic, user-friendly, no internal detail.
+const buildRateLimitResponse = (reply, errorMessage) => {
+  reply.status(HTTP_STATUS_TOO_MANY_REQUESTS).send({
+    success: false,
+    message: errorMessage,
+    timestamp: new Date().toISOString(),
+  });
+};
+
 // Centralized error handler — registered with fastify.setErrorHandler().
 // In production: 5xx errors always return a generic message; the real error
 // is logged server-side only. 4xx errors from AppError/validation are safe
 // to forward because they were crafted explicitly by our own code.
 const errorHandler = async (error, request, reply) => {
   const statusCode = error.statusCode || 500;
-  const isServerError = statusCode >= 500;
 
   // Always log the full error server-side — never suppress operational errors.
   console.error(`[${new Date().toISOString()}] Error:`, {
@@ -20,8 +32,14 @@ const errorHandler = async (error, request, reply) => {
     ...(IS_PRODUCTION ? {} : { stack: error.stack }),
   });
 
+  // Rate-limit errors use { message } shape per security spec — no internal detail exposed.
+  if (statusCode === HTTP_STATUS_TOO_MANY_REQUESTS) {
+    return buildRateLimitResponse(reply, error.message);
+  }
+
   // In production, 5xx responses use a generic message so internal paths and
   // module names are never visible to the client.
+  const isServerError = statusCode >= 500;
   const clientMessage = IS_PRODUCTION && isServerError
     ? GENERIC_SERVER_ERROR
     : (error.message || GENERIC_SERVER_ERROR);
