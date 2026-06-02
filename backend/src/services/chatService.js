@@ -216,6 +216,37 @@ module.exports = {
     return null;
   },
 
+  // Assigns a conversation to a tenant member (assignedToMember column — DB-01 canonical field).
+  // Unlike assignConversationToAgent, this method does not validate against the legacy agents table,
+  // allowing memberId to reference dbo.tenant_members directly without a foreign key constraint.
+  assignConversationToMember: async (conversationId, memberId) => {
+    const conv = await module.exports.getConversationById(conversationId);
+    if (!conv) return null;
+
+    const assignedAt = new Date().toISOString();
+
+    if (db.isConfigured) {
+      try {
+        const pool = await db.connect();
+        await pool.request()
+          .input('conversationId', db.mssql.NVarChar(50), conversationId)
+          .input('memberId', db.mssql.NVarChar(50), memberId)
+          .query('UPDATE dbo.conversations SET assignedToMember = @memberId WHERE id = @conversationId');
+        return { ...conv, assignedToMember: memberId, assignedAt };
+      } catch (err) {
+        console.warn('DB assignConversationToMember failed, falling back to memory:', err.message || err);
+      }
+    }
+
+    const convInMemory = conversations.find(c => c.id === conversationId);
+    if (convInMemory) {
+      convInMemory.assignedToMember = memberId;
+      convInMemory.assignedAt = assignedAt;
+      return convInMemory;
+    }
+    return null;
+  },
+
   updateConversationStatus: async (conversationId, status) => {
     if (db.isConfigured) {
       try {

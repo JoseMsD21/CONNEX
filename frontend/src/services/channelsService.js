@@ -1,10 +1,11 @@
 import apiClient from './api';
 
-// apiClient interceptor returns response.data, so response = { success, data }
-// The channels endpoint wraps its payload under data.channels
+// apiClient interceptor returns response.data directly (axios response body).
+// sendSuccess spreads the payload so the response is { success, channels, timestamp }.
+// There is no nested .data wrapper — channels is at the top level.
 const getChannelsStatus = async () => {
   const response = await apiClient.get('/channels/status');
-  return response.data.channels;
+  return response.channels;
 };
 
 export const channelsService = { getChannelsStatus };

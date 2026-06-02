@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 — Sprint Fase 2 completo (commit `3a113e5`). Bloques A-F implementados y verificados: webhookHelper, channelBase, webhookQueue, retryWithBackoff, GET /api/channels/status, migraciones DB, ngrok-setup, channels.test.js. 37/37 tests pasando. Criterios de "done" de Fase 2 cumplidos. Pendiente: frontend del panel de estado (Fase 2b).
-> Fase actual: **Fase 2 — Canales** (backend completo — pendiente UI panel de estado)
+> Última actualización: 2026-06-01 — Sprint Fase 2b completo. ChannelStatusPanel + channelsService.js implementados y conectados al Dashboard. Bug channelsService (response.data.channels → response.channels) corregido. DB-01 verificada completa: assignedToMember en initDb.js + chatService.js. contacts.test.js extendido a 12 casos incluyendo PUT actualizar (200, 404, 401). 40/40 tests pasando.
+> Fase actual: **Fase 2 — Canales** (completo — listo para Fase 3)
 
 ---
 
@@ -21,6 +21,7 @@
 | ~~BAJO~~ | `frontend/src/services/reportsService.js:5` | `apiClient.get()` devolvía objeto axios completo — no desenvuelve `data.data` | **RESUELTO** — `return res.data.data` verificado en archivo actual |
 | ~~MEDIO~~ | `backend/src/middleware/auth.js:32` | `catch` sin `return` explícito | **RESUELTO** — `return` presente en línea 34 del archivo actual |
 | ~~MEDIO~~ | `frontend/src/components/Contacts.jsx` | UI sin backend real verificado en pruebas de integración | **RESUELTO** — `contactsService.js` corregido: `getContacts` devuelve `response.data`, `createContact/getContactById/updateContact` devuelven `response.data.contact`; campos de formulario coinciden con lo que espera el backend |
+| ~~MEDIO~~ | `frontend/src/services/channelsService.js:7` | `response.data.channels` — el interceptor ya aplana a `response.data`, la ruta correcta es `response.channels` | **RESUELTO** — corregido a `response.channels` |
 
 ---
 
@@ -74,7 +75,7 @@
 
 - [ ] **`channelConfigBase.js`** — extraer lógica duplicada WhatsApp/Telegram a `backend/src/services/channelConfigBase.js` (~120 líneas ahorradas)
 - [ ] **`webhookHelper.js`** — extraer `emitSocketEvent()` duplicada a `backend/src/utils/webhookHelper.js`
-- [ ] **`socketService.js` logs** — reemplazar `console.log` con `if (import.meta.env.DEV) console.log(...)` (líneas 12, 16, 25, 29)
+- [x] **`socketService.js` logs** — eliminados 4 `console.log` de debug (líneas 12, 16, 25, 29). Solo queda `console.error` para errores reales de socket.
 - [ ] **`useConversations.js`** — verificar si el hook se usa; si no, eliminar el archivo
 
 ---
@@ -297,8 +298,12 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 - [x] Error de envio a Meta: el sistema reintenta 3 veces con backoff antes de fallar
 - [x] `emitSocketEvent` no esta duplicada — existe solo en `webhookHelper.js` (como `emitToRoom`/`emitBroadcast`)
 - [x] `findOrCreateConversationByPhone/Chat` no esta duplicada — existe solo en `channelBase.js`
-- [x] `npm test` pasa todas las suites incluyendo `channels.test.js` — 37/37
+- [x] `npm test` pasa todas las suites incluyendo `channels.test.js` — 40/40
 - [x] El backend levanta con `npm run dev` sin Redis, sin ngrok, sin ninguna dependencia nueva obligatoria
+- [x] `ChannelStatusPanel` en Dashboard: badge conexión, tiempo relativo, error truncado, queueDepth, polling 30s, fallback "desconocido" si API falla
+- [x] `channelsService.js` frontend: `getChannelsStatus()` llama `GET /api/channels/status` con JWT automático vía interceptor
+- [x] DB-01 verificada completa: `assignedToMember` en `initDb.js` (migración idempotente) + `chatService.js` (SELECT, UPDATE, memoria)
+- [x] `contacts.test.js` extendido a 12 casos: PUT 200, PUT 404, PUT 401 añadidos
 
 ---
 
@@ -352,7 +357,7 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 | Seguridad | ~~**SEC-10**~~ — **CERRADO** — `errorHandler.js` detecta `NODE_ENV === 'production'`; los errores 5xx devuelven `'Error interno del servidor'` al cliente; el mensaje real solo aparece en los logs del servidor. | N/A |
 | Seguridad | **SEC-08** — JWT en `localStorage` es vulnerable a XSS; migrar a cookies `HttpOnly` cuando se implemente refresh token | Robo de sesión si hay XSS |
 | Backend | No hay refresh token — access token dura 7 días | Riesgo si el token es robado |
-| Frontend | `console.log` de debug en `socketService.js` — debe condicionarse o eliminarse en producción | Posible exposición de datos |
+| ~~Frontend~~ | ~~`console.log` de debug en `socketService.js`~~ — **CERRADO** — 4 `console.log` eliminados de `socketService.js`; 19 `console.log` de bootstrap eliminados de `initDb.js` (resumen final convertido a `console.warn`). Código de aplicación en `src/` tiene cero `console.log`. | N/A |
 | DB | `trustServerCertificate: true` hardcodeado | Inseguro en producción |
 | DB | No hay migrations versionadas (solo IF NOT EXISTS) | Difícil rastrear cambios de esquema |
 | DB | **DB-01** — `conversations.assignedTo` apunta a `dbo.agents` (tabla legacy). `assignedToMember` (sin FK) es la columna destino que apuntará a `dbo.tenant_members`. Migrar `chatService.js` y `chatController.js` para usar `assignedToMember` en Fase 2. | El campo de asignación no refleja usuarios reales hasta completar la migración de código |

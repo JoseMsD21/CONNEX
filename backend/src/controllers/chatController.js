@@ -99,3 +99,32 @@ exports.assignConversation = async (request, reply) => {
     sendError(reply, 'Error assigning conversation', 500);
   }
 };
+
+// PATCH /api/chat/conversations/:id/assign
+// Assigns a conversation to a tenant member via assignedToMember (canonical — DB-01).
+// Uses memberId (not agentId) to decouple from the legacy dbo.agents table.
+exports.assignConversationToMember = async (request, reply) => {
+  try {
+    const { id } = request.params;
+    const { memberId } = request.body || {};
+
+    if (!memberId) return sendError(reply, 'memberId is required', 400);
+
+    const result = await chatService.assignConversationToMember(id, memberId);
+    if (!result) return sendError(reply, 'Conversation not found', 404);
+
+    // Broadcast assignment so Inbox updates in real time without a full page reload
+    try {
+      if (request.server?.io) {
+        request.server.io.emit('conversationAssigned', { conversationId: id, memberId });
+      }
+    } catch (socketErr) {
+      request.log.warn({ err: socketErr.message }, 'Socket emit warning on assign');
+    }
+
+    return sendSuccess(reply, { conversation: result });
+  } catch (error) {
+    request.log.error({ err: error }, 'assignConversationToMember error');
+    return sendError(reply, error.message, 500);
+  }
+};

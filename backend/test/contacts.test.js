@@ -133,3 +133,43 @@ test('GET /api/contacts/:id → 404 con id inexistente', async () => {
   });
   assert.equal(res.statusCode, 404);
 });
+
+// ─── PUT contact ──────────────────────────────────────────────────────────────
+
+test('PUT /api/contacts/:id → 200 actualiza el contacto creado', async () => {
+  assert.ok(createdContactId, 'requiere contacto creado previamente');
+  const res = await app.inject({
+    method:  'PUT',
+    url:     `/api/contacts/${createdContactId}`,
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: {
+      name:    'Carlos Ramírez Actualizado',
+      email:   'carlos.nuevo@empresa.co',
+      phone:   '+57 310 999 0000',
+      company: 'Empresa Actualizada',
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.ok(body.contact,                              'debe retornar contact');
+  assert.equal(body.contact.name, 'Carlos Ramírez Actualizado');
+});
+
+test('PUT /api/contacts/:id → 404 con id inexistente', async () => {
+  const res = await app.inject({
+    method:  'PUT',
+    url:     '/api/contacts/id-inexistente-para-update',
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: { name: 'Nadie' },
+  });
+  assert.equal(res.statusCode, 404);
+});
+
+test('PUT /api/contacts/:id → 401 sin JWT', async () => {
+  const res = await app.inject({
+    method:  'PUT',
+    url:     '/api/contacts/cualquier-id',
+    payload: { name: 'Sin auth' },
+  });
+  assert.equal(res.statusCode, 401);
+});

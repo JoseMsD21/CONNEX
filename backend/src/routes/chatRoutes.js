@@ -7,4 +7,6 @@ module.exports = async function routes(fastify, options) {
   fastify.post('/conversations', { preHandler: auth, schema: { body: { type: 'object' } } }, chatController.createConversation);
   fastify.post('/conversations/:id/messages', { preHandler: auth, schema: { body: { type: 'object' } } }, chatController.postMessage);
   fastify.post('/conversations/:conversationId/assign-agent', { preHandler: auth, schema: { body: { type: 'object' } } }, chatController.assignConversation);
+  // PATCH uses memberId (tenant_members) — replaces the legacy POST assign-agent that used agentId (agents table)
+  fastify.patch('/conversations/:id/assign', { preHandler: auth, schema: { body: { type: 'object' } } }, chatController.assignConversationToMember);
 };

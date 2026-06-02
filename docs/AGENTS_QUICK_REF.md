@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01 — Fase 2 sprint completo: webhookQueue (cola in-process), channelBase (helpers compartidos), retryWithBackoff (backoff exponencial), GET /api/channels/status, ngrok-setup.js. 37/37 tests pasando.
+> **Última actualización:** 2026-06-01 — Fase 2b completo: ChannelStatusPanel + channelsService.js (bug response.channels corregido), DB-01 verificada, contacts.test.js extendido a 12 casos (PUT añadido). 40/40 tests pasando.
 
 ---
 
@@ -372,7 +372,7 @@ Room naming: `conversation:{conversationId}`
 | Reports backend GET /api/reports/stats | Completo (SQL + fallback) |
 | Reports frontend conectado | Completo (useReportsStats + res.data.data correcto) |
 | Notifications backend GET/PUT /api/notifications/prefs | Completo (tabla + routes + controller + service) |
-| Tests de integración (auth + chat + contacts + channels) | Completo — 37 casos con Node test runner nativo |
+| Tests de integración (auth + chat + contacts + channels) | Completo — 40 casos con Node test runner nativo |
 | 4 bugs críticos del roadmap (App.jsx, Login.jsx, Inbox.jsx, useConversations.js) | Todos RESUELTOS |
 | webhookHelper.js — emitToRoom/emitBroadcast compartidos | Completo — Fase 2 |
 | channelBase.js — findOrCreateConversationByParticipant + retryWithBackoff | Completo — Fase 2 |
