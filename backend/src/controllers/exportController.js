@@ -1,5 +1,8 @@
 const chatService = require('../services/chatService');
 
+// UTF-8 BOM: required for Excel to correctly detect the encoding on file open
+const UTF8_BOM = '﻿';
+
 // Escapes a single CSV field value: wraps in quotes if it contains
 // commas, quotes, or newlines; doubles any internal double-quotes.
 const escapeCsvField = (value) => {
@@ -13,18 +16,21 @@ const escapeCsvField = (value) => {
 
 const rowToCsv = (fields) => fields.map(escapeCsvField).join(',');
 
+// Column order matches the spec: id, channel, status, participantName, participantId,
+// assignedAgentName, messageCount, createdAt, updatedAt, lastMessage
 const CSV_HEADERS = [
-  'id', 'channel', 'participantName', 'participantId',
-  'status', 'assignedTo', 'createdAt', 'updatedAt', 'lastMessage',
+  'id', 'channel', 'status', 'participantName', 'participantId',
+  'assignedAgentName', 'messageCount', 'createdAt', 'updatedAt', 'lastMessage',
 ];
 
 const buildCsvRow = (conv) => rowToCsv([
   conv.id,
   conv.channel,
+  conv.status,
   conv.name,
   conv.participantId,
-  conv.status,
   conv.assignedToMember || '',
+  typeof conv.messageCount === 'number' ? conv.messageCount : '',
   conv.createdAt,
   conv.updatedAt || conv.createdAt,
   conv.lastMessage,
@@ -35,11 +41,13 @@ exports.exportConversationsCsv = async (request, reply) => {
     const { from, to, channel, status } = request.query || {};
     const rows = await chatService.fetchConversationsForExport({ from, to, channel, status });
 
+    // Filename in Spanish with today's date — matches the spec (conversaciones-YYYY-MM-DD.csv)
     const dateTag = new Date().toISOString().slice(0, 10);
-    const filename = `conversations-${dateTag}.csv`;
+    const filename = `conversaciones-${dateTag}.csv`;
 
     const csvLines = [CSV_HEADERS.join(','), ...rows.map(buildCsvRow)];
-    const csvBody  = csvLines.join('\r\n');
+    // BOM prepended so Excel opens the file with correct UTF-8 encoding
+    const csvBody = UTF8_BOM + csvLines.join('\r\n');
 
     reply
       .header('Content-Type', 'text/csv; charset=utf-8')
