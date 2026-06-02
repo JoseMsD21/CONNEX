@@ -9,11 +9,9 @@ export const socketService = {
   // Initialize socket connection
   connect: () => {
     if (socket && socket.connected) {
-      console.log('Socket already connected');
       return socket;
     }
 
-    console.log('Connecting to Socket.IO at', SOCKET_URL);
     socket = io(SOCKET_URL, {
       reconnection: true,
       reconnectionDelay: 1000,
@@ -22,11 +20,11 @@ export const socketService = {
     });
 
     socket.on('connect', () => {
-      console.log('✓ Socket connected:', socket.id);
+      // Connection confirmed — no logging needed in production
     });
 
     socket.on('disconnect', () => {
-      console.log('✗ Socket disconnected');
+      // Disconnect handled by reconnection config above
     });
 
     socket.on('error', (err) => {

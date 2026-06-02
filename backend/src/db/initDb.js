@@ -21,9 +21,6 @@ async function createDatabaseIfNotExists() {
       // Safe here because dbName is validated against DB_NAME_PATTERN above,
       // and wrapped in square brackets to escape any edge-case characters.
       await masterPool.request().query(`CREATE DATABASE [${dbName}]`);
-      console.log(`✓ Database ${dbName} created`);
-    } else {
-      console.log(`✓ Database ${dbName} already exists`);
     }
     await masterPool.close();
   } catch (err) {
@@ -49,12 +46,10 @@ async function createTenantsTable(pool) {
       )
     END
   `);
-  console.log('✓ Table [tenants] ready');
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM dbo.tenants WHERE id = 'default')
       INSERT INTO dbo.tenants (id, name, slug) VALUES ('default', 'Default Tenant', 'default')
   `);
-  console.log('✓ Default tenant ready');
 }
 
 async function createUsersTable(pool) {
@@ -73,7 +68,6 @@ async function createUsersTable(pool) {
       )
     END
   `);
-  console.log('✓ Table [users] ready');
 }
 
 async function migrateUsersTable(pool) {
@@ -93,7 +87,6 @@ async function migrateUsersTable(pool) {
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'isActive')
       ALTER TABLE dbo.users ADD isActive BIT DEFAULT 1
   `);
-  console.log('✓ Table [users] columns ready');
 }
 
 async function createAgentsTable(pool) {
@@ -109,7 +102,6 @@ async function createAgentsTable(pool) {
       )
     END
   `);
-  console.log('✓ Table [agents] ready');
 }
 
 async function createTenantMembersTable(pool) {
@@ -131,7 +123,6 @@ async function createTenantMembersTable(pool) {
       )
     END
   `);
-  console.log('✓ Table [tenant_members] ready');
 }
 
 async function createConversationsTable(pool) {
@@ -151,7 +142,6 @@ async function createConversationsTable(pool) {
       )
     END
   `);
-  console.log('✓ Table [conversations] ready');
 }
 
 async function createMessagesTable(pool) {
@@ -168,7 +158,6 @@ async function createMessagesTable(pool) {
       )
     END
   `);
-  console.log('✓ Table [messages] ready');
 }
 
 async function migrateConversationsCore(pool) {
@@ -188,7 +177,6 @@ async function migrateConversationsCore(pool) {
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'updatedAt')
       ALTER TABLE dbo.conversations ADD updatedAt DATETIME2 DEFAULT SYSUTCDATETIME()
   `);
-  console.log('✓ Table [conversations] core columns ready');
 }
 
 async function migrateConversationsAudit(pool) {
@@ -212,7 +200,6 @@ async function migrateConversationsAudit(pool) {
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'IX_Conversations_Tenant')
       CREATE INDEX IX_Conversations_Tenant ON dbo.conversations(tenantId, status, createdAt)
   `);
-  console.log('✓ Table [conversations] audit columns & index ready');
 }
 
 async function migrateMessagesCore(pool) {
@@ -228,7 +215,6 @@ async function migrateMessagesCore(pool) {
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'deliveryStatus')
       ALTER TABLE dbo.messages ADD deliveryStatus NVARCHAR(20) DEFAULT 'sent'
   `);
-  console.log('✓ Table [messages] core columns ready');
 }
 
 async function migrateMessagesMedia(pool) {
@@ -248,7 +234,6 @@ async function migrateMessagesMedia(pool) {
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'IX_Messages_Tenant')
       CREATE INDEX IX_Messages_Tenant ON dbo.messages(tenantId, conversationId, createdAt)
   `);
-  console.log('✓ Table [messages] media columns & index ready');
 }
 
 async function createWhatsAppChannelsTable(pool) {
@@ -268,7 +253,6 @@ async function createWhatsAppChannelsTable(pool) {
       )
     END
   `);
-  console.log('✓ Table [whatsapp_channels] ready');
 }
 
 async function createTelegramChannelsTable(pool) {
@@ -288,7 +272,6 @@ async function createTelegramChannelsTable(pool) {
       )
     END
   `);
-  console.log('✓ Table [telegram_channels] ready');
 }
 
 async function migrateWhatsAppAppSecret(pool) {
@@ -296,7 +279,6 @@ async function migrateWhatsAppAppSecret(pool) {
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.whatsapp_channels') AND name = 'appSecret')
       ALTER TABLE dbo.whatsapp_channels ADD appSecret NVARCHAR(200) NULL
   `);
-  console.log('✓ Table [whatsapp_channels] appSecret column ready');
 }
 
 async function migrateChannelStatusColumns(pool) {
@@ -316,7 +298,6 @@ async function migrateChannelStatusColumns(pool) {
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.telegram_channels') AND name = 'lastError')
       ALTER TABLE dbo.telegram_channels ADD lastError NVARCHAR(500) NULL
   `);
-  console.log('✓ Channel tables [lastMessageAt, lastError] columns ready');
 }
 
 async function migrateChannelTenantId(pool) {
@@ -328,7 +309,6 @@ async function migrateChannelTenantId(pool) {
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.telegram_channels') AND name = 'tenantId')
       ALTER TABLE dbo.telegram_channels ADD tenantId NVARCHAR(50) NOT NULL DEFAULT 'default'
   `);
-  console.log('✓ Channel tables [tenantId] column ready');
 }
 
 async function createContactsTable(pool) {
@@ -356,7 +336,6 @@ async function createContactsTable(pool) {
       )
     END
   `);
-  console.log('✓ Table [contacts] ready');
 }
 
 async function migrateContactsChannels(pool) {
@@ -376,7 +355,6 @@ async function migrateContactsChannels(pool) {
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'webIdentifier')
       ALTER TABLE dbo.contacts ADD webIdentifier NVARCHAR(100) NULL
   `);
-  console.log('✓ Table [contacts] channel columns ready');
 }
 
 async function createNotificationPrefsTable(pool) {
@@ -397,7 +375,6 @@ async function createNotificationPrefsTable(pool) {
       )
     END
   `);
-  console.log('✓ Table [notification_prefs] ready');
 }
 
 async function migrateContactsCRM(pool) {
@@ -417,7 +394,6 @@ async function migrateContactsCRM(pool) {
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'status')
       ALTER TABLE dbo.contacts ADD status NVARCHAR(50) DEFAULT 'lead'
   `);
-  console.log('✓ Table [contacts] CRM columns ready');
 }
 
 // Adds assignedToMember to conversations as a zero-downtime migration.
@@ -428,7 +404,6 @@ async function migrateConversationsAssignedMember(pool) {
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'assignedToMember')
       ALTER TABLE dbo.conversations ADD assignedToMember NVARCHAR(50) NULL
   `);
-  console.log('✓ Table [conversations] assignedToMember column ready');
 }
 
 async function createConversationAuditTable(pool) {
@@ -447,12 +422,10 @@ async function createConversationAuditTable(pool) {
       )
     END
   `);
-  console.log('✓ Table [conversation_audit] ready');
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.conversation_audit') AND name = 'IX_ConvAudit_Conversation')
       CREATE INDEX IX_ConvAudit_Conversation ON dbo.conversation_audit(conversationId, createdAt)
   `);
-  console.log('✓ Index [IX_ConvAudit_Conversation] ready');
 }
 
 async function initDb() {
@@ -483,7 +456,7 @@ async function initDb() {
     await createNotificationPrefsTable(pool);
     await createConversationAuditTable(pool);
 
-    console.log('\n✓ SQL Server: base de datos y tablas inicializadas correctamente');
+    console.warn('\n✓ SQL Server: base de datos y tablas inicializadas correctamente');
     return true;
   } catch (err) {
     console.error('✗ SQL Server: error al inicializar:', err.message || err);
