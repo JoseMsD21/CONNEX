@@ -14,6 +14,7 @@ export default function Login({ setIsAuthenticated, onBack }) {
   const [companyName, setCompanyName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [rememberMe, setRememberMe] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [blockedUntil, setBlockedUntil] = useState(null);
   const [secondsRemaining, setSecondsRemaining] = useState(0);
@@ -83,7 +84,7 @@ export default function Login({ setIsAuthenticated, onBack }) {
       if (isSignup) {
         await authService.register(companyName, email, password);
       } else {
-        await authService.login(email, password);
+        await authService.login(email, password, rememberMe);
       }
       // Auth is now cookie-based — success is determined by the request not throwing
       setIsAuthenticated(true);
@@ -232,8 +233,13 @@ export default function Login({ setIsAuthenticated, onBack }) {
 
             {!isSignup && (
               <div className="flex items-center justify-between text-sm">
-                <label className="flex items-center gap-2 text-gray-300">
-                  <input type="checkbox" className="w-4 h-4 rounded" />
+                <label className="flex items-center gap-2 text-gray-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-4 h-4 rounded accent-blue-500"
+                  />
                   Recuérdame
                 </label>
                 <a href="#" className="text-blue-400 hover:text-blue-300 transition">

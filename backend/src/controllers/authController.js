@@ -19,6 +19,7 @@ if (!JWT_SECRET) {
 
 const ACCESS_TOKEN_EXPIRES = '15m';
 const REFRESH_TOKEN_EXPIRES = '7d';
+const REMEMBER_ME_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const BCRYPT_ROUNDS = 10;
 const GENERIC_AUTH_ERROR = 'Credenciales inválidas';
 const MIN_PASSWORD_LENGTH = 6;
@@ -38,10 +39,13 @@ const COOKIE_OPTIONS_BASE = {
   path: '/',
 };
 
-const setAuthCookies = (reply, accessToken, refreshToken) => {
+const setAuthCookies = (reply, accessToken, refreshToken, rememberMe = false) => {
   const secure = process.env.NODE_ENV === 'production';
   reply.setCookie('connex_access', accessToken, { ...COOKIE_OPTIONS_BASE, secure });
-  reply.setCookie('connex_refresh', refreshToken, { ...COOKIE_OPTIONS_BASE, secure });
+  const refreshOpts = { ...COOKIE_OPTIONS_BASE, secure };
+  // rememberMe: persistent cookie (30 days). Otherwise: session cookie (expires when browser closes).
+  if (rememberMe) refreshOpts.maxAge = REMEMBER_ME_MAX_AGE_SECONDS;
+  reply.setCookie('connex_refresh', refreshToken, refreshOpts);
 };
 
 const clearAuthCookies = (reply) => {
@@ -110,11 +114,11 @@ const updatePasswordInDb = async (pool, userId, passwordHash) => {
 
 // --- Helper: issue tokens + set cookies for a resolved user object -----------
 
-const issueSessionForUser = (reply, user) => {
+const issueSessionForUser = (reply, user, rememberMe = false) => {
   const accessToken = signAccessToken(user);
   const refreshToken = signRefreshToken(user);
   refreshTokenStore.set(user.id, refreshToken);
-  setAuthCookies(reply, accessToken, refreshToken);
+  setAuthCookies(reply, accessToken, refreshToken, rememberMe);
   return { user: buildPublicUser(user) };
 };
 
@@ -157,7 +161,7 @@ exports.register = async (request, reply) => {
 
 exports.login = async (request, reply) => {
   try {
-    const { email, password } = request.body || {};
+    const { email, password, rememberMe = false } = request.body || {};
     if (!email || !password) return sendError(reply, 'email y password requeridos', 400);
 
     if (db.isConfigured) {
@@ -170,7 +174,7 @@ exports.login = async (request, reply) => {
         if (!passwordMatches) return sendError(reply, GENERIC_AUTH_ERROR, 401);
 
         const user = { id: dbUser.id, email: dbUser.email, name: dbUser.username, role: dbUser.role };
-        const payload = issueSessionForUser(reply, user);
+        const payload = issueSessionForUser(reply, user, rememberMe);
         return sendSuccess(reply, payload, 200);
       } catch (err) {
         console.warn('DB login failed, falling back to memory:', err.message || err);
@@ -183,7 +187,7 @@ exports.login = async (request, reply) => {
     const passwordMatches = await bcrypt.compare(password, memUser.password);
     if (!passwordMatches) return sendError(reply, GENERIC_AUTH_ERROR, 401);
 
-    const payload = issueSessionForUser(reply, memUser);
+    const payload = issueSessionForUser(reply, memUser, rememberMe);
     return sendSuccess(reply, payload, 200);
   } catch (err) {
     console.error('Login error:', err);

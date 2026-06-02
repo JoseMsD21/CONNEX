@@ -3,9 +3,9 @@ import apiClient from './api';
 const USER_KEY = 'connex_user';
 
 const authService = {
-  async login(email, password) {
+  async login(email, password, rememberMe = false) {
     // Token is delivered as an HttpOnly cookie — only user metadata is returned in the body
-    const data = await apiClient.post('/auth/login', { email, password });
+    const data = await apiClient.post('/auth/login', { email, password, rememberMe });
     const user = data.user || null;
     if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
     return { user };
