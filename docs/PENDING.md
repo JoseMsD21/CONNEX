@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 — Diseño multi-tenant APROBADO (`docs/ARCHITECTURE_MULTITENANT.md`). Tareas MT-01 a MT-10 listadas abajo. Sin bugs CRÍTICO o ALTO activos. 40/40 tests pasando.
-> Fase actual: **Fase 2 — Canales** (completo) · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT)
+> Última actualización: 2026-06-01 — T22 y T23 ESPECIFICADOS. Documentos técnicos completos en `docs/BUSINESS_RULES_ASSIGNMENT.md` y `docs/CRM_CONTACT_MODEL.md`. Sin bugs CRÍTICO o ALTO activos. 40/40 tests pasando.
+> Fase actual: **Fase 2 — Canales** (completo) · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
 
 ---
 
@@ -402,8 +402,21 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 ## Próximas Tablas de DB a Crear
 
-| Tabla | Fase | Columnas principales |
-|-------|------|---------------------|
-| `workflows` | 3 | id, name, trigger, conditions, actions, isActive, tenantId |
-| `knowledge_base` | 3 | id, title, content, embedding, tenantId |
-| `api_keys` | 5 | id, tenantId, key (hashed), permissions, lastUsed |
+| Tabla | Fase | Columnas principales | Estado |
+|-------|------|---------------------|--------|
+| `workflows` | 3 | id, name, trigger, conditions, actions, isActive, tenantId | Pendiente |
+| `knowledge_base` | 3 | id, title, content, embedding, tenantId | Pendiente |
+| `agent_capacity` | 4 | id, memberId, tenantId, currentStatus, activeConversations, maxConcurrentConversations, lastAssignedAt | **ESPECIFICADO** — ver `docs/BUSINESS_RULES_ASSIGNMENT.md` sección 7.1 |
+| `tenant_assignment_config` | 4 | id, tenantId, assignmentMode, defaultMaxConcurrent, maxQueueSize, businessHours, timezone | **ESPECIFICADO** — ver `docs/BUSINESS_RULES_ASSIGNMENT.md` sección 7.2 |
+| `contact_channels` | 4 | id, contactId, tenantId, channel, channelUserId, isPrimary, isActive, firstContactAt | **ESPECIFICADO** — ver `docs/CRM_CONTACT_MODEL.md` sección 3.3 |
+| `contact_custom_field_definitions` | 4 | id, tenantId, fieldKey, label, fieldType, options, isRequired, displayOrder | **ESPECIFICADO** — ver `docs/CRM_CONTACT_MODEL.md` sección 5.3 |
+| `api_keys` | 5 | id, tenantId, key (hashed), permissions, lastUsed | Pendiente (renombrado a api_tokens — ya creado) |
+
+---
+
+## Tareas de Especificación — Estado
+
+| Tarea | Descripción | Estado | Documento |
+|-------|-------------|--------|-----------|
+| T22 | Reglas de negocio: asignación automática de conversaciones por carga de agente | **ESPECIFICADO** 2026-06-01 | `docs/BUSINESS_RULES_ASSIGNMENT.md` |
+| T23 | Modelo de datos completo CRM contactos 360° | **ESPECIFICADO** 2026-06-01 | `docs/CRM_CONTACT_MODEL.md` |
