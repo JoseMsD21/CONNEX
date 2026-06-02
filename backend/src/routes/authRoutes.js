@@ -1,7 +1,9 @@
 const authController = require('../controllers/authController');
 const auth = require('../middleware/auth');
 
-const MAX_AUTH_ATTEMPTS = 5;
+// 20 attempts per 15 min in dev to avoid lockouts during testing.
+// Production should enforce 5 via RATE_LIMIT_AUTH_MAX env var.
+const MAX_AUTH_ATTEMPTS = process.env.NODE_ENV === 'production' ? 5 : 20;
 const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000;
 
 module.exports = async function authRoutes(fastify, options) {
@@ -16,9 +18,9 @@ module.exports = async function authRoutes(fastify, options) {
   }, authController.login);
 
   // Refresh token uses the connex_refresh cookie as credential — no JWT middleware needed.
-  // Rate-limited equally to login to prevent brute-forcing the refresh token.
+  // Higher limit than login because the app calls this silently on page load.
   fastify.post('/refresh', {
-    config: { rateLimit: { max: MAX_AUTH_ATTEMPTS, timeWindow: AUTH_RATE_WINDOW_MS } },
+    config: { rateLimit: { max: MAX_AUTH_ATTEMPTS * 3, timeWindow: AUTH_RATE_WINDOW_MS } },
   }, authController.refresh);
 
   // Logout clears cookies server-side — no JWT middleware needed.

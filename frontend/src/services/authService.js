@@ -18,6 +18,10 @@ const authService = {
     return { user };
   },
 
+  async refresh() {
+    return apiClient.post('/auth/refresh');
+  },
+
   async changePassword(currentPassword, newPassword) {
     return apiClient.post('/auth/change-password', { currentPassword, newPassword });
   },
@@ -42,6 +46,10 @@ const authService = {
 
   isAuthenticated() {
     return !!this.getUser();
+  },
+
+  clearLocalUser() {
+    localStorage.removeItem(USER_KEY);
   },
 };
 

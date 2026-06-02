@@ -30,9 +30,11 @@ const refreshTokenStore = new Map();
 
 // --- Cookie helpers ----------------------------------------------------------
 
+// Production uses Strict. Dev uses Lax so localhost:5173 → localhost:4000
+// cross-port requests can still send cookies without browser SameSite blocks.
 const COOKIE_OPTIONS_BASE = {
   httpOnly: true,
-  sameSite: 'Strict',
+  sameSite: process.env.NODE_ENV === 'production' ? 'Strict' : 'Lax',
   path: '/',
 };
 
@@ -208,12 +210,32 @@ exports.refresh = async (request, reply) => {
       return sendError(reply, 'Invalid refresh token', 401);
     }
 
-    // Rotate: issue a new access token without changing the refresh token
-    const accessToken = jwt.sign(
-      { sub: decoded.sub },
-      JWT_SECRET,
-      { expiresIn: ACCESS_TOKEN_EXPIRES }
-    );
+    // Look up the full user to include all claims (email, role) in the new access token.
+    // Without this, request.user.email and request.user.role are undefined after the first refresh.
+    let resolvedUser = null;
+
+    if (db.isConfigured) {
+      try {
+        const pool = await db.connect();
+        const dbUser = await findUserByIdInDb(pool, decoded.sub);
+        if (dbUser) {
+          resolvedUser = { id: dbUser.id, email: dbUser.email, name: dbUser.username, role: dbUser.role };
+        }
+      } catch (_err) {
+        // DB unavailable — fall through to memory
+      }
+    }
+
+    if (!resolvedUser) {
+      resolvedUser = inMemoryUsers.find(u => u.id === decoded.sub) || null;
+    }
+
+    if (!resolvedUser) {
+      return sendError(reply, 'Invalid refresh token', 401);
+    }
+
+    // Rotate: issue a new access token with full claims; refresh token stays the same
+    const accessToken = signAccessToken(resolvedUser);
     const secure = process.env.NODE_ENV === 'production';
     reply.setCookie('connex_access', accessToken, { ...COOKIE_OPTIONS_BASE, secure });
     return sendSuccess(reply, {}, 200);

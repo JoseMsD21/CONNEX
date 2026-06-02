@@ -10,7 +10,7 @@ const ALLOWED_ORIGINS = process.env.CORS_ORIGIN
 
 fastify.register(require('@fastify/cors'), {
   origin: ALLOWED_ORIGINS,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'Cookie'],
   credentials: true,
 });

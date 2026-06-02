@@ -31,13 +31,28 @@ function readStoredUser() {
 // Inner component needs access to navigate, so it lives inside BrowserRouter
 function AppRoutes() {
   const [currentView, setCurrentView] = useState('inbox');
-  // Initialize from localStorage: if user data exists, assume session is active.
-  // The first API call will confirm or redirect to login if the cookie is gone.
-  const [isAuthenticated, setIsAuthenticated] = useState(() => readStoredUser());
-  // Show onboarding wizard when authenticated user has not completed it yet
+  // Start unverified; useEffect below confirms the cookie is still valid.
+  // Using null as "pending" avoids showing Dashboard before the check resolves.
+  const [isAuthenticated, setIsAuthenticated] = useState(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
+
+  // On mount: if localStorage has a user, try to refresh the access token silently.
+  // This confirms the session cookie is still valid without exposing a blank flash.
+  // If refresh fails (no cookie, expired session) the user sees Login immediately.
+  useEffect(() => {
+    if (!readStoredUser()) {
+      setIsAuthenticated(false);
+      return;
+    }
+    authService.refresh()
+      .then(() => setIsAuthenticated(true))
+      .catch(() => {
+        authService.clearLocalUser();
+        setIsAuthenticated(false);
+      });
+  }, []);
 
   // Check onboarding state whenever authentication changes
   useEffect(() => {
@@ -89,6 +104,15 @@ function AppRoutes() {
     };
     document.title = titleMap[location.pathname] || 'CONNEX';
   }, [location.pathname]);
+
+  // Pending session check — avoid flash of wrong content
+  if (isAuthenticated === null) {
+    return (
+      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   // Authenticated dashboard has its own layout, outside the routes below
   if (isAuthenticated) {

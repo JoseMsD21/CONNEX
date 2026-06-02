@@ -42,7 +42,8 @@ apiClient.interceptors.response.use(
 
     const requestUrl = error.config?.url || '';
     const isAuthEndpoint = requestUrl.includes('/auth/login') ||
-      requestUrl.includes('/auth/register');
+      requestUrl.includes('/auth/register') ||
+      requestUrl.includes('/auth/refresh');
 
     if (error.response?.status === 401 && !isAuthEndpoint) {
       // Session is gone — clean up user data and redirect to login
