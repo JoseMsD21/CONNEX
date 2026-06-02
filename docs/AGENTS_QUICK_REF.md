@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-01 — Sprint DB Fase 3 preparatorio: T15 delta (`channel`+`channelUserId`+`UQ_Contacts_ChannelIdentity` en contacts), T16 completo (tablas `roles`, `tenant_invitations`, `api_tokens`). T13/T14/T17 ya estaban implementados. Sin bugs CRÍTICO o ALTO activos.
+> **Última actualización:** 2026-06-01 — SEC-SEED-01 resuelto: seed passwords desincronizadas (.env corregido, rehash ejecutado). 52/52 tests pasando. Sin bugs CRÍTICO o ALTO activos.
 
 ---
 
@@ -76,8 +76,7 @@ CONNEX/
 │   │   ├── response.js           sendSuccess(), sendError()
 │   │   ├── webhookHelper.js      emitToRoom(), emitBroadcast() — Fase 2
 │   │   ├── channelBase.js        normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff() — Fase 2
-│   │   ├── webhookQueue.js       enqueue(), getQueueDepth(), isProcessing() — Fase 2
-│   │   └── AppError.js
+│   │   └── webhookQueue.js       enqueue(), getQueueDepth(), isProcessing() — Fase 2
 │   └── scripts/
 │       └── ngrok-setup.js        helper de desarrollo para tunnel público — Fase 2
 │
@@ -342,6 +341,7 @@ Room naming: `conversation:{conversationId}`
 
 | Severidad | Componente | Descripción |
 |-----------|-----------|-------------|
+| ~~MEDIO~~ | ~~`frontend/src/services/authService.js:15`~~ | ~~BUG-NEW-02~~ **RESUELTO** 2026-06-01 — campo `companyName` corregido a `name`; el backend recibe el campo correcto y lo desestructura en `authController.js:123`. |
 | ~~MEDIO~~ | ~~`frontend/src/components/Contacts.jsx`~~ | **RESUELTO** — `NewContactForm` completo con validación frontend (`name` requerido), submit handler con `setSaving`, estado de error en UI, y `contactsService.createContact` conectado al backend. Flujo probado en `contacts.test.js` (12 casos). |
 | ~~DEUDA~~ | ~~.env / git history~~ | ~~SEC-01~~ CERRADO — JWT_SECRET y MSSQL_PASSWORD rotados; backend/.env nunca commiteado; .gitignore verificado |
 | ~~DEUDA~~ | ~~whatsappController~~ | ~~SEC-05~~ CERRADO — accessToken nunca llega a respuesta HTTP; receiveWebhook solo lee appSecret internamente |

@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-01 — T22 y T23 ESPECIFICADOS. Documentos técnicos completos en `docs/BUSINESS_RULES_ASSIGNMENT.md` y `docs/CRM_CONTACT_MODEL.md`. Sin bugs CRÍTICO o ALTO activos. 40/40 tests pasando.
+> Última actualización: 2026-06-01 — Bug SEC-SEED-01 resuelto: contraseñas de seed desincronizadas con documentación. 52/52 tests pasando.
 > Fase actual: **Fase 2 — Canales** (completo) · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
 
 ---
@@ -9,6 +9,7 @@
 
 | Prioridad | Archivo | Bug | Estado |
 |-----------|---------|-----|--------|
+| ~~MEDIO~~ | `frontend/src/services/authService.js:15` | Campo `companyName` enviado al backend en lugar de `name` — el backend desestructura `name` en `authController.js:123` | **RESUELTO** 2026-06-01 — corregido a `name` en `authService.js` |
 | ~~CRITICO~~ | `frontend/src/services/whatsappService.js` | `response.data.config` → `response.config` | **RESUELTO** |
 | ~~ALTO~~ | `backend/src/services/agentService.js` | `db.mssql.TYPES.NVarChar` → `db.mssql.NVarChar` | **RESUELTO** |
 | ~~CRITICO~~ | `frontend/src/components/Settings.jsx` | WhatsApp panel mostraba "próximamente" — el backend existe | **RESUELTO** |
@@ -22,6 +23,7 @@
 | ~~MEDIO~~ | `backend/src/middleware/auth.js:32` | `catch` sin `return` explícito | **RESUELTO** — `return` presente en línea 34 del archivo actual |
 | ~~MEDIO~~ | `frontend/src/components/Contacts.jsx` | UI sin backend real verificado en pruebas de integración | **RESUELTO** — `contactsService.js` corregido: `getContacts` devuelve `response.data`, `createContact/getContactById/updateContact` devuelven `response.data.contact`; campos de formulario coinciden con lo que espera el backend |
 | ~~MEDIO~~ | `frontend/src/services/channelsService.js:7` | `response.data.channels` — el interceptor ya aplana a `response.data`, la ruta correcta es `response.channels` | **RESUELTO** — corregido a `response.channels` |
+| ~~CRITICO~~ | `backend/.env` — SEED_* passwords | Contraseñas del seed en `.env` desincronizadas con la documentación. Los usuarios `subadmin`, `tester1`, `demo` fallaban autenticación porque los hashes guardados no coincidían con las contraseñas documentadas. Bug introducido durante commit `396c3de` al refactorizar el seed. | **RESUELTO** 2026-06-01 — `.env` actualizado con contraseñas canónicas. `node src/db/seed.js` ejecutado para rehashear. `npm test` 52/52. |
 
 ---
 

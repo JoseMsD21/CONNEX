@@ -11,8 +11,8 @@ const authService = {
     return { user };
   },
 
-  async register(companyName, email, password) {
-    const data = await apiClient.post('/auth/register', { companyName, email, password });
+  async register(name, email, password) {
+    const data = await apiClient.post('/auth/register', { name, email, password });
     const user = data.user || null;
     if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
     return { user };
