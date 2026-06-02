@@ -2,43 +2,23 @@ import apiClient from './api';
 
 class ChatService {
   async getConversations() {
-    try {
-      const response = await apiClient.get('/chat/conversations');
-      return response;
-    } catch (error) {
-      console.error('Error fetching conversations:', error);
-      throw error;
-    }
+    const response = await apiClient.get('/chat/conversations');
+    return response;
   }
 
   async getConversationById(id) {
-    try {
-      const response = await apiClient.get(`/chat/conversations/${id}`);
-      return response;
-    } catch (error) {
-      console.error('Error fetching conversation:', error);
-      throw error;
-    }
+    const response = await apiClient.get(`/chat/conversations/${id}`);
+    return response;
   }
 
   async sendMessage(conversationId, message) {
-    try {
-      const response = await apiClient.post(`/chat/conversations/${conversationId}/messages`, message);
-      return response;
-    } catch (error) {
-      console.error('Error sending message:', error);
-      throw error;
-    }
+    const response = await apiClient.post(`/chat/conversations/${conversationId}/messages`, message);
+    return response;
   }
 
   async createConversation(payload) {
-    try {
-      const response = await apiClient.post('/chat/conversations', payload);
-      return response;
-    } catch (error) {
-      console.error('Error creating conversation:', error);
-      throw error;
-    }
+    const response = await apiClient.post('/chat/conversations', payload);
+    return response;
   }
 }
 

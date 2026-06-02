@@ -1,7 +1,29 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-02 — BUG-WA-01 y BUG-WA-02/03 resueltos: flujo WhatsApp end-to-end operativo. `receiveWebhook` ya no rechaza 403 cuando `appSecret` está vacío (modo testing). `whatsappService.js` frontend corregido: `getConfig` y `saveConfig` usan `response.data.config` (path correcto tras interceptor). `npm test` 52/52. Documentación `docs/WHATSAPP_SETUP.md` creada.
+> Última actualización: 2026-06-02 — BUG-RT-01 resuelto: mensajes en tiempo real ahora aparecen en el Inbox. Tres causas raíz corregidas: (1) `socketService` acumulaba listeners `socket.on` sin cleanup — todos los métodos `on*` ahora devuelven una función `off()` que el Inbox invoca en el cleanup del `useEffect`; (2) reconexión del socket perdía membresía de rooms — se almacena `activeConversationId` y se re-emite `joinConversation` en el evento `connect`; (3) `Inbox.jsx` `useEffect` no hacía `socket.off` — ahora llama los `off*` devueltos por el servicio. `npm test` 52/52.
 > Fase actual: **Fase 2 — Canales** (completo) · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
+
+---
+
+## ~~🔴 CONTINUAR AQUÍ — Bug activo en investigación (2026-06-02)~~
+
+**~~BUG-RT-01~~** — **RESUELTO 2026-06-02**
+
+**Síntoma:** Mensajes en tiempo real no aparecían en el chat abierto del Inbox.
+
+**Tres causas raíz confirmadas y corregidas:**
+
+1. **Acumulación de listeners Socket.IO sin cleanup** — `socketService.on*` llamaba `socket.on(event, cb)` pero nunca `socket.off`. Cada vez que `Inbox.jsx` se desmontaba y remontaba (navegación entre vistas), se apilaban listeners redundantes. Los métodos `onMessage`, `onConversationAssigned`, `onNewTelegramMessage`, `onNewWhatsAppMessage` ahora devuelven una función `off()`. El `useEffect` del Inbox la invoca en su cleanup.
+
+2. **Reconexión del socket perdía membresía de rooms** — cuando el socket se reconectaba, el cliente ya no estaba en `conversation:{id}` aunque la conversación siguiera seleccionada. El `useEffect[selectedConversation?.id]` que emite `joinConversation` solo se re-ejecuta si el `id` cambia. Se agregó `activeConversationId` al módulo del servicio y un listener en el evento `connect` que re-emite `joinConversation` automáticamente tras reconexión.
+
+3. **`leaveConversation` no limpiaba `activeConversationId`** — al deseleccionar una conversación, el estado interno del servicio seguía apuntando a esa room, causando que una reconexión posterior volviera a entrar a una room que ya no debía.
+
+**Archivos modificados:**
+- `frontend/src/services/socketService.js` — métodos `on*` devuelven `off()`; `joinConversation`/`leaveConversation` mantienen `activeConversationId`; listener `connect` re-joins tras reconexión
+- `frontend/src/components/Inbox.jsx` — `useEffect` captura los `off*` y los invoca en el cleanup
+
+**`npm test` 52/52 — sin regresiones.**
 
 ---
 

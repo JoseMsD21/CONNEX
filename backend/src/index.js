@@ -32,6 +32,8 @@ fastify.register(require('@fastify/rate-limit'), {
   },
 });
 
+const messageQueue = require('./queues/messageQueue');
+
 // Routes
 const chatRoutes = require('./routes/chatRoutes');
 const authRoutes = require('./routes/authRoutes');
@@ -121,6 +123,13 @@ const start = async () => {
       setupSocketIO(fastify.server);
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'Socket.IO initialization failed');
+    }
+
+    // Start message queue worker — falls back silently if Redis is unavailable
+    try {
+      await messageQueue.startWorker();
+    } catch (err) {
+      fastify.log.warn({ err: err.message }, 'messageQueue worker failed to start — using in-memory fallback');
     }
 
     // Seed initial users so in-memory fallback has working credentials

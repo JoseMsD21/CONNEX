@@ -125,6 +125,6 @@ exports.assignConversationToMember = async (request, reply) => {
     return sendSuccess(reply, { conversation: result });
   } catch (error) {
     request.log.error({ err: error }, 'assignConversationToMember error');
-    return sendError(reply, error.message, 500);
+    return sendError(reply, 'Error al asignar conversación', 500);
   }
 };
