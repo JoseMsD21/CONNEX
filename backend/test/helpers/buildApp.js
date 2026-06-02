@@ -29,6 +29,8 @@ async function buildApp() {
   const app = fastify({ logger: false });
 
   await app.register(require('@fastify/cors'), { origin: '*' });
+  // Cookie plugin must be registered before routes so auth middleware can read cookies
+  await app.register(require('@fastify/cookie'));
   app.register(authRoutes,     { prefix: '/api/auth' });
   app.register(chatRoutes,     { prefix: '/api/chat' });
   app.register(contactsRoutes, { prefix: '/api/contacts' });

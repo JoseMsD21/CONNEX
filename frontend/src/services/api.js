@@ -5,15 +5,18 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api'
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,
+  // Required for the browser to send and receive HttpOnly cookies cross-origin
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-// Interceptor para manejar errores
+// Intercept 401 responses: if the access token has expired, attempt a silent
+// refresh before propagating the error to the caller.
 apiClient.interceptors.response.use(
   (response) => response.data,
-  (error) => {
+  async (error) => {
     if (error.response?.status === 429) {
       const retryAfterHeader = error.response.headers?.['retry-after'];
       const waitSeconds = retryAfterHeader ? parseInt(retryAfterHeader, 10) : 900;
@@ -23,13 +26,28 @@ apiClient.interceptors.response.use(
       throw rateLimitErr;
     }
 
+    const isTokenExpired = error.response?.status === 401 &&
+      error.response?.data?.code === 'TOKEN_EXPIRED';
+
+    // Avoid infinite loop: don't retry if /auth/refresh itself fails
+    if (isTokenExpired && !error.config._isRetry) {
+      error.config._isRetry = true;
+      try {
+        await apiClient.post('/auth/refresh');
+        return apiClient(error.config);
+      } catch (_refreshErr) {
+        // Refresh failed — fall through to the generic 401 handler below
+      }
+    }
+
     const requestUrl = error.config?.url || '';
-    const isAuthEndpoint = requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+    const isAuthEndpoint = requestUrl.includes('/auth/login') ||
+      requestUrl.includes('/auth/register');
 
     if (error.response?.status === 401 && !isAuthEndpoint) {
-      // Expired or invalid token — force re-login and surface a message on the login page
+      // Session is gone — clean up user data and redirect to login
       try {
-        localStorage.removeItem('connex_token');
+        localStorage.removeItem('connex_user');
         sessionStorage.setItem('connex_flash', 'Tu sesión expiró. Por favor inicia sesión de nuevo.');
       } catch (_e) {}
       window.location.href = '/login';
@@ -37,14 +55,5 @@ apiClient.interceptors.response.use(
     throw error;
   }
 );
-
-// Attach Authorization header from localStorage
-apiClient.interceptors.request.use((config) => {
-  try {
-    const token = localStorage.getItem('connex_token');
-    if (token) config.headers.Authorization = `Bearer ${token}`;
-  } catch (e) {}
-  return config;
-});
 
 export default apiClient;

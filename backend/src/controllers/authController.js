@@ -17,18 +17,50 @@ if (!JWT_SECRET) {
   );
 }
 
-const TOKEN_EXPIRES = '7d';
+const ACCESS_TOKEN_EXPIRES = '15m';
+const REFRESH_TOKEN_EXPIRES = '7d';
 const BCRYPT_ROUNDS = 10;
 const GENERIC_AUTH_ERROR = 'Credenciales inválidas';
 const MIN_PASSWORD_LENGTH = 6;
 
-// --- Helpers ----------------------------------------------------------
+// In-memory refresh token store keyed by userId.
+// Acceptable for MVP: tokens are lost on server restart (users must re-login).
+// Replace with a persistent store (Redis / DB table) before scaling.
+const refreshTokenStore = new Map();
 
-const signToken = (user) =>
+// --- Cookie helpers ----------------------------------------------------------
+
+const COOKIE_OPTIONS_BASE = {
+  httpOnly: true,
+  sameSite: 'Strict',
+  path: '/',
+};
+
+const setAuthCookies = (reply, accessToken, refreshToken) => {
+  const secure = process.env.NODE_ENV === 'production';
+  reply.setCookie('connex_access', accessToken, { ...COOKIE_OPTIONS_BASE, secure });
+  reply.setCookie('connex_refresh', refreshToken, { ...COOKIE_OPTIONS_BASE, secure });
+};
+
+const clearAuthCookies = (reply) => {
+  reply.setCookie('connex_access', '', { ...COOKIE_OPTIONS_BASE, maxAge: 0 });
+  reply.setCookie('connex_refresh', '', { ...COOKIE_OPTIONS_BASE, maxAge: 0 });
+};
+
+// --- Token helpers -----------------------------------------------------------
+
+const signAccessToken = (user) =>
   jwt.sign(
     { sub: user.id, email: user.email, role: user.role },
     JWT_SECRET,
-    { expiresIn: TOKEN_EXPIRES }
+    { expiresIn: ACCESS_TOKEN_EXPIRES }
+  );
+
+const signRefreshToken = (user) =>
+  jwt.sign(
+    { sub: user.id },
+    JWT_SECRET,
+    { expiresIn: REFRESH_TOKEN_EXPIRES }
   );
 
 const buildPublicUser = (user) => ({
@@ -38,7 +70,7 @@ const buildPublicUser = (user) => ({
   role: user.role,
 });
 
-// --- SQL Server helpers -----------------------------------------------
+// --- SQL Server helpers -------------------------------------------------------
 
 const findUserByEmailInDb = async (pool, email) => {
   const result = await pool.request()
@@ -74,7 +106,17 @@ const updatePasswordInDb = async (pool, userId, passwordHash) => {
     .query('UPDATE dbo.users SET passwordHash = @passwordHash WHERE id = @id');
 };
 
-// --- Controllers ------------------------------------------------------
+// --- Helper: issue tokens + set cookies for a resolved user object -----------
+
+const issueSessionForUser = (reply, user) => {
+  const accessToken = signAccessToken(user);
+  const refreshToken = signRefreshToken(user);
+  refreshTokenStore.set(user.id, refreshToken);
+  setAuthCookies(reply, accessToken, refreshToken);
+  return { user: buildPublicUser(user) };
+};
+
+// --- Controllers -------------------------------------------------------------
 
 exports.register = async (request, reply) => {
   try {
@@ -90,8 +132,8 @@ exports.register = async (request, reply) => {
         const hashed = await bcrypt.hash(password, BCRYPT_ROUNDS);
         const newUser = { id: uuidv4(), email, name: name || email, password: hashed, role: 'user' };
         await insertUserInDb(pool, newUser);
-        const token = signToken(newUser);
-        return sendSuccess(reply, { token, user: buildPublicUser(newUser) }, 201);
+        const payload = issueSessionForUser(reply, newUser);
+        return sendSuccess(reply, payload, 201);
       } catch (err) {
         console.warn('DB register failed, falling back to memory:', err.message || err);
       }
@@ -103,8 +145,8 @@ exports.register = async (request, reply) => {
     const hashed = await bcrypt.hash(password, BCRYPT_ROUNDS);
     const newUser = { id: uuidv4(), email, name: name || email, password: hashed, role: 'user' };
     inMemoryUsers.push(newUser);
-    const token = signToken(newUser);
-    return sendSuccess(reply, { token, user: buildPublicUser(newUser) }, 201);
+    const payload = issueSessionForUser(reply, newUser);
+    return sendSuccess(reply, payload, 201);
   } catch (err) {
     console.error('Register error:', err);
     return sendError(reply, 'Error al registrar', 500);
@@ -126,8 +168,8 @@ exports.login = async (request, reply) => {
         if (!passwordMatches) return sendError(reply, GENERIC_AUTH_ERROR, 401);
 
         const user = { id: dbUser.id, email: dbUser.email, name: dbUser.username, role: dbUser.role };
-        const token = signToken(user);
-        return sendSuccess(reply, { token, user: buildPublicUser(user) }, 200);
+        const payload = issueSessionForUser(reply, user);
+        return sendSuccess(reply, payload, 200);
       } catch (err) {
         console.warn('DB login failed, falling back to memory:', err.message || err);
       }
@@ -139,11 +181,64 @@ exports.login = async (request, reply) => {
     const passwordMatches = await bcrypt.compare(password, memUser.password);
     if (!passwordMatches) return sendError(reply, GENERIC_AUTH_ERROR, 401);
 
-    const token = signToken(memUser);
-    return sendSuccess(reply, { token, user: buildPublicUser(memUser) }, 200);
+    const payload = issueSessionForUser(reply, memUser);
+    return sendSuccess(reply, payload, 200);
   } catch (err) {
     console.error('Login error:', err);
     return sendError(reply, 'Error al autenticar', 500);
+  }
+};
+
+exports.refresh = async (request, reply) => {
+  try {
+    const refreshToken = request.cookies?.connex_refresh;
+    if (!refreshToken) {
+      return sendError(reply, 'Invalid refresh token', 401);
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(refreshToken, JWT_SECRET);
+    } catch (_err) {
+      return sendError(reply, 'Invalid refresh token', 401);
+    }
+
+    const storedToken = refreshTokenStore.get(decoded.sub);
+    if (!storedToken || storedToken !== refreshToken) {
+      return sendError(reply, 'Invalid refresh token', 401);
+    }
+
+    // Rotate: issue a new access token without changing the refresh token
+    const accessToken = jwt.sign(
+      { sub: decoded.sub },
+      JWT_SECRET,
+      { expiresIn: ACCESS_TOKEN_EXPIRES }
+    );
+    const secure = process.env.NODE_ENV === 'production';
+    reply.setCookie('connex_access', accessToken, { ...COOKIE_OPTIONS_BASE, secure });
+    return sendSuccess(reply, {}, 200);
+  } catch (err) {
+    console.error('Refresh error:', err);
+    return sendError(reply, 'Error al renovar sesión', 500);
+  }
+};
+
+exports.logout = async (request, reply) => {
+  try {
+    const refreshToken = request.cookies?.connex_refresh;
+    if (refreshToken) {
+      try {
+        const decoded = jwt.verify(refreshToken, JWT_SECRET);
+        refreshTokenStore.delete(decoded.sub);
+      } catch (_err) {
+        // Token already invalid — still proceed with cookie cleanup
+      }
+    }
+    clearAuthCookies(reply);
+    return sendSuccess(reply, {}, 200);
+  } catch (err) {
+    console.error('Logout error:', err);
+    return sendError(reply, 'Error al cerrar sesión', 500);
   }
 };
 
@@ -194,9 +289,12 @@ exports.changePassword = async (request, reply) => {
 exports.inMemoryUsers = inMemoryUsers;
 
 /*
- * curl de prueba — cambiar contraseña:
- * curl -X POST http://localhost:4000/api/auth/change-password \
- *   -H "Authorization: Bearer TU_JWT" \
+ * curl de prueba — refresh token:
+ * curl -X POST http://localhost:4000/api/auth/refresh \
  *   -H "Content-Type: application/json" \
- *   -d '{"currentPassword":"actual","newPassword":"nueva123"}'
+ *   --cookie "connex_refresh=TU_REFRESH_TOKEN"
+ *
+ * curl de prueba — logout:
+ * curl -X POST http://localhost:4000/api/auth/logout \
+ *   --cookie "connex_refresh=TU_REFRESH_TOKEN"
  */

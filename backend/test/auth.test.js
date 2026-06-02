@@ -7,11 +7,32 @@ const assert = require('node:assert/strict');
 const { buildApp, TEST_USER_EMAIL, TEST_USER_PASSWORD } = require('./helpers/buildApp');
 
 let app;
+// authToken extracted from Set-Cookie so tests can use Authorization: Bearer fallback
 let authToken;
 
 // Unique suffix prevents 409 if the email was previously inserted into a real DB
 const RUN_ID    = Date.now();
 const NEW_EMAIL = `nuevo${RUN_ID}@connex.test`;
+
+/**
+ * Normalizes Set-Cookie headers to an array regardless of whether Fastify
+ * returns a single string or an array (depends on how many cookies are set).
+ */
+function normalizeCookieHeaders(setCookieHeaders) {
+  if (!setCookieHeaders) return [];
+  return Array.isArray(setCookieHeaders) ? setCookieHeaders : [setCookieHeaders];
+}
+
+/**
+ * Extracts the value of a named cookie from Set-Cookie headers.
+ * Returns null if the cookie is not present.
+ */
+function extractCookieValue(setCookieHeaders, cookieName) {
+  const cookies = normalizeCookieHeaders(setCookieHeaders);
+  const match = cookies.find(c => c.startsWith(`${cookieName}=`));
+  if (!match) return null;
+  return match.split(';')[0].replace(`${cookieName}=`, '');
+}
 
 before(async () => {
   app = await buildApp();
@@ -20,8 +41,10 @@ before(async () => {
     url:     '/api/auth/login',
     payload: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
   });
-  authToken = JSON.parse(res.body).token;
-  assert.ok(authToken, 'before(): login debe devolver un token válido');
+  // Login no longer returns a token in the body — extract from Set-Cookie header
+  const cookies = res.headers['set-cookie'];
+  authToken = extractCookieValue(cookies, 'connex_access');
+  assert.ok(authToken, 'before(): login debe setear la cookie connex_access');
 });
 
 after(async () => { await app.close(); });
@@ -36,7 +59,7 @@ test('GET /api/health → 200 con status OK', async () => {
 
 // ─── Register ───────────────────────────────────────────────────────────────
 
-test('POST /api/auth/register → 201 devuelve token y usuario', async () => {
+test('POST /api/auth/register → 201 setea cookie y devuelve usuario', async () => {
   const res = await app.inject({
     method:  'POST',
     url:     '/api/auth/register',
@@ -44,8 +67,11 @@ test('POST /api/auth/register → 201 devuelve token y usuario', async () => {
   });
   assert.equal(res.statusCode, 201);
   const body = JSON.parse(res.body);
-  assert.ok(body.token,        'debe retornar un JWT');
-  assert.ok(body.user?.email,  'debe retornar datos del usuario');
+  // sendSuccess spreads the payload — user is at top level, not nested under data
+  assert.ok(body.user?.email, 'debe retornar datos del usuario');
+  const cookies = res.headers['set-cookie'];
+  assert.ok(extractCookieValue(cookies, 'connex_access'), 'debe setear connex_access cookie');
+  assert.ok(extractCookieValue(cookies, 'connex_refresh'), 'debe setear connex_refresh cookie');
 });
 
 test('POST /api/auth/register → 409 si el email ya existe', async () => {
@@ -68,7 +94,7 @@ test('POST /api/auth/register → 400 si faltan campos', async () => {
 
 // ─── Login ──────────────────────────────────────────────────────────────────
 
-test('POST /api/auth/login → 200 con credenciales válidas', async () => {
+test('POST /api/auth/login → 200 setea cookies y devuelve usuario (sin token en body)', async () => {
   const res = await app.inject({
     method:  'POST',
     url:     '/api/auth/login',
@@ -76,8 +102,12 @@ test('POST /api/auth/login → 200 con credenciales válidas', async () => {
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
-  assert.ok(body.token,            'debe retornar un JWT');
-  assert.equal(body.user?.email, TEST_USER_EMAIL);
+  // sendSuccess spreads the payload — user is at top level, not nested under data
+  assert.ok(body.user?.email, 'debe retornar datos del usuario');
+  assert.equal(body.token, undefined, 'no debe exponer el token en el body');
+  const cookies = res.headers['set-cookie'];
+  assert.ok(extractCookieValue(cookies, 'connex_access'), 'debe setear connex_access cookie');
+  assert.ok(extractCookieValue(cookies, 'connex_refresh'), 'debe setear connex_refresh cookie');
 });
 
 test('POST /api/auth/login → 401 con contraseña incorrecta', async () => {
@@ -109,9 +139,60 @@ test('POST /api/auth/login → 400 si faltan campos', async () => {
   assert.equal(res.statusCode, 400);
 });
 
+// ─── Refresh ─────────────────────────────────────────────────────────────────
+
+test('POST /api/auth/refresh → 401 sin cookie', async () => {
+  const res = await app.inject({
+    method: 'POST',
+    url:    '/api/auth/refresh',
+  });
+  assert.equal(res.statusCode, 401);
+});
+
+test('POST /api/auth/refresh → 200 con refresh cookie válida', async () => {
+  // Login fresh to get a valid refresh token
+  const loginRes = await app.inject({
+    method:  'POST',
+    url:     '/api/auth/login',
+    payload: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
+  });
+  const loginCookies = loginRes.headers['set-cookie'];
+  const refreshToken = extractCookieValue(loginCookies, 'connex_refresh');
+  assert.ok(refreshToken, 'login debe proveer connex_refresh');
+
+  const res = await app.inject({
+    method:  'POST',
+    url:     '/api/auth/refresh',
+    headers: { cookie: `connex_refresh=${refreshToken}` },
+  });
+  assert.equal(res.statusCode, 200);
+  // Fastify may return a string (not array) when only one cookie is set
+  assert.ok(
+    extractCookieValue(res.headers['set-cookie'], 'connex_access'),
+    'refresh debe setear nueva connex_access cookie'
+  );
+});
+
+// ─── Logout ──────────────────────────────────────────────────────────────────
+
+test('POST /api/auth/logout → 200 y cookies con Max-Age=0', async () => {
+  const res = await app.inject({
+    method:  'POST',
+    url:     '/api/auth/logout',
+    headers: { cookie: `connex_access=${authToken}` },
+  });
+  assert.equal(res.statusCode, 200);
+  const cookies = normalizeCookieHeaders(res.headers['set-cookie']);
+  assert.ok(cookies.length > 0, 'debe devolver Set-Cookie headers');
+  const accessCleared = cookies.some(c => c.startsWith('connex_access=') && c.includes('Max-Age=0'));
+  const refreshCleared = cookies.some(c => c.startsWith('connex_refresh=') && c.includes('Max-Age=0'));
+  assert.ok(accessCleared, 'connex_access debe tener Max-Age=0');
+  assert.ok(refreshCleared, 'connex_refresh debe tener Max-Age=0');
+});
+
 // ─── Change Password ──────────────────────────────────────────────────────────
 
-test('POST /api/auth/change-password → 200 con JWT válido', async () => {
+test('POST /api/auth/change-password → 200 con JWT válido (Bearer fallback)', async () => {
   const res = await app.inject({
     method:  'POST',
     url:     '/api/auth/change-password',
@@ -119,6 +200,7 @@ test('POST /api/auth/change-password → 200 con JWT válido', async () => {
     payload: { currentPassword: TEST_USER_PASSWORD, newPassword: 'NuevaPass456!' },
   });
   assert.equal(res.statusCode, 200);
+  // sendSuccess spreads the payload — message is at top level, not nested under data
   assert.ok(JSON.parse(res.body).message);
 });
 

@@ -17,7 +17,12 @@ before(async () => {
     url:     '/api/auth/login',
     payload: { email: 'testuser@connex.test', password: 'TestPass123!' },
   });
-  authToken = JSON.parse(loginRes.body).token;
+  // Login sets HttpOnly cookies — extract token from Set-Cookie to use as Bearer fallback in tests
+  const cookies = loginRes.headers['set-cookie'];
+  const accessCookie = Array.isArray(cookies)
+    ? cookies.find(c => c.startsWith('connex_access='))
+    : null;
+  authToken = accessCookie?.split(';')[0].replace('connex_access=', '');
 });
 
 after(async () => { await app.close(); });

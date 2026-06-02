@@ -11,6 +11,7 @@
     "test": "node --test test/auth.test.js test/chat.test.js test/contacts.test.js test/channels.test.js"
   },
   "dependencies": {
+    "@fastify/cookie": "^9.4.0",
     "@fastify/cors": "^8.0.0",
     "@fastify/rate-limit": "^9.1.0",
     "bcryptjs": "^2.4.3",

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, Send, Zap, AlertCircle, User, Clock } from 'lucide-react';
+import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck } from 'lucide-react';
 import { chatService } from '../services/chatService';
 import { socketService } from '../services/socketService';
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
+import agentService from '../services/agentService';
 import { useSettings } from '../context/SettingsContext';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
 import { MOCK_CONVERSATIONS } from '../data/mockConversations';
@@ -99,14 +100,30 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   const [showDemoBanner, setShowDemoBanner] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [agents, setAgents] = useState([]);
+  const [assigningAgent, setAssigningAgent] = useState(false);
+  const [assignError, setAssignError] = useState(null);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
+    let cancelled = false;
     socketService.connect();
     loadConversations();
     socketService.onMessage((data) => {
       updateConversationWithMessage(data);
     });
+
+    const loadAgents = async () => {
+      try {
+        const list = await agentService.getAgents();
+        if (!cancelled) setAgents(Array.isArray(list) ? list : []);
+      } catch (_err) {
+        // Non-critical — assignment UI will be hidden if agents can't be loaded
+      }
+    };
+    loadAgents();
+
+    return () => { cancelled = true; };
   }, []);
 
   const loadConversations = async () => {
@@ -153,10 +170,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   const handleSendMessage = async () => {
     if (!messageText.trim()) { setError('El mensaje no puede estar vacío'); return; }
     if (!selectedConversation) { setError('Selecciona una conversación primero'); return; }
-    if (!localStorage.getItem('connex_token')) {
-      setError('Sesión expirada. Por favor inicia sesión nuevamente.');
-      return;
-    }
+    // Auth is cookie-based — a 401 response from the API means the session expired
     try {
       await dispatchSendMessage(selectedConversation, messageText);
       setMessageText('');
@@ -167,21 +181,54 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     }
   };
 
+  const handleAssignAgent = async (agentId) => {
+    if (!selectedConversation) return;
+    setAssigningAgent(true);
+    setAssignError(null);
+    try {
+      const updated = await agentService.assignConversation(selectedConversation.id, agentId || null);
+      const assignedAgent = agents.find((a) => a.id === agentId);
+      const updatedConv = {
+        ...selectedConversation,
+        assignedToMember: agentId || null,
+        agentName: assignedAgent?.name || null,
+      };
+      setSelectedConversation(updatedConv);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === updatedConv.id ? { ...c, assignedToMember: agentId, agentName: assignedAgent?.name || null } : c))
+      );
+    } catch (_err) {
+      setAssignError('No se pudo asignar el agente. Intenta de nuevo.');
+    } finally {
+      setAssigningAgent(false);
+    }
+  };
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [selectedConversation?.messages]);
 
-  const filteredConversations = conversations.filter((conv) => {
-    const term = searchTerm.toLowerCase();
-    const matchesSearch =
-      !searchTerm ||
-      (conv.name || '').toLowerCase().includes(term) ||
-      (conv.contactName || '').toLowerCase().includes(term) ||
-      (conv.lastMessage || '').toLowerCase().includes(term);
-    const matchesStatus =
-      filterStatus === 'all' || conv.status === filterStatus;
-    return matchesSearch && matchesStatus;
-  });
+  // Urgency rank: high=0, medium=1, null=2 — used to sort conversations
+  const urgencyRank = (conv) => {
+    const u = getResponseUrgency(conv);
+    if (u === 'high')   return 0;
+    if (u === 'medium') return 1;
+    return 2;
+  };
+
+  const filteredConversations = conversations
+    .filter((conv) => {
+      const term = searchTerm.toLowerCase();
+      const matchesSearch =
+        !searchTerm ||
+        (conv.name || '').toLowerCase().includes(term) ||
+        (conv.contactName || '').toLowerCase().includes(term) ||
+        (conv.lastMessage || '').toLowerCase().includes(term);
+      const matchesStatus =
+        filterStatus === 'all' || conv.status === filterStatus;
+      return matchesSearch && matchesStatus;
+    })
+    .sort((a, b) => urgencyRank(a) - urgencyRank(b));
 
   // Total unread count shown in the conversation list header
   const totalUnread = filteredConversations.reduce(
@@ -307,18 +354,39 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
         {selectedConversation ? (
           <div className="flex-1 flex flex-col bg-gray-800">
             <div className="p-4 border-b border-gray-700 flex items-center gap-3">
-              <div className="relative">
+              <div className="relative shrink-0">
                 <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
                   {(selectedConversation.contactAvatar || selectedConversation.name || 'U').slice(0, 2).toUpperCase()}
                 </div>
                 <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-800 ${getChannelMeta(selectedConversation.channel).dot}`} />
               </div>
-              <div>
-                <h2 className="text-white font-semibold">{selectedConversation.contactName || selectedConversation.name}</h2>
+              <div className="flex-1 min-w-0">
+                <h2 className="text-white font-semibold truncate">{selectedConversation.contactName || selectedConversation.name}</h2>
                 <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${getChannelMeta(selectedConversation.channel).color}`}>
                   {getChannelMeta(selectedConversation.channel).label}
                 </span>
               </div>
+              {/* Agent assignment selector */}
+              {agents.length > 0 && !isMockData && (
+                <div className="shrink-0 flex flex-col items-end gap-1">
+                  <label className="flex items-center gap-1 text-xs text-gray-400">
+                    <UserCheck size={12} />
+                    Agente
+                  </label>
+                  <select
+                    value={selectedConversation.assignedToMember || ''}
+                    onChange={(e) => handleAssignAgent(e.target.value || null)}
+                    disabled={assigningAgent}
+                    className="bg-gray-700 border border-gray-600 text-white text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-blue-500 transition disabled:opacity-50 min-w-[120px]"
+                  >
+                    <option value="">Sin asignar</option>
+                    {agents.map((agent) => (
+                      <option key={agent.id} value={agent.id}>{agent.name}</option>
+                    ))}
+                  </select>
+                  {assignError && <p className="text-red-400 text-xs">{assignError}</p>}
+                </div>
+              )}
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-4">

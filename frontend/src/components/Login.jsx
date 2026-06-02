@@ -85,12 +85,7 @@ export default function Login({ setIsAuthenticated, onBack }) {
       } else {
         await authService.login(email, password);
       }
-
-      const token = localStorage.getItem('connex_token');
-      if (!token) {
-        setError('Error al guardar la sesión. Intenta de nuevo.');
-        return;
-      }
+      // Auth is now cookie-based — success is determined by the request not throwing
       setIsAuthenticated(true);
     } catch (err) {
       if (err.isRateLimited) {

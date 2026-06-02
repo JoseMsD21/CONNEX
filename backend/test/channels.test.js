@@ -22,8 +22,13 @@ before(async () => {
     url:     '/api/auth/login',
     payload: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
   });
-  authToken = JSON.parse(res.body).token;
-  assert.ok(authToken, 'before(): login debe devolver un token válido');
+  // Login sets HttpOnly cookies — extract token from Set-Cookie to use as Bearer fallback in tests
+  const cookies = res.headers['set-cookie'];
+  const accessCookie = Array.isArray(cookies)
+    ? cookies.find(c => c.startsWith('connex_access='))
+    : null;
+  authToken = accessCookie?.split(';')[0].replace('connex_access=', '');
+  assert.ok(authToken, 'before(): login debe setear la cookie connex_access');
 });
 
 after(async () => { await app.close(); });

@@ -11,9 +11,12 @@ const ALLOWED_ORIGINS = process.env.CORS_ORIGIN
 fastify.register(require('@fastify/cors'), {
   origin: ALLOWED_ORIGINS,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'Cookie'],
   credentials: true,
 });
+
+// Cookie plugin — must be registered before routes so auth middleware can read cookies
+fastify.register(require('@fastify/cookie'));
 
 // Rate limiting — global: false means limits only apply to routes that set config.rateLimit.
 // errorResponseBuilder returns an Error with statusCode 429 so the centralized
@@ -38,14 +41,18 @@ const telegramRoutes = require('./routes/telegramRoutes');
 const reportsRoutes = require('./routes/reportsRoutes');
 const notificationsRoutes = require('./routes/notificationsRoutes');
 const channelsRoutes = require('./routes/channelsRoutes');
+const agentRoutes  = require('./routes/agentRoutes');
+const exportRoutes = require('./routes/exportRoutes');
 fastify.register(authRoutes,          { prefix: '/api/auth' });
 fastify.register(chatRoutes,          { prefix: '/api/chat' });
+fastify.register(exportRoutes,        { prefix: '/api/chat' });
 fastify.register(contactsRoutes,      { prefix: '/api/contacts' });
 fastify.register(whatsappRoutes,      { prefix: '/api/whatsapp' });
 fastify.register(telegramRoutes,      { prefix: '/api/telegram' });
 fastify.register(reportsRoutes,       { prefix: '/api/reports' });
 fastify.register(notificationsRoutes, { prefix: '/api/notifications' });
 fastify.register(channelsRoutes,      { prefix: '/api/channels' });
+fastify.register(agentRoutes,         { prefix: '/api/agents' });
 
 // Health check route
 fastify.get('/api/health', async (request, reply) => {
