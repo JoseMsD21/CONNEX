@@ -110,12 +110,14 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     socketService.connect();
     loadConversations();
 
-    socketService.onMessage((data) => {
+    // Register listeners and capture their off() cleanup functions to prevent
+    // listener accumulation when the component remounts (e.g. navigation, StrictMode).
+    const offMessage = socketService.onMessage((data) => {
       updateConversationWithMessage(data);
     });
 
     // Update assignment state in real time when another session assigns a conversation
-    socketService.onConversationAssigned(({ conversationId, memberId }) => {
+    const offAssigned = socketService.onConversationAssigned(({ conversationId, memberId }) => {
       setConversations((prev) =>
         prev.map((c) => (c.id === conversationId ? { ...c, assignedToMember: memberId } : c))
       );
@@ -126,7 +128,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
 
     // Add new Telegram conversations to the list when they arrive via webhook.
     // If the inbox was showing mock data, replace it with the real conversation.
-    socketService.onNewTelegramMessage(({ conversation }) => {
+    const offTelegram = socketService.onNewTelegramMessage(({ conversation }) => {
       if (!conversation) return;
       setIsMockData(false);
       setConversations((prev) => {
@@ -138,7 +140,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     });
 
     // Add new WhatsApp conversations to the list when they arrive via webhook.
-    socketService.onNewWhatsAppMessage(({ conversation }) => {
+    const offWhatsApp = socketService.onNewWhatsAppMessage(({ conversation }) => {
       if (!conversation) return;
       setIsMockData(false);
       setConversations((prev) => {
@@ -159,7 +161,14 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     };
     loadAgents();
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      // Remove all socket listeners registered in this effect to prevent accumulation
+      offMessage();
+      offAssigned();
+      offTelegram();
+      offWhatsApp();
+    };
   }, []);
 
   // Join the Socket.IO room for the selected conversation so targeted messages arrive.
