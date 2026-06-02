@@ -60,6 +60,24 @@ export const socketService = {
     socket.on('conversationUpdate', callback);
   },
 
+  // Listen for real-time assignment changes emitted by chatController.assignConversationToMember
+  onConversationAssigned: (callback) => {
+    if (!socket) socketService.connect();
+    socket.on('conversationAssigned', callback);
+  },
+
+  // Listen for new Telegram conversations arriving via webhook broadcast
+  onNewTelegramMessage: (callback) => {
+    if (!socket) socketService.connect();
+    socket.on('newTelegramMessage', callback);
+  },
+
+  // Listen for new WhatsApp conversations arriving via webhook broadcast
+  onNewWhatsAppMessage: (callback) => {
+    if (!socket) socketService.connect();
+    socket.on('newWhatsAppMessage', callback);
+  },
+
   // Emit message (sent from frontend, received by backend)
   sendMessageEvent: (conversationId, message) => {
     if (!socket) socketService.connect();

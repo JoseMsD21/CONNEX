@@ -109,8 +109,44 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     let cancelled = false;
     socketService.connect();
     loadConversations();
+
     socketService.onMessage((data) => {
       updateConversationWithMessage(data);
+    });
+
+    // Update assignment state in real time when another session assigns a conversation
+    socketService.onConversationAssigned(({ conversationId, memberId }) => {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === conversationId ? { ...c, assignedToMember: memberId } : c))
+      );
+      setSelectedConversation((prev) =>
+        prev?.id === conversationId ? { ...prev, assignedToMember: memberId } : prev
+      );
+    });
+
+    // Add new Telegram conversations to the list when they arrive via webhook.
+    // If the inbox was showing mock data, replace it with the real conversation.
+    socketService.onNewTelegramMessage(({ conversation }) => {
+      if (!conversation) return;
+      setIsMockData(false);
+      setConversations((prev) => {
+        const filteredPrev = prev.filter((c) => !c._isMock);
+        const alreadyExists = filteredPrev.some((c) => c.id === conversation.id);
+        if (alreadyExists) return filteredPrev;
+        return [conversation, ...filteredPrev];
+      });
+    });
+
+    // Add new WhatsApp conversations to the list when they arrive via webhook.
+    socketService.onNewWhatsAppMessage(({ conversation }) => {
+      if (!conversation) return;
+      setIsMockData(false);
+      setConversations((prev) => {
+        const filteredPrev = prev.filter((c) => !c._isMock);
+        const alreadyExists = filteredPrev.some((c) => c.id === conversation.id);
+        if (alreadyExists) return filteredPrev;
+        return [conversation, ...filteredPrev];
+      });
     });
 
     const loadAgents = async () => {
@@ -125,6 +161,16 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
 
     return () => { cancelled = true; };
   }, []);
+
+  // Join the Socket.IO room for the selected conversation so targeted messages arrive.
+  // Leave the previous room to avoid receiving messages from multiple conversations.
+  useEffect(() => {
+    if (!selectedConversation?.id) return;
+    socketService.joinConversation(selectedConversation.id);
+    return () => {
+      socketService.leaveConversation(selectedConversation.id);
+    };
+  }, [selectedConversation?.id]);
 
   const loadConversations = async () => {
     setLoading(true);
