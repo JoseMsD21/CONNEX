@@ -13,14 +13,16 @@
 
 | ID | Severidad | Estado real | Tarea en Plan Maestro |
 |----|-----------|-------------|----------------------|
-| SEC-16 | MEDIO | Resuelto en codigo — confirmado en auditoria 2026-06-03 | P-01: verificacion documental |
-| SEC-17 | BAJO-MEDIO | Resuelto en codigo — confirmado en auditoria 2026-06-03 | P-02: verificacion documental |
+| ~~SEC-16~~ | ~~MEDIO~~ | **CONFIRMADO RESUELTO 2026-06-03** — `messageQueue.js` emite Socket.IO vía `emitToRoom`/`emitBroadcast` tras `processIncomingWebhook`. Verificado en código y `SECURITY.md` actualizado. | P-01: completado |
+| ~~SEC-17~~ | ~~BAJO-MEDIO~~ | **CONFIRMADO RESUELTO 2026-06-03** — `joinConversation` valida `chatService.getConversationById` antes de `socket.join`. 3 tests en `channels.test.js`. `SECURITY.md` actualizado. | P-02: completado |
 | ~~DT-03~~ | ~~DEUDA~~ | **RESUELTO 2026-06-03** — `uuidv4()` puro en `createConversation` y `addMessage`; constantes estables para demo en memoria. 55/55 tests. | P-03: completado |
-| ~~SEC-18~~ | ~~BAJA~~ | **CONFIRMADO RESUELTO** — `backend/data/` en `.gitignore` línea 17; `dev-config.json` no está tracked en git. | F2-04: completado |
-| ~~F2-01~~ | ~~UX~~ | **RESUELTO 2026-06-03** — Pestaña Notificaciones conectada a `GET/PUT /api/notifications/prefs`. 4 campos del backend. Loading state y manejo de errores en pantalla. Claves i18n en ES/EN/PT. | F2-01 completado |
-| ~~F2-02~~ | ~~UX~~ | **RESUELTO 2026-06-03** — Dashboard responsive: Sidebar como overlay drawer en mobile con animación, backdrop y botón X. Hamburger en Header. `AuthenticatedLayout` gestiona `sidebarOpen`. Visible permanente en md+. 63/63 tests, build Vite 0 errores. | F2-02 completado |
+| ~~SEC-18~~ | ~~BAJA~~ | **CONFIRMADO RESUELTO** — `backend/data/` en `.gitignore` línea 16; `dev-config.json` no está tracked en git. | F2-04: completado |
+| ~~F2-01~~ | ~~UX~~ | **RESUELTO 2026-06-03** — Pestaña General guarda en localStorage (`connex_user_prefs`). Pestaña Notificaciones conectada a `GET/PUT /api/notifications/prefs`. Loading state y manejo de errores. Claves i18n en ES/EN/PT. | F2-01 completado |
+| ~~F2-02~~ | ~~UX~~ | **RESUELTO 2026-06-03** — Dashboard responsive: Sidebar como overlay drawer en mobile con animación, backdrop y botón X. Hamburger en Header. `AuthenticatedLayout` gestiona `sidebarOpen`. Visible permanente en md+. | F2-02 completado |
+| ~~F2-03~~ | ~~DEUDA~~ | **CONFIRMADO RESUELTO 2026-06-03** — `channelConfigBase.js` existe en `backend/src/utils/`. `whatsappService.js` y `telegramService.js` importan `fetchSafeConfig`, `getFullConfig`, `persistConfig`, `initializeConfigFromDb`. ~120 líneas de duplicación eliminadas. | F2-03: completado |
+| ~~F2-05~~ | ~~DOC~~ | **RESUELTO 2026-06-03** — `SECURITY.md` v1.5 actualizado: SEC-16/17/18/13 marcados resueltos. CORS actualizado a RegExp `LOCALHOST_PATTERN`. Security Debt limpia — solo 3 ítems abiertos reales. | F2-05: completado |
 | I-02 | DEUDA | PENDIENTE — Sin GitHub Actions CI | I-02 en Plan Maestro |
-| Fase 3 | ROADMAP | SIN INICIAR — 22 tareas definidas en Plan Maestro | Bloque 2 en Plan Maestro |
+| Fase 3 | ROADMAP | En curso — tablas DB creadas (F3-02). Servicios y endpoints pendientes. | Bloque 2 en Plan Maestro |
 
 ---
 
