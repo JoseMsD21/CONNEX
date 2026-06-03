@@ -1,7 +1,7 @@
 # CONNEX — Development Setup Guide
 
-> **Version:** 1.1  
-> **Last updated:** 2026-06-01 — Credenciales de seed actualizadas: las passwords se derivan de variables de entorno (SEC-04 resuelto). El comando de login de ejemplo requiere la variable SEED_ADMIN_PASSWORD o equivalente.  
+> **Version:** 1.2  
+> **Last updated:** 2026-06-02 — Auditoría: sección "Verify Everything Works" actualizada — login ya no devuelve token en body (usa cookies HttpOnly). Quick Start actualizado para mencionar withCredentials. Login curl actualizado con -c cookies.txt.  
 > **Tiempo estimado de setup:** 10 minutos (sin SQL Server), 20 minutos (con SQL Server)
 
 ---
