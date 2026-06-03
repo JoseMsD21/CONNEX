@@ -1,4 +1,5 @@
 const { connect, mssql, config } = require('./sqlServer');
+const { runMigrations } = require('./migrationRunner');
 
 const DB_NAME_PATTERN = /^[a-zA-Z0-9_]+$/;
 
@@ -485,6 +486,121 @@ async function createApiTokensTable(pool) {
   `);
 }
 
+// ---------------------------------------------------------------------------
+// Phase 3 — AI & Automation tables
+// ---------------------------------------------------------------------------
+
+// ai_configs: one row per tenant, stores AI provider settings and feature flags.
+// UNIQUE index on tenantId ensures there is exactly one config per tenant.
+async function createAiConfigsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[ai_configs]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[ai_configs] (
+        id                 NVARCHAR(50)  NOT NULL PRIMARY KEY,
+        tenantId           NVARCHAR(50)  NOT NULL DEFAULT 'default',
+        isEnabled          BIT           NOT NULL DEFAULT 0,
+        provider           NVARCHAR(50)  NOT NULL DEFAULT 'claude',
+        modelName          NVARCHAR(100) NOT NULL DEFAULT 'claude-sonnet-4-6',
+        systemPrompt       NVARCHAR(MAX) NULL,
+        autoReplyEnabled   BIT           NOT NULL DEFAULT 0,
+        escalationEnabled  BIT           NOT NULL DEFAULT 1,
+        escalationKeywords NVARCHAR(MAX) NULL,
+        monthlyTokenLimit  INT           NOT NULL DEFAULT 100000,
+        createdAt          DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt          DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.ai_configs') AND name = 'UQ_AiConfigs_Tenant')
+      CREATE UNIQUE INDEX UQ_AiConfigs_Tenant ON dbo.ai_configs(tenantId)
+  `);
+}
+
+// ai_interactions: audit log of every AI call — used for token usage tracking
+// and for computing GET /api/ai/usage aggregates.
+async function createAiInteractionsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[ai_interactions]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[ai_interactions] (
+        id             NVARCHAR(50)  NOT NULL PRIMARY KEY,
+        tenantId       NVARCHAR(50)  NOT NULL DEFAULT 'default',
+        conversationId NVARCHAR(50)  NOT NULL,
+        messageId      NVARCHAR(50)  NULL,
+        prompt         NVARCHAR(MAX) NOT NULL,
+        response       NVARCHAR(MAX) NULL,
+        tokensUsed     INT           NOT NULL DEFAULT 0,
+        modelUsed      NVARCHAR(100) NOT NULL,
+        latencyMs      INT           NOT NULL DEFAULT 0,
+        wasEscalated   BIT           NOT NULL DEFAULT 0,
+        createdAt      DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.ai_interactions') AND name = 'IX_AiInteractions_Tenant')
+      CREATE INDEX IX_AiInteractions_Tenant ON dbo.ai_interactions(tenantId, createdAt)
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.ai_interactions') AND name = 'IX_AiInteractions_Conversation')
+      CREATE INDEX IX_AiInteractions_Conversation ON dbo.ai_interactions(conversationId)
+  `);
+}
+
+// workflows: automation rules evaluated on every incoming message.
+// MAX_ACTIVE_WORKFLOWS_PER_TENANT = 20 is enforced at the service layer.
+async function createWorkflowsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[workflows]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[workflows] (
+        id           NVARCHAR(50)  NOT NULL PRIMARY KEY,
+        tenantId     NVARCHAR(50)  NOT NULL DEFAULT 'default',
+        name         NVARCHAR(200) NOT NULL,
+        triggerType  NVARCHAR(50)  NOT NULL,
+        triggerValue NVARCHAR(MAX) NULL,
+        actionType   NVARCHAR(50)  NOT NULL,
+        actionValue  NVARCHAR(MAX) NULL,
+        isActive     BIT           NOT NULL DEFAULT 1,
+        createdAt    DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt    DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.workflows') AND name = 'IX_Workflows_Tenant')
+      CREATE INDEX IX_Workflows_Tenant ON dbo.workflows(tenantId, isActive)
+  `);
+}
+
+// knowledge_base: articles used as context for AI replies (RAG Fase 3).
+// The embedding column stores a JSON float array; semantic search is Fase 4.
+// In Fase 3 search uses LIKE on title and content.
+async function createKnowledgeBaseTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[knowledge_base]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[knowledge_base] (
+        id        NVARCHAR(50)   NOT NULL PRIMARY KEY,
+        tenantId  NVARCHAR(50)   NOT NULL DEFAULT 'default',
+        title     NVARCHAR(200)  NOT NULL,
+        content   NVARCHAR(MAX)  NOT NULL,
+        embedding NVARCHAR(MAX)  NULL,
+        category  NVARCHAR(100)  NULL,
+        isActive  BIT            NOT NULL DEFAULT 1,
+        createdAt DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.knowledge_base') AND name = 'IX_KnowledgeBase_Tenant')
+      CREATE INDEX IX_KnowledgeBase_Tenant ON dbo.knowledge_base(tenantId, isActive)
+  `);
+}
+
 // Adds assignedToMember to conversations as a zero-downtime migration.
 // assignedTo (FK->agents) is kept intact for backward compatibility.
 // Code should migrate to use assignedToMember (FK->tenant_members) in Phase 2.
@@ -548,6 +664,15 @@ async function initDb() {
     await createRolesTable(pool);
     await createTenantInvitationsTable(pool);
     await createApiTokensTable(pool);
+
+    // Phase 3 — AI & Automation
+    await createAiConfigsTable(pool);
+    await createAiInteractionsTable(pool);
+    await createWorkflowsTable(pool);
+    await createKnowledgeBaseTable(pool);
+
+    // Run versioned migrations after all baseline tables exist
+    await runMigrations();
 
     console.warn('\n✓ SQL Server: base de datos y tablas inicializadas correctamente');
     return true;
