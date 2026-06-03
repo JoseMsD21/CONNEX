@@ -36,7 +36,9 @@ const config = {
   database: process.env.MSSQL_DATABASE || 'connex_dev',
   options: {
     encrypt: false,
-    trustServerCertificate: true,
+    // In production the SQL Server TLS certificate must be valid.
+    // In development, self-signed or missing certs are accepted for convenience.
+    trustServerCertificate: process.env.NODE_ENV !== 'production',
     ...(instanceName ? { instanceName } : {}),
     ...(trustedConnection ? { trustedConnection: true } : {}),
   },

@@ -1,11 +1,14 @@
 require('dotenv').config();
 const fastify = require('fastify')({ logger: true });
+const jwt = require('jsonwebtoken');
+const { parseCookieValue } = require('./utils/cookieParser');
 const { runSeed } = require('./db/seed');
 
 // CORS — must be registered before routes
 // Accept both localhost and 127.0.0.1 to handle IPv4/IPv6 Vite dev server variations
+// ALLOWED_ORIGINS is reused by Socket.IO cors config to keep a single source of truth.
 const ALLOWED_ORIGINS = process.env.CORS_ORIGIN
-  ? [process.env.CORS_ORIGIN]
+  ? process.env.CORS_ORIGIN.split(',').map(o => o.trim())
   : ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
 fastify.register(require('@fastify/cors'), {
@@ -17,6 +20,13 @@ fastify.register(require('@fastify/cors'), {
 
 // Cookie plugin — must be registered before routes so auth middleware can read cookies
 fastify.register(require('@fastify/cookie'));
+
+// Security headers — registered after cookie plugin and before routes.
+// CSP is disabled in development so Vite HMR and inline scripts work without
+// having to whitelist every nonce. In production the default helmet CSP is used.
+fastify.register(require('@fastify/helmet'), {
+  contentSecurityPolicy: process.env.NODE_ENV === 'production',
+});
 
 // Rate limiting — global: false means limits only apply to routes that set config.rateLimit.
 // errorResponseBuilder returns an Error with statusCode 429 so the centralized
@@ -70,20 +80,78 @@ fastify.get('/api/health', async (request, reply) => {
 const errorHandler = require('./middleware/errorHandler');
 fastify.setErrorHandler(errorHandler);
 
+// Verifies the JWT from the connex_access HttpOnly cookie in the Socket.IO handshake.
+// Attaches userId, userEmail, and userRole to the socket for use in event handlers.
+const authenticateSocketConnection = (socket, next) => {
+  const cookieHeader = socket.handshake.headers.cookie || '';
+  const accessToken = parseCookieValue(cookieHeader, 'connex_access');
+
+  if (!accessToken) {
+    return next(new Error('Authentication required'));
+  }
+
+  try {
+    const decoded = jwt.verify(accessToken, process.env.JWT_SECRET);
+    socket.userId    = decoded.sub;
+    socket.userEmail = decoded.email;
+    socket.userRole  = decoded.role;
+    return next();
+  } catch (_err) {
+    return next(new Error('Invalid or expired token'));
+  }
+};
+
+// Persists and broadcasts a message received via Socket.IO.
+// Defense-in-depth: re-checks socket.userId even though the io.use middleware already
+// validated the JWT. Returns an error event to the sender if the message cannot be saved.
+const handleSendMessage = async (io, socket, data) => {
+  if (!socket.userId) {
+    socket.emit('error', { message: 'Authentication required' });
+    return;
+  }
+
+  const { conversationId, content } = data || {};
+  if (!conversationId || !content) {
+    socket.emit('error', { message: 'conversationId and content are required' });
+    return;
+  }
+
+  const room = `conversation:${conversationId}`;
+
+  try {
+    const chatService = require('./services/chatService');
+    const message = await chatService.addMessage(conversationId, {
+      content,
+      senderId: socket.userId,
+    });
+    io.to(room).emit('message', { conversationId, message });
+    fastify.log.info({ room }, 'Message persisted and broadcast via socket');
+  } catch (err) {
+    fastify.log.error({ err: err.message, room }, 'Failed to persist socket message');
+    socket.emit('error', { message: 'Failed to send message' });
+  }
+};
+
 const setupSocketIO = (server) => {
   const { Server } = require('socket.io');
+
+  // SEC-NUEVO-04: reuse ALLOWED_ORIGINS instead of hardcoding a string
   const io = new Server(server, {
     cors: {
-      origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+      origin: ALLOWED_ORIGINS,
       methods: ['GET', 'POST'],
+      credentials: true,
     },
     reconnection: true,
   });
 
   fastify.decorate('io', io);
 
+  // SEC-NUEVO-01: reject unauthenticated connections before any event handler runs
+  io.use(authenticateSocketConnection);
+
   io.on('connection', (socket) => {
-    fastify.log.info({ socketId: socket.id }, 'Socket connected');
+    fastify.log.info({ socketId: socket.id, userId: socket.userId }, 'Socket connected');
 
     socket.on('joinConversation', (data) => {
       const room = `conversation:${data.conversationId}`;
@@ -97,11 +165,8 @@ const setupSocketIO = (server) => {
       fastify.log.info({ socketId: socket.id, room }, 'Socket left room');
     });
 
-    socket.on('sendMessage', (data) => {
-      const room = `conversation:${data.conversationId}`;
-      io.to(room).emit('message', data);
-      fastify.log.info({ room }, 'Message broadcast via socket');
-    });
+    // SEC-NUEVO-02: persist message before broadcast; emit error on failure
+    socket.on('sendMessage', (data) => handleSendMessage(io, socket, data));
 
     socket.on('disconnect', () => {
       fastify.log.info({ socketId: socket.id }, 'Socket disconnected');

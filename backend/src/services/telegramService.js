@@ -2,8 +2,10 @@ const https = require('https');
 const db = require('../db/sqlServer');
 const chatService = require('./chatService');
 const { findOrCreateConversationByParticipant, retryWithBackoff } = require('../utils/channelBase');
+const { loadDevConfig, saveDevConfig } = require('../utils/devConfigStore');
 
 const TELEGRAM_API_HOST = 'api.telegram.org';
+const DEV_STORE_KEY = 'telegram';
 
 // In-memory config fallback when SQL Server is not available
 let channelConfigMemory = {
@@ -96,7 +98,36 @@ const persistChannelConfig = async (configPayload) => {
   }
 
   channelConfigMemory = updated;
+
+  // Persist to dev store so config survives restarts when DB is not available
+  if (!db.isConfigured) {
+    saveDevConfig(DEV_STORE_KEY, updated);
+  }
+
   return updated;
+};
+
+// Loads config from DB (or dev file store) into channelConfigMemory at startup.
+// Called once from index.js after initDb() completes.
+// Ensures webhook validation and channel status panel work correctly after a restart.
+const initializeFromDb = async () => {
+  if (db.isConfigured) {
+    try {
+      const row = await queryDbConfig();
+      if (row) {
+        channelConfigMemory = { ...channelConfigMemory, ...row };
+        return;
+      }
+    } catch (err) {
+      console.warn('initializeFromDb (telegram) DB read failed, trying dev store:', err.message);
+    }
+  }
+
+  // Fallback: restore from dev file store (dev mode only)
+  const stored = loadDevConfig(DEV_STORE_KEY);
+  if (stored) {
+    channelConfigMemory = { ...channelConfigMemory, ...stored };
+  }
 };
 
 // ---------------------------------------------------------------------------
@@ -208,6 +239,7 @@ module.exports = {
   fetchChannelConfig,
   getFullConfig,
   persistChannelConfig,
+  initializeFromDb,
   sendTelegramMessage,
   setWebhook,
   getBotInfo,

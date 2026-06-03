@@ -29,6 +29,11 @@ const MIN_PASSWORD_LENGTH = 6;
 // Replace with a persistent store (Redis / DB table) before scaling.
 const refreshTokenStore = new Map();
 
+// Cap the in-memory store to prevent unbounded memory growth in long-running processes.
+// When the limit is reached, the oldest entry (insertion order) is evicted first.
+// Temporary mitigation — replace with Redis-backed store before production.
+const MAX_REFRESH_STORE_SIZE = 10000;
+
 // --- Cookie helpers ----------------------------------------------------------
 
 // Production uses Strict. Dev uses Lax so localhost:5173 → localhost:4000
@@ -112,11 +117,21 @@ const updatePasswordInDb = async (pool, userId, passwordHash) => {
     .query('UPDATE dbo.users SET passwordHash = @passwordHash WHERE id = @id');
 };
 
+// Evicts the oldest entry from the store when the size cap is reached.
+// Maps preserve insertion order, so keys().next().value is the first inserted key.
+const evictOldestRefreshToken = () => {
+  if (refreshTokenStore.size >= MAX_REFRESH_STORE_SIZE) {
+    const oldestKey = refreshTokenStore.keys().next().value;
+    refreshTokenStore.delete(oldestKey);
+  }
+};
+
 // --- Helper: issue tokens + set cookies for a resolved user object -----------
 
 const issueSessionForUser = (reply, user, rememberMe = false) => {
   const accessToken = signAccessToken(user);
   const refreshToken = signRefreshToken(user);
+  evictOldestRefreshToken();
   refreshTokenStore.set(user.id, refreshToken);
   setAuthCookies(reply, accessToken, refreshToken, rememberMe);
   return { user: buildPublicUser(user) };

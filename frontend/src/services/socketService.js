@@ -16,6 +16,9 @@ export const socketService = {
     }
 
     socket = io(SOCKET_URL, {
+      // withCredentials sends the HttpOnly connex_access cookie so the
+      // Socket.IO auth middleware on the server can validate the JWT.
+      withCredentials: true,
       reconnection: true,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 5000,
