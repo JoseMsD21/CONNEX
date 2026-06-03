@@ -5,8 +5,14 @@ const { loadDevConfig, saveDevConfig } = require('../utils/devConfigStore');
 const DEFAULT_STATUS = 'open';
 const DEV_STORE_KEY = 'conversations';
 
+// Stable UUIDs for the demo conversation seeded in development mode.
+// Using fixed values (not uuidv4() at runtime) so the dev-store survives
+// server restarts without creating duplicate demo entries.
+const DEMO_CONVERSATION_ID = 'a1b2c3d4-e5f6-4a7b-8c9d-000000000001';
+const DEMO_MESSAGE_ID      = 'a1b2c3d4-e5f6-4a7b-8c9d-000000000002';
+
 const DEMO_CONVERSATION = {
-  id: 'conv-1',
+  id: DEMO_CONVERSATION_ID,
   name: 'Demo Conversation',
   participantId: 'demo1',
   channel: 'web',
@@ -16,8 +22,8 @@ const DEMO_CONVERSATION = {
   createdAt: new Date().toISOString(),
   messages: [
     {
-      id: 'm-1',
-      conversationId: 'conv-1',
+      id: DEMO_MESSAGE_ID,
+      conversationId: DEMO_CONVERSATION_ID,
       senderId: 'demo1',
       content: 'Hola, ¿en qué puedo ayudar?',
       createdAt: new Date().toISOString(),
@@ -140,7 +146,7 @@ module.exports = {
 
   createConversation: async (payload) => {
     const newConv = {
-      id: 'conv-' + uuidv4(),
+      id: uuidv4(),
       name: payload.name || null,
       participantId: payload.participantId || null,
       channel: payload.channel || 'web',
@@ -174,7 +180,7 @@ module.exports = {
 
   addMessage: async (conversationId, message) => {
     const newMsg = {
-      id: 'm-' + uuidv4(),
+      id: uuidv4(),
       conversationId,
       senderId: message.senderId || 'system',
       content: message.content || '',

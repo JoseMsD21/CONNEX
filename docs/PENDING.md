@@ -1,7 +1,26 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-03 (verificación final) — SEC-16/SEC-11 CONFIRMADO resuelto en código: `messageQueue.js` tiene `emitChannelResult`, `fastifyServer`, `startWorker(server)`. SEC-17/SEC-13 CONFIRMADO resuelto en código: `index.js joinConversation` usa `chatService.getConversationById`. SEC-15 CONFIRMADO resuelto: `devConfigStore.js` tiene guard `IS_PRODUCTION`, `backend/data/` en `.gitignore`. SEC-17-refresh documentado como deuda conocida para Fase 5. PENDING.md actualizado: todas las entradas tachadas correctamente. 55/55 tests. Bug activo restante: DT-03.
-> Fase actual: **Fase 3 — IA y Automatización** (pendiente) · **Fases 1 y 2 CERRADAS y completas** · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
+> Última actualización: 2026-06-03 (segunda pasada) — DT-03 RESUELTO: IDs en chatService.js son ahora UUID v4 puros sin prefijos `conv-`/`m-`. SEC-18 CONFIRMADO: `backend/data/` en `.gitignore` y `dev-config.json` no tracked. SEC-17-refresh sin cambios: comentarios y documentación ya correctos. Sin bugs activos. 55/55 tests. Fase 3 pendiente de inicio — leer `docs/PLAN_MAESTRO.md` antes de empezar.
+> Fase actual: **Fase 3 — IA y Automatización** (pendiente de inicio) · **Fases 1 y 2 CERRADAS y completas** · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
+
+---
+
+## Auditoría Mesa de Trabajo — 2026-06-03
+
+> Plan completo en `docs/PLAN_MAESTRO.md`. Este es el resumen de hallazgos.
+
+### Estado de Issues Post-Auditoría
+
+| ID | Severidad | Estado real | Tarea en Plan Maestro |
+|----|-----------|-------------|----------------------|
+| SEC-16 | MEDIO | Resuelto en codigo — confirmado en auditoria 2026-06-03 | P-01: verificacion documental |
+| SEC-17 | BAJO-MEDIO | Resuelto en codigo — confirmado en auditoria 2026-06-03 | P-02: verificacion documental |
+| ~~DT-03~~ | ~~DEUDA~~ | **RESUELTO 2026-06-03** — `uuidv4()` puro en `createConversation` y `addMessage`; constantes estables para demo en memoria. 55/55 tests. | P-03: completado |
+| ~~SEC-18~~ | ~~BAJA~~ | **CONFIRMADO RESUELTO** — `backend/data/` en `.gitignore` línea 17; `dev-config.json` no está tracked en git. | F2-04: completado |
+| F2-01 | UX | PENDIENTE — Settings Guardar Cambios no conecta al backend | F2-01 en Plan Maestro |
+| F2-02 | UX | PENDIENTE — Dashboard no responsive en movil | F2-02 en Plan Maestro |
+| I-02 | DEUDA | PENDIENTE — Sin GitHub Actions CI | I-02 en Plan Maestro |
+| Fase 3 | ROADMAP | SIN INICIAR — 22 tareas definidas en Plan Maestro | Bloque 2 en Plan Maestro |
 
 ---
 
@@ -128,7 +147,7 @@
 
 | ID | Archivo | Descripción |
 |----|---------|-------------|
-| **DT-03** | `backend/src/services/chatService.js` | IDs con prefijo `conv-` y `m-` son superfluos — UUID v4 ya es único. Viola el patrón puro de `uuidv4()` del proyecto. |
+| ~~**DT-03**~~ | ~~`backend/src/services/chatService.js`~~ | **RESUELTO 2026-06-03** — `createConversation` usa `uuidv4()` puro (eliminado `'conv-' +`); `addMessage` usa `uuidv4()` puro (eliminado `'m-' +`). Demo en memoria usa constantes UUID v4 estables `DEMO_CONVERSATION_ID`/`DEMO_MESSAGE_ID`. 55/55 tests. |
 | ~~**DT-05**~~ | ~~`backend/src/utils/webhookQueue.js` + `backend/src/queues/messageQueue.js`~~ | **RESUELTO 2026-06-03** — `messageQueue.js` exporta `getQueueDepth()`: devuelve `bullQueue.getWaitingCount()` en modo BullMQ, o delega a `webhookQueue.getQueueDepth()` en modo in-memory. `channelStatusService.js` ahora consulta `messageQueue.getQueueDepth()` (no `webhookQueue` directamente). `sharedQueueDepth` refleja la profundidad real sea cual sea el backend activo. 52/52 tests. |
 
 ---

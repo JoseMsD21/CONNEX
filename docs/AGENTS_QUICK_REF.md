@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-03 (verificación final) — SEC-16/SEC-11 CONFIRMADO resuelto (messageQueue.js emite Socket.IO con fastifyServer tras processIncomingWebhook). SEC-17/SEC-13 CONFIRMADO resuelto (joinConversation valida conversación antes de socket.join). SEC-15 CONFIRMADO resuelto (devConfigStore IS_PRODUCTION + .gitignore). SEC-17-refresh documentado como deuda Fase 5. 55/55 tests. Bug activo restante: DT-03.
+> **Última actualización:** 2026-06-03 (segunda pasada) — DT-03 RESUELTO: `uuidv4()` puro en chatService.js, sin prefijos `conv-`/`m-`. SEC-18 CONFIRMADO: `backend/data/` en `.gitignore`, `dev-config.json` no tracked. SEC-17-refresh: documentación correcta, sin cambios en código. **Sin bugs activos.** 55/55 tests. Fase 3 lista para iniciar.
 
 ---
 
@@ -371,7 +371,7 @@ Room naming: `conversation:{conversationId}`
 | ~~BAJA~~ | ~~`backend/src/utils/devConfigStore.js`~~ | ~~SEC-15~~ **CONFIRMADO RESUELTO** 2026-06-03 — guard `IS_PRODUCTION` en `loadDevConfig`/`saveDevConfig`; `backend/data/` en `.gitignore`. |
 | DEUDA/BAJA | `backend/src/controllers/authController.js` | **SEC-17-refresh** — `refreshTokenStore` en memoria no sobrevive reinicios. Deuda conocida, documentada. `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento. Migración a Redis planificada para Fase 5. |
 
-> Sin bugs CRÍTICO o ALTO activos. DT-04 y DT-05 resueltos. Bugs activos restantes: DT-03 (IDs con prefijo `conv-`/`m-` superfluos en chatService.js). SEC-17-refresh es deuda documentada, no bug activo (ver `docs/PENDING.md`).
+> Sin bugs activos. DT-03, DT-04, DT-05 resueltos. SEC-18 confirmado. SEC-17-refresh es deuda documentada para Fase 5, no bug activo (ver `docs/PENDING.md`). Fase 3 lista para iniciar.
 
 ---
 
