@@ -181,14 +181,17 @@ const start = async () => {
   try {
     const port = process.env.PORT || 4000;
     const host = process.env.HOST || '127.0.0.1';
-    await fastify.listen({ port, host });
 
-    // Setup Socket.IO after server is listening to avoid race conditions
+    // Socket.IO must be set up BEFORE fastify.listen() — fastify.decorate cannot
+    // be called after the server starts. fastify.server (the raw Node http.Server)
+    // is available before listen() binds to a port.
     try {
       setupSocketIO(fastify.server);
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'Socket.IO initialization failed');
     }
+
+    await fastify.listen({ port, host });
 
     // Start message queue worker — falls back silently if Redis is unavailable
     try {

@@ -62,7 +62,14 @@ const tryInitBullMQ = async () => {
     const { Queue, Worker } = require('bullmq');
     const IORedis = require('ioredis');
 
-    const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null, lazyConnect: true });
+    // retryStrategy: null disables automatic reconnection so ioredis does not
+    // spam ECONNREFUSED events when Redis is not available in development.
+    const connection = new IORedis(redisUrl, {
+      maxRetriesPerRequest: null,
+      lazyConnect: true,
+      retryStrategy: () => null,
+      connectTimeout: 3000,
+    });
     await connection.connect();
 
     bullQueue = new Queue(QUEUE_NAME, { connection });
