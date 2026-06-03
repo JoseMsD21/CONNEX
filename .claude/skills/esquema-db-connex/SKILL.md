@@ -6,7 +6,7 @@ description: Esquema completo de la base de datos de CONNEX. Úsala cuando neces
 Lee el archivo `docs/DATABASE.md` del proyecto y usa su contenido para responder.
 
 Este archivo es la fuente de verdad actualizada del schema. Incluye:
-- Las 9 tablas activas con todas sus columnas, tipos SQL, constraints y defaults
+- Las 14 tablas activas con todas sus columnas, tipos SQL, constraints y defaults
 - Diagrama ER en ASCII
 - Índices existentes
 - Convención de tipos SQL del proyecto
@@ -14,4 +14,6 @@ Este archivo es la fuente de verdad actualizada del schema. Incluye:
 - Política de campos sensibles (qué nunca exponer)
 - Tablas planeadas para fases futuras
 
-No uses el schema de conversaciones anteriores — el proyecto tiene 9 tablas activas incluyendo tenants, tenant_members, contacts, whatsapp_channels y telegram_channels que no estaban en versiones anteriores de este skill.
+El proyecto tiene 14 tablas activas: tenants, users, agents, tenant_members, conversations, messages, whatsapp_channels, telegram_channels, contacts, notification_prefs, conversation_audit, roles, tenant_invitations, api_tokens.
+
+No uses el schema de conversaciones anteriores — la información puede estar desactualizada.
