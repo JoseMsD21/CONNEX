@@ -1,9 +1,15 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 
+// Stable hardcoded UUIDs v4 — must NOT be regenerated at runtime so that
+// references to these IDs (e.g. conversation.assignedTo) remain consistent
+// across server restarts when SQL Server is unavailable.
+const FALLBACK_AGENT_DEMO_ID    = 'a1b2c3d4-0001-4000-8000-000000000001';
+const FALLBACK_AGENT_SUPPORT_ID = 'a1b2c3d4-0002-4000-8000-000000000002';
+
 const IN_MEMORY_AGENTS = [
-  { id: '1', name: 'Agent Demo', email: 'agent1@connex.io', status: 'available' },
-  { id: '2', name: 'Agent Support', email: 'agent2@connex.io', status: 'available' },
+  { id: FALLBACK_AGENT_DEMO_ID,    name: 'Agent Demo',    email: 'agent1@connex.io', status: 'available' },
+  { id: FALLBACK_AGENT_SUPPORT_ID, name: 'Agent Support', email: 'agent2@connex.io', status: 'available' },
 ];
 
 const fetchAllFromDb = async () => {

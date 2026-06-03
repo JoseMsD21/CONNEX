@@ -199,6 +199,15 @@ function WhatsAppFormFields({ form, onChange, isConnected }) {
           className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
       </div>
       <div>
+        <label className="block text-sm text-gray-300 mb-1.5">App Secret</label>
+        <input type="password" name="appSecret" value={form.appSecret} onChange={onChange}
+          placeholder={isConnected ? '(deja en blanco para conservar)' : 'Clave secreta de tu app de Meta'}
+          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
+        <p className="text-xs text-gray-500 mt-1">
+          Requerido para verificar la firma HMAC-SHA256 de los webhooks de Meta. Lo encuentras en Meta → App → Configuración → Básica.
+        </p>
+      </div>
+      <div>
         <label className="block text-sm text-gray-300 mb-1.5">Verify Token <span className="text-red-400">*</span></label>
         <input type="text" name="verifyToken" value={form.verifyToken} onChange={onChange}
           placeholder="mi_token_secreto_para_meta"
@@ -210,7 +219,9 @@ function WhatsAppFormFields({ form, onChange, isConnected }) {
 }
 
 function WhatsAppPanel() {
-  const EMPTY_FORM = { phoneNumberId: '', businessAccountId: '', accessToken: '', verifyToken: '' };
+  // appSecret is included so the backend receives it and can update HMAC-SHA256 verification.
+  // Leaving it blank on save preserves the previously stored value (backend merges with existing).
+  const EMPTY_FORM = { phoneNumberId: '', businessAccountId: '', accessToken: '', appSecret: '', verifyToken: '' };
   const [form, setForm] = useState(EMPTY_FORM);
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -256,7 +267,9 @@ function WhatsAppPanel() {
     try {
       const saved = await whatsappService.saveConfig(form);
       setConfig(saved);
-      setForm((prev) => ({ ...prev, accessToken: '' }));
+      // Clear sensitive fields from state after a successful save — they should
+      // not linger in the DOM longer than necessary.
+      setForm((prev) => ({ ...prev, accessToken: '', appSecret: '' }));
       setFeedback({ type: 'success', text: `Canal de WhatsApp configurado. Número: ${saved.phoneNumberId}` });
     } catch (err) {
       setFeedback({ type: 'error', text: err.response?.data?.error || err.message || 'Error al guardar.' });

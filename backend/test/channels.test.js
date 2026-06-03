@@ -49,7 +49,7 @@ describe('channelStatusService', () => {
       assert.ok(typeof ch.isConnected === 'boolean',               `${ch.name}: isConnected debe ser boolean`);
       assert.ok(ch.lastMessageAt === null || typeof ch.lastMessageAt === 'string', `${ch.name}: lastMessageAt debe ser string o null`);
       assert.ok(ch.lastError     === null || typeof ch.lastError     === 'string', `${ch.name}: lastError debe ser string o null`);
-      assert.ok(typeof ch.queueDepth === 'number' && ch.queueDepth >= 0,          `${ch.name}: queueDepth debe ser número >= 0`);
+      assert.ok(typeof ch.sharedQueueDepth === 'number' && ch.sharedQueueDepth >= 0, `${ch.name}: sharedQueueDepth debe ser número >= 0`);
     }
 
     const names = status.channels.map((c) => c.name);

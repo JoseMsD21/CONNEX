@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-03 — Hardening de seguridad: SEC-NUEVO-01..06 resueltos (Socket.IO auth, helmet, SQL TLS, CORS origen, DoS); BUG-MIN01..04 resueltos (Recuérdame, links, OAuth, companyName); bugs de startup corregidos (decorator Socket.IO, ioredis spam, helmet v13, CORS puertos dinámicos). 52/52 tests.
+> **Última actualización:** 2026-06-03 — BUG-M04/M05/M06 verificados como ya resueltos; BUG-M07 resuelto: `queueDepth` → `sharedQueueDepth` en channelStatusService, ChannelStatusPanel y channels.test.js. 52/52 tests. Hardening previo: SEC-NUEVO-01..06, BUG-MIN01..04, bugs de startup.
 
 ---
 
@@ -294,7 +294,7 @@ useEffect(() => {
 | GET | /api/reports/stats | JWT | Métricas: totales, por canal, por día (query: `?range=day\|week\|month\|year`) |
 | GET | /api/notifications/prefs | JWT | Preferencias de notificación del usuario |
 | PUT | /api/notifications/prefs | JWT | Guardar preferencias de notificación |
-| GET | /api/channels/status | JWT | Estado de canales: isConnected, lastMessageAt, lastError, queueDepth |
+| GET | /api/channels/status | JWT | Estado de canales: isConnected, lastMessageAt, lastError, sharedQueueDepth |
 
 **Rate limit auth:** 5 req/IP/15min en `/login`, `/register` y `/refresh`.
 
@@ -362,8 +362,12 @@ Room naming: `conversation:{conversationId}`
 | ~~BAJA~~ | ~~index.js~~ | ~~SEC-NUEVO-04/05/06~~ **RESUELTOS** 2026-06-03 — CORS RegExp, helmet@11, TLS condicional |
 | ~~MENOR~~ | ~~Login.jsx~~ | ~~BUG-MIN01..04~~ **RESUELTOS** 2026-06-03 — Recuérdame funcional (30d cookie), links toast, OAuth toast, companyName persistido |
 | ~~STARTUP~~ | ~~index.js, messageQueue.js~~ | ~~START-01..04~~ **RESUELTOS** 2026-06-03 — Socket.IO antes de listen, ioredis sin retry, helmet v11, CORS cualquier puerto localhost |
+| ~~MEDIO~~ | ~~`frontend/src/services/reportsService.js`~~ | ~~BUG-M04~~ **RESUELTO** (verificado 2026-06-03) — `reportsService.getStats` ya devuelve `{ totals, byChannel, byDay }` sin doble `res.data.data`. |
+| ~~MEDIO~~ | ~~`frontend/src/services/chatService.js`~~ | ~~BUG-M05~~ **RESUELTO** (verificado 2026-06-03) — `chatService` ya es objeto literal con doble export. |
+| ~~MEDIO~~ | ~~`backend/src/services/contactsService.js`~~ | ~~BUG-M06~~ **RESUELTO** (verificado 2026-06-03) — `updateContact` hace SELECT tras UPDATE; devuelve registro completo en ambas ramas. |
+| ~~MEDIO~~ | ~~`backend/src/services/channelStatusService.js`~~ | ~~BUG-M07~~ **RESUELTO** 2026-06-03 — `queueDepth` → `sharedQueueDepth`; nombre comunica que la cola in-process es global. `ChannelStatusPanel.jsx` y `channels.test.js` actualizados. 52/52 tests. |
 
-> Sin bugs CRÍTICO o ALTO activos. Todos los bugs bloqueantes de Fase 1 y Fase 2 están RESUELTOS. Ver `docs/PENDING.md` para detalle completo.
+> Sin bugs CRÍTICO o ALTO activos. BUG-M04..M07 resueltos. Bugs activos restantes: SEC-16, SEC-17, DT-03–05, BUG-MIN05, MIN06, MIN10 (ver `docs/PENDING.md`).
 
 ---
 

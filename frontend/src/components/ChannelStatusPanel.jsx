@@ -61,9 +61,9 @@ function ChannelPill({ channel }) {
         {connectionLabel}
       </span>
       <span className="text-gray-500 text-xs">{formatRelativeTime(channel.lastMessageAt)}</span>
-      {channel.queueDepth > 0 && (
+      {channel.sharedQueueDepth > 0 && (
         <span className="px-1.5 py-0.5 rounded text-xs bg-yellow-500/20 text-yellow-400">
-          {channel.queueDepth} en cola
+          {channel.sharedQueueDepth} en cola
         </span>
       )}
       {truncatedError && (

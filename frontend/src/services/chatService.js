@@ -1,26 +1,29 @@
 import apiClient from './api';
 
-class ChatService {
+// The axios interceptor in api.js already unwraps response.data, so every
+// function here receives the parsed body directly.
+// Exported as both a named export and a default export to keep all existing
+// import styles working: `import { chatService }` and `import chatService`.
+const chatService = {
   async getConversations() {
-    const response = await apiClient.get('/chat/conversations');
-    return response;
-  }
+    // Returns body: { success, items, total, page, pageSize, timestamp }
+    // Inbox.jsx reads: res?.data?.items || res?.items
+    // The second branch (res?.items) is the correct one after the interceptor.
+    return apiClient.get('/chat/conversations');
+  },
 
   async getConversationById(id) {
-    const response = await apiClient.get(`/chat/conversations/${id}`);
-    return response;
-  }
+    return apiClient.get(`/chat/conversations/${id}`);
+  },
 
   async sendMessage(conversationId, message) {
-    const response = await apiClient.post(`/chat/conversations/${conversationId}/messages`, message);
-    return response;
-  }
+    return apiClient.post(`/chat/conversations/${conversationId}/messages`, message);
+  },
 
   async createConversation(payload) {
-    const response = await apiClient.post('/chat/conversations', payload);
-    return response;
-  }
-}
+    return apiClient.post('/chat/conversations', payload);
+  },
+};
 
-export const chatService = new ChatService();
+export { chatService };
 export default chatService;

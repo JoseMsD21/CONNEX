@@ -2,6 +2,11 @@ import axios from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
 
+// Vite exposes BASE_URL from vite.config.js `base` option (defaults to '/').
+// Using it here ensures the redirect works both at root and under a subdirectory
+// (e.g. '/connex/' → redirect becomes '/connex/login' instead of '/login').
+const APP_BASE_PATH = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
+
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,
@@ -51,7 +56,7 @@ apiClient.interceptors.response.use(
         localStorage.removeItem('connex_user');
         sessionStorage.setItem('connex_flash', 'Tu sesión expiró. Por favor inicia sesión de nuevo.');
       } catch (_e) {}
-      window.location.href = '/login';
+      window.location.href = `${APP_BASE_PATH}/login`;
     }
     throw error;
   }

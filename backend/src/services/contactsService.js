@@ -178,7 +178,12 @@ module.exports = {
               updatedAt=SYSUTCDATETIME()
           WHERE id=@id
         `);
-        return { ...patch, id, updatedAt };
+        // SELECT the full record so the response contains all fields, not only
+        // the patched subset. Avoids the UI losing unedited fields (BUG-M06).
+        const selectRes = await pool.request()
+          .input('id', db.mssql.NVarChar(50), id)
+          .query(`SELECT ${CONTACT_FIELDS} FROM dbo.contacts WHERE id = @id`);
+        return selectRes.recordset[0] || null;
       } catch (err) {
         console.warn('DB updateContact failed, using in-memory:', err.message);
       }
