@@ -8,13 +8,17 @@ No hay bugs críticos ni altos activos. Antes de cualquier tarea nueva, verifica
 
 FASE 1 — ESTABILIZACIÓN: CERRADA
 - Auth completo (register, login, refresh, logout, change-password, rate limiting)
-- Chat: conversaciones CRUD + mensajes + Socket.IO real-time
+- JWT via cookies HttpOnly (connex_access 15min + connex_refresh 7d)
+- Chat: conversaciones CRUD + mensajes + Socket.IO real-time autenticado
 - WhatsApp webhook + config + send con HMAC-SHA256
 - Telegram webhook + config + send con secretToken
 - Landing + Login + Dashboard UI
 - Reports backend + frontend
 - Notifications backend
 - Tests de integración 52/52
+- @fastify/helmet headers de seguridad HTTP
+- Socket.IO autenticado: verifica JWT en handshake, persiste mensajes antes de broadcast
+- BUG-MIN01..04 resueltos (Recuérdame, links, OAuth, companyName wizard)
 
 FASE 2 — CANALES: CERRADA
 - webhookQueue.js (cola in-process FIFO)

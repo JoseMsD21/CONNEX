@@ -394,6 +394,12 @@ Room naming: `conversation:{conversationId}`
 | webhookQueue.js — cola in-process sin Redis | Completo — Fase 2 |
 | GET /api/channels/status con JWT | Completo — Fase 2 |
 | lastMessageAt + lastError en tablas de canales | Completo — Fase 2 |
+| OnboardingWizard 4 pasos (T15) | Completo — empresa→agentes→canal→resumen |
+| Asignación de conversaciones en tiempo real (T16) | Completo — PATCH + Socket.IO `conversationAssigned` |
+| Exportación CSV conversaciones (T17) | Completo — BOM UTF-8, filtros, filename español |
+| Socket.IO autenticado (SEC-NUEVO-01/02) | Completo — verifica JWT en handshake; persiste antes de broadcast |
+| Headers HTTP seguridad (@fastify/helmet) | Completo — CSP en prod, deshabilitado en dev |
+| Multi-tenant arquitectura v2.0 | Diseño aprobado — implementación pendiente (MT-01..10) |
 
 ---
 
