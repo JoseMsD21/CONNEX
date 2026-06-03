@@ -76,10 +76,12 @@ curl http://localhost:4000/api/health
 
 # Login con usuario de seed
 # La contraseña se deriva de la variable SEED_ADMIN_PASSWORD en backend/.env
-# Ver backend/src/db/seed.js para el valor exacto según tu .env
+# -c cookies.txt guarda las cookies connex_access y connex_refresh para requests subsecuentes
 curl -X POST http://localhost:4000/api/auth/login \
   -H "Content-Type: application/json" \
+  -c cookies.txt \
   -d '{"email":"admin@connex.io","password":"TU_SEED_ADMIN_PASSWORD"}'
+# El JWT viaja en cookie HttpOnly — no aparece en el body de la respuesta
 ```
 
 ---
@@ -348,15 +350,23 @@ curl http://localhost:4000/api/health
 # Esperado: {"status":"OK","service":"CONNEX Backend",...}
 
 # 2. Login funciona (usar el valor de SEED_ADMIN_PASSWORD en backend/.env)
+# -c cookies.txt guarda las cookies HttpOnly connex_access y connex_refresh
 curl -X POST http://localhost:4000/api/auth/login \
   -H "Content-Type: application/json" \
+  -c cookies.txt \
   -d '{"email":"admin@connex.io","password":"TU_SEED_ADMIN_PASSWORD"}'
-# Esperado: {"success":true,"data":{"token":"eyJ...","user":{...}}}
+# Esperado: {"success":true,"data":{"user":{"id":"...","email":"admin@connex.io","role":"admin"}}}
+# NOTA: El body ya NO incluye el token. El JWT viaja en la cookie HttpOnly connex_access.
 
-# 3. Frontend carga
+# 3. Llamada autenticada con la cookie guardada
+curl http://localhost:4000/api/chat/conversations \
+  -b cookies.txt
+# Esperado: {"success":true,"data":{"total":...,"items":[...]}}
+
+# 4. Frontend carga
 # Abrir http://localhost:5173 en el navegador
 # Debe mostrar la Landing page de CONNEX
 
-# 4. Login desde el frontend
+# 5. Login desde el frontend
 # Ir a /login, ingresar credenciales, debe redirigir al Dashboard
 ```
