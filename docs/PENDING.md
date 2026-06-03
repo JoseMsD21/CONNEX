@@ -91,6 +91,15 @@
 |----|-------------|-----|
 | ~~ARCH-01~~ | `ARCHITECTURE_MULTITENANT.md` v1.0 inconsistente con código real (cookies vs localStorage) | Actualizado a v2.0 con Amendment 1: 5 brechas resueltas, plan MT-01..10 con precondiciones concretas |
 
+### Seguridad — Verificación final 2026-06-03 (segunda pasada)
+
+| ID | Severidad | Descripción | Fix | Estado |
+|----|-----------|-------------|-----|--------|
+| ~~SEC-16 (=SEC-11)~~ | ~~MEDIO~~ | BullMQ worker no emitía Socket.IO — mensajes persistidos pero nunca llegaban al frontend con Redis activo | `messageQueue.js`: `fastifyServer` ref guardada en `startWorker(server)`; `emitChannelResult()` llama `emitToRoom`/`emitBroadcast` tras `processIncomingWebhook`; `index.js` pasa instancia `fastify` en startup | **CONFIRMADO RESUELTO** — código verificado |
+| ~~SEC-17 (=SEC-13)~~ | ~~BAJO-MEDIO~~ | `joinConversation` no validaba acceso — cualquier usuario autenticado podía suscribirse a rooms arbitrarias | `index.js`: handler llama `chatService.getConversationById(id)` antes de `socket.join(room)`; emite `error` si no existe; 3 tests en `channels.test.js` | **CONFIRMADO RESUELTO** — código verificado |
+| ~~SEC-15~~ | ~~BAJA~~ | `devConfigStore` podía persistir tokens reales en disco en producción | `devConfigStore.js`: `IS_PRODUCTION` guard en `loadDevConfig`/`saveDevConfig`; `backend/data/` en `.gitignore` línea 17 | **CONFIRMADO RESUELTO** — código y .gitignore verificados |
+| SEC-17-refresh | BAJA | `refreshTokenStore` en memoria no sobrevive reinicios ni escala horizontalmente | Deuda conocida documentada — aceptable para MVP; `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento; migración a Redis planificada para Fase 5 | **DEUDA DOCUMENTADA** — no es bug, es limitación de diseño conocida |
+
 ---
 
 ## Bugs Activos — Re-Auditoría 2026-06-02
@@ -111,7 +120,7 @@
 | ~~**BUG-M05**~~ | ~~MEDIO~~ | ~~`frontend/src/services/chatService.js`~~ | ~~4–26~~ | **RESUELTO** (verificado 2026-06-03) — el archivo ya es un objeto literal con `export { chatService }` y `export default chatService`. Sin clase ni try/catch que re-lanza. | N/A |
 | ~~**BUG-M06**~~ | ~~MEDIO~~ | ~~`backend/src/services/contactsService.js`~~ | ~~168–183~~ | **RESUELTO** (verificado 2026-06-03) — `updateContact` hace UPDATE seguido de SELECT por id; devuelve `recordset[0]` completo en la rama SQL. Rama in-memory ya devolvía el objeto completo. | N/A |
 | ~~**BUG-M07**~~ | ~~MEDIO~~ | ~~`backend/src/services/channelStatusService.js`~~ | ~~18–24~~ | **RESUELTO** 2026-06-03 — `queueDepth` renombrado a `sharedQueueDepth` en `channelStatusService.js`, `ChannelStatusPanel.jsx` y `channels.test.js`. El nombre comunica que la cola in-process es global (no por canal) y que en modo BullMQ el valor es siempre 0. 52/52 tests. Ver DT-05 para la deuda pendiente de la doble cola. |
-| **SEC-17** | SEGURIDAD/BAJO-MEDIO | `backend/src/index.js` | 156–159 | `joinConversation` no valida que el usuario tenga acceso a esa conversación. Cualquier usuario autenticado puede unirse a rooms de otras conversaciones. Crítico en multi-tenant. | Verificar con `chatService.getConversationById(conversationId)` antes de `socket.join(room)` |
+| ~~**SEC-17**~~ | ~~SEGURIDAD/BAJO-MEDIO~~ | ~~`backend/src/index.js`~~ | ~~156–159~~ | **RESUELTO 2026-06-03** — `joinConversation` llama `chatService.getConversationById(conversationId)` antes de `socket.join(room)`. Si la conversación no existe, emite `error` al cliente y no une la room. 3 tests en `channels.test.js` validan el comportamiento (null para ID inexistente, resolución para ID válido, 404 HTTP para ID inexistente). 55/55 tests. | N/A |
 | ~~**BUG-MIN06**~~ | ~~MENOR~~ | ~~`backend/src/services/agentService.js`~~ | ~~4–7~~ | ~~`IN_MEMORY_AGENTS` tiene IDs `'1'` y `'2'` — no son UUIDs v4. Viola patrón del proyecto.~~ | **RESUELTO 2026-06-03** — IDs reemplazados por constantes UUID v4 hardcodeadas (`FALLBACK_AGENT_DEMO_ID`, `FALLBACK_AGENT_SUPPORT_ID`) con formato válido y estables entre reinicios. 52/52 tests. |
 | ~~**BUG-MIN10**~~ | ~~MENOR~~ | ~~`frontend/src/services/api.js`~~ | ~~50–54~~ | ~~Redirect a `/login` hardcodeado — se rompe si la app corre bajo un subdirectorio en producción.~~ | **RESUELTO 2026-06-03** — Constante `APP_BASE_PATH` derivada de `import.meta.env.BASE_URL` (expuesta por Vite). El redirect es ahora `` `${APP_BASE_PATH}/login` ``. En dev con `base: '/'` el comportamiento es idéntico al anterior. |
 

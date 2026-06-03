@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-03 — DT-04 resuelto: `telegramService.buildUpdatedConfig` preserva `lastMessageAt`/`lastError` con spread (alineado con whatsappService). DT-05 resuelto: `messageQueue.getQueueDepth()` devuelve profundidad real (BullMQ o in-memory); `channelStatusService` ya no consulta `webhookQueue` directamente. 52/52 tests.
+> **Última actualización:** 2026-06-03 (verificación final) — SEC-16/SEC-11 CONFIRMADO resuelto (messageQueue.js emite Socket.IO con fastifyServer tras processIncomingWebhook). SEC-17/SEC-13 CONFIRMADO resuelto (joinConversation valida conversación antes de socket.join). SEC-15 CONFIRMADO resuelto (devConfigStore IS_PRODUCTION + .gitignore). SEC-17-refresh documentado como deuda Fase 5. 55/55 tests. Bug activo restante: DT-03.
 
 ---
 
@@ -366,8 +366,12 @@ Room naming: `conversation:{conversationId}`
 | ~~MEDIO~~ | ~~`frontend/src/services/chatService.js`~~ | ~~BUG-M05~~ **RESUELTO** (verificado 2026-06-03) — `chatService` ya es objeto literal con doble export. |
 | ~~MEDIO~~ | ~~`backend/src/services/contactsService.js`~~ | ~~BUG-M06~~ **RESUELTO** (verificado 2026-06-03) — `updateContact` hace SELECT tras UPDATE; devuelve registro completo en ambas ramas. |
 | ~~MEDIO~~ | ~~`backend/src/services/channelStatusService.js`~~ | ~~BUG-M07~~ **RESUELTO** 2026-06-03 — `queueDepth` → `sharedQueueDepth`; nombre comunica que la cola in-process es global. `ChannelStatusPanel.jsx` y `channels.test.js` actualizados. 52/52 tests. |
+| ~~MEDIO~~ | ~~`backend/src/queues/messageQueue.js`~~ | ~~SEC-16/SEC-11~~ **CONFIRMADO RESUELTO** 2026-06-03 — `messageQueue.js` guarda `fastifyServer` en `startWorker(server)`; `emitChannelResult()` emite `emitToRoom`/`emitBroadcast` tras `processIncomingWebhook`; mensajes llegan al frontend con Redis activo. 55/55 tests. |
+| ~~BAJO-MEDIO~~ | ~~`backend/src/index.js`~~ | ~~SEC-17/SEC-13~~ **CONFIRMADO RESUELTO** 2026-06-03 — `joinConversation` llama `chatService.getConversationById` antes de `socket.join`; emite `error` si conversación no existe; 3 tests en `channels.test.js`. 55/55 tests. |
+| ~~BAJA~~ | ~~`backend/src/utils/devConfigStore.js`~~ | ~~SEC-15~~ **CONFIRMADO RESUELTO** 2026-06-03 — guard `IS_PRODUCTION` en `loadDevConfig`/`saveDevConfig`; `backend/data/` en `.gitignore`. |
+| DEUDA/BAJA | `backend/src/controllers/authController.js` | **SEC-17-refresh** — `refreshTokenStore` en memoria no sobrevive reinicios. Deuda conocida, documentada. `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento. Migración a Redis planificada para Fase 5. |
 
-> Sin bugs CRÍTICO o ALTO activos. DT-04 y DT-05 resueltos. Bugs activos restantes: SEC-16, SEC-17, DT-03 (ver `docs/PENDING.md`).
+> Sin bugs CRÍTICO o ALTO activos. DT-04 y DT-05 resueltos. Bugs activos restantes: DT-03 (IDs con prefijo `conv-`/`m-` superfluos en chatService.js). SEC-17-refresh es deuda documentada, no bug activo (ver `docs/PENDING.md`).
 
 ---
 
