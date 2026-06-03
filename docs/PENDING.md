@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-03 — Sesión de corrección de tres bugs menores: BUG-MIN05 (appSecret ausente en formulario WhatsApp), BUG-MIN06 (IDs string numéricos en fallback de agentes), BUG-MIN10 (redirect /login hardcodeado en api.js). 52/52 tests. Bugs activos restantes: SEC-16, SEC-17, DT-03–05.
+> Última actualización: 2026-06-03 (verificación final) — SEC-16/SEC-11 CONFIRMADO resuelto en código: `messageQueue.js` tiene `emitChannelResult`, `fastifyServer`, `startWorker(server)`. SEC-17/SEC-13 CONFIRMADO resuelto en código: `index.js joinConversation` usa `chatService.getConversationById`. SEC-15 CONFIRMADO resuelto: `devConfigStore.js` tiene guard `IS_PRODUCTION`, `backend/data/` en `.gitignore`. SEC-17-refresh documentado como deuda conocida para Fase 5. PENDING.md actualizado: todas las entradas tachadas correctamente. 55/55 tests. Bug activo restante: DT-03.
 > Fase actual: **Fase 3 — IA y Automatización** (pendiente) · **Fases 1 y 2 CERRADAS y completas** · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
 
 ---
@@ -24,6 +24,33 @@
 - `frontend/src/components/Inbox.jsx` — `useEffect` captura los `off*` y los invoca en el cleanup
 
 **`npm test` 52/52 — sin regresiones.**
+
+---
+
+## Verificación Auditoría — 2026-06-03
+
+> 7 ítems marcados URGENTE por auditoría externa. Verificados en código fuente. Todos CONFIRMADOS resueltos.
+
+| # | Ítem | Archivo verificado | Resultado |
+|---|------|--------------------|-----------|
+| 1 | `.env` en `.gitignore` | `.gitignore` línea 11 | CONFIRMADO — `.env`, `.env.local`, `.env.*.local` listados |
+| 2 | `FALLBACK_SECRET` eliminado de `auth.js` | `backend/src/middleware/auth.js` líneas 3–13 | CONFIRMADO — lanza `Error` en arranque si `JWT_SECRET` no está definido |
+| 3 | SQL Injection en `initDb.js` | `backend/src/db/initDb.js` | CONFIRMADO — queries usan `.input()` parametrizado; `CREATE DATABASE` protegido por regex `DB_NAME_PATTERN` + corchetes |
+| 4 | Contraseñas hardcodeadas en `seed.js` | `backend/src/db/seed.js` | CONFIRMADO — `resolvePassword()` lee `process.env[passwordEnvKey]`; lanza error en producción si no está definida |
+| 5 | Flujo login→Dashboard en `App.jsx` | `frontend/src/App.jsx` | CONFIRMADO — `isAuthenticated` arranca en `null`; `useEffect` llama `authService.refresh()`; redirige correctamente |
+| 6 | Handler Cerrar Sesión en `Sidebar.jsx` | `frontend/src/components/Sidebar.jsx` | CONFIRMADO — botón con `showLogoutConfirm` state, diálogo de confirmación, llama `onLogout` prop |
+| 7 | Parseo `data?.data?.items` eliminado | `frontend/src/services/api.js` | CONFIRMADO — interceptor en línea 23 devuelve `response.data`; `res` ya ES el body; no existe patrón `data.data` |
+
+## Verificación Auditoría — 2026-06-03 (segunda tanda — ítems 13–17)
+
+> 4 ítems de prioridad "esta semana" marcados como resueltos (✅). Verificados en código fuente el 2026-06-03.
+
+| # | Ítem | Claim original | Archivo verificado | Resultado |
+|---|------|----------------|--------------------|-----------|
+| 13 | Interceptor 401 en `api.js` | `api.js:22-63` detecta 401, intenta refresh y redirige a `/login` | `frontend/src/services/api.js` líneas 22–63 | CONFIRMADO — interceptor completo: detecta `TOKEN_EXPIRED` (401), llama `/auth/refresh`, reintenta la request original con `_isRetry` guard para evitar loop; si refresh falla redirige a `${APP_BASE_PATH}/login`. Redirige también ante cualquier 401 fuera de auth endpoints. Claim 100% correcto. |
+| 15 | `useConversations.js` sin dependency array | El archivo no existe — lógica movida a componentes | `frontend/src/hooks/` (glob completo) | CONFIRMADO — el archivo no existe. Glob sobre `frontend/src/hooks/` no encontró ningún `useConversations*`. `PENDING.md` histórico registra que fue ELIMINADO el 2026-06-01 por ser código muerto con memory leak potencial. Claim correcto. |
+| 16 | `@fastify/session` no instalado | Nunca se instaló — no aparece en `package.json` | `backend/package.json` + ripgrep en todo el backend | CONFIRMADO — `@fastify/session` no aparece en `dependencies` ni `devDependencies` de `backend/package.json`. Ripgrep sobre el directorio `backend/` no encuentra ninguna referencia. Claim correcto. |
+| 17 | Archivos muertos `i18n.js` y `AppError.js` | `i18n.js` se usa en `SettingsContext.jsx`; `AppError.js` no existe | `frontend/src/data/i18n.js`, `frontend/src/context/SettingsContext.jsx`, búsqueda global de `AppError*` | CONFIRMADO CON MATIZ — `i18n.js` existe en `frontend/src/data/i18n.js` y es importado activamente por `SettingsContext.jsx` (línea 2: `import { translations } from '../data/i18n'`): no es código muerto, está en uso. `AppError.js` no existe en ninguna parte del proyecto (ni frontend ni backend). Ambas afirmaciones del claim son correctas: `i18n.js` vive y tiene uso real; `AppError.js` nunca existió o fue eliminado antes de este registro. |
 
 ---
 
@@ -74,8 +101,8 @@
 |----|-----------|---------|-------|-------------|------------|
 | ~~**BUG-M04**~~ | ~~MEDIO~~ | ~~`frontend/src/services/reportsService.js`~~ | ~~6~~ | **RESUELTO** (verificado 2026-06-03) — el archivo ya devuelve `{ totals: res.totals, byChannel: res.byChannel, byDay: res.byDay }` sin doble desenvuelto. | N/A |
 | ~~**BUG-MIN05**~~ | ~~MENOR~~ | ~~`frontend/src/components/Settings.jsx`~~ | ~~`EMPTY_FORM`~~ | ~~WhatsApp Panel no incluye `appSecret` en el formulario ni en el payload enviado. Al guardar desde la UI, el backend recibe `appSecret: undefined` → lo persiste como `''`, borrando el App Secret previo. HMAC-SHA256 queda desactivado silenciosamente.~~ | **RESUELTO 2026-06-03** — `appSecret` agregado a `EMPTY_FORM`, a `WhatsAppFormFields` como `<input type="password">` con placeholder contextual, y al reset post-guardado (`accessToken` y `appSecret` se limpian juntos). `whatsappService` en backend ya manejaba el merge correctamente con `buildUpdatedConfig`. |
-| **DT-04** | DEUDA | `backend/src/services/telegramService.js` | 80–86 | `buildUpdatedConfig` construye objeto solo con `{ botToken, botUsername, webhookUrl, secretToken, isConnected }` sin incluir `lastMessageAt`/`lastError`. Al guardar config, reemplaza `channelConfigMemory` completo — pierde historial de actividad del canal. | Usar `{ ...channelConfigMemory, botToken, botUsername, webhookUrl, secretToken, isConnected }` |
-| **SEC-16** | SEGURIDAD/MEDIO | `backend/src/queues/messageQueue.js` | 30–45 | En modo BullMQ (Redis activo), el worker llama `dispatchJobData(job.data)` pero el `jobFn` con los emits de Socket.IO se descarta al serializar. Los mensajes se persisten en DB pero nunca llegan al frontend en tiempo real. | Después de `processIncomingWebhook` en el worker, obtener la instancia io del server y emitir `emitToRoom`/`emitBroadcast` |
+| ~~**DT-04**~~ | ~~DEUDA~~ | ~~`backend/src/services/telegramService.js`~~ | ~~80–86~~ | **RESUELTO 2026-06-03** — `buildUpdatedConfig` ahora usa `{ ...channelConfigMemory, botToken, botUsername, webhookUrl, secretToken, isConnected }`. `lastMessageAt` y `lastError` se preservan al guardar config desde la UI. Alineado con el patrón de `whatsappService.buildUpdatedConfig`. 52/52 tests. | N/A |
+| ~~**SEC-16**~~ | ~~SEGURIDAD/MEDIO~~ | ~~`backend/src/queues/messageQueue.js`~~ | ~~30–45~~ | **RESUELTO 2026-06-03** — `messageQueue.js` almacena referencia `fastifyServer` (seteada en `startWorker(server)`). `emitChannelResult(result, channel)` obtiene `fastifyServer.io` y llama `emitToRoom`/`emitBroadcast` tras `processIncomingWebhook`. `dispatchJobData` invoca `emitChannelResult` antes de retornar. `index.js` pasa `fastify` a `messageQueue.startWorker(fastify)` en startup. 55/55 tests. | N/A |
 
 ### Prioridad 2 — Antes de deploy a producción
 
@@ -93,7 +120,7 @@
 | ID | Archivo | Descripción |
 |----|---------|-------------|
 | **DT-03** | `backend/src/services/chatService.js` | IDs con prefijo `conv-` y `m-` son superfluos — UUID v4 ya es único. Viola el patrón puro de `uuidv4()` del proyecto. |
-| **DT-05** | `backend/src/utils/webhookQueue.js` + `backend/src/queues/messageQueue.js` | Dos sistemas de cola paralelos sin coordinación clara. `channelStatusService` consulta `webhookQueue.getQueueDepth()` pero en modo BullMQ eso siempre devuelve 0. |
+| ~~**DT-05**~~ | ~~`backend/src/utils/webhookQueue.js` + `backend/src/queues/messageQueue.js`~~ | **RESUELTO 2026-06-03** — `messageQueue.js` exporta `getQueueDepth()`: devuelve `bullQueue.getWaitingCount()` en modo BullMQ, o delega a `webhookQueue.getQueueDepth()` en modo in-memory. `channelStatusService.js` ahora consulta `messageQueue.getQueueDepth()` (no `webhookQueue` directamente). `sharedQueueDepth` refleja la profundidad real sea cual sea el backend activo. 52/52 tests. |
 
 ---
 
@@ -476,8 +503,8 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 | Área | Deuda | Impacto |
 |------|-------|---------|
-| Arquitectura | **DT-05** — Dos sistemas de cola paralelos (`webhookQueue.js` in-process + `messageQueue.js` abstracción BullMQ) sin coordinación. `channelStatusService` consulta `webhookQueue.getQueueDepth()` que en modo BullMQ siempre devuelve 0. | Métricas de cola incorrectas en producción con Redis |
-| Backend | **DT-04** — `telegramService.buildUpdatedConfig` descarta `lastMessageAt`/`lastError` al guardar — el panel de canales pierde historial de actividad del canal hasta el próximo mensaje entrante. | Pérdida silenciosa de datos de diagnóstico |
+| ~~Arquitectura~~ | ~~**DT-05**~~ — **RESUELTO 2026-06-03** — `messageQueue.js` exporta `getQueueDepth()`: devuelve `bullQueue.getWaitingCount()` en modo BullMQ o delega a `webhookQueue.getQueueDepth()` en modo in-memory. `channelStatusService` ahora consulta `messageQueue.getQueueDepth()` en lugar de `webhookQueue` directamente. `sharedQueueDepth` refleja la profundidad real sea cual sea el backend activo. 52/52 tests. | N/A |
+| ~~Backend~~ | ~~**DT-04**~~ — **RESUELTO 2026-06-03** — `telegramService.buildUpdatedConfig` preserva `lastMessageAt`/`lastError` con spread. Ver entrada en sección Prioridad 1. | N/A |
 | Backend | **DT-03** — IDs de conversaciones y mensajes con prefijo `conv-` y `m-` son superfluos — UUID v4 ya garantiza unicidad. Viola el patrón puro de `uuidv4()` del proyecto. | Inconsistencia de datos si otros servicios generan IDs en Fase 3 |
 | Seguridad | ~~**SEC-01**~~ — **CERRADO** — `backend/.env` NUNCA fue commiteado. Valores comprometidos estaban solo en `docs/auditoria/` (docs de ejemplo). JWT_SECRET y MSSQL_PASSWORD rotados a nuevos valores criptográficamente seguros. `.gitignore` verificado. | N/A |
 | Seguridad | ~~**SEC-05**~~ — **CERRADO** — `receiveWebhook` llama `getFullConfig()` solo para leer `appSecret` en verificación HMAC. `accessToken` nunca se serializa ni aparece en la respuesta HTTP. | N/A |

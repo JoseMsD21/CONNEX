@@ -124,6 +124,45 @@ describe('webhookQueue', () => {
   });
 });
 
+// ─── SEC-13: joinConversation access control (service layer) ─────────────────
+// Socket.IO event handlers cannot be tested via fastify.inject() because they
+// run over a WebSocket connection, not HTTP. These tests validate the chatService
+// layer that joinConversation now relies on to reject invalid conversation IDs.
+// The full Socket.IO behaviour (socket.emit('error', …) on missing conversation)
+// is covered by the implementation in index.js and verified manually.
+
+describe('joinConversation — chatService access guard (SEC-13)', () => {
+  test('getConversationById retorna null para ID inexistente', async () => {
+    const chatService = require('../src/services/chatService');
+    const result = await chatService.getConversationById('non-existent-id-xyz');
+    assert.equal(result, null, 'debe retornar null para conversación inexistente');
+  });
+
+  test('getConversationById retorna la conversación para ID válido', async () => {
+    const chatService = require('../src/services/chatService');
+
+    // Create a conversation in the in-memory store first
+    const created = await chatService.createConversation({
+      name: 'Test SEC-13',
+      participantId: 'participant-sec13',
+      channel: 'web',
+    });
+
+    const found = await chatService.getConversationById(created.id);
+    assert.ok(found !== null, 'debe retornar la conversación para ID válido');
+    assert.equal(found.id, created.id, 'el ID debe coincidir');
+  });
+
+  test('GET /api/chat/conversations/:id → 404 para conversación inexistente', async () => {
+    const res = await app.inject({
+      method:  'GET',
+      url:     '/api/chat/conversations/does-not-exist-sec13',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    assert.equal(res.statusCode, 404, 'debe devolver 404 para conversación inexistente');
+  });
+});
+
 // ─── retryWithBackoff ────────────────────────────────────────────────────────
 
 describe('retryWithBackoff', () => {

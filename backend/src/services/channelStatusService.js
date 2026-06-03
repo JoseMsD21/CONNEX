@@ -6,27 +6,31 @@
 
 const whatsappService = require('./whatsappService');
 const telegramService = require('./telegramService');
-const webhookQueue    = require('../utils/webhookQueue');
+const messageQueue    = require('../queues/messageQueue');
 
 /**
  * Builds a single channel status entry.
  *
- * `sharedQueueDepth` reflects the single in-process queue shared by all channels.
- * Both WhatsApp and Telegram report the same number because the in-process queue
- * (webhookQueue.js) is a global array — it does not partition jobs by channel.
- * In BullMQ mode (Redis available) this value is always 0 because BullMQ manages
- * its own persistence independently of webhookQueue. See DT-05 in PENDING.md.
+ * `sharedQueueDepth` is retrieved from messageQueue.getQueueDepth(), which
+ * returns the correct count for whichever queue backend is currently active:
+ *   - In-memory mode (no Redis): reads webhookQueue array length directly.
+ *   - BullMQ mode (Redis available): calls bullQueue.getWaitingCount() so the
+ *     panel reflects actual pending jobs instead of always showing 0.
+ *
+ * Both channels report the same depth because the queue is global (not
+ * partitioned by channel). DT-05 resolved.
  *
  * @param {string} name        - Channel identifier: 'whatsapp' | 'telegram'
  * @param {object} fullConfig  - Full config object from the channel's service
+ * @param {number} queueDepth  - Current pending job count from messageQueue
  * @returns {{ name: string, isConnected: boolean, lastMessageAt: string|null, lastError: string|null, sharedQueueDepth: number }}
  */
-const buildChannelEntry = (name, fullConfig) => ({
+const buildChannelEntry = (name, fullConfig, queueDepth) => ({
   name,
   isConnected:      Boolean(fullConfig.isConnected),
   lastMessageAt:    fullConfig.lastMessageAt || null,
   lastError:        fullConfig.lastError     || null,
-  sharedQueueDepth: webhookQueue.getQueueDepth(),
+  sharedQueueDepth: queueDepth,
 });
 
 /**
@@ -36,15 +40,16 @@ const buildChannelEntry = (name, fullConfig) => ({
  * @returns {Promise<{ channels: Array<object> }>}
  */
 const getChannelsStatus = async () => {
-  const [waConfig, tgConfig] = await Promise.all([
+  const [waConfig, tgConfig, queueDepth] = await Promise.all([
     whatsappService.getFullConfig(),
     telegramService.getFullConfig(),
+    messageQueue.getQueueDepth(),
   ]);
 
   return {
     channels: [
-      buildChannelEntry('whatsapp', waConfig),
-      buildChannelEntry('telegram', tgConfig),
+      buildChannelEntry('whatsapp', waConfig, queueDepth),
+      buildChannelEntry('telegram', tgConfig, queueDepth),
     ],
   };
 };

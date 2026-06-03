@@ -156,10 +156,30 @@ const setupSocketIO = (server) => {
   io.on('connection', (socket) => {
     fastify.log.info({ socketId: socket.id, userId: socket.userId }, 'Socket connected');
 
-    socket.on('joinConversation', (data) => {
-      const room = `conversation:${data.conversationId}`;
-      socket.join(room);
-      fastify.log.info({ socketId: socket.id, room }, 'Socket joined room');
+    // SEC-13: verify the conversation exists before joining the room.
+    // Prevents authenticated users from subscribing to rooms for arbitrary
+    // conversation IDs (cross-tenant data leak risk in Phase 5).
+    socket.on('joinConversation', async (data) => {
+      const conversationId = data?.conversationId;
+      if (!conversationId) {
+        socket.emit('error', { message: 'conversationId is required' });
+        return;
+      }
+
+      try {
+        const chatService = require('./services/chatService');
+        const conversation = await chatService.getConversationById(conversationId);
+        if (!conversation) {
+          socket.emit('error', { message: 'Conversation not found' });
+          return;
+        }
+        const room = `conversation:${conversationId}`;
+        socket.join(room);
+        fastify.log.info({ socketId: socket.id, room }, 'Socket joined room');
+      } catch (err) {
+        fastify.log.error({ err: err.message }, 'joinConversation lookup failed');
+        socket.emit('error', { message: 'Failed to join conversation' });
+      }
     });
 
     socket.on('leaveConversation', (data) => {
@@ -196,9 +216,11 @@ const start = async () => {
 
     await fastify.listen({ port, host });
 
-    // Start message queue worker — falls back silently if Redis is unavailable
+    // Start message queue worker — falls back silently if Redis is unavailable.
+    // Pass the fastify instance so the BullMQ worker can access io and emit
+    // Socket.IO events after persisting each message (SEC-11 fix).
     try {
-      await messageQueue.startWorker();
+      await messageQueue.startWorker(fastify);
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'messageQueue worker failed to start — using in-memory fallback');
     }

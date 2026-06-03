@@ -77,10 +77,14 @@ const upsertConfigToDb = async (pool, config) => {
     `);
 };
 
+// Spread existing config first so lastMessageAt/lastError are preserved when
+// saving settings from the UI — only the editable fields are overwritten.
+// Mirrors the same pattern used in whatsappService.buildUpdatedConfig.
 const buildUpdatedConfig = (incoming) => ({
-  botToken: incoming.botToken || channelConfigMemory.botToken,
+  ...channelConfigMemory,
+  botToken:    incoming.botToken    || channelConfigMemory.botToken,
   botUsername: incoming.botUsername || channelConfigMemory.botUsername,
-  webhookUrl: incoming.webhookUrl || channelConfigMemory.webhookUrl,
+  webhookUrl:  incoming.webhookUrl  || channelConfigMemory.webhookUrl,
   secretToken: incoming.secretToken || channelConfigMemory.secretToken,
   isConnected: true,
 });

@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-03 — BUG-M04/M05/M06 verificados como ya resueltos; BUG-M07 resuelto: `queueDepth` → `sharedQueueDepth` en channelStatusService, ChannelStatusPanel y channels.test.js. 52/52 tests. Hardening previo: SEC-NUEVO-01..06, BUG-MIN01..04, bugs de startup.
+> **Última actualización:** 2026-06-03 — DT-04 resuelto: `telegramService.buildUpdatedConfig` preserva `lastMessageAt`/`lastError` con spread (alineado con whatsappService). DT-05 resuelto: `messageQueue.getQueueDepth()` devuelve profundidad real (BullMQ o in-memory); `channelStatusService` ya no consulta `webhookQueue` directamente. 52/52 tests.
 
 ---
 
@@ -367,7 +367,7 @@ Room naming: `conversation:{conversationId}`
 | ~~MEDIO~~ | ~~`backend/src/services/contactsService.js`~~ | ~~BUG-M06~~ **RESUELTO** (verificado 2026-06-03) — `updateContact` hace SELECT tras UPDATE; devuelve registro completo en ambas ramas. |
 | ~~MEDIO~~ | ~~`backend/src/services/channelStatusService.js`~~ | ~~BUG-M07~~ **RESUELTO** 2026-06-03 — `queueDepth` → `sharedQueueDepth`; nombre comunica que la cola in-process es global. `ChannelStatusPanel.jsx` y `channels.test.js` actualizados. 52/52 tests. |
 
-> Sin bugs CRÍTICO o ALTO activos. BUG-M04..M07 resueltos. Bugs activos restantes: SEC-16, SEC-17, DT-03–05, BUG-MIN05, MIN06, MIN10 (ver `docs/PENDING.md`).
+> Sin bugs CRÍTICO o ALTO activos. DT-04 y DT-05 resueltos. Bugs activos restantes: SEC-16, SEC-17, DT-03 (ver `docs/PENDING.md`).
 
 ---
 

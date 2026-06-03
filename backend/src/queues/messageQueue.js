@@ -4,7 +4,8 @@
  * Strategy:
  *   - When Redis is available (REDIS_URL), uses BullMQ for persistence,
  *     automatic retry, and visibility.  The BullMQ worker calls
- *     processIncomingWebhook() on the appropriate channel service.
+ *     processIncomingWebhook() on the appropriate channel service and then
+ *     emits Socket.IO events so the frontend receives messages in real time.
  *   - When Redis is unavailable, falls back silently to the in-process
  *     webhookQueue (array + setImmediate).  The server never fails to start.
  *
@@ -13,6 +14,10 @@
  *   - jobData: { channel, payload } — used in BullMQ mode for serialization
  *
  * Only one path runs per message — never both.
+ *
+ * SEC-11 fix: startWorker() receives the Fastify server instance so the
+ * BullMQ worker can emit Socket.IO events after processing each job.
+ * Without this, messages were persisted in DB but never reached the frontend.
  */
 
 const QUEUE_NAME = 'incoming-messages';
@@ -25,20 +30,46 @@ let bullQueue = null;
 let bullWorker = null;
 let redisIsAvailable = false;
 
+// Fastify server reference — set once via startWorker(server).
+// Used to access the io decorator for Socket.IO emission in the BullMQ worker.
+let fastifyServer = null;
+
+// ─── Socket.IO emission helpers (BullMQ worker path) ─────────────────────────
+
+const emitChannelResult = (result, channel) => {
+  if (!result || !fastifyServer?.io) return;
+
+  const { conversation, message } = result;
+  if (!conversation || !message) return;
+
+  const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
+  const room = `conversation:${conversation.id}`;
+  const broadcastEvent = channel === 'telegram' ? 'newTelegramMessage' : 'newWhatsAppMessage';
+
+  emitToRoom(fastifyServer, room, 'message', { conversationId: conversation.id, message });
+  emitBroadcast(fastifyServer, broadcastEvent, { conversation });
+};
+
 // ─── Job dispatcher (BullMQ worker path) ─────────────────────────────────────
 
 const dispatchJobData = async (jobData) => {
   const { channel, payload } = jobData;
+  let result = null;
+
   if (channel === 'whatsapp') {
     const whatsappService = require('../services/whatsappService');
-    return whatsappService.processIncomingWebhook(payload);
-  }
-  if (channel === 'telegram') {
+    result = await whatsappService.processIncomingWebhook(payload);
+  } else if (channel === 'telegram') {
     const telegramService = require('../services/telegramService');
-    return telegramService.processIncomingWebhook(payload);
+    result = await telegramService.processIncomingWebhook(payload);
+  } else {
+    console.warn(`messageQueue: unknown channel "${channel}" — job skipped`);
+    return null;
   }
-  console.warn(`messageQueue: unknown channel "${channel}" — job skipped`);
-  return null;
+
+  // SEC-11: emit Socket.IO events so the frontend receives the message in real time
+  emitChannelResult(result, channel);
+  return result;
 };
 
 // ─── BullMQ initialisation ───────────────────────────────────────────────────
@@ -110,9 +141,40 @@ const enqueue = async (jobFn, jobData) => {
 /**
  * Initialises BullMQ if Redis is reachable.  Falls back silently otherwise.
  * Must be called once at server startup before processing any webhooks.
+ *
+ * @param {import('fastify').FastifyInstance} server - Fastify server instance.
+ *   Required so the BullMQ worker can access the io decorator and emit
+ *   Socket.IO events after persisting each incoming message (SEC-11 fix).
  */
-const startWorker = async () => {
+const startWorker = async (server) => {
+  if (server) fastifyServer = server;
   await tryInitBullMQ();
+};
+
+/**
+ * Returns the number of jobs currently waiting to be processed.
+ *
+ * - BullMQ mode (Redis available): returns the count of jobs in the
+ *   'waiting' state from the BullMQ queue.  This is an async call to Redis.
+ * - In-memory fallback mode: delegates to webhookQueue.getQueueDepth()
+ *   which reads the in-process array length synchronously.
+ *
+ * Used by channelStatusService to report sharedQueueDepth accurately
+ * regardless of which queue backend is active.
+ *
+ * @returns {Promise<number>}
+ */
+const getQueueDepth = async () => {
+  if (redisIsAvailable && bullQueue) {
+    try {
+      return await bullQueue.getWaitingCount();
+    } catch (_err) {
+      // If the Redis call fails transiently, report 0 rather than crashing
+      return 0;
+    }
+  }
+  const inMemoryQueue = require('../utils/webhookQueue');
+  return inMemoryQueue.getQueueDepth();
 };
 
 /**
@@ -123,4 +185,4 @@ const close = async () => {
   if (bullQueue) await bullQueue.close();
 };
 
-module.exports = { enqueue, startWorker, close };
+module.exports = { enqueue, startWorker, close, getQueueDepth };
