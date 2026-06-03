@@ -1,7 +1,7 @@
 # CONNEX — Security Model
 
-> **Version:** 1.2  
-> **Last updated:** 2026-06-01 — SEC-08 y SEC-14 RESUELTOS: cookies HttpOnly implementadas, access token 15 min, refresh token 7 días, endpoints `/refresh` y `/logout` operativos, rate limiting extendido a `/refresh`.  
+> **Version:** 1.3  
+> **Last updated:** 2026-06-02 — Auditoría: CORS methods actualizado con PATCH (requerido por endpoint de asignación). PATCH añadido al endpoint `PATCH /conversations/:id/assign` en la tabla de endpoints públicos vs protegidos.  
 > **Owner:** seguridad--connex  
 > **Ante cualquier duda entre conveniencia y seguridad: elige seguridad.**
 
@@ -219,10 +219,11 @@ const ALLOWED_ORIGINS = process.env.CORS_ORIGIN
 
 fastify.register(require('@fastify/cors'), {
   origin: ALLOWED_ORIGINS,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true,
 });
+// PATCH requerido por PATCH /api/chat/conversations/:id/assign (asignación a tenant_member)
 ```
 
 | Entorno | Configuración |

@@ -1,8 +1,8 @@
 # CONNEX — System Architecture
 
-> **Version:** 2.2  
-> **Last updated:** 2026-06-01 — Fase 2 sprint completo. Channel Architecture actualizada con webhookQueue, channelBase, retryWithBackoff y panel de estado. channelsRoutes añadido al diagrama de index.js.  
-> **Status:** Fase 2 — Canales (en curso)  
+> **Version:** 2.3  
+> **Last updated:** 2026-06-02 — Fase 2 CERRADA y completa. Status actualizado. /api/channels añadido al diagrama de Routes Layer. Sección Multi-Tenant sincronizada con PENDING.md (tareas MT-01 a MT-10).  
+> **Status:** Fase 2 CERRADA — Fase 3 (IA y Automatización) pendiente de inicio  
 > **Owner:** arquitecto--connex · product-owner--architect-superior--connex
 
 ---
@@ -37,7 +37,7 @@ CONNEX es una plataforma omnichannel de atención al cliente que unifica convers
 - **Escalabilidad incremental:** el código actual ya tiene ganchos para multi-tenant, pero no los expone hasta que sea necesario. Toda tabla tiene `tenantId`.
 - **Seguridad por defecto:** el servidor no arranca si falta `JWT_SECRET`. Las rutas privadas requieren declaración explícita de `preHandler: auth`.
 
-**Estado actual:** Fase 2 (Canales) — en curso. La Fase 1 está completamente cerrada. El flujo completo Login → Dashboard → Chat en tiempo real está operativo.
+**Estado actual:** Fase 2 (Canales) — CERRADA y completa. Fase 1 también completamente cerrada. El flujo completo Login → Dashboard → Chat en tiempo real + WhatsApp + Telegram está operativo.
 
 ---
 
@@ -66,7 +66,7 @@ CONNEX es una plataforma omnichannel de atención al cliente que unifica convers
 │  │                          Routes Layer                             │  │
 │  │  /api/auth  │  /api/chat  │  /api/contacts  │  /api/whatsapp     │  │
 │  │  /api/telegram  │  /api/reports  │  /api/notifications           │  │
-│  │  /api/health                                                     │  │
+│  │  /api/channels  │  /api/health                                   │  │
 │  └──────────────────────────────────────────────────────────────────┘  │
 │                                                                         │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
@@ -688,7 +688,7 @@ CONNEX ya tiene los fundamentos de multi-tenant sin haberlos activado completame
 2. **Columna `tenantId`** en todas las tablas de datos (conversations, messages, contacts, canales)
 3. **Tabla `tenant_members`** con FK a tenants y users
 
-### Diseño objetivo (Fase 5)
+### Diseño objetivo (Fase 3 en adelante — ver PENDING.md tareas MT-01 a MT-10)
 
 ```
 JWT payload futuro:

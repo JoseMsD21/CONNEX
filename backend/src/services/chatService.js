@@ -1,26 +1,50 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
+const { loadDevConfig, saveDevConfig } = require('../utils/devConfigStore');
 
 const DEFAULT_STATUS = 'open';
+const DEV_STORE_KEY = 'conversations';
+
+const DEMO_CONVERSATION = {
+  id: 'conv-1',
+  name: 'Demo Conversation',
+  participantId: 'demo1',
+  channel: 'web',
+  lastMessage: 'Hola desde CONNEX',
+  status: DEFAULT_STATUS,
+  assignedToMember: null,
+  createdAt: new Date().toISOString(),
+  messages: [
+    {
+      id: 'm-1',
+      conversationId: 'conv-1',
+      senderId: 'demo1',
+      content: 'Hola, ¿en qué puedo ayudar?',
+      createdAt: new Date().toISOString(),
+    },
+  ],
+};
 
 // In-memory fallback store for development when MSSQL is not configured.
 // assignedToMember references members.id (tenant_members). assignedTo is kept
 // for backward compatibility with the legacy agents table (DB-01 migration).
-let conversations = [
-  {
-    id: 'conv-1',
-    name: 'Demo Conversation',
-    participantId: 'demo1',
-    channel: 'web',
-    lastMessage: 'Hola desde CONNEX',
-    status: DEFAULT_STATUS,
-    assignedToMember: null,
-    createdAt: new Date().toISOString(),
-    messages: [
-      { id: 'm-1', conversationId: 'conv-1', senderId: 'demo1', content: 'Hola, ¿en qué puedo ayudar?', createdAt: new Date().toISOString() },
-    ],
-  },
-];
+// On module load, restore persisted conversations from dev file store so they
+// survive server restarts in dev mode (NODE_ENV !== 'production' && !db.isConfigured).
+const loadInitialConversations = () => {
+  const stored = loadDevConfig(DEV_STORE_KEY);
+  if (stored && Array.isArray(stored) && stored.length > 0) return stored;
+  return [{ ...DEMO_CONVERSATION }];
+};
+
+let conversations = loadInitialConversations();
+
+// Writes the current in-memory conversations array to dev-store.json.
+// No-op when db.isConfigured = true (SQL Server handles persistence)
+// or in production (loadDevConfig/saveDevConfig are already no-ops there).
+const persistConversationsToDevStore = () => {
+  if (db.isConfigured) return;
+  saveDevConfig(DEV_STORE_KEY, conversations);
+};
 
 const matchesSearch = (conv, term) => {
   const lower = term.toLowerCase();
@@ -144,6 +168,7 @@ module.exports = {
     }
 
     conversations.unshift(newConv);
+    persistConversationsToDevStore();
     return newConv;
   },
 
@@ -180,6 +205,7 @@ module.exports = {
     if (!conv) return null;
     conv.messages.push(newMsg);
     conv.lastMessage = newMsg.content;
+    persistConversationsToDevStore();
     return newMsg;
   },
 
@@ -211,6 +237,7 @@ module.exports = {
     if (convInMemory) {
       convInMemory.assignedToMember = agentId;
       convInMemory.assignedAt = assignedAt;
+      persistConversationsToDevStore();
       return convInMemory;
     }
     return null;
@@ -242,6 +269,7 @@ module.exports = {
     if (convInMemory) {
       convInMemory.assignedToMember = memberId;
       convInMemory.assignedAt = assignedAt;
+      persistConversationsToDevStore();
       return convInMemory;
     }
     return null;
@@ -310,6 +338,7 @@ module.exports = {
     const conv = conversations.find(c => c.id === conversationId);
     if (conv) {
       conv.status = status;
+      persistConversationsToDevStore();
       return { success: true };
     }
     return { success: false, error: 'Conversation not found' };

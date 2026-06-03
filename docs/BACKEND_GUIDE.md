@@ -1,7 +1,7 @@
 # CONNEX — Backend Developer Guide
 
-> **Version:** 1.1  
-> **Last updated:** 2026-06-01 — initDb.js ahora crea 11 tablas. reportsRoutes y notificationsRoutes añadidos al index.js.  
+> **Version:** 1.2  
+> **Last updated:** 2026-06-02 — Auditoría: initDb.js ahora crea 14 tablas. channelsRoutes añadido al directorio. Auth middleware actualizado: lee cookie connex_access primero, Bearer como fallback.  
 > **Stack:** Node.js + Fastify 4 + SQL Server + Socket.IO + JWT
 
 ---
@@ -85,10 +85,11 @@ backend/
 │   │   └── tenantMembersService.js
 │   ├── routes/
 │   │   ├── authRoutes.js          — /api/auth + rate limiting (5 req/15min)
-│   │   ├── chatRoutes.js          — /api/chat
+│   │   ├── chatRoutes.js          — /api/chat (conversaciones, mensajes, asignación, exportación CSV)
 │   │   ├── contactsRoutes.js      — /api/contacts
 │   │   ├── whatsappRoutes.js      — /api/whatsapp
 │   │   ├── telegramRoutes.js      — /api/telegram
+│   │   ├── channelsRoutes.js      — /api/channels (GET /status con auth JWT) — Fase 2
 │   │   ├── reportsRoutes.js       — /api/reports (GET /stats con auth JWT)
 │   │   └── notificationsRoutes.js — /api/notifications (GET/PUT /prefs con auth JWT)
 │   ├── middleware/
@@ -96,11 +97,14 @@ backend/
 │   │   └── errorHandler.js        — Fastify setErrorHandler centralizado
 │   ├── db/
 │   │   ├── sqlServer.js           — exports: { connect, mssql, config, isConfigured }
-│   │   ├── initDb.js              — CREATE TABLE IF NOT EXISTS para 11 tablas
+│   │   ├── initDb.js              — CREATE TABLE IF NOT EXISTS para 14 tablas
 │   │   ├── seed.js                — popula authController.inMemoryUsers con 7 usuarios
 │   │   └── testConnection.js      — script de diagnóstico de conexión
 │   └── utils/
 │       ├── response.js            — sendSuccess(reply, data, status), sendError(reply, msg, status)
+│       ├── webhookHelper.js       — emitToRoom(server, room, event, data), emitBroadcast(server, event, data) — Fase 2
+│       ├── channelBase.js         — normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff() — Fase 2
+│       ├── webhookQueue.js        — enqueue(), getQueueDepth(), isProcessing() — Fase 2
 │       └── AppError.js            — clase de error personalizada
 ├── test/
 │   ├── auth.test.js
@@ -455,14 +459,16 @@ async function migrateMiTabla(pool) {
 
 ## Authentication Middleware
 
-`auth.js` verifica el JWT en el header `Authorization: Bearer TOKEN`.
+`auth.js` verifica el JWT. Lee primero la cookie HttpOnly `connex_access`; si no está presente, usa el header `Authorization: Bearer TOKEN` como fallback (para curl en tests).
 
 ```js
 // Lo que hace auth.js:
-// 1. Extrae el header Authorization
-// 2. jwt.verify(token, JWT_SECRET)
-// 3. Si válido: request.user = decoded = { sub, email, role, iat, exp }
-// 4. Si inválido: sendError(reply, 'Unauthorized', 401) y detiene el request
+// 1. Lee request.cookies.connex_access (preferido — enviado automáticamente por el navegador)
+// 2. Fallback: extrae Authorization: Bearer TOKEN del header (para tests con curl)
+// 3. jwt.verify(token, JWT_SECRET)
+// 4. Si válido: request.user = decoded = { sub, email, role, iat, exp }
+// 5. Si expirado: sendError(reply, { success: false, error: 'Token expired', code: 'TOKEN_EXPIRED' }, 401)
+// 6. Si inválido: sendError(reply, 'Unauthorized', 401) y detiene el request
 ```
 
 **Acceder al usuario en un controller:**

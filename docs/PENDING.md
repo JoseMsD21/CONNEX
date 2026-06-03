@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-02 — BUG-RT-01 resuelto: mensajes en tiempo real ahora aparecen en el Inbox. Tres causas raíz corregidas: (1) `socketService` acumulaba listeners `socket.on` sin cleanup — todos los métodos `on*` ahora devuelven una función `off()` que el Inbox invoca en el cleanup del `useEffect`; (2) reconexión del socket perdía membresía de rooms — se almacena `activeConversationId` y se re-emite `joinConversation` en el evento `connect`; (3) `Inbox.jsx` `useEffect` no hacía `socket.off` — ahora llama los `off*` devueltos por el servicio. `npm test` 52/52.
+> Última actualización: 2026-06-02 — BUG-PERSIST-01 y BUG-PERSIST-02 resueltos: (1) config de Telegram/WhatsApp ya no se resetea a "Desconectado" tras reiniciar — `initializeFromDb()` carga la config guardada al arranque desde DB o `dev-store.json`; (2) conversaciones creadas por webhooks ya no desaparecen al reiniciar en modo dev — `chatService` persiste el array en `backend/data/dev-store.json` via `devConfigStore`. `npm test` 52/52.
 > Fase actual: **Fase 2 — Canales** (completo) · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
 
 ---

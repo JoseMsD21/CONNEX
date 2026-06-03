@@ -12,6 +12,9 @@ coverage/
 .env.local
 .env.*.local
 
+# Dev-only persistence files (may contain real bot tokens and local conversation data)
+backend/data/
+
 # Production
 dist/
 build/

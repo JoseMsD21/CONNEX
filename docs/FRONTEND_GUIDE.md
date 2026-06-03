@@ -1,7 +1,7 @@
 # CONNEX — Frontend Developer Guide
 
-> **Version:** 1.1  
-> **Last updated:** 2026-06-01 — Reports.jsx conectado a /api/reports/stats (ya no usa datos mock). Inbox.jsx usa mockConversations.js como fallback cuando el backend no devuelve conversaciones. reportsService.js devuelve res.data.data correctamente. authService.js guarda también connex_user en localStorage.  
+> **Version:** 1.2  
+> **Last updated:** 2026-06-02 — Auditoría: sección Authentication Flow corregida al modelo de cookies HttpOnly (connex_access + connex_refresh). El JWT ya NO se guarda en localStorage. State Management actualizado. socketService.js: onMessage/onNewWhatsAppMessage/onNewTelegramMessage/onConversationAssigned ahora devuelven off() para cleanup.  
 > **Stack:** React 18 + Vite + Tailwind CSS + React Router 6 + axios + Socket.IO
 
 ---
@@ -174,9 +174,10 @@ npm run preview    # Previsualizar el build de producción
 ## Authentication Flow
 
 ```
-App.jsx inicializa (VERIFICADO — sin bugs):
-  isAuthenticated = !!localStorage.getItem('connex_token')
-  // Persiste a través de recargas de página
+App.jsx inicializa:
+  isAuthenticated = !!localStorage.getItem('connex_user')
+  // connex_user contiene el objeto user (no el token — no es sensible)
+  // El JWT real vive en la cookie HttpOnly connex_access (inaccesible desde JS)
   
   ┌─────────────────────────────────────────────────────┐
   │ Si isAuthenticated=true                             │
@@ -193,19 +194,23 @@ App.jsx inicializa (VERIFICADO — sin bugs):
   
 Login.jsx (authService.js):
   1. POST /api/auth/login { email, password }
-  2. localStorage.setItem('connex_token', token)
-  3. localStorage.setItem('connex_user', JSON.stringify(user))
+  2. El backend emite cookies HttpOnly: connex_access (15 min) + connex_refresh (7 días)
+  3. localStorage.setItem('connex_user', JSON.stringify(user))  ← solo el objeto user
   4. setIsAuthenticated(true) → App.jsx re-renderiza Dashboard
   
-Logout (Sidebar.jsx o Header.jsx → UserMenu.jsx):
-  1. localStorage.removeItem('connex_token')
+Logout (Sidebar.jsx):
+  1. POST /api/auth/logout → servidor invalida refreshTokenStore + borra cookies vía Set-Cookie Max-Age=0
   2. localStorage.removeItem('connex_user')
   3. setIsAuthenticated(false) → App.jsx re-renderiza Landing/Router
   
-Axios interceptor (api.js):
-  config.headers.Authorization = `Bearer ${localStorage.getItem('connex_token')}`
-  // Se adjunta automáticamente en CADA request
+Axios (api.js):
+  withCredentials: true  ← el navegador envía la cookie connex_access automáticamente
+  // No se lee localStorage para el JWT — las cookies HttpOnly son gestionadas por el navegador
+  // Interceptor: si el servidor responde 401 con code: TOKEN_EXPIRED →
+  //   llama POST /api/auth/refresh silenciosamente → reintenta el request original
 ```
+
+> **Importante:** El JWT **nunca** se guarda en localStorage. Las cookies HttpOnly son inaccesibles desde JavaScript y resisten ataques XSS.
 
 ---
 
@@ -636,28 +641,42 @@ const socketService = {
     socket?.emit('leaveConversation', { conversationId });
   },
 
+  // Cada on* devuelve una función off() para cleanup en useEffect
   onMessage: (callback) => {
     socket?.on('message', callback);
+    return () => socket?.off('message', callback);
   },
 
-  offMessage: () => {
-    socket?.off('message');
+  onNewWhatsAppMessage: (callback) => {
+    socket?.on('newWhatsAppMessage', callback);
+    return () => socket?.off('newWhatsAppMessage', callback);
+  },
+
+  onNewTelegramMessage: (callback) => {
+    socket?.on('newTelegramMessage', callback);
+    return () => socket?.off('newTelegramMessage', callback);
+  },
+
+  onConversationAssigned: (callback) => {
+    socket?.on('conversationAssigned', callback);
+    return () => socket?.off('conversationAssigned', callback);
   },
 };
 ```
 
-**Patrón de uso en un componente:**
+**Patrón de uso en un componente (con cleanup correcto — BUG-RT-01 resuelto):**
 
 ```jsx
 useEffect(() => {
   socketService.connect();
   socketService.joinConversation(conversationId);
-  socketService.onMessage((data) => {
+  // Los on* devuelven off() — invocarlos en el cleanup evita acumulación de listeners
+  const offMessage = socketService.onMessage((data) => {
     setMessages(prev => [...prev, data.message]);
   });
 
   return () => {
-    socketService.offMessage();
+    offMessage();
     socketService.leaveConversation(conversationId);
   };
 }, [conversationId]);
@@ -674,9 +693,9 @@ CONNEX no usa Redux ni Zustand. El estado se maneja con:
 | `useState` en componente | Estado local de la UI (forms, toggles) |
 | Custom hooks | Estado compartido entre renders del mismo componente |
 | React Context (`SettingsContext`) | Configuraciones globales del usuario (idioma, tema) |
-| `localStorage` | Solo el JWT token con clave `'connex_token'` |
+| `localStorage` | Solo `connex_user` (objeto user no sensible) para persistir sesión en recarga. El JWT vive en cookie HttpOnly gestionada por el navegador. |
 
-**No guardar en localStorage:** contraseñas, datos de tarjetas, información personal.
+**No guardar en localStorage:** contraseñas, tokens JWT, datos de tarjetas, información personal.
 
 ---
 

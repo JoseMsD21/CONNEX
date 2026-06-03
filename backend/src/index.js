@@ -203,6 +203,21 @@ const start = async () => {
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'Seed failed — proceeding without seed data');
     }
+
+    // Restore channel configs into memory from DB or dev file store.
+    // Must run after seed so the DB pool is ready when db.isConfigured = true.
+    // This fixes the "channel shows Disconnected after restart" bug.
+    try {
+      const telegramService = require('./services/telegramService');
+      const whatsappService = require('./services/whatsappService');
+      await Promise.all([
+        telegramService.initializeFromDb(),
+        whatsappService.initializeFromDb(),
+      ]);
+      fastify.log.info('Channel configs restored into memory');
+    } catch (err) {
+      fastify.log.warn({ err: err.message }, 'Channel config restore failed — channels will show as disconnected until reconfigured');
+    }
   } catch (err) {
     fastify.log.error(err);
     process.exit(1);
