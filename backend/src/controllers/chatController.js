@@ -1,6 +1,7 @@
 const chatService = require('../services/chatService');
 const agentService = require('../services/agentService');
 const { sendSuccess, sendError } = require('../utils/response');
+const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -51,15 +52,7 @@ exports.postMessage = async (request, reply) => {
     if (!msg) return sendError(reply, 'Conversación no encontrada', 404);
 
     // Emit Socket.IO event so all clients in the room receive it in real time
-    try {
-      if (request.server && request.server.io) {
-        const room = `conversation:${id}`;
-        request.server.io.to(room).emit('message', { conversationId: id, message: msg });
-        request.log.info({ room }, 'Message emitted to room');
-      }
-    } catch (socketErr) {
-      request.log.warn({ err: socketErr.message }, 'Socket emit warning');
-    }
+    emitToRoom(request.server, `conversation:${id}`, 'message', { conversationId: id, message: msg });
 
     sendSuccess(reply, msg, 201);
   } catch (error) {
@@ -80,18 +73,11 @@ exports.assignConversation = async (request, reply) => {
     if (!updatedConv) return sendError(reply, 'Conversation or agent not found', 404);
 
     // Notify room participants of the new assignment
-    try {
-      if (request.server?.io) {
-        const room = `conversation:${conversationId}`;
-        request.server.io.to(room).emit('agentAssigned', {
-          conversationId,
-          agentId,
-          assignedAt: updatedConv.assignedAt,
-        });
-      }
-    } catch (socketErr) {
-      request.log.warn({ err: socketErr.message }, 'Socket emit warning');
-    }
+    emitToRoom(request.server, `conversation:${conversationId}`, 'agentAssigned', {
+      conversationId,
+      agentId,
+      assignedAt: updatedConv.assignedAt,
+    });
 
     sendSuccess(reply, updatedConv, 200);
   } catch (error) {
@@ -142,13 +128,7 @@ exports.assignConversationToMember = async (request, reply) => {
     if (!result) return sendError(reply, 'Conversation not found', 404);
 
     // Broadcast assignment so Inbox updates in real time without a full page reload
-    try {
-      if (request.server?.io) {
-        request.server.io.emit('conversationAssigned', { conversationId: id, memberId });
-      }
-    } catch (socketErr) {
-      request.log.warn({ err: socketErr.message }, 'Socket emit warning on assign');
-    }
+    emitBroadcast(request.server, 'conversationAssigned', { conversationId: id, memberId });
 
     return sendSuccess(reply, { conversation: result });
   } catch (error) {
