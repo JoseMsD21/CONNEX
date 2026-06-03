@@ -142,7 +142,7 @@ npm run dev        # nodemon src/index.js — hot-reload para desarrollo
 npm start          # node src/index.js — producción
 npm run db:init    # crear/actualizar tablas en SQL Server (idempotente)
 npm run seed       # poblar usuarios de prueba
-npm test           # node --test auth.test.js chat.test.js contacts.test.js channels.test.js — 52 casos
+npm test           # node --test auth.test.js chat.test.js contacts.test.js channels.test.js integration.test.js — 59 casos
 ```
 
 ---

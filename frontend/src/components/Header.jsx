@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, Bell } from 'lucide-react';
+import { Search, Bell, Menu } from 'lucide-react';
 import UserMenu from './ui/UserMenu';
 
 const VIEW_TITLES = {
@@ -17,13 +17,24 @@ export default function Header({
   setFilterStatus,
   onLogout,
   onSettings,
+  onMenuToggle,
 }) {
   const title = VIEW_TITLES[currentView] || 'Bandeja de Entrada';
 
   return (
     <div className="bg-gray-800 border-b border-gray-700 p-4 sticky top-0 z-10">
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-bold">{title}</h1>
+        <div className="flex items-center gap-3">
+          {/* Hamburger button — only visible on mobile */}
+          <button
+            onClick={onMenuToggle}
+            className="md:hidden p-2 hover:bg-gray-700 rounded-lg transition"
+            aria-label="Abrir menú"
+          >
+            <Menu size={20} className="text-gray-300" />
+          </button>
+          <h1 className="text-2xl font-bold">{title}</h1>
+        </div>
         <div className="flex items-center gap-2">
           <button className="p-2 hover:bg-gray-700 rounded-lg transition" aria-label="Notificaciones">
             <Bell size={20} className="text-gray-400" />

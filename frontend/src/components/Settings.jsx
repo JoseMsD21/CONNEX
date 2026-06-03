@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Save, User, Lock, Bell, Zap,
   CheckCircle, XCircle, Loader, ExternalLink, Eye, EyeOff,
@@ -6,8 +6,24 @@ import {
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
 import authService from '../services/authService';
+import notificationsService from '../services/notificationsService';
 import { useSettings } from '../context/SettingsContext';
 import { TIMEZONE_GROUPS } from '../data/timezones';
+
+// Notification fields that are persisted in the backend
+const NOTIF_FIELDS = [
+  { name: 'emailAlerts',      labelKey: 'notif.email.label',       descKey: 'notif.email.desc' },
+  { name: 'newConversation',  labelKey: 'notif.newConv.label',     descKey: 'notif.newConv.desc' },
+  { name: 'messageReceived',  labelKey: 'notif.msgReceived.label', descKey: 'notif.msgReceived.desc' },
+  { name: 'agentAssigned',    labelKey: 'notif.assigned.label',    descKey: 'notif.assigned.desc' },
+];
+
+const NOTIF_DEFAULTS = {
+  emailAlerts: true,
+  newConversation: true,
+  messageReceived: true,
+  agentAssigned: true,
+};
 
 // labelKey maps to i18n.js for translation
 const TABS = [
@@ -407,7 +423,7 @@ export default function Settings() {
   const { settings, saveSettings, t } = useSettings();
   const [activeTab, setActiveTab] = useState('general');
 
-  // General form — initialized from persisted settings
+  // General form — initialized from persisted settings (no backend endpoint yet)
   const [generalForm, setGeneralForm] = useState({
     companyName: settings.companyName || '',
     email: settings.email || '',
@@ -417,10 +433,43 @@ export default function Settings() {
   const [generalSaving, setGeneralSaving] = useState(false);
   const [generalFeedback, setGeneralFeedback] = useState(null);
 
-  // Notifications form — initialized from persisted settings
-  const [notifications, setNotifications] = useState(settings.notifications);
+  // Notifications form — synced from backend (GET /api/notifications/prefs)
+  const [notifications, setNotifications] = useState(NOTIF_DEFAULTS);
+  const [notifLoading, setNotifLoading] = useState(false);
   const [notifSaving, setNotifSaving] = useState(false);
   const [notifFeedback, setNotifFeedback] = useState(null);
+
+  // Load notification prefs from backend when the tab is first visited
+  const loadNotifPrefs = useCallback(async () => {
+    let cancelled = false;
+    setNotifLoading(true);
+    setNotifFeedback(null);
+    try {
+      const prefs = await notificationsService.getPrefs();
+      if (!cancelled) {
+        setNotifications({
+          emailAlerts:     prefs.emailAlerts     ?? NOTIF_DEFAULTS.emailAlerts,
+          newConversation: prefs.newConversation ?? NOTIF_DEFAULTS.newConversation,
+          messageReceived: prefs.messageReceived ?? NOTIF_DEFAULTS.messageReceived,
+          agentAssigned:   prefs.agentAssigned   ?? NOTIF_DEFAULTS.agentAssigned,
+        });
+      }
+    } catch (_err) {
+      if (!cancelled) {
+        setNotifFeedback({ type: 'error', text: 'No se pudieron cargar las preferencias del servidor.' });
+      }
+    } finally {
+      if (!cancelled) setNotifLoading(false);
+    }
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'notifications') {
+      const cleanup = loadNotifPrefs();
+      return () => { cleanup?.then?.(fn => fn?.()); };
+    }
+  }, [activeTab, loadNotifPrefs]);
 
   const handleGeneralChange = (e) => {
     const { name, value } = e.target;
@@ -431,7 +480,7 @@ export default function Settings() {
     e.preventDefault();
     setGeneralSaving(true);
     setGeneralFeedback(null);
-    // Small delay so the spinner is visible for user feedback
+    // General settings persist only to localStorage — no user-profile endpoint yet
     setTimeout(() => {
       saveSettings(generalForm);
       setGeneralFeedback({ type: 'success', text: t('general.saved') });
@@ -444,15 +493,24 @@ export default function Settings() {
     setNotifications((prev) => ({ ...prev, [name]: checked }));
   };
 
-  const handleNotifSave = (e) => {
+  const handleNotifSave = async (e) => {
     e.preventDefault();
     setNotifSaving(true);
     setNotifFeedback(null);
-    setTimeout(() => {
+    try {
+      // Persist to backend via PUT /api/notifications/prefs
+      await notificationsService.savePrefs(notifications);
+      // Also keep local settings context in sync for other consumers
       saveSettings({ notifications });
       setNotifFeedback({ type: 'success', text: t('notif.saved') });
+    } catch (err) {
+      setNotifFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'No se pudieron guardar las preferencias.',
+      });
+    } finally {
       setNotifSaving(false);
-    }, 300);
+    }
   };
 
   return (
@@ -552,29 +610,41 @@ export default function Settings() {
                 {t('notif.title')}
               </h2>
               <FeedbackAlert feedback={notifFeedback} />
-              <form onSubmit={handleNotifSave} className="space-y-3 mt-4">
-                {[
-                  { name: 'emailAlerts',   labelKey: 'notif.email.label', descKey: 'notif.email.desc' },
-                  { name: 'autoResponder', labelKey: 'notif.auto.label',  descKey: 'notif.auto.desc' },
-                ].map(({ name, labelKey, descKey }) => (
-                  <div key={name} className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
-                    <div>
-                      <p className="text-white font-semibold text-sm">{t(labelKey)}</p>
-                      <p className="text-gray-400 text-xs mt-0.5">{t(descKey)}</p>
-                    </div>
-                    <input type="checkbox" name={name} checked={notifications[name]}
-                      onChange={handleNotifChange}
-                      className="w-5 h-5 rounded accent-blue-500 cursor-pointer" />
-                  </div>
-                ))}
-                <div className="flex justify-end pt-2">
-                  <button type="submit" disabled={notifSaving}
-                    className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
-                    {notifSaving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
-                    {notifSaving ? t('action.saving') : t('notif.save')}
-                  </button>
+
+              {notifLoading ? (
+                <div className="flex items-center gap-2 text-gray-400 py-6">
+                  <Loader size={16} className="animate-spin" />
+                  {t('notif.loading')}
                 </div>
-              </form>
+              ) : (
+                <form onSubmit={handleNotifSave} className="space-y-3 mt-4">
+                  {NOTIF_FIELDS.map(({ name, labelKey, descKey }) => (
+                    <div key={name} className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
+                      <div>
+                        <p className="text-white font-semibold text-sm">{t(labelKey)}</p>
+                        <p className="text-gray-400 text-xs mt-0.5">{t(descKey)}</p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        name={name}
+                        checked={!!notifications[name]}
+                        onChange={handleNotifChange}
+                        className="w-5 h-5 rounded accent-blue-500 cursor-pointer"
+                      />
+                    </div>
+                  ))}
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="submit"
+                      disabled={notifSaving}
+                      className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
+                    >
+                      {notifSaving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
+                      {notifSaving ? t('action.saving') : t('notif.save')}
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           )}
 

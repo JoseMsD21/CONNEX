@@ -207,11 +207,12 @@ Los tests corren en modo fallback in-memory — no requieren SQL Server.
 cd backend
 npm test
 
-# Corre en orden (52 casos en total):
+# Corre en orden (59 casos en total):
 # - test/auth.test.js      → register, login, change-password, refresh, logout
-# - test/chat.test.js      → conversations, messages, assign, export CSV
+# - test/chat.test.js      → conversations, messages, assign, status, export CSV
 # - test/contacts.test.js  → CRUD de contactos (12 casos)
 # - test/channels.test.js  → channelStatusService, webhookQueue, retryWithBackoff (Fase 2)
+# - test/integration.test.js → flujo completo register → login → chat → refresh → logout
 ```
 
 **Helper compartido:** `test/helpers/buildApp.js` — inicializa la app Fastify sin el servidor HTTP para tests.

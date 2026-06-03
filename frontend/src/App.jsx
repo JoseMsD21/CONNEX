@@ -28,6 +28,50 @@ function readStoredUser() {
   return !!authService.getUser();
 }
 
+// Separate component so sidebar open state is co-located with the layout that uses it.
+// On md+ screens the sidebar is always visible. On smaller screens it starts hidden
+// and slides in when the hamburger button is tapped.
+function AuthenticatedLayout({ currentView, setCurrentView, onLogout, showOnboarding, onOnboardingComplete }) {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const handleSidebarClose = () => setSidebarOpen(false);
+  const handleMenuToggle = () => setSidebarOpen((prev) => !prev);
+
+  // Close sidebar automatically when the active view changes (mobile UX)
+  const handleSetCurrentView = (view) => {
+    setCurrentView(view);
+    setSidebarOpen(false);
+  };
+
+  return (
+    <>
+      <div className="flex h-screen bg-gray-900 text-white overflow-hidden">
+        <Sidebar
+          setCurrentView={handleSetCurrentView}
+          currentView={currentView}
+          onLogout={onLogout}
+          isOpen={sidebarOpen}
+          onClose={handleSidebarClose}
+        />
+        <main className="flex-1 min-w-0 overflow-hidden">
+          <Dashboard
+            currentView={currentView}
+            setCurrentView={handleSetCurrentView}
+            onLogout={onLogout}
+            onMenuToggle={handleMenuToggle}
+          />
+        </main>
+      </div>
+      {showOnboarding && (
+        <OnboardingWizard
+          onComplete={onOnboardingComplete}
+          onNavigateTo={(view) => handleSetCurrentView(view)}
+        />
+      )}
+    </>
+  );
+}
+
 // Inner component needs access to navigate, so it lives inside BrowserRouter
 function AppRoutes() {
   const [currentView, setCurrentView] = useState('inbox');
@@ -117,20 +161,13 @@ function AppRoutes() {
   // Authenticated dashboard has its own layout, outside the routes below
   if (isAuthenticated) {
     return (
-      <>
-        <div className="flex h-screen bg-gray-900 text-white">
-          <Sidebar setCurrentView={setCurrentView} currentView={currentView} onLogout={handleLogout} />
-          <main className="flex-grow overflow-hidden">
-            <Dashboard currentView={currentView} setCurrentView={setCurrentView} onLogout={handleLogout} />
-          </main>
-        </div>
-        {showOnboarding && (
-          <OnboardingWizard
-            onComplete={handleOnboardingComplete}
-            onNavigateTo={(view) => setCurrentView(view)}
-          />
-        )}
-      </>
+      <AuthenticatedLayout
+        currentView={currentView}
+        setCurrentView={setCurrentView}
+        onLogout={handleLogout}
+        showOnboarding={showOnboarding}
+        onOnboardingComplete={handleOnboardingComplete}
+      />
     );
   }
 

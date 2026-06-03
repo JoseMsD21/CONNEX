@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-03 (segunda pasada) — DT-03 RESUELTO: IDs en chatService.js son ahora UUID v4 puros sin prefijos `conv-`/`m-`. SEC-18 CONFIRMADO: `backend/data/` en `.gitignore` y `dev-config.json` no tracked. SEC-17-refresh sin cambios: comentarios y documentación ya correctos. Sin bugs activos. 55/55 tests. Fase 3 pendiente de inicio — leer `docs/PLAN_MAESTRO.md` antes de empezar.
+> Última actualización: 2026-06-03 (tercera pasada) — GAP-1: `PUT /api/chat/conversations/:id/status` registrado en router (era 404 silencioso) + 4 tests. GAP-4: tests de integración para GET/PUT /api/notifications/prefs. GAP-5: Settings notificaciones conecta al backend real. GAP-6: Sidebar responsive con hamburger en móvil; Inbox apilable. Sin bugs activos. 59/59 tests. Fase 3 pendiente de inicio.
 > Fase actual: **Fase 3 — IA y Automatización** (pendiente de inicio) · **Fases 1 y 2 CERRADAS y completas** · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
 
 ---
@@ -17,8 +17,8 @@
 | SEC-17 | BAJO-MEDIO | Resuelto en codigo — confirmado en auditoria 2026-06-03 | P-02: verificacion documental |
 | ~~DT-03~~ | ~~DEUDA~~ | **RESUELTO 2026-06-03** — `uuidv4()` puro en `createConversation` y `addMessage`; constantes estables para demo en memoria. 55/55 tests. | P-03: completado |
 | ~~SEC-18~~ | ~~BAJA~~ | **CONFIRMADO RESUELTO** — `backend/data/` en `.gitignore` línea 17; `dev-config.json` no está tracked en git. | F2-04: completado |
-| F2-01 | UX | PENDIENTE — Settings Guardar Cambios no conecta al backend | F2-01 en Plan Maestro |
-| F2-02 | UX | PENDIENTE — Dashboard no responsive en movil | F2-02 en Plan Maestro |
+| ~~F2-01~~ | ~~UX~~ | **RESUELTO 2026-06-03** — Pestaña Notificaciones conectada a `GET/PUT /api/notifications/prefs`. 4 campos del backend. Loading state y manejo de errores en pantalla. Claves i18n en ES/EN/PT. | F2-01 completado |
+| ~~F2-02~~ | ~~UX~~ | **RESUELTO 2026-06-03** — Dashboard responsive: Sidebar como overlay drawer en mobile con animación, backdrop y botón X. Hamburger en Header. `AuthenticatedLayout` gestiona `sidebarOpen`. Visible permanente en md+. 63/63 tests, build Vite 0 errores. | F2-02 completado |
 | I-02 | DEUDA | PENDIENTE — Sin GitHub Actions CI | I-02 en Plan Maestro |
 | Fase 3 | ROADMAP | SIN INICIAR — 22 tareas definidas en Plan Maestro | Bloque 2 en Plan Maestro |
 
@@ -533,7 +533,7 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 |------|-------|---------|
 | ~~Arquitectura~~ | ~~**DT-05**~~ — **RESUELTO 2026-06-03** — `messageQueue.js` exporta `getQueueDepth()`: devuelve `bullQueue.getWaitingCount()` en modo BullMQ o delega a `webhookQueue.getQueueDepth()` en modo in-memory. `channelStatusService` ahora consulta `messageQueue.getQueueDepth()` en lugar de `webhookQueue` directamente. `sharedQueueDepth` refleja la profundidad real sea cual sea el backend activo. 52/52 tests. | N/A |
 | ~~Backend~~ | ~~**DT-04**~~ — **RESUELTO 2026-06-03** — `telegramService.buildUpdatedConfig` preserva `lastMessageAt`/`lastError` con spread. Ver entrada en sección Prioridad 1. | N/A |
-| Backend | **DT-03** — IDs de conversaciones y mensajes con prefijo `conv-` y `m-` son superfluos — UUID v4 ya garantiza unicidad. Viola el patrón puro de `uuidv4()` del proyecto. | Inconsistencia de datos si otros servicios generan IDs en Fase 3 |
+| ~~Backend~~ | ~~**DT-03**~~ — **RESUELTO 2026-06-03** — `createConversation` usa `uuidv4()` puro (eliminado prefijo `conv-`); `addMessage` usa `uuidv4()` puro (eliminado prefijo `m-`). IDs del fallback demo son constantes UUID v4 estables (`DEMO_CONVERSATION_ID`, `DEMO_MESSAGE_ID`). Bug ya no es reproducible. 59/59 tests. | N/A |
 | Seguridad | ~~**SEC-01**~~ — **CERRADO** — `backend/.env` NUNCA fue commiteado. Valores comprometidos estaban solo en `docs/auditoria/` (docs de ejemplo). JWT_SECRET y MSSQL_PASSWORD rotados a nuevos valores criptográficamente seguros. `.gitignore` verificado. | N/A |
 | Seguridad | ~~**SEC-05**~~ — **CERRADO** — `receiveWebhook` llama `getFullConfig()` solo para leer `appSecret` en verificación HMAC. `accessToken` nunca se serializa ni aparece en la respuesta HTTP. | N/A |
 | Seguridad | ~~**SEC-09**~~ — **CERRADO** — `readStoredToken()` en `App.jsx` decodifica el payload JWT y compara `exp` con `Date.now()/1000`; limpia `localStorage` proactivamente si el token expiró; el usuario no aparece autenticado con token vencido. | N/A |

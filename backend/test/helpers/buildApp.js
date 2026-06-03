@@ -19,22 +19,24 @@ async function buildApp() {
   const db = require('../../src/db/sqlServer');
   db.isConfigured = false;
 
-  const authRoutes     = require('../../src/routes/authRoutes');
-  const chatRoutes     = require('../../src/routes/chatRoutes');
-  const contactsRoutes = require('../../src/routes/contactsRoutes');
-  const channelsRoutes = require('../../src/routes/channelsRoutes');
-  const errorHandler   = require('../../src/middleware/errorHandler');
-  const { inMemoryUsers } = require('../../src/controllers/authController');
+  const authRoutes          = require('../../src/routes/authRoutes');
+  const chatRoutes          = require('../../src/routes/chatRoutes');
+  const contactsRoutes      = require('../../src/routes/contactsRoutes');
+  const channelsRoutes      = require('../../src/routes/channelsRoutes');
+  const notificationsRoutes = require('../../src/routes/notificationsRoutes');
+  const errorHandler        = require('../../src/middleware/errorHandler');
+  const { inMemoryUsers }   = require('../../src/controllers/authController');
 
   const app = fastify({ logger: false });
 
   await app.register(require('@fastify/cors'), { origin: '*' });
   // Cookie plugin must be registered before routes so auth middleware can read cookies
   await app.register(require('@fastify/cookie'));
-  app.register(authRoutes,     { prefix: '/api/auth' });
-  app.register(chatRoutes,     { prefix: '/api/chat' });
-  app.register(contactsRoutes, { prefix: '/api/contacts' });
-  app.register(channelsRoutes, { prefix: '/api/channels' });
+  app.register(authRoutes,          { prefix: '/api/auth' });
+  app.register(chatRoutes,          { prefix: '/api/chat' });
+  app.register(contactsRoutes,      { prefix: '/api/contacts' });
+  app.register(channelsRoutes,      { prefix: '/api/channels' });
+  app.register(notificationsRoutes, { prefix: '/api/notifications' });
 
   app.get('/api/health', async () => ({
     status: 'OK',

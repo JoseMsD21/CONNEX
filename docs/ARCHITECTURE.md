@@ -848,7 +848,7 @@ El código actual usa `tenantId = 'default'` como hardcoded en los INSERT. Cuand
 | Landing + Login + Dashboard UI completa | ✅ |
 | Rate limiting en auth | ✅ |
 | Multi-tenant base (tabla tenants + tenantId) | ✅ |
-| Tests de integración (52 casos, auth + chat + contacts + channels) | ✅ |
+| Tests de integración (59 casos, auth + chat + contacts + channels + integration) | ✅ |
 | Contacts backend completo (GET, POST, PUT, DELETE + tests) | ✅ |
 | Reports backend (GET /api/reports/stats — SQL + fallback) | ✅ |
 | Reports frontend (useReportsStats hook + res.data.data correcto) | ✅ |

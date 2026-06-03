@@ -117,3 +117,49 @@ test('GET /api/chat/conversations/:id → 200 retorna conversación con mensajes
   assert.equal(body.id, createdConversationId);
   assert.ok(Array.isArray(body.messages), 'debe retornar array de mensajes');
 });
+
+// ─── Status ──────────────────────────────────────────────────────────────────
+
+test('PUT /api/chat/conversations/:id/status → 200 actualiza status a pending', async () => {
+  assert.ok(createdConversationId, 'requiere conversación creada previamente');
+  const res = await app.inject({
+    method:  'PUT',
+    url:     `/api/chat/conversations/${createdConversationId}/status`,
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: { status: 'pending' },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.equal(body.id, createdConversationId, 'debe retornar el id de la conversación');
+  assert.equal(body.status, 'pending', 'debe retornar el nuevo status');
+});
+
+test('PUT /api/chat/conversations/:id/status → 400 con status inválido', async () => {
+  assert.ok(createdConversationId);
+  const res = await app.inject({
+    method:  'PUT',
+    url:     `/api/chat/conversations/${createdConversationId}/status`,
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: { status: 'invalido' },
+  });
+  assert.equal(res.statusCode, 400);
+});
+
+test('PUT /api/chat/conversations/:id/status → 401 sin JWT', async () => {
+  const res = await app.inject({
+    method:  'PUT',
+    url:     '/api/chat/conversations/cualquier-id/status',
+    payload: { status: 'closed' },
+  });
+  assert.equal(res.statusCode, 401);
+});
+
+test('PUT /api/chat/conversations/:id/status → 404 con id inexistente', async () => {
+  const res = await app.inject({
+    method:  'PUT',
+    url:     '/api/chat/conversations/00000000-0000-0000-0000-000000000000/status',
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: { status: 'closed' },
+  });
+  assert.equal(res.statusCode, 404);
+});

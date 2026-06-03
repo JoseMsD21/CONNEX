@@ -100,6 +100,34 @@ exports.assignConversation = async (request, reply) => {
   }
 };
 
+// PUT /api/chat/conversations/:id/status
+// Updates the status of a conversation. Valid values: 'open', 'pending', 'closed'.
+// Returns the updated conversation id and new status on success.
+const VALID_STATUSES = new Set(['open', 'pending', 'closed']);
+
+exports.updateConversationStatus = async (request, reply) => {
+  try {
+    const { id } = request.params;
+    const { status } = request.body || {};
+
+    if (!status) return sendError(reply, 'El campo status es obligatorio', 400);
+    if (!VALID_STATUSES.has(status)) {
+      return sendError(reply, `Status inválido. Valores permitidos: ${[...VALID_STATUSES].join(', ')}`, 400);
+    }
+
+    const conv = await chatService.getConversationById(id);
+    if (!conv) return sendError(reply, 'Conversación no encontrada', 404);
+
+    const result = await chatService.updateConversationStatus(id, status);
+    if (!result.success) return sendError(reply, result.error || 'Error al actualizar status', 500);
+
+    return sendSuccess(reply, { id, status }, 200);
+  } catch (error) {
+    request.log.error({ err: error }, 'updateConversationStatus error');
+    return sendError(reply, 'Error al actualizar el status de la conversación', 500);
+  }
+};
+
 // PATCH /api/chat/conversations/:id/assign
 // Assigns a conversation to a tenant member via assignedToMember (canonical — DB-01).
 // Uses memberId (not agentId) to decouple from the legacy dbo.agents table.

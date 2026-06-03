@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck } from 'lucide-react';
+import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft } from 'lucide-react';
 import { chatService } from '../services/chatService';
 import { socketService } from '../services/socketService';
 import telegramService from '../services/telegramService';
@@ -309,8 +309,11 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       )}
 
       <div className="flex flex-1 min-h-0">
-        {/* Conversation list */}
-        <div className="w-96 border-r border-gray-700 flex flex-col">
+        {/* Conversation list — full width on mobile when no conversation is selected */}
+        <div className={`border-r border-gray-700 flex flex-col
+          w-full md:w-96
+          ${selectedConversation ? 'hidden md:flex' : 'flex'}
+        `}>
           {/* Unread counter header */}
           {totalUnread > 0 && (
             <div className="px-4 py-2 border-b border-gray-700/50 flex items-center gap-2">
@@ -408,10 +411,18 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
           </div>
         </div>
 
-        {/* Conversation detail */}
+        {/* Conversation detail — full width on mobile, flex-1 on desktop */}
         {selectedConversation ? (
-          <div className="flex-1 flex flex-col bg-gray-800">
+          <div className="flex-1 flex flex-col bg-gray-800 w-full">
             <div className="p-4 border-b border-gray-700 flex items-center gap-3">
+              {/* Back button — visible only on mobile to return to the conversation list */}
+              <button
+                onClick={() => setSelectedConversation(null)}
+                className="md:hidden p-1.5 rounded-lg hover:bg-gray-700 text-gray-400 hover:text-white transition shrink-0"
+                aria-label="Volver a conversaciones"
+              >
+                <ArrowLeft size={18} />
+              </button>
               <div className="relative shrink-0">
                 <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
                   {(selectedConversation.contactAvatar || selectedConversation.name || 'U').slice(0, 2).toUpperCase()}

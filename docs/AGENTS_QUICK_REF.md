@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-03 (segunda pasada) — DT-03 RESUELTO: `uuidv4()` puro en chatService.js, sin prefijos `conv-`/`m-`. SEC-18 CONFIRMADO: `backend/data/` en `.gitignore`, `dev-config.json` no tracked. SEC-17-refresh: documentación correcta, sin cambios en código. **Sin bugs activos.** 55/55 tests. Fase 3 lista para iniciar.
+> **Última actualización:** 2026-06-03 (tercera pasada) — GAP-1: `PUT /api/chat/conversations/:id/status` registrado en router + 4 tests nuevos. Notif tests (GAP-4): 4 tests para GET/PUT /api/notifications/prefs. Settings conecta backend (GAP-5). Sidebar responsive móvil (GAP-6). **Sin bugs activos.** 59/59 tests. Fase 3 lista para iniciar.
 
 ---
 
@@ -395,7 +395,7 @@ Room naming: `conversation:{conversationId}`
 | Reports backend GET /api/reports/stats | Completo (SQL + fallback) |
 | Reports frontend conectado | Completo (useReportsStats + res.data.data correcto) |
 | Notifications backend GET/PUT /api/notifications/prefs | Completo (tabla + routes + controller + service) |
-| Tests de integración (auth + chat + contacts + channels) | Completo — 52 casos con Node test runner nativo |
+| Tests de integración (auth + chat + contacts + channels) | Completo — 59 casos con Node test runner nativo |
 | 4 bugs críticos del roadmap (App.jsx, Login.jsx, Inbox.jsx, useConversations.js) | Todos RESUELTOS |
 | webhookHelper.js — emitToRoom/emitBroadcast compartidos | Completo — Fase 2 |
 | channelBase.js — findOrCreateConversationByParticipant + retryWithBackoff | Completo — Fase 2 |
