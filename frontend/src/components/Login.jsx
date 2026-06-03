@@ -151,9 +151,13 @@ export default function Login({ setIsAuthenticated, onBack }) {
               <div className="mt-3 pt-3 border-t border-red-800">
                 <p className="text-gray-400 text-sm">
                   ¿No recuerdas tu contraseña?{' '}
-                  <a href="#" className="text-blue-400 hover:text-blue-300 font-semibold transition">
+                  <button
+                    type="button"
+                    onClick={() => toast.info('Recuperación de contraseña próximamente')}
+                    className="text-blue-400 hover:text-blue-300 font-semibold transition"
+                  >
                     Haz clic aquí para restablecerla
-                  </a>
+                  </button>
                 </p>
               </div>
             </div>
@@ -242,9 +246,13 @@ export default function Login({ setIsAuthenticated, onBack }) {
                   />
                   Recuérdame
                 </label>
-                <a href="#" className="text-blue-400 hover:text-blue-300 transition">
+                <button
+                  type="button"
+                  onClick={() => toast.info('Recuperación de contraseña próximamente')}
+                  className="text-blue-400 hover:text-blue-300 transition text-sm"
+                >
                   ¿Olvidaste tu contraseña?
-                </a>
+                </button>
               </div>
             )}
 
@@ -271,10 +279,18 @@ export default function Login({ setIsAuthenticated, onBack }) {
           </div>
 
           <div className="flex gap-3 mb-6">
-            <button type="button" className="flex-1 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm font-semibold transition">
+            <button
+              type="button"
+              onClick={() => toast.info('Login con Google próximamente')}
+              className="flex-1 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm font-semibold transition"
+            >
               Google
             </button>
-            <button type="button" className="flex-1 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm font-semibold transition">
+            <button
+              type="button"
+              onClick={() => toast.info('Login con GitHub próximamente')}
+              className="flex-1 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm font-semibold transition"
+            >
               GitHub
             </button>
           </div>
@@ -296,13 +312,21 @@ export default function Login({ setIsAuthenticated, onBack }) {
 
         <p className="text-center text-gray-500 text-xs mt-6">
           Al continuar, aceptas nuestros{' '}
-          <a href="#" className="text-blue-400 hover:text-blue-300">
+          <button
+            type="button"
+            onClick={() => toast.info('Términos de Servicio próximamente')}
+            className="text-blue-400 hover:text-blue-300"
+          >
             Términos de Servicio
-          </a>{' '}
+          </button>{' '}
           y{' '}
-          <a href="#" className="text-blue-400 hover:text-blue-300">
+          <button
+            type="button"
+            onClick={() => toast.info('Política de Privacidad próximamente')}
+            className="text-blue-400 hover:text-blue-300"
+          >
             Política de Privacidad
-          </a>
+          </button>
         </p>
       </div>
     </div>

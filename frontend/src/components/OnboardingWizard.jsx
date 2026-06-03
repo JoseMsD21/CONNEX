@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import whatsappService from '../services/whatsappService';
 import telegramService from '../services/telegramService';
+import authService from '../services/authService';
 
 const ONBOARDING_KEY = 'connex_onboarding_completed';
 const TOTAL_STEPS = 4;
@@ -387,18 +388,25 @@ export default function OnboardingWizard({ onComplete, onNavigateTo }) {
     setStep((s) => s + 1);
   };
 
+  const persistCompanyName = () => {
+    if (companyName.trim()) authService.setCompanyName(companyName.trim());
+  };
+
   const completeOnboarding = () => {
+    persistCompanyName();
     localStorage.setItem(ONBOARDING_KEY, 'true');
     onComplete();
   };
 
   const handleGoToInbox = () => {
+    persistCompanyName();
     localStorage.setItem(ONBOARDING_KEY, 'true');
     if (onNavigateTo) onNavigateTo('inbox');
     onComplete();
   };
 
   const handleSkip = () => {
+    persistCompanyName();
     localStorage.setItem(ONBOARDING_KEY, 'true');
     onComplete();
   };

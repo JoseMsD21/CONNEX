@@ -51,6 +51,11 @@ const authService = {
   clearLocalUser() {
     localStorage.removeItem(USER_KEY);
   },
+
+  setCompanyName(name) {
+    const user = this.getUser();
+    if (user) localStorage.setItem(USER_KEY, JSON.stringify({ ...user, companyName: name }));
+  },
 };
 
 export default authService;
