@@ -2,10 +2,17 @@ const https = require('https');
 const db = require('../db/sqlServer');
 const chatService = require('./chatService');
 const { findOrCreateConversationByParticipant, retryWithBackoff } = require('../utils/channelBase');
-const { loadDevConfig, saveDevConfig } = require('../utils/devConfigStore');
+const {
+  fetchSafeConfig,
+  getFullConfig: getFullConfigBase,
+  persistConfig,
+  initializeConfigFromDb,
+} = require('../utils/channelConfigBase');
 
 const WHATSAPP_API_VERSION = 'v18.0';
 const DEV_STORE_KEY = 'whatsapp';
+const CHANNEL_NAME = 'whatsapp';
+const SENSITIVE_FIELDS = ['accessToken', 'appSecret'];
 
 // In-memory config fallback when SQL Server is not available
 let channelConfigMemory = {
@@ -19,55 +26,17 @@ let channelConfigMemory = {
   lastError: null,
 };
 
-const queryDbConfig = async () => {
-  const pool = await db.connect();
+// ---------------------------------------------------------------------------
+// DB helpers
+// ---------------------------------------------------------------------------
+
+const runDbQuery = async (pool) => {
   const result = await pool.request().query(
     `SELECT phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret, isConnected
      FROM dbo.whatsapp_channels WHERE id = 'default'`
   );
   return result.recordset[0] || null;
 };
-
-// Returns config without sensitive credentials — safe for API responses
-const fetchChannelConfig = async () => {
-  if (db.isConfigured) {
-    try {
-      const row = await queryDbConfig();
-      if (row) {
-        const { accessToken, appSecret, ...safeConfig } = row;
-        return safeConfig;
-      }
-    } catch (err) {
-      console.warn('DB fetchChannelConfig failed, using memory:', err.message);
-    }
-  }
-  const { accessToken, appSecret, ...safeConfig } = channelConfigMemory;
-  return safeConfig;
-};
-
-// Returns full config including secrets — for internal use only (sending messages, HMAC verification)
-const getFullConfig = async () => {
-  if (db.isConfigured) {
-    try {
-      const row = await queryDbConfig();
-      if (row) return row;
-    } catch (err) {
-      console.warn('DB getFullConfig failed, using memory:', err.message);
-    }
-  }
-  return channelConfigMemory;
-};
-
-const buildUpdatedConfig = (incoming) => ({
-  ...channelConfigMemory,
-  phoneNumberId: incoming.phoneNumberId || channelConfigMemory.phoneNumberId,
-  businessAccountId: incoming.businessAccountId || channelConfigMemory.businessAccountId,
-  accessToken: incoming.accessToken || channelConfigMemory.accessToken,
-  verifyToken: incoming.verifyToken || channelConfigMemory.verifyToken,
-  // Allow explicit empty string to clear appSecret; undefined preserves existing value
-  appSecret: incoming.appSecret !== undefined ? incoming.appSecret : channelConfigMemory.appSecret,
-  isConnected: true,
-});
 
 const upsertConfigToDb = async (pool, config) => {
   await pool.request()
@@ -89,50 +58,46 @@ const upsertConfigToDb = async (pool, config) => {
     `);
 };
 
+const setMemory = (config) => {
+  channelConfigMemory = { ...channelConfigMemory, ...config };
+};
+
+// ---------------------------------------------------------------------------
+// Config API — delegates to channelConfigBase
+// ---------------------------------------------------------------------------
+
+// Returns config without sensitive credentials — safe for API responses
+const fetchChannelConfig = () =>
+  fetchSafeConfig(runDbQuery, SENSITIVE_FIELDS, channelConfigMemory, CHANNEL_NAME);
+
+// Returns full config including secrets — for internal use only
+const getFullConfig = () =>
+  getFullConfigBase(runDbQuery, channelConfigMemory, CHANNEL_NAME);
+
+const buildUpdatedConfig = (incoming) => ({
+  ...channelConfigMemory,
+  phoneNumberId: incoming.phoneNumberId || channelConfigMemory.phoneNumberId,
+  businessAccountId: incoming.businessAccountId || channelConfigMemory.businessAccountId,
+  accessToken: incoming.accessToken || channelConfigMemory.accessToken,
+  verifyToken: incoming.verifyToken || channelConfigMemory.verifyToken,
+  // Allow explicit empty string to clear appSecret; undefined preserves existing value
+  appSecret: incoming.appSecret !== undefined ? incoming.appSecret : channelConfigMemory.appSecret,
+  isConnected: true,
+});
+
 const persistChannelConfig = async (configPayload) => {
   const updated = buildUpdatedConfig(configPayload);
-
-  if (db.isConfigured) {
-    try {
-      const pool = await db.connect();
-      await upsertConfigToDb(pool, updated);
-    } catch (err) {
-      console.warn('DB persistChannelConfig failed, using memory:', err.message);
-    }
-  }
-
-  channelConfigMemory = updated;
-
-  // Persist to dev store so config survives restarts when DB is not available
-  if (!db.isConfigured) {
-    saveDevConfig(DEV_STORE_KEY, updated);
-  }
-
-  return updated;
+  return persistConfig(updated, upsertConfigToDb, setMemory, DEV_STORE_KEY, CHANNEL_NAME);
 };
 
 // Loads config from DB (or dev file store) into channelConfigMemory at startup.
 // Called once from index.js after initDb() completes.
-// Ensures HMAC verification and channel status panel work correctly after a restart.
-const initializeFromDb = async () => {
-  if (db.isConfigured) {
-    try {
-      const row = await queryDbConfig();
-      if (row) {
-        channelConfigMemory = { ...channelConfigMemory, ...row };
-        return;
-      }
-    } catch (err) {
-      console.warn('initializeFromDb (whatsapp) DB read failed, trying dev store:', err.message);
-    }
-  }
+const initializeFromDb = () =>
+  initializeConfigFromDb(runDbQuery, setMemory, DEV_STORE_KEY, CHANNEL_NAME);
 
-  // Fallback: restore from dev file store (dev mode only)
-  const stored = loadDevConfig(DEV_STORE_KEY);
-  if (stored) {
-    channelConfigMemory = { ...channelConfigMemory, ...stored };
-  }
-};
+// ---------------------------------------------------------------------------
+// WhatsApp API helpers
+// ---------------------------------------------------------------------------
 
 const postToWhatsAppApi = (phoneNumberId, accessToken, payload) => {
   const bodyStr = JSON.stringify(payload);
@@ -186,6 +151,10 @@ const sendWhatsAppMessage = async (toPhone, messageText, config) => {
     throw err;
   }
 };
+
+// ---------------------------------------------------------------------------
+// Webhook processing
+// ---------------------------------------------------------------------------
 
 const extractWebhookPayload = (webhookBody) => {
   if (webhookBody.object !== 'whatsapp_business_account') return null;

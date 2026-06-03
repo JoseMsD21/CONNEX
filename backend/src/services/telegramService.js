@@ -2,10 +2,17 @@ const https = require('https');
 const db = require('../db/sqlServer');
 const chatService = require('./chatService');
 const { findOrCreateConversationByParticipant, retryWithBackoff } = require('../utils/channelBase');
-const { loadDevConfig, saveDevConfig } = require('../utils/devConfigStore');
+const {
+  fetchSafeConfig,
+  getFullConfig: getFullConfigBase,
+  persistConfig,
+  initializeConfigFromDb,
+} = require('../utils/channelConfigBase');
 
 const TELEGRAM_API_HOST = 'api.telegram.org';
 const DEV_STORE_KEY = 'telegram';
+const CHANNEL_NAME = 'telegram';
+const SENSITIVE_FIELDS = ['botToken'];
 
 // In-memory config fallback when SQL Server is not available
 let channelConfigMemory = {
@@ -22,41 +29,12 @@ let channelConfigMemory = {
 // DB helpers
 // ---------------------------------------------------------------------------
 
-const queryDbConfig = async () => {
-  const pool = await db.connect();
+const runDbQuery = async (pool) => {
   const result = await pool.request().query(
     `SELECT botToken, botUsername, webhookUrl, secretToken, isConnected
      FROM dbo.telegram_channels WHERE id = 'default'`
   );
   return result.recordset[0] || null;
-};
-
-const fetchChannelConfig = async () => {
-  if (db.isConfigured) {
-    try {
-      const row = await queryDbConfig();
-      if (row) {
-        const { botToken, ...safeConfig } = row;
-        return safeConfig;
-      }
-    } catch (err) {
-      console.warn('DB fetchChannelConfig (telegram) failed, using memory:', err.message);
-    }
-  }
-  const { botToken, ...safeConfig } = channelConfigMemory;
-  return safeConfig;
-};
-
-const getFullConfig = async () => {
-  if (db.isConfigured) {
-    try {
-      const row = await queryDbConfig();
-      if (row) return row;
-    } catch (err) {
-      console.warn('DB getFullConfig (telegram) failed, using memory:', err.message);
-    }
-  }
-  return channelConfigMemory;
 };
 
 const upsertConfigToDb = async (pool, config) => {
@@ -77,9 +55,24 @@ const upsertConfigToDb = async (pool, config) => {
     `);
 };
 
+const setMemory = (config) => {
+  channelConfigMemory = { ...channelConfigMemory, ...config };
+};
+
+// ---------------------------------------------------------------------------
+// Config API — delegates to channelConfigBase
+// ---------------------------------------------------------------------------
+
+// Returns config without sensitive credentials — safe for API responses
+const fetchChannelConfig = () =>
+  fetchSafeConfig(runDbQuery, SENSITIVE_FIELDS, channelConfigMemory, CHANNEL_NAME);
+
+// Returns full config including secrets — for internal use only
+const getFullConfig = () =>
+  getFullConfigBase(runDbQuery, channelConfigMemory, CHANNEL_NAME);
+
 // Spread existing config first so lastMessageAt/lastError are preserved when
 // saving settings from the UI — only the editable fields are overwritten.
-// Mirrors the same pattern used in whatsappService.buildUpdatedConfig.
 const buildUpdatedConfig = (incoming) => ({
   ...channelConfigMemory,
   botToken:    incoming.botToken    || channelConfigMemory.botToken,
@@ -91,48 +84,13 @@ const buildUpdatedConfig = (incoming) => ({
 
 const persistChannelConfig = async (configPayload) => {
   const updated = buildUpdatedConfig(configPayload);
-
-  if (db.isConfigured) {
-    try {
-      const pool = await db.connect();
-      await upsertConfigToDb(pool, updated);
-    } catch (err) {
-      console.warn('DB persistChannelConfig (telegram) failed, using memory:', err.message);
-    }
-  }
-
-  channelConfigMemory = updated;
-
-  // Persist to dev store so config survives restarts when DB is not available
-  if (!db.isConfigured) {
-    saveDevConfig(DEV_STORE_KEY, updated);
-  }
-
-  return updated;
+  return persistConfig(updated, upsertConfigToDb, setMemory, DEV_STORE_KEY, CHANNEL_NAME);
 };
 
 // Loads config from DB (or dev file store) into channelConfigMemory at startup.
 // Called once from index.js after initDb() completes.
-// Ensures webhook validation and channel status panel work correctly after a restart.
-const initializeFromDb = async () => {
-  if (db.isConfigured) {
-    try {
-      const row = await queryDbConfig();
-      if (row) {
-        channelConfigMemory = { ...channelConfigMemory, ...row };
-        return;
-      }
-    } catch (err) {
-      console.warn('initializeFromDb (telegram) DB read failed, trying dev store:', err.message);
-    }
-  }
-
-  // Fallback: restore from dev file store (dev mode only)
-  const stored = loadDevConfig(DEV_STORE_KEY);
-  if (stored) {
-    channelConfigMemory = { ...channelConfigMemory, ...stored };
-  }
-};
+const initializeFromDb = () =>
+  initializeConfigFromDb(runDbQuery, setMemory, DEV_STORE_KEY, CHANNEL_NAME);
 
 // ---------------------------------------------------------------------------
 // Telegram Bot API helpers
