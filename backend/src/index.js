@@ -4,12 +4,15 @@ const jwt = require('jsonwebtoken');
 const { parseCookieValue } = require('./utils/cookieParser');
 const { runSeed } = require('./db/seed');
 
-// CORS — must be registered before routes
-// Accept both localhost and 127.0.0.1 to handle IPv4/IPv6 Vite dev server variations
-// ALLOWED_ORIGINS is reused by Socket.IO cors config to keep a single source of truth.
+// CORS — must be registered before routes.
+// In production: use explicit CORS_ORIGIN env var (comma-separated list).
+// In development: allow any localhost/127.0.0.1 origin so Vite can use any port
+// (5173, 5174, 5175…) without requiring config changes.
+const LOCALHOST_PATTERN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
 const ALLOWED_ORIGINS = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map(o => o.trim())
-  : ['http://localhost:5173', 'http://127.0.0.1:5173'];
+  : LOCALHOST_PATTERN; // RegExp — @fastify/cors and Socket.IO both accept RegExp
 
 fastify.register(require('@fastify/cors'), {
   origin: ALLOWED_ORIGINS,
