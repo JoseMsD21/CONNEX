@@ -87,9 +87,9 @@ frontend/src/
 │       └── PageLayout.jsx       — Layout wrapper para páginas públicas
 │
 ├── hooks/
-│   ├── useConversations.js      — Estado de conversaciones + carga
 │   ├── useReportsStats.js       — Llama a /api/reports/stats; maneja loading/error
 │   └── useToast.jsx             — Sistema de notificaciones toast (ToastProvider)
+│   NOTE: useConversations.js fue ELIMINADO (2026-06-01) — era código muerto
 │
 ├── services/
 │   ├── api.js                   — axios instance + interceptor JWT automático

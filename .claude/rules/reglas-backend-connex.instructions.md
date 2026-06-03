@@ -18,7 +18,7 @@ Valida el body antes de usarlo: const { campo } = request.body || {}. Nunca conf
 
 Las rutas privadas siempre llevan { preHandler: auth } como segundo argumento en la definición de la ruta.
 
-Socket.IO se inicializa una sola vez en index.js. Los eventos se emiten desde los controllers usando request.server?.io. Nunca importes io directamente en services.
+Socket.IO se inicializa una sola vez en index.js. Para emitir eventos desde controllers, usa emitToRoom() o emitBroadcast() de utils/webhookHelper.js — nunca llames request.server?.io directamente en controllers nuevos. Nunca importes io directamente en services.
 
 Si agregas una tabla nueva, actualiza initDb.js con el bloque IF NOT EXISTS correspondiente.
 

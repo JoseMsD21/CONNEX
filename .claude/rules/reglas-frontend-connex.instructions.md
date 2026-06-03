@@ -6,7 +6,7 @@ paths:
 
 Los componentes nunca llaman directamente a apiClient. Siempre usan los servicios de frontend/src/services/.
 
-El flujo de autenticación es: Landing → Login → Dashboard. Landing llama setShowLanding(false). Login llama POST /api/auth/login, guarda el token con localStorage.setItem('connex_token', token) y luego llama setIsAuthenticated(true).
+El flujo de autenticación es: Landing → Login → Dashboard. Login llama POST /api/auth/login. El backend emite cookies HttpOnly connex_access (15 min) y connex_refresh (7 días). El frontend llama setIsAuthenticated(true) tras login exitoso. NO guardes el JWT en localStorage — usa withCredentials: true en axios para que el navegador gestione las cookies automáticamente. El interceptor de api.js llama POST /api/auth/refresh silenciosamente cuando recibe TOKEN_EXPIRED.
 
 Todos los componentes son functional components con hooks. Nunca uses class components.
 

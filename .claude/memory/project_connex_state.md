@@ -5,45 +5,60 @@ metadata:
   type: project
 ---
 
-CONNEX es una plataforma omnichannel SaaS en construcción activa. Fase actual: **Estabilización (Fase 1)**.
+CONNEX es una plataforma omnichannel SaaS en construcción activa. Fase actual: **Fase 2 — Canales (COMPLETA)**.
 
 **Stack confirmado:** Fastify 4 + SQL Server (mssql 9) + React 18 + Vite + Socket.IO 4.7 + JWT + bcryptjs + uuid v4 + Tailwind + React Router v6 + Axios.
 
-**Base de datos activa — 6 tablas en SQL Server:**
+**Auth:** Cookies HttpOnly `connex_access` (15 min) + `connex_refresh` (7 días). JWT ya NO está en localStorage. El interceptor de `api.js` usa `withCredentials: true` y llama a `/api/auth/refresh` silenciosamente cuando el access token expira.
+
+**Base de datos activa — 14 tablas en SQL Server:**
+- `tenants` (id='default' pre-insertado)
 - `users` (id, username, email, passwordHash, role, createdAt)
-- `agents` (id, name, email, status, createdAt)
-- `conversations` (id, name, participantId, channel, lastMessage, assignedTo FK→agents, assignedAt, status, createdAt)
-- `messages` (id, conversationId FK→conversations, senderId, content, createdAt)
-- `whatsapp_channels` (id='default', phoneNumberId, businessAccountId, accessToken, verifyToken, isConnected, timestamps)
-- `telegram_channels` (id='default', botToken, botUsername, webhookUrl, secretToken, isConnected, timestamps)
+- `agents` (legacy — sustituida funcionalmente por tenant_members)
+- `tenant_members` (id, tenantId FK, userId FK, role, permissions, isActive, joinedAt)
+- `conversations` (id, name, channel, status, assignedTo FK→agents legacy, assignedToMember, tenantId, priority, participantId, lastMessage, createdAt, updatedAt)
+- `messages` (id, conversationId FK, senderId, content, messageType, deliveryStatus, metadata, tenantId, createdAt)
+- `whatsapp_channels` (id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret, lastMessageAt, lastError)
+- `telegram_channels` (id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken, lastMessageAt, lastError)
+- `contacts` (id, tenantId FK, name, email, phone, whatsappPhone, telegramId, company, tags, channel, channelUserId)
+- `notification_prefs` (id, userId FK, emailAlerts, newConversation, messageReceived, agentAssigned)
+- `conversation_audit` (id, conversationId FK, userId, action, oldValue, newValue, createdAt)
+- `roles` (id, tenantId FK, name, permissions, isSystem)
+- `tenant_invitations` (id, tenantId FK, email, role, token único, expiresAt, acceptedAt, createdBy)
+- `api_tokens` (id, tenantId FK, name, tokenHash⚠️, lastUsedAt, expiresAt, createdBy, isActive)
 
-**Seed:** 7 usuarios con roles (admin@connex.io, subadmin@connex.io, backup.admin@connex.io, tester1/2@connex.io, demo@connex.io, test.user@connex.io). Contraseñas vienen de variables de entorno SEED_*_PASSWORD o fallback hardcodeado.
+**Seed:** 7 usuarios con roles. Contraseñas derivadas de variables de entorno SEED_*_PASSWORD.
 
-**Implementado en backend:**
-- Auth (register + login) con fallback in-memory
-- Chat: conversations CRUD + mensajes + búsqueda + paginación + asignación de agente
-- WhatsApp: webhook verification + receive + config GET/PUT + sendReply
-- Telegram: webhook receive + config GET/PUT + getBotInfo + setWebhook + sendReply
-- Socket.IO: rooms por conversación, eventos: message, agentAssigned, newWhatsAppMessage, newTelegramMessage
+**Implementado en backend (Fase 1 + Fase 2 completas):**
+- Auth: register + login + refresh + logout + change-password + rate limiting 5/IP/15min
+- Chat: conversations CRUD + mensajes + búsqueda + paginación + asignación (PATCH assignedToMember) + exportación CSV + Socket.IO real-time
+- WhatsApp: webhook HMAC-SHA256 + config GET/PUT + sendReply + retry backoff + lastMessageAt/lastError
+- Telegram: webhook secretToken + config GET/PUT + getBotInfo + setWebhook + sendReply + retry backoff + lastMessageAt/lastError
+- Contacts: GET/POST/PUT/DELETE + tests de integración
+- Reports: GET /api/reports/stats?range= con SQL + fallback
+- Notifications: GET/PUT /api/notifications/prefs
+- Channels: GET /api/channels/status (estado unificado WA + TG)
+- Socket.IO: rooms por conversación, cleanup correcto, re-join tras reconexión, todos los eventos implementados
+- webhookQueue.js: cola in-process FIFO sin Redis
+- channelBase.js: findOrCreateConversationByParticipant + normalizeIncomingMessage + retryWithBackoff
+- webhookHelper.js: emitToRoom + emitBroadcast centralizados
+- OnboardingWizard: modal 4 pasos, flag en localStorage
 
-**Implementado en frontend:**
-- React Router con rutas públicas: /, /login, /caracteristicas, /precios, /seguridad, /acerca, /blog, /contacto, /terminos, /privacidad
-- Landing con hero, features y CTA
-- Login/Registro conectado a API real (JWT en localStorage como 'connex_token')
-- Dashboard: Sidebar + Inbox (conversaciones + chat) + Settings (General, Seguridad UI, Notif UI, Integraciones)
-- Settings → Integraciones → Telegram: panel funcional completo
-- Settings → Integraciones → WhatsApp: placeholder "próximamente" (el backend SÍ existe)
-- services: api.js (axios + interceptor JWT), chatService.js, telegramService.js, whatsappService.js, socketService.js
-- Contacts.jsx y Reports.jsx: solo UI, sin backend
+**Tests de integración:** 52/52 pasando. Suites: auth, chat, contacts, channels.
 
-**Bugs activos prioritarios:**
-1. UI de WhatsApp en Settings — el panel no está conectado al backend (falta el form real)
-2. agentService.js usa `db.mssql.TYPES.NVarChar` en lugar de `db.mssql.NVarChar` — puede fallar
-3. GET /conversations sin auth en producción
-4. No hay rate limiting en auth
-5. No hay refresh token — access token dura 7 días
+**Deuda técnica activa:**
+- `trustServerCertificate: true` hardcodeado en sqlServer.js (cambiar en prod)
+- No hay migrations versionadas (solo IF NOT EXISTS)
+- No hay CI/CD configurado
 
-**Próxima tarea recomendada:** Crear el WhatsApp panel en Settings.jsx (igual al TelegramPanel) conectado a /api/whatsapp/config.
+**Próximas fases:**
+- Fase 3: IA (Claude/OpenAI), RAG, workflows
+- Fase 4: CRM avanzado, PQR Colombia, asignación automática (T22 especificado en BUSINESS_RULES_ASSIGNMENT.md), CRM 360° (T23 especificado en CRM_CONTACT_MODEL.md)
+- Fase 5: Multi-tenant completo (diseño aprobado en ARCHITECTURE_MULTITENANT.md, tareas MT-01 a MT-10 en PENDING.md)
 
-**Why:** El proyecto es un portafolio personal que apunta a convertirse en SaaS multi-tenant. La arquitectura ya está preparada para multi-tenant (columna tenantId pendiente de agregar).
-**How to apply:** Al sugerir features, siempre considerar compatibilidad con multi-tenant futuro y el patrón fallback in-memory obligatorio.
+**Documentos de referencia:**
+- `docs/AGENTS_QUICK_REF.md` — punto de entrada principal para agentes IA
+- `docs/PENDING.md` — bugs activos y backlog completo
+- `docs/ARCHITECTURE_MULTITENANT.md` — leer antes de cualquier tarea multi-tenant
+- `docs/BUSINESS_RULES_ASSIGNMENT.md` — leer antes de implementar asignación automática (T22)
+- `docs/CRM_CONTACT_MODEL.md` — leer antes de extender el módulo de contactos (T23)

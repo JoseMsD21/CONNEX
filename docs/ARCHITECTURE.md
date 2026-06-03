@@ -203,8 +203,10 @@ backend/src/
 │   ├── initDb.js     — Idempotent table creation (IF NOT EXISTS)
 │   └── seed.js       — Pre-populate in-memory users
 └── utils/
-    ├── response.js   — sendSuccess(), sendError()
-    └── AppError.js   — Custom error class
+    ├── response.js      — sendSuccess(), sendError()
+    ├── webhookHelper.js — emitToRoom(), emitBroadcast() — Fase 2
+    ├── channelBase.js   — normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff() — Fase 2
+    └── webhookQueue.js  — enqueue(), getQueueDepth(), isProcessing() — Fase 2
 ```
 
 ### Registro de rutas en index.js
@@ -328,24 +330,31 @@ Backend API
 
 ```js
 // App.jsx — inicialización
+// Lee connex_user de localStorage para saber si hay sesión activa.
+// La validez real la confirma la cookie HttpOnly connex_access (el servidor la verifica).
 const [isAuthenticated, setIsAuthenticated] = useState(
-  !!localStorage.getItem('connex_token')  // persiste recarga de página
+  !!localStorage.getItem('connex_user')
 );
 
 // Login.jsx — después del login exitoso
-localStorage.setItem('connex_token', token);
+// El backend emite cookies HttpOnly connex_access + connex_refresh.
+// El frontend guarda solo el objeto user (no sensible) en localStorage para UX.
+localStorage.setItem('connex_user', JSON.stringify(user));
 setIsAuthenticated(true);
 
 // Sidebar.jsx — logout
-localStorage.removeItem('connex_token');
+// POST /api/auth/logout → servidor borra refreshTokenStore + Set-Cookie Max-Age=0
+localStorage.removeItem('connex_user');
 setIsAuthenticated(false);
 ```
+
+**El JWT nunca se guarda en localStorage.** Las cookies HttpOnly son inaccesibles desde JavaScript y resisten ataques XSS.
 
 ---
 
 ## 7. Authentication & Security Architecture
 
-### JWT Flow completo
+### JWT Flow completo (cookies HttpOnly — SEC-08 resuelto)
 
 ```
 1. POST /api/auth/login
@@ -359,30 +368,41 @@ setIsAuthenticated(false);
                    bcrypt.compare(password, hash)
         │
         ▼
-   jwt.sign({ sub: userId, email, role }, JWT_SECRET, { expiresIn: '7d' })
+   jwt.sign({ sub, email, role }, JWT_SECRET, { expiresIn: '15m' })  ← access token
+   jwt.sign({ sub }, JWT_SECRET, { expiresIn: '7d' })                ← refresh token
         │
         ▼
-   Response: { token: "eyJ...", user: { id, email, name, role } }
+   Set-Cookie: connex_access=<access_token>;  HttpOnly; SameSite=Strict
+   Set-Cookie: connex_refresh=<refresh_token>; HttpOnly; SameSite=Strict
+   Response body: { user } — sin token en body
 
-2. Frontend: localStorage.setItem('connex_token', token)
-
-3. Cada request subsecuente:
-   Axios interceptor → config.headers.Authorization = `Bearer ${token}`
+2. Cada request subsecuente:
+   Navegador envía cookie connex_access automáticamente (withCredentials: true)
         │
         ▼
    auth.js middleware:
+   ├── Lee request.cookies.connex_access (preferido)
+   ├── Fallback: Authorization: Bearer <token> (para tests con curl)
    ├── jwt.verify(token, JWT_SECRET) → OK
    │   request.user = { sub, email, role, iat, exp }
-   └── jwt.verify(token, JWT_SECRET) → FAIL
-       sendError(reply, 'Unauthorized', 401) → stop chain
+   └── jwt.verify() → FAIL → sendError(reply, 'Unauthorized', 401)
+
+3. Si connex_access expira (401 + code: TOKEN_EXPIRED):
+   api.js interceptor → POST /api/auth/refresh silenciosamente
+        │
+        ▼
+   authController.refresh() → verifica connex_refresh contra refreshTokenStore
+   → emite nuevo connex_access (15 min) via Set-Cookie
+   → api.js reintenta el request original — transparente al componente
 ```
 
 ### Constantes de seguridad
 
 | Constante | Valor | Archivo |
 |-----------|-------|---------|
-| `JWT_SECRET` | `process.env.JWT_SECRET` (obligatorio) | authController.js |
-| `TOKEN_EXPIRES` | `'7d'` | authController.js |
+| `JWT_SECRET` | `process.env.JWT_SECRET` (obligatorio — server no arranca sin él) | authController.js |
+| `ACCESS_TOKEN_EXPIRES` | `'15m'` | authController.js |
+| `REFRESH_TOKEN_EXPIRES` | `'7d'` | authController.js |
 | `BCRYPT_ROUNDS` | `10` | authController.js |
 | `MIN_PASSWORD_LENGTH` | `6` | authController.js |
 | `GENERIC_AUTH_ERROR` | `'Credenciales inválidas'` | authController.js |
@@ -803,16 +823,13 @@ El código actual usa `tenantId = 'default'` como hardcoded en los INSERT. Cuand
 
 | ID | Severidad | Área | Descripción | Impacto | Plan |
 |----|-----------|------|-------------|---------|------|
-| TD-01 | 🔴 Alto | Seguridad | JWT_SECRET y MSSQL_PASSWORD en historial de git | Cualquier persona con acceso al repo puede forjar tokens | Rotar credenciales + git filter-branch |
-| TD-02 | 🟡 Medio | Auth | No hay refresh token — access token 7 días | Token robado válido 7 días | Implementar en Fase 2: access 15min + refresh 30d |
+| ~~TD-01~~ | ~~🔴 Alto~~ | ~~Seguridad~~ | ~~JWT_SECRET en historial de git~~ | **CERRADO** — credenciales rotadas. `.env` nunca commiteado. | — |
+| ~~TD-02~~ | ~~🟡 Medio~~ | ~~Auth~~ | ~~No hay refresh token~~ | **CERRADO** — access 15min + refresh 7d con cookies HttpOnly (SEC-08/SEC-14 resueltos) | — |
 | TD-03 | 🟡 Medio | DB | `trustServerCertificate: true` hardcodeado | Inseguro en producción | Leer de env var, `false` en producción |
-| ~~TD-04~~ | ~~🟡 Medio~~ | ~~Frontend~~ | ~~Contacts.jsx con datos mock~~ | **RESUELTO** — contactsService conectado al backend; tests de integración pasan | — |
-| ~~TD-05~~ | ~~🟡 Medio~~ | ~~Frontend~~ | ~~Reports.jsx con datos mock~~ | **RESUELTO** — useReportsStats hook conecta a /api/reports/stats; reportsService.js devuelve res.data.data correctamente | — |
-| TD-06 | 🟠 Bajo | Testing | No hay CI/CD configurado | Deploy manual propenso a errores | GitHub Actions básico en Fase 2 |
+| TD-06 | 🟠 Bajo | Testing | No hay CI/CD configurado | Deploy manual propenso a errores | GitHub Actions básico en Fase 3 |
 | TD-07 | 🟠 Bajo | DB | No hay migrations versionadas (solo IF NOT EXISTS) | Difícil rastrear evolución del schema | Evaluar Flyway o Liquibase en Fase 3 |
-| TD-08 | 🟠 Bajo | Backend | `console.error` en services puede exponer datos | Logs de producción pueden tener datos de usuarios | Auditar y usar logger estructurado |
-| TD-09 | 🟠 Bajo | Frontend | Token JWT en localStorage | Vulnerable a XSS si se inyecta script | Migrar a httpOnly cookie en Fase 3 |
-| TD-10 | 🟠 Bajo | Backend | No hay helmet/CSP headers | Sin protección básica de headers HTTP | Agregar @fastify/helmet |
+| TD-08 | 🟠 Bajo | Backend | Logger no estructurado | Logs de producción difíciles de indexar | Evaluar pino logger (ya incluido en Fastify) en Fase 3 |
+| TD-10 | 🟠 Bajo | Backend | No hay helmet/CSP headers | Sin protección básica de headers HTTP | Agregar @fastify/helmet en Fase 3 |
 
 ---
 
@@ -837,14 +854,21 @@ El código actual usa `tenantId = 'default'` como hardcoded en los INSERT. Cuand
 | Reports frontend (useReportsStats hook + res.data.data correcto) | ✅ |
 | Notifications backend (GET/PUT /api/notifications/prefs) | ✅ |
 
-### Fase 2 — Canales (próxima)
+### Fase 2 — Canales (CERRADA — 100% completa)
 
-- Panel unificado de estado de canales conectados
-- Facebook Messenger webhook + config + send
-- Instagram Direct
-- Lógica de retry para envíos fallidos (Meta/Telegram)
-- Cola de mensajes para alto volumen (BullMQ)
-- ngrok helper para desarrollo local con webhooks
+| Item | Estado |
+|------|--------|
+| webhookQueue.js — cola in-process FIFO | ✅ |
+| channelBase.js — findOrCreate + normalizeMessage + retryWithBackoff | ✅ |
+| webhookHelper.js — emitToRoom + emitBroadcast centralizados | ✅ |
+| GET /api/channels/status — panel de estado WA + TG | ✅ |
+| lastMessageAt + lastError en tablas de canales | ✅ |
+| Retry con backoff exponencial (3 intentos, 1s/2s/4s) | ✅ |
+| Asignación PATCH /conversations/:id/assign + Socket.IO | ✅ |
+| Exportación CSV GET /conversations/export con BOM UTF-8 | ✅ |
+| OnboardingWizard modal 4 pasos | ✅ |
+| ngrok helper para desarrollo local con webhooks | ✅ |
+| Facebook Messenger / Instagram Direct | Pospuesto — Meta App Review puede tardar semanas |
 
 ### Fase 3 — IA y Automatización
 

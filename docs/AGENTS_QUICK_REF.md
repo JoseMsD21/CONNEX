@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-02 — BUG-RT-01 resuelto: mensajes en tiempo real funcionales. `socketService.js` — métodos `on*` devuelven `off()` para cleanup; `activeConversationId` + re-join automático tras reconexión. `Inbox.jsx` — `useEffect` cleanup llama todos los `off*`. `npm test` 52/52.
+> **Última actualización:** 2026-06-02 — Auditoría de documentación: estado del proyecto corregido a Fase 2 CERRADA / Fase 3 pendiente; árbol de carpetas corregido (entrada duplicada de ARCHITECTURE_MULTITENANT.md eliminada); referencias a App.jsx actualizadas a modelo de auth con cookies + connex_user.
 
 ---
 
@@ -81,10 +81,10 @@ CONNEX/
 │       └── ngrok-setup.js        helper de desarrollo para tunnel público — Fase 2
 │
 ├── frontend/src/
-│   ├── App.jsx               ← router, isAuthenticated (lee localStorage), showLanding resuelto
+│   ├── App.jsx               ← router, isAuthenticated (lee connex_user de localStorage), showLanding resuelto
 │   ├── components/
 │   │   ├── Landing.jsx           página pública principal
-│   │   ├── Login.jsx             formulario auth → JWT → localStorage
+│   │   ├── Login.jsx             formulario auth → cookies HttpOnly (backend) + connex_user en localStorage
 │   │   ├── Dashboard.jsx         contenedor autenticado
 │   │   ├── Inbox.jsx             conversaciones + chat real-time + fallback a mock si backend vacío
 │   │   ├── Contacts.jsx          UI contactos (backend funcional — sin tests end-to-end)
@@ -124,13 +124,10 @@ CONNEX/
     ├── SECURITY.md                  ← modelo de seguridad
     ├── DEVELOPMENT.md               ← setup del entorno local
     ├── PENDING.md                   ← bugs activos y roadmap
-    ├── WHATSAPP_SETUP.md            ← guia completa para conectar WhatsApp Business Cloud API
-    └── auditoria/                   ← auditorías técnicas (2026-05-31)
-        ├── 01-errores-bugs.md    ← 15 bugs encontrados, todos resueltos
-        ├── 02-seguridad.md       ← 10 vulnerabilidades, 7 resueltas
-        ├── 03-ux-ui-comercial.md ← propuesta UX + componentes a crear
-        ├── 04-limpieza-codigo.md ← código muerto, deps innecesarias, duplicaciones
-        └── 05-base-de-datos.md   ← tablas faltantes + esquema recomendado
+    ├── WHATSAPP_SETUP.md            ← guía completa para conectar WhatsApp Business Cloud API
+    ├── TELEGRAM_SETUP.md            ← guía completa para conectar Telegram Bot API
+    ├── BUSINESS_RULES_ASSIGNMENT.md ← reglas de asignación automática (T22 — leer antes de implementar)
+    └── CRM_CONTACT_MODEL.md         ← modelo CRM contactos 360° (T23 — leer antes de implementar)
 ```
 
 ---
@@ -335,6 +332,7 @@ useEffect(() => {
 | sendMessage | cliente→server | `{ conversationId, content }` |
 | message | server→room | `{ conversationId, message }` |
 | agentAssigned | server→room | `{ conversationId, agentId }` |
+| conversationAssigned | server→room | `{ conversationId, memberId }` |
 | newWhatsAppMessage | server→todos | `{ conversation }` |
 | newTelegramMessage | server→todos | `{ conversation }` |
 
@@ -365,7 +363,7 @@ Room naming: `conversation:{conversationId}`
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 2 — Canales (en curso — schema de DB preparado)
+**Fase actual:** Fase 3 — IA y Automatización (pendiente) — Fase 1 y Fase 2 CERRADAS y completas.
 
 | Ítem | Estado |
 |------|--------|
