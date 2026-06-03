@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-03 (tercera pasada) — GAP-1: `PUT /api/chat/conversations/:id/status` registrado en router (era 404 silencioso) + 4 tests. GAP-4: tests de integración para GET/PUT /api/notifications/prefs. GAP-5: Settings notificaciones conecta al backend real. GAP-6: Sidebar responsive con hamburger en móvil; Inbox apilable. Sin bugs activos. 59/59 tests. Fase 3 pendiente de inicio.
-> Fase actual: **Fase 3 — IA y Automatización** (pendiente de inicio) · **Fases 1 y 2 CERRADAS y completas** · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
+> Última actualización: 2026-06-03 (cuarta pasada) — F3-02: 4 tablas Fase 3 creadas en initDb.js (`ai_configs`, `ai_interactions`, `workflows`, `knowledge_base`) con índices. F2-03 confirmado completo (channelConfigBase.js ya extrae duplicación WA/TG). P-01/P-02/P-03/F2-04 confirmados resueltos. 70/70 tests. DATABASE.md v1.5.
+> Fase actual: **Fase 3 — IA y Automatización** (DB lista — servicios y endpoints pendientes) · **Fases 1 y 2 CERRADAS y completas** · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
 
 ---
 
@@ -220,6 +220,7 @@
 
 - [ ] **Settings → Guardar Cambios** — conectar al backend o guardar en `localStorage`
 - [x] **OnboardingWizard (T15)** — COMPLETADO 2026-06-02 — modal 4 pasos: empresa → invitar agentes → configurar canal → listo con botón "Ir al Inbox". Condición: `localStorage.getItem('connex_onboarding_completed')`. Integrado en `App.jsx`.
+  - **DEUDA/BAJA — Paso 2 (invitación de agentes) es UI-only:** los emails capturados en el paso "Invita a tu equipo" no se envían a ningún endpoint (`// UI only — endpoint coming soon` en `OnboardingWizard.jsx:48`). Implementar en Fase 4/5 cuando exista el sistema de roles/miembros completo (`tenant_invitations` tabla ya diseñada, ver MT-06 y `ARCHITECTURE_MULTITENANT.md`).
 - [ ] **Mobile responsive** — Sidebar colapsa a hamburger, Inbox list apilable
 
 ### Pendiente Limpieza de Código (deuda técnica)

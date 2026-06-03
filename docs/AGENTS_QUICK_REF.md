@@ -402,7 +402,7 @@ Room naming: `conversation:{conversationId}`
 | webhookQueue.js — cola in-process sin Redis | Completo — Fase 2 |
 | GET /api/channels/status con JWT | Completo — Fase 2 |
 | lastMessageAt + lastError en tablas de canales | Completo — Fase 2 |
-| OnboardingWizard 4 pasos (T15) | Completo — empresa→agentes→canal→resumen |
+| OnboardingWizard 4 pasos (T15) | Completo — empresa→agentes(UI-only)→canal→resumen. El paso 2 (invitar agentes) captura emails pero no llama a ningún endpoint; implementación real pendiente en Fase 4/5 (MT-06). |
 | Asignación de conversaciones en tiempo real (T16) | Completo — PATCH + Socket.IO `conversationAssigned` |
 | Exportación CSV conversaciones (T17) | Completo — BOM UTF-8, filtros, filename español |
 | Socket.IO autenticado (SEC-NUEVO-01/02) | Completo — verifica JWT en handshake; persiste antes de broadcast |

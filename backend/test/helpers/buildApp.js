@@ -21,6 +21,7 @@ async function buildApp() {
 
   const authRoutes          = require('../../src/routes/authRoutes');
   const chatRoutes          = require('../../src/routes/chatRoutes');
+  const exportRoutes        = require('../../src/routes/exportRoutes');
   const contactsRoutes      = require('../../src/routes/contactsRoutes');
   const channelsRoutes      = require('../../src/routes/channelsRoutes');
   const notificationsRoutes = require('../../src/routes/notificationsRoutes');
@@ -34,6 +35,7 @@ async function buildApp() {
   await app.register(require('@fastify/cookie'));
   app.register(authRoutes,          { prefix: '/api/auth' });
   app.register(chatRoutes,          { prefix: '/api/chat' });
+  app.register(exportRoutes,        { prefix: '/api/chat' });
   app.register(contactsRoutes,      { prefix: '/api/contacts' });
   app.register(channelsRoutes,      { prefix: '/api/channels' });
   app.register(notificationsRoutes, { prefix: '/api/notifications' });

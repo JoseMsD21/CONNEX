@@ -1,7 +1,7 @@
 # CONNEX — Database Reference
 
-> **Version:** 1.4  
-> **Last updated:** 2026-06-02 — Auditoría de documentación: nota DB-01 en tabla `agents` actualizada (RESUELTO — assignedToMember activo en Fase 2); nota de deuda en tabla `conversations` actualizada para reflejar que chatService.js ya usa assignedToMember.  
+> **Version:** 1.5  
+> **Last updated:** 2026-06-03 — F3-02: tablas `ai_configs`, `ai_interactions`, `workflows`, `knowledge_base` creadas en initDb.js con índices. Movidas de Planned Tables a Table Reference. DATABASE.md actualizado.  
 > **Engine:** SQL Server (mssql 9.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
@@ -28,6 +28,10 @@
   - [roles](#roles)
   - [tenant_invitations](#tenant_invitations)
   - [api_tokens](#api_tokens)
+  - [ai_configs](#ai_configs)
+  - [ai_interactions](#ai_interactions)
+  - [workflows](#workflows)
+  - [knowledge_base](#knowledge_base)
 - [Indexes](#indexes)
 - [SQL Type Conventions](#sql-type-conventions)
 - [Migration Strategy](#migration-strategy)
@@ -202,6 +206,36 @@ Cada service tiene su propio array de fallback. Los datos son transitorios (se p
 └──────────────┘  │ expiresAt / acceptedAt   │  │ expiresAt / isActive│
                   │ createdBy                │  │ createdBy           │
                   └──────────────────────────┘  └─────────────────────┘
+
+── Fase 3 — IA y Automatización ────────────────────────────────────────────
+
+┌─────────────────────────┐  ┌─────────────────────────────────────────────┐
+│       ai_configs        │  │              ai_interactions                │
+│─────────────────────────│  │─────────────────────────────────────────────│
+│ id (PK)                 │  │ id (PK)                                     │
+│ tenantId UNIQUE         │  │ tenantId                                    │
+│ isEnabled BIT           │  │ conversationId (ref conversations.id)       │
+│ provider                │  │ messageId NULL                              │
+│ modelName               │  │ prompt NVARCHAR(MAX)                        │
+│ systemPrompt            │  │ response NVARCHAR(MAX)                      │
+│ autoReplyEnabled BIT    │  │ tokensUsed INT                              │
+│ escalationEnabled BIT   │  │ modelUsed                                   │
+│ escalationKeywords JSON │  │ latencyMs INT                               │
+│ monthlyTokenLimit INT   │  │ wasEscalated BIT                            │
+└─────────────────────────┘  └─────────────────────────────────────────────┘
+
+┌─────────────────────────┐  ┌─────────────────────────────────────────────┐
+│        workflows        │  │              knowledge_base                 │
+│─────────────────────────│  │─────────────────────────────────────────────│
+│ id (PK)                 │  │ id (PK)                                     │
+│ tenantId                │  │ tenantId                                    │
+│ name                    │  │ title NVARCHAR(200)                         │
+│ triggerType             │  │ content NVARCHAR(MAX)                       │
+│ triggerValue            │  │ embedding NVARCHAR(MAX) NULL (Fase 4)       │
+│ actionType              │  │ category NULL                               │
+│ actionValue             │  │ isActive BIT                                │
+│ isActive BIT            │  └─────────────────────────────────────────────┘
+└─────────────────────────┘
 ```
 
 ---
@@ -521,6 +555,105 @@ Tokens de API para acceso machine-to-machine por tenant. Solo se almacena el has
 
 ---
 
+### ai_configs
+
+Configuración del módulo de IA por tenant. Un registro por tenant (garantizado por `UQ_AiConfigs_Tenant`). Controla qué features de IA están activas y con qué parámetros.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID del registro |
+| tenantId | NVARCHAR(50) | NOT NULL, UNIQUE | `'default'` | Tenant al que pertenece esta config |
+| isEnabled | BIT | NOT NULL | `0` | Activa o desactiva todo el módulo IA |
+| provider | NVARCHAR(50) | NOT NULL | `'claude'` | Proveedor de IA: `claude` |
+| modelName | NVARCHAR(100) | NOT NULL | `'claude-sonnet-4-6'` | Modelo a usar (override de `AI_DEFAULT_MODEL`) |
+| systemPrompt | NVARCHAR(MAX) | NULL | — | System prompt del tenant para el LLM |
+| autoReplyEnabled | BIT | NOT NULL | `0` | Activa respuestas automáticas del LLM |
+| escalationEnabled | BIT | NOT NULL | `1` | Activa escalado a agente humano por keywords o sentimiento |
+| escalationKeywords | NVARCHAR(MAX) | NULL | — | JSON array: `["urgente","cancelar","queja"]` |
+| monthlyTokenLimit | INT | NOT NULL | `100000` | Límite mensual de tokens de output; alerta al 80%, silencia al 100% |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Última actualización |
+
+**Constraints:**
+- `UQ_AiConfigs_Tenant`: UNIQUE(tenantId) — exactamente un registro por tenant
+
+**Fallback in-memory:** `DEFAULT_AI_CONFIG` en `aiService.js` con `isEnabled: false` — garantiza que sin DB el módulo IA está inactivo.
+
+**Endpoints:** `GET /api/ai/config` · `PUT /api/ai/config`
+
+---
+
+### ai_interactions
+
+Log de auditoría de cada llamada al LLM. Usado por `GET /api/ai/usage` para calcular tokens consumidos en el mes corriente. También registra interacciones escaladas para análisis posterior.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID del registro |
+| tenantId | NVARCHAR(50) | NOT NULL | `'default'` | Tenant que consumió tokens |
+| conversationId | NVARCHAR(50) | NOT NULL | — | Conversación en contexto |
+| messageId | NVARCHAR(50) | NULL | — | Mensaje del cliente que disparó la respuesta (NULL si es escalado) |
+| prompt | NVARCHAR(MAX) | NOT NULL | — | Prompt completo enviado al LLM (historial + KB context + query) |
+| response | NVARCHAR(MAX) | NULL | — | Respuesta del LLM; NULL si fue escalado sin responder |
+| tokensUsed | INT | NOT NULL | `0` | Tokens de input + output consumidos en esta llamada |
+| modelUsed | NVARCHAR(100) | NOT NULL | — | Modelo real usado (ej: `claude-sonnet-4-6`) |
+| latencyMs | INT | NOT NULL | `0` | Latencia de la llamada a la API en milisegundos |
+| wasEscalated | BIT | NOT NULL | `0` | `1` si la conversación fue escalada a agente humano |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Timestamp de la interacción |
+
+**Indexes:**
+- `IX_AiInteractions_Tenant`: (tenantId, createdAt) — acelera `SUM(tokensUsed)` del mes
+- `IX_AiInteractions_Conversation`: (conversationId) — acelera consultas por conversación
+
+**Endpoint:** `GET /api/ai/usage`
+
+---
+
+### workflows
+
+Reglas de automatización evaluadas en cada mensaje entrante. Prioridad absoluta sobre respuestas de IA. Máximo 20 activos por tenant (validado en `workflowsService.js`).
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID del workflow |
+| tenantId | NVARCHAR(50) | NOT NULL | `'default'` | Tenant owner |
+| name | NVARCHAR(200) | NOT NULL | — | Nombre descriptivo del workflow |
+| triggerType | NVARCHAR(50) | NOT NULL | — | `keyword` \| `channel` \| `all` |
+| triggerValue | NVARCHAR(MAX) | NULL | — | Para `keyword`: texto a buscar; para `channel`: `whatsapp`\|`telegram`; para `all`: NULL |
+| actionType | NVARCHAR(50) | NOT NULL | — | `auto_reply` \| `assign` \| `tag` |
+| actionValue | NVARCHAR(MAX) | NULL | — | Para `auto_reply`: texto; para `assign`: memberId; para `tag`: nombre del tag |
+| isActive | BIT | NOT NULL | `1` | Solo los activos se evalúan (caché TTL 60s en el service) |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Última actualización |
+
+**Constraint:** `IX_Workflows_Tenant`: INDEX en (tenantId, isActive) — acelera carga de workflows activos del tenant
+
+**Endpoints:** `GET /api/workflows` · `POST /api/workflows` · `PUT /api/workflows/:id` · `DELETE /api/workflows/:id` · `PATCH /api/workflows/:id/toggle`
+
+---
+
+### knowledge_base
+
+Artículos de conocimiento por tenant usados como contexto RAG en las respuestas del LLM. En Fase 3 la búsqueda es LIKE sobre `title` y `content`. En Fase 4 se activarán embeddings reales.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID del artículo |
+| tenantId | NVARCHAR(50) | NOT NULL | `'default'` | Tenant owner |
+| title | NVARCHAR(200) | NOT NULL | — | Título del artículo (también buscable) |
+| content | NVARCHAR(MAX) | NOT NULL | — | Contenido completo del artículo |
+| embedding | NVARCHAR(MAX) | NULL | — | JSON array de floats para búsqueda semántica (NULL hasta Fase 4) |
+| category | NVARCHAR(100) | NULL | — | Categoría opcional para filtrado (ej: `precios`, `soporte`) |
+| isActive | BIT | NOT NULL | `1` | Solo los activos se incluyen en búsquedas |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Última actualización |
+
+**Constraint:** `IX_KnowledgeBase_Tenant`: INDEX en (tenantId, isActive) — acelera búsquedas del tenant
+
+**Endpoints:** `GET /api/knowledge-base` · `POST /api/knowledge-base` · `PUT /api/knowledge-base/:id` · `DELETE /api/knowledge-base/:id` · `GET /api/knowledge-base/search?q=`
+
+---
+
 ## Indexes
 
 | Índice | Tabla | Columnas | Propósito |
@@ -530,6 +663,11 @@ Tokens de API para acceso machine-to-machine por tenant. Solo se almacena el has
 | IX_ConvAudit_Conversation | conversation_audit | (conversationId, createdAt) | Acelerar consultas de historial por conversación |
 | UQ_Contacts_ChannelIdentity | contacts | (tenantId, channel, channelUserId) WHERE NOT NULL | Evitar duplicados de contacto por canal dentro del mismo tenant |
 | IX_ApiTokens_Tenant | api_tokens | (tenantId, isActive) | Acelerar lookup de tokens activos por tenant |
+| UQ_AiConfigs_Tenant | ai_configs | (tenantId) UNIQUE | Garantiza exactamente un registro de config IA por tenant |
+| IX_AiInteractions_Tenant | ai_interactions | (tenantId, createdAt) | Acelerar `SUM(tokensUsed)` para el cálculo de uso mensual |
+| IX_AiInteractions_Conversation | ai_interactions | (conversationId) | Acelerar consultas de interacciones por conversación |
+| IX_Workflows_Tenant | workflows | (tenantId, isActive) | Acelerar carga de workflows activos del tenant (caché TTL 60s) |
+| IX_KnowledgeBase_Tenant | knowledge_base | (tenantId, isActive) | Acelerar búsquedas de artículos activos por tenant |
 
 ---
 
@@ -591,6 +729,11 @@ IF NOT EXISTS (SELECT * FROM sys.columns
 15. `roles` (FK → tenants)
 16. `tenant_invitations` (FK → tenants)
 17. `api_tokens` (FK → tenants) + índice `IX_ApiTokens_Tenant`
+18. `ai_configs` + índice `UQ_AiConfigs_Tenant` — Fase 3
+19. `ai_interactions` + índices `IX_AiInteractions_Tenant` + `IX_AiInteractions_Conversation` — Fase 3
+20. `workflows` + índice `IX_Workflows_Tenant` — Fase 3
+21. `knowledge_base` + índice `IX_KnowledgeBase_Tenant` — Fase 3
+22. `runMigrations()` — aplica migraciones versionadas de `backend/src/db/migrations/` (si las hay)
 
 > **Regla:** Si agregas una tabla nueva, agrégala también al `initDb.js` y llámala en la función `initDb()` en el orden correcto.
 
@@ -616,8 +759,11 @@ Tablas planeadas para fases futuras (no existen todavía en initDb.js):
 
 | Tabla | Fase | Columnas principales |
 |-------|------|---------------------|
-| `workflows` | Fase 3 | id, name, trigger, conditions, actions, isActive, tenantId |
-| `knowledge_base` | Fase 3 | id, title, content, embedding (VARBINARY), tenantId |
+| `agent_capacity` | Fase 4 | id, memberId, tenantId, currentStatus, activeConversations, maxConcurrentConversations, lastAssignedAt |
+| `tenant_assignment_config` | Fase 4 | id, tenantId, assignmentMode, defaultMaxConcurrent, maxQueueSize, businessHours, timezone |
+| `contact_channels` | Fase 4 | id, contactId, tenantId, channel, channelUserId, isPrimary, isActive, firstContactAt |
+| `contact_custom_field_definitions` | Fase 4 | id, tenantId, fieldKey, label, fieldType, options, isRequired, displayOrder |
 | `billing_plans` | Fase 5 | id, name, price, maxAgents, maxConversations, features |
 
-> **Nota:** `roles`, `tenant_invitations` y `api_tokens` (antes en Fase 5) ya fueron creadas como parte del sprint de DB Fase 3 preparatorio (2026-06-01). `api_keys` fue renombrado a `api_tokens` con diseño actualizado.
+> **Nota F3-02 (2026-06-03):** `workflows`, `knowledge_base`, `ai_configs` y `ai_interactions` ya fueron creadas como parte del sprint de DB Fase 3 — ver secciones de Table Reference arriba.
+> **Nota Fase 2 (2026-06-01):** `roles`, `tenant_invitations` y `api_tokens` ya existen en initDb.js desde el sprint de DB preparatorio.

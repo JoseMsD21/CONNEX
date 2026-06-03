@@ -1,7 +1,7 @@
 # CONNEX — Security Model
 
-> **Version:** 1.4  
-> **Last updated:** 2026-06-02 — Re-auditoría post-Fase 2: SEC-12 cerrado (@fastify/helmet v11 instalado y registrado en index.js). Nuevas deudas abiertas: SEC-16 (BullMQ sin Socket.IO), SEC-17 (joinConversation sin validación de acceso), SEC-18 (devConfigStore tokens en disco).  
+> **Version:** 1.5  
+> **Last updated:** 2026-06-03 — SEC-16 resuelto (messageQueue emite Socket.IO via emitToRoom/emitBroadcast). SEC-17 resuelto (joinConversation valida conversación antes de socket.join). SEC-18 resuelto (backend/data/ en .gitignore). CORS actualizado a RegExp para múltiples puertos localhost en dev. Security Debt solo contiene deuda documentada real (SEC-17-refresh). 69/70 tests.  
 > **Owner:** seguridad--connex  
 > **Ante cualquier duda entre conveniencia y seguridad: elige seguridad.**
 
@@ -213,9 +213,11 @@ Respuesta al superar el límite (HTTP 429):
 
 ```js
 // backend/src/index.js
+const LOCALHOST_PATTERN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+
 const ALLOWED_ORIGINS = process.env.CORS_ORIGIN
-  ? [process.env.CORS_ORIGIN]
-  : ['http://localhost:5173', 'http://127.0.0.1:5173'];
+  ? process.env.CORS_ORIGIN.split(',').map(o => o.trim())
+  : LOCALHOST_PATTERN;
 
 fastify.register(require('@fastify/cors'), {
   origin: ALLOWED_ORIGINS,
@@ -228,10 +230,10 @@ fastify.register(require('@fastify/cors'), {
 
 | Entorno | Configuración |
 |---------|--------------|
-| Desarrollo | `http://localhost:5173` y `http://127.0.0.1:5173` |
-| Producción | Solo `process.env.CORS_ORIGIN` — **nunca `'*'`** |
+| Desarrollo | RegExp `LOCALHOST_PATTERN` — acepta cualquier puerto localhost (5173, 5174, 5175, 3000, etc.) |
+| Producción | Solo `process.env.CORS_ORIGIN` — lista CSV separada por comas, **nunca `'*'`** |
 
-**Para producción:** Definir `CORS_ORIGIN=https://app.miempresa.com` en variables de entorno del servidor.
+**Para producción:** Definir `CORS_ORIGIN=https://app.miempresa.com` en variables de entorno del servidor. Para múltiples dominios: `CORS_ORIGIN=https://app.miempresa.com,https://admin.miempresa.com`.
 
 ---
 
@@ -322,28 +324,29 @@ Deuda de seguridad conocida, ordenada por impacto. Solo incluye ítems abiertos.
 
 | ID | Severidad | Descripción | Impacto | Acción requerida |
 |----|-----------|-------------|---------|-----------------|
-| SEC-11 | 🟠 Bajo | No hay HTTPS enforced en el backend | Tráfico HTTP en texto plano posible | Configurar en reverse proxy (nginx/caddy) |
-| SEC-13 | 🟠 Bajo | `trustServerCertificate: true` hardcodeado en sqlServer.js | En producción acepta certificados no verificados | Leer de env var: `MSSQL_TRUST_CERT=false` en producción |
-| SEC-15 | 🟠 Bajo | Rate limiting solo en endpoints de auth | Otros endpoints sin protección anti-abuse | Agregar rate limiting global moderado |
-| SEC-16 | 🟡 Medio | BullMQ worker no emite Socket.IO — en modo Redis los mensajes se persisten en DB pero nunca llegan al frontend en tiempo real | Con Redis activo, el inbox no muestra mensajes entrantes en tiempo real | En el worker, obtener instancia io y llamar `emitToRoom`/`emitBroadcast` después de `processIncomingWebhook` |
-| SEC-17 | 🟠 Bajo-Medio | `joinConversation` en Socket.IO no valida que el usuario tenga acceso a la conversación — cualquier usuario autenticado puede unirse a rooms de otras conversaciones | En multi-tenant (Fase 5): cross-tenant data leakage en tiempo real | Verificar `chatService.getConversationById(conversationId)` antes de `socket.join(room)` en `index.js:156` |
-| SEC-18 | 🟢 Bajo | `devConfigStore` persiste tokens de Telegram/WhatsApp en `backend/data/dev-config.json` sin validación de si son tokens de producción | Riesgo de exposición accidental si `backend/data/` no está correctamente en `.gitignore` | Verificar entrada en `.gitignore` (ya presente en commit actual); considerar `.gitignore` local dentro de `backend/data/` |
+| SEC-11 | Bajo | No hay HTTPS enforced en el backend | Tráfico HTTP en texto plano posible | Configurar en reverse proxy (nginx/caddy) |
+| SEC-15 | Bajo | Rate limiting solo en endpoints de auth | Otros endpoints sin protección anti-abuse | Agregar rate limiting global moderado en Fase 5 |
+| SEC-17-refresh | Baja | `refreshTokenStore` en memoria no sobrevive reinicios ni escala horizontalmente | Usuarios pierden sesión al reiniciar el servidor | Deuda documentada — aceptable para MVP. Migración a Redis planificada para Fase 5. `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento. |
 
 **Resueltos (referencia histórica):**
 | ID | Descripción | Fecha / Commit |
 |----|-------------|----------------|
+| ~~SEC-18~~ | `devConfigStore` podía persistir tokens reales en disco en producción; riesgo de exposición si `backend/data/` no estaba en `.gitignore` | **RESUELTO 2026-06-03** — `IS_PRODUCTION` guard en `loadDevConfig`/`saveDevConfig`. `backend/data/` confirmado en `.gitignore` línea 16. |
+| ~~SEC-17~~ | `joinConversation` en Socket.IO no validaba acceso a la conversación — cualquier usuario autenticado podía unirse a rooms arbitrarias | **RESUELTO 2026-06-03** — handler llama `chatService.getConversationById(id)` antes de `socket.join(room)`; emite `error` si no existe. 3 tests en `channels.test.js`. |
+| ~~SEC-16~~ | BullMQ worker no emitía Socket.IO — mensajes persistidos en DB nunca llegaban al frontend en tiempo real con Redis activo | **RESUELTO 2026-06-03** — `messageQueue.js` almacena ref `fastifyServer`; `emitChannelResult()` llama `emitToRoom`/`emitBroadcast` tras `processIncomingWebhook`. |
+| ~~SEC-13~~ | `trustServerCertificate: true` hardcodeado en sqlServer.js — acepta certificados no verificados en producción | **RESUELTO 2026-06-03** — ahora `process.env.NODE_ENV !== 'production'`. TLS validado en producción. |
 | ~~SEC-12~~ | No había Content Security Policy (CSP) ni security headers HTTP | **RESUELTO 2026-06-02** — `@fastify/helmet` v11.1.1 instalado y registrado en `index.js`. CSP desactivado en development (HMR de Vite); habilitado en production. |
-| ~~SEC-01~~ | JWT_SECRET y MSSQL_PASSWORD antiguos en historial de git | Rotados — `.env` nunca commiteado |
-| ~~SEC-02~~ | SQL injection en `initDb.js` — query no parametrizada para nombre de DB | `333fe5d` |
-| ~~SEC-03~~ | `FALLBACK_SECRET` hardcodeado en `auth.js` y `authController.js` | `a0c12bd` |
-| ~~SEC-04~~ | Passwords hardcodeados en `seed.js` | `323ea60` |
-| ~~SEC-05~~ | `accessToken` de WhatsApp no filtrado en el controller | CERRADO — `receiveWebhook` solo lee `appSecret` internamente; `accessToken` nunca llega a respuesta |
-| ~~SEC-06~~ | Sin verificación HMAC-SHA256 en webhook WhatsApp | Implementado con `crypto.timingSafeEqual` |
-| ~~SEC-07~~ | Sin validación de `secretToken` en webhook Telegram | Implementado con validación de header obligatorio |
-| ~~SEC-08~~ | Token JWT en localStorage — vulnerable a XSS | **RESUELTO 2026-06-01** — `authController.js` emite `connex_access` y `connex_refresh` como cookies HttpOnly SameSite=Strict. `api.js` usa `withCredentials: true`. JWT eliminado de `localStorage`. |
-| ~~SEC-09~~ | Token no se valida por expiración al leerlo de localStorage | CERRADO — `readStoredToken()` en `App.jsx` decodifica payload y compara `exp` con `Date.now()/1000` |
-| ~~SEC-10~~ | Stack traces en logs de producción revelan rutas internas | CERRADO — `errorHandler.js` devuelve mensaje genérico en `NODE_ENV=production` |
 | ~~SEC-14~~ | No hay refresh token — access token dura 7 días | **RESUELTO 2026-06-01** — `POST /api/auth/refresh` implementado. Access token 15 min; refresh token 7 días en cookie HttpOnly. `refreshTokenStore` en memoria con rotación en logout. Rate-limited a 5 req/IP/15min. |
+| ~~SEC-08~~ | Token JWT en localStorage — vulnerable a XSS | **RESUELTO 2026-06-01** — `authController.js` emite `connex_access` y `connex_refresh` como cookies HttpOnly SameSite=Strict. `api.js` usa `withCredentials: true`. JWT eliminado de `localStorage`. |
+| ~~SEC-10~~ | Stack traces en logs de producción revelan rutas internas | CERRADO — `errorHandler.js` devuelve mensaje genérico en `NODE_ENV=production` |
+| ~~SEC-09~~ | Token no se valida por expiración al leerlo de localStorage | CERRADO — `readStoredToken()` en `App.jsx` decodifica payload y compara `exp` con `Date.now()/1000` |
+| ~~SEC-07~~ | Sin validación de `secretToken` en webhook Telegram | Implementado con validación de header obligatorio |
+| ~~SEC-06~~ | Sin verificación HMAC-SHA256 en webhook WhatsApp | Implementado con `crypto.timingSafeEqual` |
+| ~~SEC-05~~ | `accessToken` de WhatsApp no filtrado en el controller | CERRADO — `receiveWebhook` solo lee `appSecret` internamente; `accessToken` nunca llega a respuesta |
+| ~~SEC-04~~ | Passwords hardcodeados en `seed.js` | `323ea60` |
+| ~~SEC-03~~ | `FALLBACK_SECRET` hardcodeado en `auth.js` y `authController.js` | `a0c12bd` |
+| ~~SEC-02~~ | SQL injection en `initDb.js` — query no parametrizada para nombre de DB | `333fe5d` |
+| ~~SEC-01~~ | JWT_SECRET y MSSQL_PASSWORD antiguos en historial de git | Rotados — `.env` nunca commiteado |
 
 ---
 
