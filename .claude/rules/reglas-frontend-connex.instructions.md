@@ -28,4 +28,4 @@ Los estados de carga siempre muestran un indicador visual. Nunca dejes la pantal
 
 Cuando agregues un servicio nuevo en services/, también crea o actualiza el hook correspondiente en hooks/ si el servicio tiene estado complejo.
 
-Nunca uses localStorage para guardar datos sensibles más allá del token JWT. No guardes contraseñas, datos de tarjetas ni información personal.
+Nunca uses localStorage para guardar el JWT ni datos sensibles. Solo guarda `connex_user` (objeto user no sensible) para persistir la sesión en recarga. No guardes contraseñas, tokens de acceso, datos de tarjetas ni información personal.

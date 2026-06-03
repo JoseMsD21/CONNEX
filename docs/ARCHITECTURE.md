@@ -1,7 +1,7 @@
 # CONNEX — System Architecture
 
-> **Version:** 2.3  
-> **Last updated:** 2026-06-02 — Fase 2 CERRADA y completa. Status actualizado. /api/channels añadido al diagrama de Routes Layer. Sección Multi-Tenant sincronizada con PENDING.md (tareas MT-01 a MT-10).  
+> **Version:** 2.4  
+> **Last updated:** 2026-06-02 — Auditoría de documentación: tests actualizados a 52 casos; sección Multi-Tenant corregida de "Fase 3 en adelante" a "Fase 5" para alinear con el roadmap aprobado.  
 > **Status:** Fase 2 CERRADA — Fase 3 (IA y Automatización) pendiente de inicio  
 > **Owner:** arquitecto--connex · product-owner--architect-superior--connex
 
@@ -688,7 +688,7 @@ CONNEX ya tiene los fundamentos de multi-tenant sin haberlos activado completame
 2. **Columna `tenantId`** en todas las tablas de datos (conversations, messages, contacts, canales)
 3. **Tabla `tenant_members`** con FK a tenants y users
 
-### Diseño objetivo (Fase 3 en adelante — ver PENDING.md tareas MT-01 a MT-10)
+### Diseño objetivo (Fase 5 — ver PENDING.md tareas MT-01 a MT-10)
 
 ```
 JWT payload futuro:
@@ -848,7 +848,7 @@ El código actual usa `tenantId = 'default'` como hardcoded en los INSERT. Cuand
 | Landing + Login + Dashboard UI completa | ✅ |
 | Rate limiting en auth | ✅ |
 | Multi-tenant base (tabla tenants + tenantId) | ✅ |
-| Tests de integración (25+ casos, auth + chat + contacts) | ✅ |
+| Tests de integración (52 casos, auth + chat + contacts + channels) | ✅ |
 | Contacts backend completo (GET, POST, PUT, DELETE + tests) | ✅ |
 | Reports backend (GET /api/reports/stats — SQL + fallback) | ✅ |
 | Reports frontend (useReportsStats hook + res.data.data correcto) | ✅ |

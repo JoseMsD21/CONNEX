@@ -1,7 +1,7 @@
 # CONNEX — Backend Developer Guide
 
-> **Version:** 1.2  
-> **Last updated:** 2026-06-02 — Auditoría: initDb.js ahora crea 14 tablas. channelsRoutes añadido al directorio. Auth middleware actualizado: lee cookie connex_access primero, Bearer como fallback.  
+> **Version:** 1.3  
+> **Last updated:** 2026-06-02 — Auditoría de documentación: directorio de tests actualizado con channels.test.js (Fase 2); script npm test actualizado con 4 archivos y 52 casos; descripción de cada test aclarada.  
 > **Stack:** Node.js + Fastify 4 + SQL Server + Socket.IO + JWT
 
 ---
@@ -107,9 +107,10 @@ backend/
 │       ├── webhookQueue.js        — enqueue(), getQueueDepth(), isProcessing() — Fase 2
 │       └── AppError.js            — clase de error personalizada
 ├── test/
-│   ├── auth.test.js
-│   ├── chat.test.js
-│   ├── contacts.test.js
+│   ├── auth.test.js               — register, login, change-password, refresh, logout
+│   ├── chat.test.js               — conversations, messages, assign, export CSV
+│   ├── contacts.test.js           — CRUD de contactos (12 casos)
+│   ├── channels.test.js           — channelStatusService, webhookQueue, retryWithBackoff (9 casos) — Fase 2
 │   └── helpers/buildApp.js        — inicializa Fastify para tests sin HTTP
 └── package.json
 ```
@@ -141,7 +142,7 @@ npm run dev        # nodemon src/index.js — hot-reload para desarrollo
 npm start          # node src/index.js — producción
 npm run db:init    # crear/actualizar tablas en SQL Server (idempotente)
 npm run seed       # poblar usuarios de prueba
-npm test           # node --test auth.test.js chat.test.js contacts.test.js
+npm test           # node --test auth.test.js chat.test.js contacts.test.js channels.test.js — 52 casos
 ```
 
 ---

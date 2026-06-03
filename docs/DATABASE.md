@@ -1,7 +1,7 @@
 # CONNEX — Database Reference
 
-> **Version:** 1.3  
-> **Last updated:** 2026-06-01 — T15 delta: columnas `channel` + `channelUserId` + índice `UQ_Contacts_ChannelIdentity` añadidos a `contacts`. T16: tablas `roles`, `tenant_invitations` y `api_tokens` creadas. T13/T14/T17 ya estaban completos. Orden de ejecución en initDb() actualizado.  
+> **Version:** 1.4  
+> **Last updated:** 2026-06-02 — Auditoría de documentación: nota DB-01 en tabla `agents` actualizada (RESUELTO — assignedToMember activo en Fase 2); nota de deuda en tabla `conversations` actualizada para reflejar que chatService.js ya usa assignedToMember.  
 > **Engine:** SQL Server (mssql 9.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
@@ -264,7 +264,7 @@ Agentes de atención al cliente que pueden ser asignados a conversaciones.
 | status | NVARCHAR(20) | — | `'available'` | `available` \| `busy` \| `offline` |
 | createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
 
-> **Nota (DB-01):** La tabla `agents` es tabla legacy. En Fase 2, la asignación migrará a usar `assignedToMember` → `tenant_members`. Ambas coexisten hasta completar la migración.
+> **Nota:** La tabla `agents` es tabla legacy (mantener por compatibilidad retroactiva). La asignación activa usa `assignedToMember` → `tenant_members` via `PATCH /api/chat/conversations/:id/assign` — implementado en Fase 2 (DB-01 RESUELTO 2026-06-02). `assignedTo` (FK→agents) se mantiene como campo legacy hasta que se complete la migración multi-tenant.
 
 ---
 
@@ -317,7 +317,7 @@ Conversaciones con clientes, agrupando mensajes por canal y participante.
 **Constraints:**
 - `FK_Conversations_Agents`: assignedTo → agents.id (legacy — mantener hasta Fase 2)
 
-**Deuda técnica (DB-01):** `assignedTo` apunta a `dbo.agents` (tabla legacy). `assignedToMember` apunta a `dbo.tenant_members` (usuarios reales). El código de `chatService.js` y `chatController.js` debe migrarse para usar `assignedToMember` en Fase 2. Mientras tanto, ambas columnas coexisten. No se agregó FK a `assignedToMember` para evitar romper datos existentes al hacer la migración zero-downtime.
+**DB-01 RESUELTO (2026-06-02):** `assignedTo` → `dbo.agents` (legacy, se mantiene por compatibilidad). `assignedToMember` → `dbo.tenant_members` (activo — usado por `PATCH /api/chat/conversations/:id/assign`). `chatService.js` y `chatController.js` ya usan `assignedToMember`. No se agregó FK a `assignedToMember` para migración zero-downtime.
 
 ---
 

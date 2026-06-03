@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-02 — BUG-PERSIST-01 y BUG-PERSIST-02 resueltos: (1) config de Telegram/WhatsApp ya no se resetea a "Desconectado" tras reiniciar — `initializeFromDb()` carga la config guardada al arranque desde DB o `dev-store.json`; (2) conversaciones creadas por webhooks ya no desaparecen al reiniciar en modo dev — `chatService` persiste el array en `backend/data/dev-store.json` via `devConfigStore`. `npm test` 52/52.
-> Fase actual: **Fase 2 — Canales** (completo) · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
+> Última actualización: 2026-06-03 — Sesión de hardening: resueltos SEC-NUEVO-01..06 (Socket.IO auth, helmet, SQL TLS, CORS origin, DoS refreshStore), BUG-MIN01..04 (Recuérdame, links #, OAuth, companyName), y 4 bugs de startup (Socket.IO decorator, ioredis spam, helmet version, CORS puertos dinámicos). 52/52 tests. Fase actual: **Fase 3 pendiente**. Bugs activos restantes: BUG-M04–M07, SEC-16, SEC-17, DT-03–05, BUG-MIN05, MIN06, MIN10.
+> Fase actual: **Fase 3 — IA y Automatización** (pendiente) · **Fases 1 y 2 CERRADAS y completas** · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
 
 ---
 
@@ -27,7 +27,77 @@
 
 ---
 
-## Bugs Activos (bloquean features nuevas)
+## Bugs Resueltos — Sesión 2026-06-03
+
+### Seguridad (todos resueltos en commit `d470ccb`)
+
+| ID | Severidad | Descripción | Fix |
+|----|-----------|-------------|-----|
+| ~~SEC-NUEVO-01~~ | ~~ALTA~~ | Socket.IO sin autenticación — cualquier cliente sin login podía escuchar y emitir | `io.use(authenticateSocketConnection)` verifica `connex_access` cookie en handshake; `socket.userId/email/role` inyectados; desconecta si token inválido |
+| ~~SEC-NUEVO-02~~ | ~~ALTA~~ | `socket.on('sendMessage')` hacía broadcast sin persistir en DB ni verificar auth | `handleSendMessage()` llama `chatService.addMessage()` antes del broadcast; emite `error` al emisor si DB falla |
+| ~~SEC-NUEVO-03~~ | ~~MEDIA~~ | `refreshTokenStore` sin límite — DoS potencial por crecimiento ilimitado | `MAX_REFRESH_STORE_SIZE = 10000` + `evictOldestRefreshToken()` elimina la entrada más antigua por insertion order |
+| ~~SEC-NUEVO-04~~ | ~~BAJA~~ | CORS de Socket.IO hardcodeaba string distinto al de Fastify | `ALLOWED_ORIGINS` como constante única, reutilizada por `@fastify/cors` y Socket.IO; acepta lista CSV desde env |
+| ~~SEC-NUEVO-05~~ | ~~BAJA~~ | `@fastify/helmet` no instalado — faltan headers HTTP de seguridad | `@fastify/helmet@11.1.1` registrado entre `@fastify/cookie` y rate-limit; CSP deshabilitado en dev, habilitado en prod |
+| ~~SEC-NUEVO-06~~ | ~~BAJA~~ | `trustServerCertificate: true` hardcodeado en SQL Server | `trustServerCertificate: process.env.NODE_ENV !== 'production'` — valida TLS en prod |
+
+### UX/Frontend (todos resueltos en commit `28f489d`)
+
+| ID | Descripción | Fix |
+|----|-------------|-----|
+| ~~BUG-MIN01~~ | Checkbox "Recuérdame" sin funcionalidad real | Estado `rememberMe` conectado; backend ajusta `maxAge` de `connex_refresh` a 30d si marcado, session cookie si no |
+| ~~BUG-MIN02~~ | Links "Términos" y "¿Olvidaste contraseña?" apuntaban a `href="#"` | Reemplazados por `<button type="button">` con `toast.info('...próximamente')` |
+| ~~BUG-MIN03~~ | Botones OAuth Google/GitHub sin handler | `onClick={() => toast.info('Login con Google/GitHub próximamente')}` |
+| ~~BUG-MIN04~~ | `companyName` del OnboardingWizard recopilado pero nunca persistido | `authService.setCompanyName()` actualiza `connex_user` en localStorage al completar/saltar el wizard |
+
+### Startup (todos resueltos en commit `cd3ca44` y `49f357a`)
+
+| ID | Descripción | Fix |
+|----|-------------|-----|
+| ~~START-01~~ | `"The decorator 'io' has been added after start!"` — Socket.IO crasheaba | `setupSocketIO()` movido ANTES de `fastify.listen()` |
+| ~~START-02~~ | ioredis spam de `ECONNREFUSED` cuando Redis no está disponible | `retryStrategy: () => null` + `connectTimeout: 3000` en IORedis |
+| ~~START-03~~ | `@fastify/helmet@13` requería Fastify 5.x — servidor no arrancaba | Bajado a `@fastify/helmet@^11.0.0` compatible con Fastify 4.x |
+| ~~START-04~~ | CORS bloqueaba login cuando Vite usaba puerto 5174/5175 en lugar de 5173 | `ALLOWED_ORIGINS` usa `RegExp /^https?:\/\/(localhost\|127\.0\.0\.1)(:\d+)?$/` en dev |
+
+### Arquitectura
+
+| ID | Descripción | Fix |
+|----|-------------|-----|
+| ~~ARCH-01~~ | `ARCHITECTURE_MULTITENANT.md` v1.0 inconsistente con código real (cookies vs localStorage) | Actualizado a v2.0 con Amendment 1: 5 brechas resueltas, plan MT-01..10 con precondiciones concretas |
+
+---
+
+## Bugs Activos — Re-Auditoría 2026-06-02
+
+### Prioridad 1 — Corregir antes de cualquier feature nueva
+
+| ID | Severidad | Archivo | Línea | Descripción | Corrección |
+|----|-----------|---------|-------|-------------|------------|
+| **BUG-M04** | MEDIO | `frontend/src/services/reportsService.js` | 6 | `res.data.data` lanza `TypeError` — el interceptor ya devuelve el body directamente (`res = { success, totals, byChannel, byDay }`), por lo que `res.data` es `undefined`. La vista Reports falla en cada carga. | Cambiar a `return { totals: res.totals, byChannel: res.byChannel, byDay: res.byDay }` |
+| **BUG-MIN05** | MENOR | `frontend/src/components/Settings.jsx` | `EMPTY_FORM` | WhatsApp Panel no incluye `appSecret` en el formulario ni en el payload enviado. Al guardar desde la UI, el backend recibe `appSecret: undefined` → lo persiste como `''`, borrando el App Secret previo. HMAC-SHA256 queda desactivado silenciosamente. | Agregar campo `appSecret` al estado del formulario, al `<input>` y al payload de `whatsappService.saveConfig()` |
+| **DT-04** | DEUDA | `backend/src/services/telegramService.js` | 80–86 | `buildUpdatedConfig` construye objeto solo con `{ botToken, botUsername, webhookUrl, secretToken, isConnected }` sin incluir `lastMessageAt`/`lastError`. Al guardar config, reemplaza `channelConfigMemory` completo — pierde historial de actividad del canal. | Usar `{ ...channelConfigMemory, botToken, botUsername, webhookUrl, secretToken, isConnected }` |
+| **SEC-16** | SEGURIDAD/MEDIO | `backend/src/queues/messageQueue.js` | 30–45 | En modo BullMQ (Redis activo), el worker llama `dispatchJobData(job.data)` pero el `jobFn` con los emits de Socket.IO se descarta al serializar. Los mensajes se persisten en DB pero nunca llegan al frontend en tiempo real. | Después de `processIncomingWebhook` en el worker, obtener la instancia io del server y emitir `emitToRoom`/`emitBroadcast` |
+
+### Prioridad 2 — Antes de deploy a producción
+
+| ID | Severidad | Archivo | Línea | Descripción | Corrección |
+|----|-----------|---------|-------|-------------|------------|
+| **BUG-M05** | MEDIO | `frontend/src/services/chatService.js` | 4–26 | `ChatService` es una clase en lugar de objeto literal — inconsistente con todos los demás services. El try/catch que solo re-lanza genera `console.error` duplicados. | Convertir a objeto literal con unwrapping explícito, igual que `contactsService.js` |
+| **BUG-M06** | MEDIO | `backend/src/services/contactsService.js` | 168–183 | `updateContact` (rama SQL) devuelve solo `{ ...patch, id, updatedAt }` — pierde todos los campos no editados. La rama in-memory devuelve el objeto completo. Inconsistencia entre ramas. | Después del UPDATE, hacer SELECT por id para devolver el registro completo |
+| **BUG-M07** | MEDIO | `backend/src/services/channelStatusService.js` | 18–24 | `queueDepth` es global (cola compartida), no por canal. WhatsApp y Telegram reportan el mismo número. En modo BullMQ siempre devuelve 0 aunque haya jobs pendientes. | Renombrar campo a `sharedQueueDepth` o exponer `getQueueDepth()` por canal desde `messageQueue.js` |
+| **SEC-17** | SEGURIDAD/BAJO-MEDIO | `backend/src/index.js` | 156–159 | `joinConversation` no valida que el usuario tenga acceso a esa conversación. Cualquier usuario autenticado puede unirse a rooms de otras conversaciones. Crítico en multi-tenant. | Verificar con `chatService.getConversationById(conversationId)` antes de `socket.join(room)` |
+| **BUG-MIN06** | MENOR | `backend/src/services/agentService.js` | 4–7 | `IN_MEMORY_AGENTS` tiene IDs `'1'` y `'2'` — no son UUIDs v4. Viola patrón del proyecto. | Reemplazar por `uuidv4()` en constantes |
+| **BUG-MIN10** | MENOR | `frontend/src/services/api.js` | 50–54 | Redirect a `/login` hardcodeado — se rompe si la app corre bajo un subdirectorio en producción. | Usar ruta relativa o leer el base URL de la configuración de Vite |
+
+### Prioridad 3 — Deuda técnica antes de Fase 3
+
+| ID | Archivo | Descripción |
+|----|---------|-------------|
+| **DT-03** | `backend/src/services/chatService.js` | IDs con prefijo `conv-` y `m-` son superfluos — UUID v4 ya es único. Viola el patrón puro de `uuidv4()` del proyecto. |
+| **DT-05** | `backend/src/utils/webhookQueue.js` + `backend/src/queues/messageQueue.js` | Dos sistemas de cola paralelos sin coordinación clara. `channelStatusService` consulta `webhookQueue.getQueueDepth()` pero en modo BullMQ eso siempre devuelve 0. |
+
+---
+
+## Bugs Activos — Histórico (bloquean features nuevas)
 
 | Prioridad | Archivo | Bug | Estado |
 |-----------|---------|-----|--------|
@@ -43,7 +113,7 @@
 | ~~ALTO~~ | `frontend/src/hooks/useConversations.js:23` | Parseo `data?.data` incorrecto — Inbox siempre vacío | **RESUELTO** commit `3cfabb6` |
 | ~~MEDIO~~ | `frontend/src/components/Reports.jsx` | UI con datos mock — no conecta a ningún endpoint | **RESUELTO** — hook `useReportsStats` conecta a `/api/reports/stats` |
 | ~~MEDIO~~ | `frontend/src/components/Sidebar.jsx:71` | Botón "Añadir Canal" sin handler | **RESUELTO** — navega a `settings` con `setCurrentView('settings')` |
-| ~~BAJO~~ | `frontend/src/services/reportsService.js:5` | `apiClient.get()` devolvía objeto axios completo — no desenvuelve `data.data` | **RESUELTO** — `return res.data.data` verificado en archivo actual |
+| **REABIERTO** | `frontend/src/services/reportsService.js:6` | `return res.data.data` — marcado incorrectamente como resuelto. El interceptor ya aplana a `response.data` por lo que `res` ES el body; `res.data` es `undefined` y `res.data.data` lanza `TypeError`. Vista Reports falla en cada carga. Ver **BUG-M04** en sección activos. | **REABIERTO 2026-06-02** |
 | ~~MEDIO~~ | `backend/src/middleware/auth.js:32` | `catch` sin `return` explícito | **RESUELTO** — `return` presente en línea 34 del archivo actual |
 | ~~MEDIO~~ | `frontend/src/components/Contacts.jsx` | UI sin backend real verificado en pruebas de integración | **RESUELTO** — `contactsService.js` corregido: `getContacts` devuelve `response.data`, `createContact/getContactById/updateContact` devuelven `response.data.contact`; campos de formulario coinciden con lo que espera el backend |
 | ~~MEDIO~~ | `frontend/src/services/channelsService.js:7` | `response.data.channels` — el interceptor ya aplana a `response.data`, la ruta correcta es `response.channels` | **RESUELTO** — corregido a `response.channels` |
@@ -121,7 +191,7 @@
 | Contacts con backend real (GET + POST) | **COMPLETO** | contactsRoutes + contactsService + tests de integración pasan |
 | Flujo completo auth frontend funcional | **COMPLETO** | Landing → Login → Dashboard sin bugs críticos bloqueantes |
 
-**Veredicto:** Fase 1 CERRADA. En Fase 2.
+**Veredicto:** Fase 1 CERRADA. Fase 2 CERRADA.
 
 ---
 
@@ -339,7 +409,7 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 ---
 
-## Arquitectura Multi-Tenant — Implementación (Fase 3 en adelante)
+## Arquitectura Multi-Tenant — Implementación (Fase 5)
 
 > Diseño completo aprobado: `docs/ARCHITECTURE_MULTITENANT.md` — leer antes de codificar cualquier tarea MT.
 > El sistema ya tiene las tablas (`tenants`, `tenant_members`) y columnas `tenantId` en todas las tablas de datos. Lo que falta es **activar** el flujo end-to-end.
@@ -402,10 +472,13 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 ---
 
-## Deuda Técnica (actualizada 2026-06-01)
+## Deuda Técnica (actualizada 2026-06-02)
 
 | Área | Deuda | Impacto |
 |------|-------|---------|
+| Arquitectura | **DT-05** — Dos sistemas de cola paralelos (`webhookQueue.js` in-process + `messageQueue.js` abstracción BullMQ) sin coordinación. `channelStatusService` consulta `webhookQueue.getQueueDepth()` que en modo BullMQ siempre devuelve 0. | Métricas de cola incorrectas en producción con Redis |
+| Backend | **DT-04** — `telegramService.buildUpdatedConfig` descarta `lastMessageAt`/`lastError` al guardar — el panel de canales pierde historial de actividad del canal hasta el próximo mensaje entrante. | Pérdida silenciosa de datos de diagnóstico |
+| Backend | **DT-03** — IDs de conversaciones y mensajes con prefijo `conv-` y `m-` son superfluos — UUID v4 ya garantiza unicidad. Viola el patrón puro de `uuidv4()` del proyecto. | Inconsistencia de datos si otros servicios generan IDs en Fase 3 |
 | Seguridad | ~~**SEC-01**~~ — **CERRADO** — `backend/.env` NUNCA fue commiteado. Valores comprometidos estaban solo en `docs/auditoria/` (docs de ejemplo). JWT_SECRET y MSSQL_PASSWORD rotados a nuevos valores criptográficamente seguros. `.gitignore` verificado. | N/A |
 | Seguridad | ~~**SEC-05**~~ — **CERRADO** — `receiveWebhook` llama `getFullConfig()` solo para leer `appSecret` en verificación HMAC. `accessToken` nunca se serializa ni aparece en la respuesta HTTP. | N/A |
 | Seguridad | ~~**SEC-09**~~ — **CERRADO** — `readStoredToken()` en `App.jsx` decodifica el payload JWT y compara `exp` con `Date.now()/1000`; limpia `localStorage` proactivamente si el token expiró; el usuario no aparece autenticado con token vencido. | N/A |
@@ -413,7 +486,7 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 | ~~Seguridad~~ | ~~**SEC-08**~~ — **CERRADO** 2026-06-01 — `authController.js` emite cookies `HttpOnly SameSite=Strict`: `connex_access` (15 min) y `connex_refresh` (7 días). `auth.js` lee `request.cookies.connex_access` primero; Bearer como fallback. `api.js` usa `withCredentials: true`. JWT ya no se guarda en `localStorage`. | N/A |
 | ~~Backend~~ | ~~No hay refresh token — access token dura 7 días~~ — **CERRADO** 2026-06-01 — `POST /api/auth/refresh` implementado en `authController.js` (`exports.refresh`). Lee `connex_refresh` cookie, verifica contra `refreshTokenStore`, rota `connex_access`. Rate-limited a 5 req/IP/15min. Frontend intercepta `TOKEN_EXPIRED` y reintenta silenciosamente. | N/A |
 | ~~Frontend~~ | ~~`console.log` de debug en `socketService.js`~~ — **CERRADO** — 4 `console.log` eliminados de `socketService.js`; 19 `console.log` de bootstrap eliminados de `initDb.js` (resumen final convertido a `console.warn`). Código de aplicación en `src/` tiene cero `console.log`. | N/A |
-| DB | `trustServerCertificate: true` hardcodeado | Inseguro en producción |
+| ~~DB~~ | ~~`trustServerCertificate: true` hardcodeado~~ — **CERRADO** 2026-06-03 — ahora `process.env.NODE_ENV !== 'production'` | N/A |
 | DB | No hay migrations versionadas (solo IF NOT EXISTS) | Difícil rastrear cambios de esquema |
 | ~~DB~~ | ~~**DB-01**~~ — **CERRADO** — `assignedToMember NVARCHAR(50) NULL` añadida a `conversations` en `initDb.js` (`migrateConversationsAssignedMember`). `chatService.js` actualizado para leer y escribir `assignedToMember`. `assignedTo` (FK→agents) se mantiene por compatibilidad retroactiva. | N/A |
 | General | No hay CI/CD configurado | Deploy manual propenso a errores |

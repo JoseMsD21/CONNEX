@@ -1,7 +1,7 @@
 # CONNEX — Security Model
 
-> **Version:** 1.3  
-> **Last updated:** 2026-06-02 — Auditoría: CORS methods actualizado con PATCH (requerido por endpoint de asignación). PATCH añadido al endpoint `PATCH /conversations/:id/assign` en la tabla de endpoints públicos vs protegidos.  
+> **Version:** 1.4  
+> **Last updated:** 2026-06-02 — Re-auditoría post-Fase 2: SEC-12 cerrado (@fastify/helmet v11 instalado y registrado en index.js). Nuevas deudas abiertas: SEC-16 (BullMQ sin Socket.IO), SEC-17 (joinConversation sin validación de acceso), SEC-18 (devConfigStore tokens en disco).  
 > **Owner:** seguridad--connex  
 > **Ante cualquier duda entre conveniencia y seguridad: elige seguridad.**
 
@@ -323,13 +323,16 @@ Deuda de seguridad conocida, ordenada por impacto. Solo incluye ítems abiertos.
 | ID | Severidad | Descripción | Impacto | Acción requerida |
 |----|-----------|-------------|---------|-----------------|
 | SEC-11 | 🟠 Bajo | No hay HTTPS enforced en el backend | Tráfico HTTP en texto plano posible | Configurar en reverse proxy (nginx/caddy) |
-| SEC-12 | 🟠 Bajo | No hay Content Security Policy (CSP) headers | Posible XSS si se agrega contenido externo | Agregar @fastify/helmet |
 | SEC-13 | 🟠 Bajo | `trustServerCertificate: true` hardcodeado en sqlServer.js | En producción acepta certificados no verificados | Leer de env var: `MSSQL_TRUST_CERT=false` en producción |
 | SEC-15 | 🟠 Bajo | Rate limiting solo en endpoints de auth | Otros endpoints sin protección anti-abuse | Agregar rate limiting global moderado |
+| SEC-16 | 🟡 Medio | BullMQ worker no emite Socket.IO — en modo Redis los mensajes se persisten en DB pero nunca llegan al frontend en tiempo real | Con Redis activo, el inbox no muestra mensajes entrantes en tiempo real | En el worker, obtener instancia io y llamar `emitToRoom`/`emitBroadcast` después de `processIncomingWebhook` |
+| SEC-17 | 🟠 Bajo-Medio | `joinConversation` en Socket.IO no valida que el usuario tenga acceso a la conversación — cualquier usuario autenticado puede unirse a rooms de otras conversaciones | En multi-tenant (Fase 5): cross-tenant data leakage en tiempo real | Verificar `chatService.getConversationById(conversationId)` antes de `socket.join(room)` en `index.js:156` |
+| SEC-18 | 🟢 Bajo | `devConfigStore` persiste tokens de Telegram/WhatsApp en `backend/data/dev-config.json` sin validación de si son tokens de producción | Riesgo de exposición accidental si `backend/data/` no está correctamente en `.gitignore` | Verificar entrada en `.gitignore` (ya presente en commit actual); considerar `.gitignore` local dentro de `backend/data/` |
 
 **Resueltos (referencia histórica):**
 | ID | Descripción | Fecha / Commit |
 |----|-------------|----------------|
+| ~~SEC-12~~ | No había Content Security Policy (CSP) ni security headers HTTP | **RESUELTO 2026-06-02** — `@fastify/helmet` v11.1.1 instalado y registrado en `index.js`. CSP desactivado en development (HMR de Vite); habilitado en production. |
 | ~~SEC-01~~ | JWT_SECRET y MSSQL_PASSWORD antiguos en historial de git | Rotados — `.env` nunca commiteado |
 | ~~SEC-02~~ | SQL injection en `initDb.js` — query no parametrizada para nombre de DB | `333fe5d` |
 | ~~SEC-03~~ | `FALLBACK_SECRET` hardcodeado en `auth.js` y `authController.js` | `a0c12bd` |

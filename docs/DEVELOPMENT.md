@@ -1,7 +1,7 @@
 # CONNEX — Development Setup Guide
 
-> **Version:** 1.2  
-> **Last updated:** 2026-06-02 — Auditoría: sección "Verify Everything Works" actualizada — login ya no devuelve token en body (usa cookies HttpOnly). Quick Start actualizado para mencionar withCredentials. Login curl actualizado con -c cookies.txt.  
+> **Version:** 1.3  
+> **Last updated:** 2026-06-02 — Auditoría de documentación: sección Running Tests actualizada con los 4 archivos de test (channels.test.js añadido) y 52 casos totales.  
 > **Tiempo estimado de setup:** 10 minutos (sin SQL Server), 20 minutos (con SQL Server)
 
 ---
@@ -207,10 +207,11 @@ Los tests corren en modo fallback in-memory — no requieren SQL Server.
 cd backend
 npm test
 
-# Corre en orden:
-# - test/auth.test.js      → register, login, change-password
-# - test/chat.test.js      → conversations, messages
-# - test/contacts.test.js  → CRUD de contactos
+# Corre en orden (52 casos en total):
+# - test/auth.test.js      → register, login, change-password, refresh, logout
+# - test/chat.test.js      → conversations, messages, assign, export CSV
+# - test/contacts.test.js  → CRUD de contactos (12 casos)
+# - test/channels.test.js  → channelStatusService, webhookQueue, retryWithBackoff (Fase 2)
 ```
 
 **Helper compartido:** `test/helpers/buildApp.js` — inicializa la app Fastify sin el servidor HTTP para tests.

@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-02 — Auditoría de documentación: estado del proyecto corregido a Fase 2 CERRADA / Fase 3 pendiente; árbol de carpetas corregido (entrada duplicada de ARCHITECTURE_MULTITENANT.md eliminada); referencias a App.jsx actualizadas a modelo de auth con cookies + connex_user.
+> **Última actualización:** 2026-06-03 — Hardening de seguridad: SEC-NUEVO-01..06 resueltos (Socket.IO auth, helmet, SQL TLS, CORS origen, DoS); BUG-MIN01..04 resueltos (Recuérdame, links, OAuth, companyName); bugs de startup corregidos (decorator Socket.IO, ioredis spam, helmet v13, CORS puertos dinámicos). 52/52 tests.
 
 ---
 
@@ -355,7 +355,13 @@ Room naming: `conversation:{conversationId}`
 | ~~CRÍTICO~~ | ~~`backend/src/index.js`~~ | ~~Bug A~~ **RESUELTO** 2026-06-02 — CORS `methods` incluye `'PATCH'`; el preflight del browser ya no bloquea `PATCH /api/chat/conversations/:id/assign`. |
 | ~~ALTO~~ | ~~`backend/src/controllers/authController.js`~~ | ~~Bug B~~ **RESUELTO** 2026-06-02 — `refresh()` hace lookup del usuario completo antes de firmar; `request.user.email` y `request.user.role` ya no quedan `undefined` tras el primer refresh. |
 | ~~ALTO~~ | ~~`frontend/src/services/socketService.js` + `Inbox.jsx`~~ | ~~BUG-RT-01~~ **RESUELTO** 2026-06-02 — `socketService.on*` acumulaba listeners sin cleanup; reconexión del socket perdía membresía de rooms. `on*` ahora devuelven `off()`; `activeConversationId` + re-join en evento `connect`; `Inbox.jsx` cleanup llama `off*`. |
-| DEUDA | sqlServer.js | trustServerCertificate: true hardcodeado — cambiar en prod |
+| ~~DEUDA~~ | ~~sqlServer.js~~ | ~~trustServerCertificate: true hardcodeado~~ — **CERRADO** 2026-06-03 — `process.env.NODE_ENV !== 'production'` |
+| ~~ALTA~~ | ~~index.js + socketService.js~~ | ~~SEC-NUEVO-01~~ **RESUELTO** 2026-06-03 — Socket.IO autentica conexiones via cookie `connex_access` en handshake; `socket.userId/email/role` inyectados |
+| ~~ALTA~~ | ~~index.js~~ | ~~SEC-NUEVO-02~~ **RESUELTO** 2026-06-03 — `handleSendMessage()` persiste en DB antes del broadcast; emite `error` al emisor si falla |
+| ~~MEDIA~~ | ~~authController.js~~ | ~~SEC-NUEVO-03~~ **RESUELTO** 2026-06-03 — `MAX_REFRESH_STORE_SIZE = 10000` + `evictOldestRefreshToken()` |
+| ~~BAJA~~ | ~~index.js~~ | ~~SEC-NUEVO-04/05/06~~ **RESUELTOS** 2026-06-03 — CORS RegExp, helmet@11, TLS condicional |
+| ~~MENOR~~ | ~~Login.jsx~~ | ~~BUG-MIN01..04~~ **RESUELTOS** 2026-06-03 — Recuérdame funcional (30d cookie), links toast, OAuth toast, companyName persistido |
+| ~~STARTUP~~ | ~~index.js, messageQueue.js~~ | ~~START-01..04~~ **RESUELTOS** 2026-06-03 — Socket.IO antes de listen, ioredis sin retry, helmet v11, CORS cualquier puerto localhost |
 
 > Sin bugs CRÍTICO o ALTO activos. Todos los bugs bloqueantes de Fase 1 y Fase 2 están RESUELTOS. Ver `docs/PENDING.md` para detalle completo.
 
@@ -381,7 +387,7 @@ Room naming: `conversation:{conversationId}`
 | Reports backend GET /api/reports/stats | Completo (SQL + fallback) |
 | Reports frontend conectado | Completo (useReportsStats + res.data.data correcto) |
 | Notifications backend GET/PUT /api/notifications/prefs | Completo (tabla + routes + controller + service) |
-| Tests de integración (auth + chat + contacts + channels) | Completo — 40 casos con Node test runner nativo |
+| Tests de integración (auth + chat + contacts + channels) | Completo — 52 casos con Node test runner nativo |
 | 4 bugs críticos del roadmap (App.jsx, Login.jsx, Inbox.jsx, useConversations.js) | Todos RESUELTOS |
 | webhookHelper.js — emitToRoom/emitBroadcast compartidos | Completo — Fase 2 |
 | channelBase.js — findOrCreateConversationByParticipant + retryWithBackoff | Completo — Fase 2 |

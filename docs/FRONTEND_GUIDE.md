@@ -1,7 +1,7 @@
 # CONNEX — Frontend Developer Guide
 
-> **Version:** 1.2  
-> **Last updated:** 2026-06-02 — Auditoría: sección Authentication Flow corregida al modelo de cookies HttpOnly (connex_access + connex_refresh). El JWT ya NO se guarda en localStorage. State Management actualizado. socketService.js: onMessage/onNewWhatsAppMessage/onNewTelegramMessage/onConversationAssigned ahora devuelven off() para cleanup.  
+> **Version:** 1.3  
+> **Last updated:** 2026-06-02 — Auditoría de documentación: descripción de authService.js corregida (ya no menciona connex_token — solo guarda connex_user en localStorage); modelo de cookies HttpOnly confirmado.  
 > **Stack:** React 18 + Vite + Tailwind CSS + React Router 6 + axios + Socket.IO
 
 ---
@@ -95,7 +95,7 @@ frontend/src/
 │   ├── api.js                   — axios instance + interceptor JWT automático
 │   │                              baseURL: VITE_API_URL
 │   ├── authService.js           — login(), register(), changePassword()
-│   │                              Guarda connex_token y connex_user en localStorage
+│   │                              Guarda solo connex_user (objeto no sensible) en localStorage — el JWT vive en cookie HttpOnly
 │   ├── chatService.js           — getConversations(), getConversation(),
 │   │                              sendMessage(), createConversation(),
 │   │                              assignAgent(), updateStatus()

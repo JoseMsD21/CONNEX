@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-CONNEX es una plataforma omnichannel SaaS en construcción activa. Fase actual: **Fase 2 — Canales (COMPLETA)**.
+CONNEX es una plataforma omnichannel SaaS en construcción activa. Fases 1 y 2 CERRADAS y completas. Fase actual: **Fase 3 — IA y Automatización (pendiente de inicio)**.
 
 **Stack confirmado:** Fastify 4 + SQL Server (mssql 9) + React 18 + Vite + Socket.IO 4.7 + JWT + bcryptjs + uuid v4 + Tailwind + React Router v6 + Axios.
 
