@@ -35,7 +35,7 @@ const runDbQuery = async (pool) => {
   const result = await pool.request()
     .input('id', db.mssql.NVarChar(50), DEFAULT_CHANNEL_ID)
     .query(
-      'SELECT botToken, botUsername, webhookUrl, secretToken, isConnected FROM dbo.telegram_channels WHERE id = @id'
+      'SELECT botToken, botUsername, webhookUrl, secretToken, isConnected, lastMessageAt, lastError FROM dbo.telegram_channels WHERE id = @id'
     );
   return result.recordset[0] || null;
 };

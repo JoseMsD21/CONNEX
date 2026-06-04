@@ -36,7 +36,7 @@ const runDbQuery = async (pool) => {
   const result = await pool.request()
     .input('id', db.mssql.NVarChar(50), DEFAULT_CHANNEL_ID)
     .query(
-      'SELECT phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret, isConnected FROM dbo.whatsapp_channels WHERE id = @id'
+      'SELECT phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret, isConnected, lastMessageAt, lastError FROM dbo.whatsapp_channels WHERE id = @id'
     );
   return result.recordset[0] || null;
 };

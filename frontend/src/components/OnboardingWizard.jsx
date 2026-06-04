@@ -146,8 +146,9 @@ const CHANNEL_OPTIONS = [
     activeBg: 'bg-green-900/20',
     instructions: 'Ve a Meta for Developers, crea una app, activa WhatsApp Business y copia el Access Token y Phone Number ID.',
     fields: [
-      { key: 'accessToken',   label: 'Access Token',    placeholder: 'EAAxxxxxxx...' },
-      { key: 'phoneNumberId', label: 'Phone Number ID', placeholder: '12345678901234' },
+      { key: 'accessToken',   label: 'Access Token',      placeholder: 'EAAxxxxxxx...' },
+      { key: 'phoneNumberId', label: 'Phone Number ID',   placeholder: '12345678901234' },
+      { key: 'verifyToken',   label: 'Token de verificación', placeholder: 'token-secreto-webhook' },
     ],
   },
   {
@@ -370,6 +371,7 @@ export default function OnboardingWizard({ onComplete, onNavigateTo }) {
         await whatsappService.saveConfig({
           accessToken:   credentials.accessToken,
           phoneNumberId: credentials.phoneNumberId,
+          verifyToken:   credentials.verifyToken,
         });
       } else if (selectedChannel === 'telegram') {
         await telegramService.saveConfig({ botToken: credentials.botToken });

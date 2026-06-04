@@ -116,8 +116,10 @@ export default function Reports() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      // reportsService.exportCsv returns the raw blob via the axios interceptor
-      const blob = new Blob([await reportsService.exportCsv(dateRange)], { type: 'text/csv' });
+      // reportsService.exportCsv already returns a Blob (responseType:'blob' +
+      // identity transformResponse — the axios interceptor returns response.data directly).
+      // Wrapping it again in new Blob([blob]) would produce a corrupt nested Blob.
+      const blob = await reportsService.exportCsv(dateRange);
       const url  = URL.createObjectURL(blob);
       const link = document.createElement('a');
       const dateTag = new Date().toISOString().slice(0, 10);

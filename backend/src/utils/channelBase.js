@@ -37,10 +37,7 @@ const normalizeIncomingMessage = ({ senderId, text, senderName, channel }) => ({
  * @returns {Promise<object>} Conversation record
  */
 const findOrCreateConversationByParticipant = async (participantId, displayName, channel) => {
-  const existing = await chatService.fetchConversations({ search: participantId });
-  const match = existing.items.find(
-    (c) => c.channel === channel && c.participantId === participantId && c.status !== 'closed'
-  );
+  const match = await chatService.findOpenConversationByParticipant(participantId, channel);
   if (match) return match;
   return chatService.createConversation({ name: displayName, participantId, channel });
 };

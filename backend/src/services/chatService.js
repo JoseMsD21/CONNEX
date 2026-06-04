@@ -339,6 +339,33 @@ module.exports = {
     }));
   },
 
+  // Finds the most recent open conversation for a given participant on a channel.
+  // Avoids the pagination limit of fetchConversations: queries DB directly by
+  // participantId and channel without OFFSET/FETCH, so duplicates are never
+  // created even when a participant has more than 20 historical conversations.
+  findOpenConversationByParticipant: async (participantId, channel) => {
+    if (db.isConfigured) {
+      try {
+        const pool = await db.connect();
+        const result = await pool.request()
+          .input('participantId', db.mssql.NVarChar(100), participantId)
+          .input('channel', db.mssql.NVarChar(50), channel)
+          .query(
+            `SELECT TOP 1 id, name, participantId, channel, lastMessage, status, assignedToMember, createdAt
+             FROM dbo.conversations
+             WHERE participantId = @participantId AND channel = @channel AND status != 'closed'
+             ORDER BY createdAt DESC`
+          );
+        return result.recordset[0] || null;
+      } catch (err) {
+        console.warn('DB findOpenConversationByParticipant failed, falling back to memory:', err.message || err);
+      }
+    }
+    return conversations.find(
+      (c) => c.participantId === participantId && c.channel === channel && c.status !== 'closed'
+    ) || null;
+  },
+
   updateConversationStatus: async (conversationId, status) => {
     if (db.isConfigured) {
       try {
