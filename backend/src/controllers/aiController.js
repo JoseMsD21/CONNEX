@@ -24,6 +24,8 @@ exports.getConfig = async (request, reply) => {
     const tenantId = resolveTenantId(request);
     const config = await aiService.getAiConfig(tenantId);
     const safeConfig = omitSensitiveFields(config);
+    // Inform the frontend whether the API key is configured without exposing it
+    safeConfig.apiKeyConfigured = Boolean(process.env.ANTHROPIC_API_KEY);
     sendSuccess(reply, { config: safeConfig });
   } catch (error) {
     request.log.error({ err: error }, 'aiController.getConfig error');

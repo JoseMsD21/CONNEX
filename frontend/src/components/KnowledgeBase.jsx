@@ -193,37 +193,26 @@ export default function KnowledgeBase() {
   const [modalArticle, setModalArticle] = useState(undefined); // undefined = closed, null = new
   const debounceRef = useRef(null);
 
-  const loadArticles = useCallback(async () => {
+  // Load articles with cancellation guard to prevent setState on unmounted component
+  const loadArticles = useCallback(async (signal) => {
     setLoading(true);
     setError(null);
     try {
       const res = await getArticles();
       const data = res.data || res;
-      setArticles(data.items || []);
+      if (!signal?.cancelled) setArticles(data.items || []);
     } catch (_err) {
-      setError('No se pudieron cargar los artículos.');
+      if (!signal?.cancelled) setError('No se pudieron cargar los artículos.');
     } finally {
-      setLoading(false);
+      if (!signal?.cancelled) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      setLoading(true);
-      try {
-        const res = await getArticles();
-        const data = res.data || res;
-        if (!cancelled) setArticles(data.items || []);
-      } catch (_err) {
-        if (!cancelled) setError('No se pudieron cargar los artículos.');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    load();
-    return () => { cancelled = true; };
-  }, []);
+    const signal = { cancelled: false };
+    loadArticles(signal);
+    return () => { signal.cancelled = true; };
+  }, [loadArticles]);
 
   // Debounced search
   const handleSearchChange = (e) => {
@@ -232,7 +221,7 @@ export default function KnowledgeBase() {
     clearTimeout(debounceRef.current);
 
     if (!query.trim()) {
-      loadArticles();
+      loadArticles({});
       return;
     }
 
@@ -262,7 +251,7 @@ export default function KnowledgeBase() {
 
   const handleModalSaved = () => {
     setModalArticle(undefined);
-    loadArticles();
+    loadArticles({});
   };
 
   return (

@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 1.3  
-> **Last updated:** 2026-06-01 — SEC-08/SEC-14 resueltos: flujo de auth migrado a cookies HttpOnly. Agregados endpoints `POST /api/auth/refresh` y `POST /api/auth/logout`. Rate limiting extendido a `/refresh`. Auth middleware lee cookie `connex_access` primero, Bearer como fallback.  
+> **Version:** 1.4  
+> **Last updated:** 2026-06-04 — Fase 3 CERRADA: agregados endpoints `/api/ai`, `/api/workflows`, `/api/knowledge-base`. Fase 4 CERRADA: documentados en API_REFERENCE los endpoints de tags, asignación automática, CRM 360°, PQR. Ver commits `c507027` y `9d84326` para detalles.  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -21,6 +21,9 @@
 - [Reports — /api/reports](#reports)
 - [Notifications — /api/notifications](#notifications)
 - [Channels — /api/channels](#channels)
+- [AI — /api/ai](#ai)
+- [Workflows — /api/workflows](#workflows)
+- [Knowledge Base — /api/knowledge-base](#knowledge-base)
 - [Socket.IO Events](#socketio-events)
 - [Rate Limiting](#rate-limiting)
 
@@ -1093,6 +1096,407 @@ socket.on('message', (data) => {
 // Salir al desmontar el componente
 socket.emit('leaveConversation', { conversationId: 'conv-uuid' });
 socket.disconnect();
+```
+
+---
+
+## AI
+
+**Prefijo:** `/api/ai`  
+**Auth:** JWT requerido en todos los endpoints  
+**Descripción:** Configuración y métricas de uso de la integración de IA (Claude API). La clave `ANTHROPIC_API_KEY` nunca se expone en ninguna respuesta GET.
+
+---
+
+### GET /api/ai/config
+
+Devuelve la configuración de IA del tenant. El campo `apiKeyConfigured` indica si `ANTHROPIC_API_KEY` está definida en el servidor sin exponer su valor.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "config": {
+      "id": "uuid",
+      "tenantId": "default",
+      "isEnabled": false,
+      "provider": "claude",
+      "modelName": "claude-sonnet-4-6",
+      "systemPrompt": null,
+      "autoReplyEnabled": false,
+      "escalationEnabled": true,
+      "escalationKeywords": [],
+      "monthlyTokenLimit": 100000,
+      "apiKeyConfigured": false,
+      "createdAt": "2026-06-04T00:00:00.000Z",
+      "updatedAt": "2026-06-04T00:00:00.000Z"
+    }
+  }
+}
+```
+
+```bash
+curl -s -b "connex_access=<token>" http://localhost:4000/api/ai/config
+```
+
+---
+
+### PUT /api/ai/config
+
+Actualiza la configuración de IA del tenant (upsert). Solo acepta campos del whitelist: `isEnabled`, `autoReplyEnabled`, `escalationEnabled`, `escalationKeywords`, `systemPrompt`, `monthlyTokenLimit`. El campo `provider` es inmutable.
+
+**Request:**
+```json
+{
+  "isEnabled": true,
+  "autoReplyEnabled": true,
+  "systemPrompt": "Eres un asistente de soporte al cliente. Sé conciso y amable.",
+  "escalationEnabled": true,
+  "escalationKeywords": ["urgente", "cancelar", "reembolso"],
+  "monthlyTokenLimit": 50000
+}
+```
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "config": { "...mismos campos que GET..." }
+  }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "No se proporcionaron campos válidos para actualizar" |
+
+```bash
+curl -s -X PUT -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"isEnabled":true,"autoReplyEnabled":true}' \
+  http://localhost:4000/api/ai/config
+```
+
+---
+
+### GET /api/ai/usage
+
+Devuelve el consumo de tokens del mes en curso para el tenant.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "tokensUsed": 12450,
+    "limit": 100000,
+    "percentage": 12,
+    "resetDate": "2026-07-01T00:00:00.000Z"
+  }
+}
+```
+
+```bash
+curl -s -b "connex_access=<token>" http://localhost:4000/api/ai/usage
+```
+
+---
+
+## Workflows
+
+**Prefijo:** `/api/workflows`  
+**Auth:** JWT requerido en todos los endpoints  
+**Descripción:** CRUD de automatizaciones de tipo "si trigger X entonces acción Y". Máximo 20 workflows activos por tenant.
+
+**TriggerTypes válidos:** `keyword` | `channel` | `all`  
+**ActionTypes válidos:** `auto_reply` | `assign` | `tag`
+
+---
+
+### GET /api/workflows
+
+Lista todos los workflows del tenant.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "workflows": [
+      {
+        "id": "uuid",
+        "tenantId": "default",
+        "name": "Respuesta precio",
+        "triggerType": "keyword",
+        "triggerValue": "precio",
+        "actionType": "auto_reply",
+        "actionValue": "Nuestros precios están en el catálogo. ¿En qué puedo ayudarte?",
+        "isActive": true,
+        "createdAt": "2026-06-04T00:00:00.000Z",
+        "updatedAt": "2026-06-04T00:00:00.000Z"
+      }
+    ],
+    "total": 1
+  }
+}
+```
+
+```bash
+curl -s -b "connex_access=<token>" http://localhost:4000/api/workflows
+```
+
+---
+
+### GET /api/workflows/:id
+
+Devuelve un workflow por ID.
+
+**Response 404:** `{ "success": false, "message": "Workflow no encontrado" }`
+
+```bash
+curl -s -b "connex_access=<token>" http://localhost:4000/api/workflows/<id>
+```
+
+---
+
+### POST /api/workflows
+
+Crea un nuevo workflow.
+
+**Request:**
+```json
+{
+  "name": "Respuesta precio",
+  "triggerType": "keyword",
+  "triggerValue": "precio",
+  "actionType": "auto_reply",
+  "actionValue": "Nuestros precios están en el catálogo.",
+  "isActive": true
+}
+```
+
+**Response 201:**
+```json
+{
+  "success": true,
+  "data": { "workflow": { "...campos del workflow..." } }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "El campo name es obligatorio" |
+| 400 | "El campo triggerType es obligatorio" |
+| 400 | "triggerType inválido: X. Valores: keyword, channel, all" |
+| 400 | "Límite de 20 workflows activos por tenant alcanzado" |
+
+```bash
+curl -s -X POST -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Respuesta precio","triggerType":"keyword","triggerValue":"precio","actionType":"auto_reply","actionValue":"Ver catálogo en /precios"}' \
+  http://localhost:4000/api/workflows
+```
+
+---
+
+### PUT /api/workflows/:id
+
+Actualiza un workflow existente. Todos los campos son opcionales (merge parcial).
+
+**Response 200:** `{ "success": true, "data": { "workflow": { ... } } }`  
+**Response 404:** `{ "success": false, "message": "Workflow no encontrado" }`
+
+```bash
+curl -s -X PUT -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Nuevo nombre","isActive":false}' \
+  http://localhost:4000/api/workflows/<id>
+```
+
+---
+
+### PATCH /api/workflows/:id/toggle
+
+Invierte el estado `isActive` del workflow (activo ↔ inactivo).
+
+**Response 200:** `{ "success": true, "data": { "workflow": { "isActive": false, ... } } }`  
+**Response 404:** `{ "success": false, "message": "Workflow no encontrado" }`
+
+```bash
+curl -s -X PATCH -b "connex_access=<token>" http://localhost:4000/api/workflows/<id>/toggle
+```
+
+---
+
+### DELETE /api/workflows/:id
+
+Elimina un workflow permanentemente.
+
+**Response 200:** `{ "success": true, "data": { "message": "Workflow eliminado correctamente" } }`  
+**Response 404:** `{ "success": false, "message": "Workflow no encontrado" }`
+
+```bash
+curl -s -X DELETE -b "connex_access=<token>" http://localhost:4000/api/workflows/<id>
+```
+
+---
+
+## Knowledge Base
+
+**Prefijo:** `/api/knowledge-base`  
+**Auth:** JWT requerido en todos los endpoints  
+**Descripción:** CRUD de artículos de la base de conocimiento del tenant. El pipeline de IA usa estos artículos para construir contexto RAG antes de generar respuestas. Los registros eliminados son soft-deleted (`isActive = 0`).
+
+---
+
+### GET /api/knowledge-base
+
+Lista artículos activos del tenant con paginación.
+
+**Query params:** `page` (default: 0), `limit` (default: 20, max: 100)
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "id": "uuid",
+        "tenantId": "default",
+        "title": "Política de devoluciones",
+        "content": "Tienes 30 días para devolver cualquier producto...",
+        "category": "políticas",
+        "isActive": true,
+        "createdAt": "2026-06-04T00:00:00.000Z",
+        "updatedAt": "2026-06-04T00:00:00.000Z"
+      }
+    ],
+    "total": 1,
+    "page": 0,
+    "pageSize": 20
+  }
+}
+```
+
+```bash
+curl -s -b "connex_access=<token>" "http://localhost:4000/api/knowledge-base?page=0&limit=20"
+```
+
+---
+
+### GET /api/knowledge-base/:id
+
+Devuelve un artículo por ID.
+
+**Response 200:** `{ "success": true, "data": { "article": { ... } } }`  
+**Response 404:** `{ "success": false, "message": "Artículo no encontrado" }`
+
+```bash
+curl -s -b "connex_access=<token>" http://localhost:4000/api/knowledge-base/<id>
+```
+
+---
+
+### POST /api/knowledge-base
+
+Crea un nuevo artículo. `title` y `content` son obligatorios.
+
+**Request:**
+```json
+{
+  "title": "Política de devoluciones",
+  "content": "Tienes 30 días para devolver cualquier producto en perfecto estado.",
+  "category": "políticas"
+}
+```
+
+**Response 201:**
+```json
+{
+  "success": true,
+  "data": { "article": { "...campos del artículo..." } }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "El campo title es obligatorio" |
+| 400 | "El campo content es obligatorio" |
+
+```bash
+curl -s -X POST -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Política de devoluciones","content":"Tienes 30 días...","category":"políticas"}' \
+  http://localhost:4000/api/knowledge-base
+```
+
+---
+
+### PUT /api/knowledge-base/:id
+
+Actualiza un artículo. Todos los campos son opcionales (merge parcial).
+
+**Response 200:** `{ "success": true, "data": { "article": { ... } } }`  
+**Response 404:** `{ "success": false, "message": "Artículo no encontrado" }`
+
+```bash
+curl -s -X PUT -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"content":"Tienes 45 días para devolver..."}' \
+  http://localhost:4000/api/knowledge-base/<id>
+```
+
+---
+
+### DELETE /api/knowledge-base/:id
+
+Soft-delete del artículo (`isActive = 0`). No se elimina físicamente de la base de datos.
+
+**Response 200:** `{ "success": true, "data": { "message": "Artículo eliminado correctamente" } }`  
+**Response 404:** `{ "success": false, "message": "Artículo no encontrado" }`
+
+```bash
+curl -s -X DELETE -b "connex_access=<token>" http://localhost:4000/api/knowledge-base/<id>
+```
+
+---
+
+### POST /api/knowledge-base/search
+
+Busca artículos por texto en `title` y `content` (LIKE en SQL, case-insensitive en memoria). Máximo 20 resultados.
+
+**Request:**
+```json
+{ "query": "devolución" }
+```
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "articles": [ { "...campos del artículo..." } ],
+    "total": 1
+  }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "El campo query es obligatorio" |
+
+```bash
+curl -s -X POST -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"query":"devolución"}' \
+  http://localhost:4000/api/knowledge-base/search
 ```
 
 ---

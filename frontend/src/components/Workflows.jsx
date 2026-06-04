@@ -309,37 +309,26 @@ export default function Workflows() {
   const [error, setError] = useState(null);
   const [modalWorkflow, setModalWorkflow] = useState(undefined); // undefined = closed, null = new
 
-  const loadWorkflows = useCallback(async () => {
+  // Load workflows with cancellation guard to prevent setState on unmounted component
+  const loadWorkflows = useCallback(async (signal) => {
     setLoading(true);
     setError(null);
     try {
       const res = await getWorkflows();
       const data = res.data || res;
-      setWorkflows(data.workflows || []);
+      if (!signal?.cancelled) setWorkflows(data.workflows || []);
     } catch (_err) {
-      setError('No se pudieron cargar los workflows.');
+      if (!signal?.cancelled) setError('No se pudieron cargar los workflows.');
     } finally {
-      setLoading(false);
+      if (!signal?.cancelled) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      setLoading(true);
-      try {
-        const res = await getWorkflows();
-        const data = res.data || res;
-        if (!cancelled) setWorkflows(data.workflows || []);
-      } catch (_err) {
-        if (!cancelled) setError('No se pudieron cargar los workflows.');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    load();
-    return () => { cancelled = true; };
-  }, []);
+    const signal = { cancelled: false };
+    loadWorkflows(signal);
+    return () => { signal.cancelled = true; };
+  }, [loadWorkflows]);
 
   const handleDelete = async (workflow) => {
     if (!window.confirm(`¿Eliminar el workflow "${workflow.name}"?`)) return;
@@ -365,7 +354,7 @@ export default function Workflows() {
 
   const handleModalSaved = () => {
     setModalWorkflow(undefined);
-    loadWorkflows();
+    loadWorkflows({});
   };
 
   return (
