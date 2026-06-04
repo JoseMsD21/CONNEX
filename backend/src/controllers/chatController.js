@@ -12,10 +12,10 @@ exports.getConversations = async (request, reply) => {
     const parsedPage = Math.max(0, parseInt(page) || 0);
     const parsedPageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(pageSize) || DEFAULT_PAGE_SIZE));
     const result = await chatService.fetchConversations({ search, status, page: parsedPage, pageSize: parsedPageSize });
-    sendSuccess(reply, result, 200);
+    return sendSuccess(reply, result, 200);
   } catch (error) {
     request.log.error({ err: error }, 'getConversations error');
-    sendError(reply, 'Error al obtener conversaciones', 500);
+    return sendError(reply, 'Error al obtener conversaciones', 500);
   }
 };
 
@@ -24,10 +24,10 @@ exports.getConversationById = async (request, reply) => {
     const { id } = request.params;
     const conv = await chatService.getConversationById(id);
     if (!conv) return sendError(reply, 'Conversación no encontrada', 404);
-    sendSuccess(reply, conv, 200);
+    return sendSuccess(reply, conv, 200);
   } catch (error) {
     request.log.error({ err: error }, 'getConversationById error');
-    sendError(reply, 'Error al obtener conversación', 500);
+    return sendError(reply, 'Error al obtener conversación', 500);
   }
 };
 
@@ -35,10 +35,10 @@ exports.createConversation = async (request, reply) => {
   try {
     const { name, participantId, channel } = request.body || {};
     const conv = await chatService.createConversation({ name, participantId, channel });
-    sendSuccess(reply, conv, 201);
+    return sendSuccess(reply, conv, 201);
   } catch (error) {
     request.log.error({ err: error }, 'createConversation error');
-    sendError(reply, 'Error al crear conversación', 500);
+    return sendError(reply, 'Error al crear conversación', 500);
   }
 };
 
@@ -54,10 +54,10 @@ exports.postMessage = async (request, reply) => {
     // Emit Socket.IO event so all clients in the room receive it in real time
     emitToRoom(request.server, `conversation:${id}`, 'message', { conversationId: id, message: msg });
 
-    sendSuccess(reply, msg, 201);
+    return sendSuccess(reply, msg, 201);
   } catch (error) {
     request.log.error({ err: error }, 'postMessage error');
-    sendError(reply, 'Error al enviar mensaje', 500);
+    return sendError(reply, 'Error al enviar mensaje', 500);
   }
 };
 
@@ -79,10 +79,10 @@ exports.assignConversation = async (request, reply) => {
       assignedAt: updatedConv.assignedAt,
     });
 
-    sendSuccess(reply, updatedConv, 200);
+    return sendSuccess(reply, updatedConv, 200);
   } catch (error) {
     request.log.error({ err: error }, 'assignConversation error');
-    sendError(reply, 'Error assigning conversation', 500);
+    return sendError(reply, 'Error assigning conversation', 500);
   }
 };
 

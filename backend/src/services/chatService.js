@@ -190,6 +190,14 @@ module.exports = {
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
+
+        // Verify the conversation exists before inserting — mirrors the in-memory
+        // branch behaviour and avoids silently falling through to memory on FK failure.
+        const existsRes = await pool.request()
+          .input('id', db.mssql.NVarChar(50), conversationId)
+          .query('SELECT 1 AS found FROM dbo.conversations WHERE id = @id');
+        if (!existsRes.recordset.length) return null;
+
         await pool.request()
           .input('id', db.mssql.NVarChar(50), newMsg.id)
           .input('conversationId', db.mssql.NVarChar(50), newMsg.conversationId)
@@ -309,8 +317,9 @@ module.exports = {
 
         const res = await req.query(
           `SELECT id, channel, name, participantId, status, assignedToMember,
-                  lastMessage, createdAt, updatedAt
-           FROM dbo.conversations ${where} ORDER BY createdAt DESC`
+                  lastMessage, createdAt, updatedAt,
+                  (SELECT COUNT(*) FROM dbo.messages WHERE conversationId = c.id) AS messageCount
+           FROM dbo.conversations c ${where} ORDER BY c.createdAt DESC`
         );
         return res.recordset;
       } catch (err) {
@@ -323,7 +332,11 @@ module.exports = {
     if (to)      filtered = filtered.filter(c => new Date(c.createdAt) <= new Date(to));
     if (channel) filtered = filtered.filter(c => c.channel === channel);
     if (status)  filtered = filtered.filter(c => c.status === status);
-    return filtered;
+    // Mirror the SQL subquery: attach message count per conversation
+    return filtered.map(conv => ({
+      ...conv,
+      messageCount: Array.isArray(conv.messages) ? conv.messages.length : 0,
+    }));
   },
 
   updateConversationStatus: async (conversationId, status) => {

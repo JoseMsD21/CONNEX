@@ -29,11 +29,14 @@ let channelConfigMemory = {
 // DB helpers
 // ---------------------------------------------------------------------------
 
+const DEFAULT_CHANNEL_ID = 'default';
+
 const runDbQuery = async (pool) => {
-  const result = await pool.request().query(
-    `SELECT botToken, botUsername, webhookUrl, secretToken, isConnected
-     FROM dbo.telegram_channels WHERE id = 'default'`
-  );
+  const result = await pool.request()
+    .input('id', db.mssql.NVarChar(50), DEFAULT_CHANNEL_ID)
+    .query(
+      'SELECT botToken, botUsername, webhookUrl, secretToken, isConnected FROM dbo.telegram_channels WHERE id = @id'
+    );
   return result.recordset[0] || null;
 };
 
@@ -180,8 +183,9 @@ const updateLastMessageAt = async () => {
   try {
     const pool = await db.connect();
     await pool.request()
+      .input('id', db.mssql.NVarChar(50), DEFAULT_CHANNEL_ID)
       .input('lastMessageAt', db.mssql.DateTime2, new Date(now))
-      .query(`UPDATE dbo.telegram_channels SET lastMessageAt = @lastMessageAt, lastError = NULL WHERE id = 'default'`);
+      .query('UPDATE dbo.telegram_channels SET lastMessageAt = @lastMessageAt, lastError = NULL WHERE id = @id');
   } catch (err) {
     console.warn('DB updateLastMessageAt (telegram) failed:', err.message);
   }

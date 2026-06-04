@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-03 (tercera pasada) — GAP-1: `PUT /api/chat/conversations/:id/status` registrado en router + 4 tests nuevos. Notif tests (GAP-4): 4 tests para GET/PUT /api/notifications/prefs. Settings conecta backend (GAP-5). Sidebar responsive móvil (GAP-6). **Sin bugs activos.** 59/59 tests. Fase 3 lista para iniciar.
+> **Última actualización:** 2026-06-03 (quinta pasada) — BLOQUE 1 Plan Maestro cerrado: F2-01 (Settings persistencia localStorage+backend), F2-02 (mobile responsive), F2-03 (channelConfigBase.js extrae duplicación WA/TG), F2-04 (SEC-18 .gitignore), F2-05 (SECURITY.md v1.5 — SEC-16/17/18/13 marcados resueltos, CORS RegExp documentado). **Sin bugs activos.** 70/70 tests. Fase 3 en curso (tablas DB creadas, F3-02).
 
 ---
 
@@ -377,7 +377,7 @@ Room naming: `conversation:{conversationId}`
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 3 — IA y Automatización (pendiente) — Fase 1 y Fase 2 CERRADAS y completas.
+**Fase actual:** Fase 3 — IA y Automatización (en curso — tablas DB creadas, servicios pendientes) — Fase 1 y Fase 2 CERRADAS y completas.
 
 | Ítem | Estado |
 |------|--------|
@@ -395,10 +395,11 @@ Room naming: `conversation:{conversationId}`
 | Reports backend GET /api/reports/stats | Completo (SQL + fallback) |
 | Reports frontend conectado | Completo (useReportsStats + res.data.data correcto) |
 | Notifications backend GET/PUT /api/notifications/prefs | Completo (tabla + routes + controller + service) |
-| Tests de integración (auth + chat + contacts + channels) | Completo — 59 casos con Node test runner nativo |
+| Tests de integración (auth + chat + contacts + channels + notifications) | Completo — 70 casos con Node test runner nativo |
 | 4 bugs críticos del roadmap (App.jsx, Login.jsx, Inbox.jsx, useConversations.js) | Todos RESUELTOS |
 | webhookHelper.js — emitToRoom/emitBroadcast compartidos | Completo — Fase 2 |
 | channelBase.js — findOrCreateConversationByParticipant + retryWithBackoff | Completo — Fase 2 |
+| channelConfigBase.js — fetchSafeConfig/getFullConfig/persistConfig/initializeConfigFromDb | Completo — F2-03 BLOQUE 1 |
 | webhookQueue.js — cola in-process sin Redis | Completo — Fase 2 |
 | GET /api/channels/status con JWT | Completo — Fase 2 |
 | lastMessageAt + lastError en tablas de canales | Completo — Fase 2 |
@@ -407,6 +408,8 @@ Room naming: `conversation:{conversationId}`
 | Exportación CSV conversaciones (T17) | Completo — BOM UTF-8, filtros, filename español |
 | Socket.IO autenticado (SEC-NUEVO-01/02) | Completo — verifica JWT en handshake; persiste antes de broadcast |
 | Headers HTTP seguridad (@fastify/helmet) | Completo — CSP en prod, deshabilitado en dev |
+| SECURITY.md — estado real de deuda de seguridad | Completo — v1.5 — SEC-16/17/18/13 marcados resueltos; solo 3 ítems de deuda abiertos |
+| Tablas Fase 3 en initDb.js (ai_configs, ai_interactions, workflows, knowledge_base) | Completo — F3-02 — servicios y endpoints pendientes |
 | Multi-tenant arquitectura v2.0 | Diseño aprobado — implementación pendiente (MT-01..10) |
 
 ---

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { BarChart3, TrendingUp, MessageCircle, Clock, AlertCircle, Loader, Download } from 'lucide-react';
 import useReportsStats from '../hooks/useReportsStats';
 import { useToast } from '../hooks/useToast';
-import apiClient from '../services/api';
+import reportsService from '../services/reportsService';
 
 const KPI_CONFIGS = [
   { key: 'conversations', label: 'Conversaciones Totales', icon: MessageCircle, color: 'text-blue-400' },
@@ -107,15 +107,6 @@ function ActivityChart({ byDay }) {
   );
 }
 
-const DATE_RANGE_DAYS = { day: 1, week: 7, month: 30, year: 365 };
-
-const buildExportUrl = (range) => {
-  const to = new Date().toISOString();
-  const days = DATE_RANGE_DAYS[range] ?? 7;
-  const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-  return `/chat/conversations/export?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
-};
-
 export default function Reports() {
   const [dateRange, setDateRange] = useState('week');
   const [exporting, setExporting] = useState(false);
@@ -125,17 +116,13 @@ export default function Reports() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      // Use axios with responseType blob to force binary download
-      const response = await apiClient.get(buildExportUrl(dateRange), {
-        responseType: 'blob',
-        transformResponse: [(data) => data],
-      });
-      const blob = new Blob([response], { type: 'text/csv' });
+      // reportsService.exportCsv returns the raw blob via the axios interceptor
+      const blob = new Blob([await reportsService.exportCsv(dateRange)], { type: 'text/csv' });
       const url  = URL.createObjectURL(blob);
       const link = document.createElement('a');
       const dateTag = new Date().toISOString().slice(0, 10);
       link.href     = url;
-      link.download = `conversations-${dateTag}.csv`;
+      link.download = `conversaciones-${dateTag}.csv`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
