@@ -4,6 +4,14 @@ const db = require('../db/sqlServer');
 const DEFAULT_PAGE_SIZE = 20;
 const DEFAULT_TENANT_ID = 'default';
 
+// Stable UUID v4 constants for in-memory demo contacts.
+// Using hardcoded UUIDs (not uuidv4() at runtime) so IDs remain consistent
+// across server restarts in memory-only mode. All IDs comply with the project
+// rule: "IDs must always be UUID v4 — never incremental."
+const DEMO_CONTACT_MARIA_ID  = '61e4625e-1513-427a-a2b0-228db41b00a5';
+const DEMO_CONTACT_JUAN_ID   = 'c88ae37e-ea57-44f4-9aa0-760526751d47';
+const DEMO_CONTACT_ANA_ID    = '3713e707-aa65-4b2f-8715-4c68f300cbf4';
+
 const CONTACT_FIELDS = `
   id, tenantId, name, email, phone, whatsappPhone, telegramId, webIdentifier,
   company, notes, tags, customFields, lastInteractionAt, status, createdAt, updatedAt
@@ -11,7 +19,7 @@ const CONTACT_FIELDS = `
 
 const inMemoryContacts = [
   {
-    id: 'ct-1', tenantId: DEFAULT_TENANT_ID,
+    id: DEMO_CONTACT_MARIA_ID, tenantId: DEFAULT_TENANT_ID,
     name: 'María García',  email: 'maria@techsolutions.com',  phone: '+57 300 123 4567',
     whatsappPhone: null, telegramId: null, webIdentifier: null,
     company: 'Tech Solutions', notes: '', tags: null, customFields: null,
@@ -19,7 +27,7 @@ const inMemoryContacts = [
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   },
   {
-    id: 'ct-2', tenantId: DEFAULT_TENANT_ID,
+    id: DEMO_CONTACT_JUAN_ID, tenantId: DEFAULT_TENANT_ID,
     name: 'Juan López',    email: 'juan@marketingpro.com',    phone: '+57 310 234 5678',
     whatsappPhone: null, telegramId: null, webIdentifier: null,
     company: 'Marketing Pro', notes: '', tags: null, customFields: null,
@@ -27,7 +35,7 @@ const inMemoryContacts = [
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   },
   {
-    id: 'ct-3', tenantId: DEFAULT_TENANT_ID,
+    id: DEMO_CONTACT_ANA_ID, tenantId: DEFAULT_TENANT_ID,
     name: 'Ana Martínez',  email: 'ana@designstudio.com',     phone: '+57 320 345 6789',
     whatsappPhone: null, telegramId: null, webIdentifier: null,
     company: 'Design Studio', notes: '', tags: null, customFields: null,
