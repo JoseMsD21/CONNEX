@@ -1,7 +1,16 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-04 — **Fase 4 CRM Avanzado CERRADA** — F4-1 (asignación automática T22), F4-2 (CRM 360° T23), F4-3 (PQR colombiano), F4-4 (tags/segmentación) completados. 7 tablas nuevas en initDb.js (`tags`, `conversation_tags`, `pqr_tickets`, `contact_channels`, `contact_custom_field_definitions`, `agent_capacity`, `tenant_assignment_config`). 53 tests nuevos. 159/159 tests. 5 bugs corregidos.
-> Fase actual: **Fase 4 — CRM Avanzado CERRADA** · Fase 3 en curso (tablas DB listas — servicios y endpoints de IA pendientes) · Fases 1 y 2 CERRADAS
+> Última actualización: 2026-06-04 (tercera pasada) — **MEDIO-1 y MEDIO-2 RESUELTOS** — `runPipeline` recibe `tenantId` explícito en ambos controllers y en el worker BullMQ; endpoint `PATCH /api/users/me` creado con fallback in-memory; Settings → General conectado al backend real. 164/164 tests. Sin bugs activos.
+> Fase actual: **Fase 5 — Empresarial/Multi-tenant (pendiente)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## Bugs Resueltos — Sesión 2026-06-04 (segunda pasada)
+
+| ID | Severidad | Archivo | Descripción | Fix |
+|----|-----------|---------|-------------|-----|
+| ~~MEDIO-3~~ | ~~MEDIO~~ | `backend/src/services/contactsService.js` | IDs demo `'ct-1'`, `'ct-2'`, `'ct-3'` en el array `inMemoryContacts` no eran UUID v4 — violaban la regla del proyecto. | Reemplazados por constantes estables `DEMO_CONTACT_MARIA_ID`, `DEMO_CONTACT_JUAN_ID`, `DEMO_CONTACT_ANA_ID` con valores UUID v4 hardcodeados. Estabilidad entre reinicios garantizada. Sin referencias cruzadas a los IDs viejos. 159/159 tests. |
+| ~~MEDIO-4~~ | ~~MEDIO~~ | `backend/package.json` | `"name": "converso"` y `"description": "Backend for Converso application"` — nombre anterior del proyecto. | Corregido a `"name": "connex"` y `"description": "Backend for CONNEX application"`. `package.json` raíz y `frontend/package.json` ya tenían el nombre correcto. |
 
 ---
 
@@ -220,7 +229,7 @@
 
 ### Pendiente UX/Comercial
 
-- [ ] **Settings → Guardar Cambios** — conectar al backend o guardar en `localStorage`
+- [x] **Settings → Guardar Cambios** — `PATCH /api/users/me` con `userService.js` (dual DB/memory), `userController.js`, `usersRoutes.js`; frontend con `userProfileService.js`; fallback a localStorage si backend falla. RESUELTO como parte de MEDIO-2.
 - [x] **OnboardingWizard (T15)** — COMPLETADO 2026-06-02 — modal 4 pasos: empresa → invitar agentes → configurar canal → listo con botón "Ir al Inbox". Condición: `localStorage.getItem('connex_onboarding_completed')`. Integrado en `App.jsx`.
   - **DEUDA/BAJA — Paso 2 (invitación de agentes) es UI-only:** los emails capturados en el paso "Invita a tu equipo" no se envían a ningún endpoint (`// UI only — endpoint coming soon` en `OnboardingWizard.jsx:48`). Implementar en Fase 4/5 cuando exista el sistema de roles/miembros completo (`tenant_invitations` tabla ya diseñada, ver MT-06 y `ARCHITECTURE_MULTITENANT.md`).
 - [ ] **Mobile responsive** — Sidebar colapsa a hamburger, Inbox list apilable
@@ -469,41 +478,34 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 ## Arquitectura Multi-Tenant — Implementación (Fase 5)
 
-> Diseño completo aprobado: `docs/ARCHITECTURE_MULTITENANT.md` — leer antes de codificar cualquier tarea MT.
-> El sistema ya tiene las tablas (`tenants`, `tenant_members`) y columnas `tenantId` en todas las tablas de datos. Lo que falta es **activar** el flujo end-to-end.
-
-| # | Tarea | Agente | Prerequisito | Criterio de éxito |
-|---|-------|--------|-------------|-------------------|
-| MT-01 | Migraciones DB (índices + `tenant_invitations`) + crear `middleware/resolveTenant.js` | `db--admin--connex` + `backend--dev--connex` | Ninguno | `npm run db:init` sin errores. Middleware importable. `npm test` 40/40. |
-| MT-02 | `authController`: incluir `tenantId`+`tenantRole` en JWT + endpoint `POST /api/auth/switch-tenant` | `backend--dev--connex` | MT-01 | `curl POST /api/auth/login` devuelve token con `tenantId`. Switch-tenant devuelve token nuevo. |
-| MT-03 | Services (`chatService`, `contactsService`, `reportsService`, `channelBase`) — reemplazar `'default'` hardcodeado por parámetro `tenantId` real | `backend--dev--connex` | MT-02 | Queries SQL tienen `WHERE tenantId = @tenantId`. Fallback filtra por tenantId. `npm test` 40/40. |
-| MT-04 | Controllers y Routes — extraer `request.tenantId`, agregar `[auth, resolveTenant]` a todas las rutas privadas. Webhooks públicos resuelven tenant por `phoneNumberId`/`secretToken` | `backend--dev--connex` | MT-03 | Sin JWT con tenantId → 400. Con JWT de tenant válido → solo datos de ese tenant. |
-| MT-05 | Socket.IO rooms con `tenant:{tenantId}:conversation:{id}`. Decorar socket con `tenantId` del JWT. Frontend: enviar token en handshake + `joinConversation` con tenantId | `backend--dev--connex` + `frontend--dev--connex` | MT-04 | Cliente de tenant A no recibe eventos de tenant B. |
-| MT-06 | Endpoints CRUD de gestión de members del tenant (`tenant_members`) | `backend--dev--connex` | MT-05 | `POST /api/tenants/:id/members` invita, `DELETE` remueve, `GET` lista. |
-| MT-07 | Componente `TenantSwitcher` en el Header (solo visible con múltiples membresías) | `ux-ui--designer--connex` + `frontend--dev--connex` | MT-05 | Usuario con 2 tenants ve selector y puede cambiar sin logout. |
-| MT-08 | Tests de integración multi-tenant (`backend/test/multitenant.test.js`) | `qa--tester--connex` | MT-06 | Test A no puede leer datos de tenant B. Switch-tenant emite nuevo JWT. Webhook resuelve tenant correcto. |
-| MT-09 | Code review completo de la implementación MT antes de marcar como completa | `code--reviewer--connex` | MT-08 | Sin vulnerabilidades de cross-tenant data leakage. |
-| MT-10 | Actualizar `API_REFERENCE.md`, `DATABASE.md`, `AGENTS_QUICK_REF.md` con estado multi-tenant completo | `tech--writer--connex` | MT-09 | Los 3 docs reflejan endpoints y schema actuales. |
-
-**Restricciones no negociables (ver `docs/ARCHITECTURE_MULTITENANT.md` sección 15):**
-- Un request autenticado NUNCA puede acceder a datos de un tenant al que el usuario no pertenece
-- Toda tabla nueva de Fase 3 en adelante requiere `tenantId NOT NULL`
-- El superadmin de plataforma NO puede leer conversaciones ni contactos de ningún tenant
-- El fallback in-memory siempre filtra por `tenantId`
+> Plan completo y detallado con hallazgos de auditoría en la sección **"Fase 5 — Plan Maestro Estructurado"** más abajo en este archivo.
+> Diseño técnico: `docs/ARCHITECTURE_MULTITENANT.md` — leer antes de codificar cualquier tarea MT.
+> Tablas base YA EXISTEN: `tenants`, `tenant_members`, `tenant_invitations`, `roles`, `api_tokens`, columnas `tenantId` en todas las tablas de datos.
+> Primer archivo a crear: `backend/src/middleware/resolveTenant.js` (tarea MT-01).
 
 ---
 
-## Fase 3 — IA y Automatización
+## Fase 3 — IA y Automatización — CERRADA 2026-06-04
 
-- [ ] **Integración Claude API / OpenAI** — respuestas automáticas configurables por canal
-- [ ] **Sistema RAG** — base de conocimiento por empresa (tabla `knowledge_base`)
-  - Upload de documentos
-  - Embeddings almacenados
-  - Búsqueda semántica antes de responder
-- [ ] **Workflows visuales** — flujos de automatización tipo "si mensaje contiene X, hacer Y"
-- [ ] **Detección de intención** — clasificar mensajes entrantes automáticamente
-- [ ] **Análisis de sentimiento** — detectar clientes insatisfechos para escalar a agente humano
-- [ ] **Tabla `workflows`** en DB
+- [x] **Integración Claude API** — `aiService.js` con prompt caching, modo demo sin API key, logInteraction para usage tracking
+- [x] **Sistema RAG** — `knowledgeBaseService.js`: CRUD artículos + `searchRelevant()` para construir contexto KB antes de llamar a Claude. Búsqueda LIKE en SQL, case-insensitive en memoria.
+- [x] **Workflows visuales** — `workflowsService.js`: CRUD + `evaluateWorkflows()` + cache TTL 60s. TriggerTypes: keyword/channel/all. ActionTypes: auto_reply/assign/tag. Max 20 activos por tenant.
+- [x] **Análisis de sentimiento** — `sentimentAnalyzer.js`: classify via Claude API → positive/neutral/negative/urgent. Retorna neutral con confidence=0 si no hay API key.
+- [x] **Pipeline IA** — `aiPipeline.js`: workflows → KB context → sentimiento → Claude reply → persist → Socket.IO emit → logInteraction
+- [x] **Tablas DB** — `ai_configs`, `ai_interactions`, `workflows`, `knowledge_base` en `initDb.js`
+- [x] **Frontend** — KnowledgeBase.jsx (CRUD + búsqueda debounced), Workflows.jsx (CRUD + toggle), useAiConfig.js, 3 services frontend
+- [x] **Settings tab Brain** — panel config IA: habilitar/deshabilitar, system prompt, keywords escalación, límite tokens
+- [x] **Inbox** — badge IA en mensajes enviados por IA, banner `conversationEscalated`
+- [x] **Tests** — ai.test.js (7 tests), workflows.test.js (12 tests), knowledge_base.test.js. 159/159 total.
+- [x] **Evento Socket.IO** — `conversationEscalated` emitido por `aiPipeline.js` cuando sentimiento urgente o keyword detectado
+
+### Deuda Técnica Fase 3 (conocida — documentada)
+
+| ID | Descripción | Impacto | Plan |
+|----|-------------|---------|------|
+| DT-F3-01 | Búsqueda KB es LIKE (keyword), no semántica (embeddings) | Precisión limitada en RAG | Implementar embeddings en Fase 5 con pgvector o similar |
+| DT-F3-02 | `ai_configs.provider` es inmutable — solo 'claude' soportado | Sin multi-proveedor | Agregar OpenAI como opción en Fase 5 si se requiere |
+| DT-F3-03 | Workflows de tipo `assign` y `tag` no ejecutan la acción — solo registran en `executedActions` | Las acciones assign/tag son no-ops actualmente | Implementar handlers en Fase 4/5 cuando existan los endpoints correspondientes |
 
 ---
 
@@ -517,14 +519,790 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 ---
 
-## Fase 5 — Empresarial
+## Bugs Resueltos — Sesión 2026-06-04 (tercera pasada)
 
-- [ ] **Multi-tenant** — diseño APROBADO en `docs/ARCHITECTURE_MULTITENANT.md`. Implementación en tareas MT-01 a MT-10 (ver sección Arquitectura Multi-Tenant arriba). Las tablas `tenants`, `tenant_members` y columnas `tenantId` ya existen.
-- [ ] **Roles y permisos granulares** — 4 roles definidos (`owner`, `admin`, `agent`, `viewer`) en el campo `role` de `tenant_members`. Permisos granulares via campo `permissions` JSON (Fase 5).
-- [ ] **Analytics avanzado** — tiempo de respuesta, SLA, volumen por canal
-- [ ] **API pública** — documentada con Swagger/OpenAPI, protegida por API key
-- [ ] **Facturación y planes** — Stripe o similar
-- [ ] **Mobile app** — React Native o PWA
+| ID | Severidad | Componente | Descripción | Fix |
+|----|-----------|-----------|-------------|-----|
+| ~~MEDIO-1~~ | ~~MEDIO~~ | `whatsappController.js`, `telegramController.js`, `messageQueue.js` | `runPipeline` se invocaba sin `tenantId` explícito — el pipeline usaba el default `'default'` hardcodeado en lugar del tenant real de la conversación. Preparación para aislamiento Fase 5. | `jobFn` en ambos controllers extrae `result.conversation.tenantId \|\| 'default'` y lo pasa a `runPipeline`. `dispatchJobData` en `messageQueue.js` llama `runAiPipelineForResult(result)` con el mismo patrón en el path BullMQ. |
+| ~~MEDIO-2~~ | ~~MEDIO~~ | `Settings.jsx`, sin endpoint de usuario | Settings → General guardaba solo en `localStorage` sin persistir en el servidor. | **Backend:** `userService.js` (patrón dual DB/memory), `userController.js`, `usersRoutes.js`, registrada en `index.js` como `PATCH /api/users/me` con `auth` middleware. **Frontend:** `userProfileService.js`, `handleGeneralSave` en `Settings.jsx` llama al endpoint real; si falla, persiste en `localStorage` como fallback con mensaje de error al usuario. 5 tests en `users.test.js`. |
+
+---
+
+## Auditoría Mesa de Trabajo — 2026-06-04
+
+> Auditoría multi-agente ejecutada. Hallazgos consolidados a continuación. Plan Maestro Fase 5 en la sección siguiente.
+
+### Resumen de hallazgos por dominio
+
+#### Backend (backend--dev--connex)
+
+**Estado general: BUENO.** El patrón routes → controllers → services → db se cumple consistentemente en todas las fases. El fallback in-memory existe y es funcional en todos los services.
+
+**Hallazgos críticos:**
+
+1. `backend/src/middleware/resolveTenant.js` NO EXISTE. Es el archivo más importante de MT-01 y todavía no se ha creado. Confirmado con búsqueda glob — cero resultados.
+
+2. `signAccessToken()` en `authController.js` (línea 63–68) NO incluye `tenantId` ni `tenantRole` en el payload JWT. Esto bloquea MT-02 directamente. El payload actual es `{ sub, email, role }`.
+
+3. `buildPublicUser()` en `authController.js` (línea 77–82) NO incluye `tenantId` ni `tenantRole`. El frontend no puede leer el tenant activo desde el objeto usuario.
+
+4. `socket.tenantId` NO se inyecta en `index.js`. El handler `authenticateSocketConnection` solo inyecta `userId`, `userEmail`, `userRole`. `socket.tenantId` es `undefined` en todos los handlers de Socket.IO — bloquea MT-05.
+
+5. Patrón `resolveTenantId` duplicado en 7 controllers distintos (`aiController.js`, `knowledgeBaseController.js`, `workflowsController.js`, `tagsController.js`, `crmContactsController.js`, `pqrController.js`, `assignmentController.js`). Todos hacen `request.user?.tenantId || DEFAULT_TENANT_ID`. Deuda DRY para MT-04 cuando se implemente `resolveTenant` como middleware.
+
+6. `chatService.js`, `contactsService.js`, `reportsService.js`, `channelBase.js` todavía usan `tenantId: 'default'` hardcodeado internamente — confirmado por búsqueda. Estos son los targets exactos de MT-03.
+
+7. `whatsappService.js` y `telegramService.js` usan `DEFAULT_CHANNEL_ID = 'default'` y operan como singleton. Para multi-tenant deben admitir múltiples registros por tenant. MT-03 y MT-04 los deben refactorizar.
+
+**Sin problemas activos:** todos los services tienen fallback in-memory, todos los IDs usan `uuidv4()`, no hay `console.log` de debug en código de aplicación (seed.js y testConnection.js son excepciones correctas).
+
+#### Base de datos (db--admin--connex)
+
+**Estado general: EXCELENTE.** `initDb.js` crea las 30+ tablas y migraciones de Fases 1–4 de forma idempotente y en orden correcto. Todas las tablas requeridas existen.
+
+**Hallazgos:**
+
+1. Índices de la arquitectura multi-tenant del documento `ARCHITECTURE_MULTITENANT.md` sección 3.2 NO están en `initDb.js`. Faltan: `IX_WhatsappChannels_Tenant`, `IX_TelegramChannels_Tenant`, `IX_Contacts_Tenant`, `IX_TenantMembers_User`. Tarea MT-01 los debe agregar.
+
+2. Columnas de límites del tenant (`maxMessagesPerMonth`, `maxKnowledgeBaseItems`, `currentMonthMessages`, `billingCycleResetAt`) descritas en `ARCHITECTURE_MULTITENANT.md` sección 3.2 NO están en `initDb.js`. Son necesarias para Fase 5 billing.
+
+3. `api_tokens` tabla YA EXISTE en `initDb.js` con el nombre correcto — nota en `PENDING.md` que decía "pendiente (renombrado a api_tokens — ya creado)" es correcta y el item puede marcarse como completo.
+
+4. `tenant_invitations` YA EXISTE en `initDb.js` creada en la función `createTenantInvitationsTable`. Lista para usar en MT-06.
+
+5. `roles` tabla YA EXISTE creada en `createRolesTable`. Lista para Bloque 2 de Roles.
+
+6. No hay migrations versionadas — deuda documentada. Para Fase 5 se recomienda evaluar `migrationRunner.js` (ya existe en `backend/src/db/`) para llevar un registro de migraciones aplicadas.
+
+#### Seguridad (seguridad--connex)
+
+**Estado general: BUENO para MVP, necesita preparación para multi-tenant.**
+
+**Hallazgos:**
+
+1. `joinConversation` en `index.js` NO verifica `tenantId` — un usuario autenticado de Tenant A puede unirse a rooms de Tenant B si conoce el `conversationId`. Esto es aceptable ahora porque todos los datos son del mismo tenant `'default'`, pero es un bloqueante de seguridad para MT-05.
+
+2. `refreshTokenStore` en memoria es una deuda conocida documentada (SEC-17-refresh). Para Fase 5 con múltiples instancias de servidor, debe migrarse a Redis o tabla DB. Sin esto no escala horizontalmente.
+
+3. `api_tokens` tabla tiene `tokenHash` con bcrypt — correcto. Falta el middleware de autenticación por API token para Bloque 3. El middleware debe verificar el hash, actualizar `lastUsedAt` y extraer el `tenantId` del token.
+
+4. `MULTI_TENANT_STRICT` variable de entorno no está en `.env.example`. Debe agregarse en MT-01.
+
+5. `SameSite=Lax` en cookies de desarrollo es correcto para cross-port. `SameSite=Strict` en producción es correcto. Sin cambios necesarios.
+
+6. Superadmin protection (sección 2.5 de ARCHITECTURE_MULTITENANT.md): no hay middleware que bloquee a `role='admin'` de la tabla `users` para acceder a datos de tenants. Esto debe implementarse en MT-04 dentro del middleware `resolveTenant` o como un check adicional en el controller de datos.
+
+#### Frontend (frontend--dev--connex)
+
+**Estado general: COMPLETO para Fases 1–4. Sin componentes de Fase 5.**
+
+**Hallazgos:**
+
+1. Cero componentes de Fase 5 existen: no hay `TenantSwitcher`, no hay panel de gestión de miembros, no hay panel de API tokens, no hay dashboard de analytics avanzado, no hay panel de roles/permisos.
+
+2. `authService.js` NO tiene función `switchTenant()`. El frontend no puede cambiar de tenant sin logout. Bloquea MT-07.
+
+3. `socketService.js` ya usa `withCredentials: true` — confirmado en el archivo. Correcto para MT-05.
+
+4. `App.jsx` no lee `tenantId` del objeto usuario. El estado `activeTenant` no existe. Necesario para MT-05 y MT-07.
+
+5. No hay `channelsService.js` para el nuevo endpoint `GET /api/tenants/:id/members` ni para el endpoint `POST /api/auth/switch-tenant`. Necesarios para MT-06/MT-07.
+
+6. `Settings.jsx` no tiene sección de gestión de miembros del workspace ni de API tokens. Ambas son pantallas de Fase 5.
+
+7. `Dashboard.jsx` no tiene acceso a pantallas de analytics avanzado ni a un panel de roles.
+
+8. Componentes de Fase 4 (tags en Inbox, estado de agente, PQR panel) no existen en el frontend — la API backend de Fase 4 está completa pero sin UI conectada. Esta es deuda de UX que puede abordarse en paralelo con Fase 5.
+
+#### QA / Tests (qa--tester--connex)
+
+**Estado general: 159/159 tests pasan. Cobertura buena para Fases 1–4. Gaps identificados.**
+
+**Hallazgos:**
+
+1. No existe `backend/test/multitenant.test.js`. Es la tarea MT-08 y es requisito para activar `MULTI_TENANT_STRICT=true`.
+
+2. No existe `backend/test/integration.test.js` como suite de integración end-to-end (existe el archivo pero puede estar vacío o con pocos casos — verificar).
+
+3. Cobertura de Fase 4 frontend: cero tests de frontend para los 53 endpoints nuevos de Fase 4 (tags, PQR, CRM 360°, asignación automática). El backend tiene tests pero la integración frontend-backend no está cubierta.
+
+4. Los tests de `phase4_assignment.test.js`, `phase4_crm.test.js`, `phase4_pqr.test.js`, `phase4_tags.test.js` son tests de service layer — correcto. Para MT-08 se necesitan tests que simulen dos tenants distintos.
+
+5. No hay tests para `tenantMembersService.js` — el service que gestiona membresías es crítico para multi-tenant y no tiene cobertura.
+
+#### Data Engineering / Colas (data--engineer--connex)
+
+**Estado general: ADECUADO para carga actual.**
+
+**Hallazgos:**
+
+1. La cola in-process (`webhookQueue.js`) sigue siendo adecuada. 159 tests pasan sin Redis. El umbral de evaluación BullMQ (500 msg/min sostenido) no se ha alcanzado.
+
+2. `aiPipeline.js` procesa síncronamente dentro del job de la cola — si Claude API tarda >10s aumenta la latencia de todos los mensajes en cola. En Fase 5 con alto volumen, el pipeline IA debería tener su propia cola separada con timeout configurable.
+
+3. `sentimentAnalyzer.js` hace una llamada extra a Claude por cada mensaje cuando `escalationEnabled=true`. Con muchos tenants activos esto puede aumentar costos. Considerar batching o cache de sentimiento por mensaje.
+
+4. El campo `embedding` en `knowledge_base` existe como `NVARCHAR(MAX)` para JSON de floats — correcto para implementar embeddings en Fase 5 sin migración adicional.
+
+#### UX/UI (ux-ui--designer--connex)
+
+**Estado general: UI de Fases 1–4 completa y consistente. Fase 5 sin pantallas.**
+
+**Hallazgos — pantallas faltantes para Fase 5:**
+
+1. `TenantSwitcher` — componente en `Header.jsx` para cambiar de tenant. Dropdown visible solo si el usuario tiene múltiples membresías. Muestra nombre del tenant activo y lista de otros tenants.
+
+2. Panel de gestión de miembros — dentro de `Settings.jsx` o como pantalla nueva. Lista de miembros activos, botón invitar (genera token de invitación), botón remover, badge de rol. Tablas `tenant_members` y `tenant_invitations` ya existen.
+
+3. Panel de API tokens — dentro de `Settings.jsx`. Crear token (muestra el raw token UNA sola vez), listar tokens activos (sin mostrar el hash), revocar. Tabla `api_tokens` ya existe.
+
+4. Dashboard de analytics avanzado — extensión de `Reports.jsx` o pantalla nueva. Tiempo de respuesta promedio por agente, SLA cumplimiento, volumen por canal por período, comparativa de períodos.
+
+5. Panel de roles y permisos — dentro de `Settings.jsx`. Visualizar los 4 roles (owner/admin/agent/viewer) con sus capacidades. En Fase 5 avanzado: editor de permisos granulares por rol custom.
+
+6. Pantallas de Fase 4 sin UI: tags en Inbox (chips de color), estado del agente en Header (badge online/away/offline), PQR panel (lista + detalle de tickets), selector de modo de asignación en Settings.
+
+#### Code Review (code--reviewer--connex)
+
+**Estado general: Código de Fase 4 sigue los patrones. Deuda DRY identificada.**
+
+**Hallazgos:**
+
+1. El helper `resolveTenantId` está duplicado en 7 controllers. Debe extraerse a `backend/src/utils/tenantHelper.js` (o similar) en MT-04 cuando se implemente el middleware. Mientras tanto es deuda baja.
+
+2. Funciones en `assignmentService.js` y `crmContactsService.js` superan 30 líneas en varios casos — verificar antes de MT-03 cuando se modifiquen esos archivos.
+
+3. `DEFAULT_TENANT_ID = 'default'` duplicado en 6 service files. En MT-03 se elimina al parametrizar `tenantId`.
+
+4. `seed.js` tiene `console.log` — correcto para un script de seed (no es código de aplicación).
+
+#### DevOps (devops--connex)
+
+**Estado general: Sin CI/CD. Docker no configurado. Setup local documentado.**
+
+**Hallazgos:**
+
+1. No hay `.github/workflows/` en el proyecto. CI/CD es deuda documentada (I-02).
+
+2. No hay `Dockerfile` ni `docker-compose.yml`. Para Fase 5 SaaS se necesita dockerizar el backend al menos.
+
+3. `.env.example` no tiene `MULTI_TENANT_STRICT` — debe agregarse en MT-01.
+
+4. No hay scripts de deploy ni de rollback. Para Fase 5 con múltiples tenants, un rollback defectuoso puede afectar a todos.
+
+5. `migrationRunner.js` existe en `backend/src/db/` — el mecanismo está disponible. Solo falta el proceso de CI/CD que lo ejecute automáticamente en deploy.
+
+#### Tech Writer (tech--writer--connex)
+
+**Estado general: Documentación actualizada hasta Fase 4. Gaps para Fase 5.**
+
+**Hallazgos:**
+
+1. `ARCHITECTURE.md` dice `Status: Fase 2 CERRADA — Fase 3 pendiente` en la cabecera (versión 2.4, línea 7). Está desactualizado — Fases 3 y 4 están cerradas.
+
+2. `API_REFERENCE.md` — no incluye los endpoints de Fase 4 (tags, PQR, CRM 360°, asignación). Necesita actualización con ~25 endpoints nuevos.
+
+3. `DATABASE.md` — no incluye tablas de Fase 4 creadas: `agent_capacity`, `tenant_assignment_config`, `contact_channels`, `contact_custom_field_definitions`, `tags`, `conversation_tags`, `pqr_tickets`.
+
+4. `AGENTS_QUICK_REF.md` está correctamente actualizado a Fase 4. Solo necesita actualización menor cuando Fase 5 esté completa (MT-10).
+
+5. `SECURITY.md` versión 1.5 no incluye la sección de seguridad multi-tenant para Fase 5 (cross-tenant isolation, API token auth middleware). Debe actualizarse antes o durante MT-04.
+
+6. `PENDING.md` (este archivo) — la sección de Fase 5 ahora está completamente planificada en el Plan Maestro a continuación.
+
+---
+
+## Fase 5 — Plan Maestro Estructurado
+
+> LEER ANTES DE CODIFICAR: `docs/ARCHITECTURE_MULTITENANT.md` (diseño aprobado v2.0).
+> Tablas base YA EXISTEN: `tenants`, `tenant_members`, `tenant_invitations`, `roles`, `api_tokens`, columnas `tenantId` en todas las tablas de datos.
+> Estado inicial: 159/159 tests. Sin bugs activos. `resolveTenant.js` NO existe todavía.
+
+### Restricciones no negociables
+
+- Un request autenticado NUNCA puede acceder a datos de un tenant al que el usuario no pertenece
+- Toda tabla nueva de Fase 5 requiere `tenantId NOT NULL`
+- El superadmin de plataforma (role='admin' en tabla users) NO puede leer conversaciones, mensajes ni contactos de ningún tenant
+- El fallback in-memory siempre filtra por `tenantId`
+- Todo cambio en services que parametrice `tenantId` debe actualizar también el bloque fallback
+- Cada tarea MT termina con `npm test` pasando todos los tests existentes
+
+---
+
+### Bloque 1 — Multi-tenant core (MT-01..MT-10) — SECUENCIAL
+
+> Este bloque es la columna vertebral de Fase 5. Las tareas deben ejecutarse en orden estricto.
+> Prerequisito de lectura para TODAS las tareas de este bloque: `docs/ARCHITECTURE_MULTITENANT.md`.
+
+---
+
+#### MT-01 — Migraciones DB + middleware resolveTenant
+
+**Agente:** `db--admin--connex` (migraciones) + `backend--dev--connex` (middleware)
+**Prerequisito:** Ninguno. Primera tarea ejecutable.
+**Sesión independiente:** SI.
+
+**Archivos a crear:**
+- `backend/src/middleware/resolveTenant.js` (archivo nuevo)
+
+**Archivos a modificar:**
+- `backend/src/db/initDb.js` — agregar función `migrateTenantPhase5Indexes()` con los 4 índices faltantes y función `migrateTenantLimits()` con las 4 columnas nuevas en `tenants`. Llamar ambas en `initDb()`.
+- `backend/.env.example` — agregar línea `MULTI_TENANT_STRICT=false`
+
+**Contenido de `resolveTenant.js`:** seguir el pseudocódigo exacto de `docs/ARCHITECTURE_MULTITENANT.md` sección 5.2. Flag `MULTI_TENANT_STRICT` desde env (default false). En modo no-estricto: acepta `tenantId='default'` sin consultar DB. En modo estricto: verifica en `tenant_members`.
+
+**Migraciones a agregar en `initDb.js`:**
+```
+migrateTenantPhase5Indexes():
+  IF NOT EXISTS IX_WhatsappChannels_Tenant → CREATE INDEX ON whatsapp_channels(tenantId)
+  IF NOT EXISTS IX_TelegramChannels_Tenant → CREATE INDEX ON telegram_channels(tenantId)
+  IF NOT EXISTS IX_Contacts_Tenant         → CREATE INDEX ON contacts(tenantId, status, createdAt)
+  IF NOT EXISTS IX_TenantMembers_User      → CREATE INDEX ON tenant_members(userId, isActive)
+
+migrateTenantLimits():
+  IF NOT EXISTS maxMessagesPerMonth        → ALTER TABLE tenants ADD maxMessagesPerMonth INT DEFAULT 10000
+  IF NOT EXISTS maxKnowledgeBaseItems      → ALTER TABLE tenants ADD maxKnowledgeBaseItems INT DEFAULT 100
+  IF NOT EXISTS currentMonthMessages       → ALTER TABLE tenants ADD currentMonthMessages INT DEFAULT 0
+  IF NOT EXISTS billingCycleResetAt        → ALTER TABLE tenants ADD billingCycleResetAt DATETIME2 NULL
+```
+
+**Criterio de éxito:**
+- `npm run db:init` termina sin errores
+- `require('./middleware/resolveTenant')` importa sin error en Node REPL
+- `MULTI_TENANT_STRICT=false` en `.env.example`
+- `npm test` pasa todos los tests existentes (159+)
+
+**Verificación curl:**
+```
+node -e "const r = require('./backend/src/middleware/resolveTenant'); console.log(typeof r)"
+# debe imprimir: function
+```
+
+---
+
+#### MT-02 — authController: tenantId en JWT + endpoint switch-tenant
+
+**Agente:** `backend--dev--connex`
+**Prerequisito:** MT-01 completado.
+**Sesión independiente:** SI (no modifica rutas, solo controller y service).
+
+**Archivos a modificar:**
+- `backend/src/controllers/authController.js`
+- `backend/src/routes/authRoutes.js`
+- `backend/src/db/seed.js`
+
+**Cambios en `authController.js`:**
+1. `signAccessToken(user, membership)` — agregar `tenantId` y `tenantRole` al payload JWT. Ver sección 3.1 de ARCHITECTURE_MULTITENANT.md para el payload exacto.
+2. `buildPublicUser(user, membership)` — agregar `tenantId` y `tenantRole` al objeto retornado.
+3. `login()` — consultar `tenant_members` para el usuario. Si no tiene membresías → 403. Si tiene una → usarla. Si tiene varias → usar la primera (frontend pedirá switch-tenant después). Agregar arrays `inMemoryTenants` e `inMemoryMemberships` para fallback.
+4. `register()` — crear tenant + membresía `owner` de forma atómica tras registrar el usuario. Ver Brecha 2 de ARCHITECTURE_MULTITENANT.md para generación de slug y manejo de colisiones.
+5. `refresh()` — incluir `tenantId`, `tenantRole` en el nuevo access token. Ver Riesgo 2 de ARCHITECTURE_MULTITENANT.md.
+6. `switchTenant()` — función nueva. Verificar membresía del nuevo tenantId. Llamar `setAuthCookies()`. Body: `{ tenantId, tenantRole }`.
+7. `issueSessionForUser()` — recibir `membership` como parámetro adicional.
+
+**Cambios en `authRoutes.js`:**
+- Registrar `POST /switch-tenant` con `preHandler: auth` llamando `authController.switchTenant`.
+
+**Cambios en `seed.js`:**
+- Agregar función `seedTenantMemberships(pool, userIds)` que inserta membresías en `tenant_members` para los 7 usuarios del seed en el tenant `'default'`. Mapeo: `admin → owner`, `subadmin → admin`, `tester → agent`, `user → agent`. Idempotente.
+
+**Criterio de éxito:**
+- `curl -c cookies.txt -X POST localhost:4000/api/auth/login -d '{"email":"admin@connex.app","password":"..."}' -H "Content-Type: application/json"` — response body incluye `user.tenantId`
+- `curl -b cookies.txt -X POST localhost:4000/api/auth/switch-tenant -d '{"tenantId":"default"}'` — response incluye `{ tenantId, tenantRole }`
+- `npm test` pasa todos los tests existentes
+
+---
+
+#### MT-03 — Services: tenantId como parámetro real
+
+**Agente:** `backend--dev--connex`
+**Prerequisito:** MT-02 completado.
+**Sesión independiente:** SI (solo modifica services, los controllers siguen pasando `'default'` temporalmente).
+
+**Archivos a modificar:**
+- `backend/src/services/chatService.js` — todas las funciones reciben `tenantId` como primer parámetro. Queries SQL: `WHERE tenantId = @tenantId`. Fallback: `.filter(c => c.tenantId === tenantId)`.
+- `backend/src/services/contactsService.js` — mismo patrón.
+- `backend/src/services/reportsService.js` — `getStats(tenantId, range)`.
+- `backend/src/utils/channelBase.js` — `findOrCreateConversationByParticipant(participantId, displayName, channel, tenantId)`. Ver sección 7.3 de ARCHITECTURE_MULTITENANT.md.
+- `backend/src/controllers/chatController.js` — pasar `request.user?.tenantId || 'default'` a todos los service calls (temporal hasta MT-04).
+- `backend/src/controllers/contactsController.js` — mismo patrón temporal.
+- `backend/src/controllers/reportsController.js` — mismo patrón temporal.
+
+**Invariante:** El fallback in-memory NUNCA puede devolver datos de todos los tenants. Cada función de fallback debe filtrar por `tenantId`.
+
+**Criterio de éxito:**
+- Todas las queries SQL en `chatService.js` y `contactsService.js` tienen `WHERE tenantId = @tenantId`
+- Todos los arrays de fallback tienen `.filter(item => item.tenantId === tenantId)`
+- `DEFAULT_TENANT_ID = 'default'` puede eliminarse de estos archivos (se reemplaza por el parámetro)
+- `npm test` pasa todos los tests existentes
+
+---
+
+#### MT-04 — Controllers, Routes y webhooks: activar resolveTenant
+
+**Agente:** `backend--dev--connex`
+**Prerequisito:** MT-03 completado.
+**Sesión independiente:** SI. IMPORTANTE: primer commit de esta tarea debe ser actualizar `buildApp.js`.
+
+**Orden de commits dentro de esta tarea (crítico):**
+1. Primero: actualizar `backend/test/helpers/buildApp.js` — incluir `tenantId: 'default'` y `tenantRole: 'owner'` en el JWT que genera para tests. Sin esto, al agregar `resolveTenant` a las rutas todos los tests fallan con 400.
+2. Segundo: aplicar `[auth, resolveTenant]` a las rutas.
+
+**Archivos a modificar:**
+- `backend/test/helpers/buildApp.js` — agregar `tenantId: 'default'` al payload JWT de test (PRIMER CAMBIO)
+- `backend/src/routes/chatRoutes.js` — cambiar `preHandler: auth` a `preHandler: [auth, resolveTenant]`
+- `backend/src/routes/contactsRoutes.js` — mismo cambio
+- `backend/src/routes/reportsRoutes.js` — mismo cambio
+- `backend/src/routes/notificationsRoutes.js` — mismo cambio
+- `backend/src/routes/channelsRoutes.js` — mismo cambio
+- `backend/src/routes/aiRoutes.js` — mismo cambio
+- `backend/src/routes/knowledgeBaseRoutes.js` — mismo cambio
+- `backend/src/routes/workflowsRoutes.js` — mismo cambio
+- `backend/src/routes/tagsRoutes.js` — mismo cambio
+- `backend/src/routes/assignmentRoutes.js` — mismo cambio
+- `backend/src/routes/crmContactsRoutes.js` — mismo cambio
+- `backend/src/routes/pqrRoutes.js` — mismo cambio
+- `backend/src/controllers/chatController.js` — cambiar `request.user?.tenantId || 'default'` a `request.tenantId` (del middleware)
+- `backend/src/controllers/contactsController.js` — mismo cambio
+- `backend/src/controllers/reportsController.js` — mismo cambio
+- `backend/src/controllers/whatsappController.js` — resolver tenantId desde `phoneNumberId` en webhook público. Agregar `whatsappService.getChannelByPhoneNumberId(phoneNumberId)` (función nueva en whatsappService).
+- `backend/src/controllers/telegramController.js` — resolver tenantId desde `secretToken` en webhook público. Agregar `telegramService.getChannelBySecretToken(secretToken)` (función nueva en telegramService).
+- Los 7 controllers con `resolveTenantId` helper duplicado pueden eliminarlo y usar `request.tenantId` directamente tras aplicar el middleware a sus rutas.
+
+**Criterio de éxito:**
+- `curl GET /api/chat/conversations` sin cookie JWT válida → 401
+- `curl GET /api/chat/conversations` con JWT sin `tenantId` → 400 "Tenant no seleccionado"
+- `curl GET /api/chat/conversations` con JWT válido incluyendo `tenantId: 'default'` → 200 solo con conversaciones de ese tenant
+- `npm test` pasa todos los tests existentes (incluyendo `buildApp.js` actualizado)
+
+---
+
+#### MT-05 — Socket.IO multi-tenant + Frontend base
+
+**Agente:** `backend--dev--connex` + `frontend--dev--connex`
+**Prerequisito:** MT-04 completado.
+**Sesión independiente:** SI (backend y frontend pueden ir en el mismo commit o en commits separados).
+
+**Archivos a modificar (backend):**
+- `backend/src/index.js`:
+  - `authenticateSocketConnection` — agregar extracción de `tenantId` del JWT decodificado: `socket.tenantId = decoded.tenantId`.
+  - Handler `joinConversation` — verificar `socket.tenantId === tenantId` solicitado. Room naming: `tenant:${tenantId}:conversation:${conversationId}`. Ver sección 8.2 de ARCHITECTURE_MULTITENANT.md.
+  - `handleSendMessage` — usar room con prefijo tenant.
+
+**Archivos a modificar (frontend):**
+- `frontend/src/services/authService.js` — agregar función `switchTenant(tenantId)`. Ver sección 11.1 y Amendment 1 Brecha 1a de ARCHITECTURE_MULTITENANT.md para el patrón exacto con cookies HttpOnly.
+- `frontend/src/services/socketService.js` — `joinConversation` debe incluir `tenantId` en el payload: `socket.emit('joinConversation', { conversationId, tenantId })`. Leer `tenantId` de `authService.getUser().tenantId`.
+- `frontend/src/App.jsx` — leer `tenantId` y `tenantRole` de `authService.getUser()` al montar. Manejar el caso en que `tenantId` sea null (usuario sin tenant → redirigir a pantalla de selección o mostrar error).
+
+**Criterio de éxito:**
+- Un socket conectado con JWT de Tenant A no puede hacer join a rooms de Tenant B (recibe `error` event)
+- Los mensajes de Tenant A no aparecen en Tenant B
+- `socket.tenantId` está definido en todos los event handlers
+- `authService.switchTenant('default')` devuelve `{ tenantId, tenantRole }` sin error
+- `npm test` pasa todos los tests existentes
+
+---
+
+#### MT-06 — CRUD de gestión de miembros del tenant
+
+**Agente:** `backend--dev--connex`
+**Prerequisito:** MT-05 completado.
+**Sesión independiente:** SI.
+
+**Archivos a crear:**
+- `backend/src/controllers/tenantMembersController.js`
+- `backend/src/routes/tenantMembersRoutes.js`
+
+**Archivos a modificar:**
+- `backend/src/services/tenantMembersService.js` — extender con funciones CRUD completas: `listMembers(tenantId)`, `inviteMember(tenantId, email, role, invitedBy)`, `removeMember(tenantId, memberId)`, `updateMemberRole(tenantId, memberId, role)`, `acceptInvitation(token, userId)`.
+- `backend/src/index.js` — registrar `tenantMembersRoutes` con prefix `/api/tenants`.
+
+**Endpoints a implementar:**
+```
+GET  /api/tenants/:id/members           JWT + resolveTenant — lista miembros activos
+POST /api/tenants/:id/members/invite    JWT + resolveTenant — crea tenant_invitations registro
+DELETE /api/tenants/:id/members/:membId JWT + resolveTenant — removedAt = now
+PUT  /api/tenants/:id/members/:membId  JWT + resolveTenant — actualizar rol
+POST /api/auth/accept-invitation        Público (bearer token de invitación) — acepta invitación
+```
+
+**Criterio de éxito:**
+- `POST /api/tenants/default/members/invite` con `{ email, role }` → 200 con `{ invitationId, expiresAt }`
+- `DELETE /api/tenants/default/members/:id` → 200. Segundo `GET /api/tenants/default/members` no incluye al miembro removido
+- `npm test` pasa todos los tests existentes
+
+---
+
+#### MT-07 — UI TenantSwitcher + UI Gestión de miembros
+
+**Agente:** `ux-ui--designer--connex` (diseño) + `frontend--dev--connex` (implementación)
+**Prerequisito:** MT-05 completado (frontend base). MT-06 completado (endpoints disponibles).
+**Sesión independiente:** SI. El diseñador define primero, el developer implementa.
+
+**Archivos a crear:**
+- `frontend/src/components/TenantSwitcher.jsx` — dropdown en Header mostrando tenant activo. Lista otros tenants. Al seleccionar llama `authService.switchTenant(tenantId)` y recarga el estado de la app (conversaciones, contactos).
+- `frontend/src/services/tenantMembersService.js` — service frontend para los endpoints de MT-06.
+
+**Archivos a modificar:**
+- `frontend/src/components/Header.jsx` — integrar `TenantSwitcher` (visible solo si usuario tiene 2+ membresías).
+- `frontend/src/components/Settings.jsx` — agregar tab o sección "Equipo" con lista de miembros, botón invitar, botón remover, badge de rol.
+
+**Criterio de éxito:**
+- Usuario con una sola membresía: `TenantSwitcher` no aparece en el Header
+- Usuario con dos membresías: `TenantSwitcher` muestra dropdown con los dos tenants
+- Al cambiar de tenant: URL no cambia, inbox se vacía y recarga con datos del nuevo tenant, badge de tenant activo en Header se actualiza
+- Panel de equipo en Settings lista miembros con nombre, email y rol
+
+---
+
+#### MT-08 — Tests de integración multi-tenant
+
+**Agente:** `qa--tester--connex`
+**Prerequisito:** MT-06 completado. `MULTI_TENANT_STRICT=true` activado solo en el entorno de test de esta suite.
+**Sesión independiente:** SI.
+
+**Archivos a crear:**
+- `backend/test/multitenant.test.js`
+- `backend/test/tenantMembers.test.js`
+
+**Casos de test obligatorios en `multitenant.test.js`:**
+1. Login como usuario con membresía en Tenant A → JWT contiene `tenantId` correcto
+2. Con JWT de Tenant A: `GET /api/chat/conversations` → solo devuelve conversaciones de Tenant A
+3. Con JWT de Tenant A: `GET /api/chat/conversations` con conversaciones de Tenant B en DB → NO las devuelve
+4. `POST /api/auth/switch-tenant` con tenantId al que el usuario NO pertenece → 403
+5. `POST /api/auth/switch-tenant` con tenantId válido → nuevo JWT con el tenantId correcto
+6. Webhook WhatsApp con payload de Tenant A → conversación creada con `tenantId = Tenant A`
+7. Webhook Telegram con `secretToken` de Tenant B → conversación creada con `tenantId = Tenant B`
+8. Socket.IO: join a room de Tenant A con JWT de Tenant B → recibe event `error`
+9. `GET /api/contacts` como Tenant A → no devuelve contactos de Tenant B aunque existan en DB
+
+**Activación:** en este test usar `MULTI_TENANT_STRICT=true` explícitamente (no en `.env` global hasta que MT-09 apruebe).
+
+**Criterio de éxito:**
+- `npm test` pasa todos los tests (159 anteriores + nuevos multi-tenant)
+- Cero leaks de datos cross-tenant detectados en los tests
+
+---
+
+#### MT-09 — Code review de implementación MT
+
+**Agente:** `code--reviewer--connex`
+**Prerequisito:** MT-08 completado con todos los tests pasando.
+**Sesión independiente:** SI.
+
+**Scope del review:**
+- `resolveTenant.js` — verificar que el flag `MULTI_TENANT_STRICT` funciona correctamente. Verificar que no hay bypass posible.
+- Todos los controllers modificados en MT-04 — verificar que usan `request.tenantId` del middleware, no `request.user.tenantId` directamente.
+- `chatService.js` y `contactsService.js` modificados en MT-03 — verificar que todas las queries tienen `WHERE tenantId = @tenantId` y que el fallback filtra correctamente.
+- `index.js` Socket.IO — verificar que el handler de `joinConversation` no permite bypass del check de tenant.
+- `authController.js` — verificar que `register()` crea tenant + membresía atómicamente y que no hay condición de carrera.
+
+**Criterio de éxito:**
+- Cero vulnerabilidades de cross-tenant data leakage identificadas
+- Todas las observaciones del review resueltas antes de marcar MT-09 como completo
+- `npm test` pasa todos los tests tras las correcciones del review
+
+---
+
+#### MT-10 — Actualización de documentación post-MT
+
+**Agente:** `tech--writer--connex`
+**Prerequisito:** MT-09 completado y aprobado.
+**Sesión independiente:** SI.
+
+**Archivos a actualizar:**
+- `docs/API_REFERENCE.md` — agregar todos los endpoints nuevos: switch-tenant, accept-invitation, tenants/:id/members (CRUD), tenants/:id/agent-load, tenants/:id/assignment-config, tenants/:id/contact-fields. Actualizar endpoints existentes con nota "requiere tenantId en JWT".
+- `docs/DATABASE.md` — documentar tablas de Fase 4 que faltan (agent_capacity, tenant_assignment_config, contact_channels, contact_custom_field_definitions, tags, conversation_tags, pqr_tickets). Actualizar tabla `tenants` con nuevas columnas.
+- `docs/AGENTS_QUICK_REF.md` — actualizar estado del proyecto a "Fase 5 MT completo". Agregar nuevos endpoints y servicios. Marcar `resolveTenant.js` en el árbol de carpetas.
+- `docs/SECURITY.md` — agregar sección "Seguridad Multi-Tenant": cross-tenant isolation, API token auth middleware, superadmin restrictions. Actualizar versión a 2.0.
+- `docs/ARCHITECTURE.md` — actualizar encabezado de "Fase 2 CERRADA" a "Fase 5 MT CERRADA". Fases 3 y 4 también cerradas.
+
+**Criterio de éxito:**
+- Todos los documentos mencionados reflejan el estado real del código
+- Un agente nuevo puede ejecutar MT-01 a MT-10 leyendo solo los docs sin inspeccionar el código fuente
+
+---
+
+### Bloque 2 — Roles y permisos granulares
+
+**Prerequisito de bloque:** MT-06 completado (tenant_members CRUD disponible).
+**Orden de ejecución:** Puede ejecutarse en paralelo con Bloques 3, 4 y 6 una vez MT-06 esté completo.
+
+#### ~~R-01~~ — ~~Definir permisos por rol en `tenant_members`~~ — COMPLETADO 2026-06-04
+
+**Agente:** `product-owner--architect-superior--connex`
+**Archivos creados:** `docs/ROLES_AND_PERMISSIONS.md` — matriz completa de permisos (endpoint × rol) para los 4 roles (owner/admin/agent/viewer). Cubre 14 grupos de endpoints. Incluye reglas de negocio, resumen visual y criterios de aceptación para R-02 y R-03.
+
+#### ~~R-02~~ — ~~Middleware de verificación de rol~~ — COMPLETADO 2026-06-04
+
+**Agente:** `backend--dev--connex`
+**Archivos creados:**
+- `backend/src/middleware/requireRole.js` — factory `requireRole(allowedRoles)` → Fastify preHandler. Lee `request.tenantRole`. Retorna 403 si rol no está en lista o si `tenantRole` es undefined/null. Usa `sendError` de `utils/response.js`.
+- `backend/test/roles.test.js` — 8 casos unitarios. No requieren Fastify app ni DB.
+**Modificaciones:** `backend/package.json` — `roles.test.js` agregado a `npm test`.
+**Resultado:** 8/8 tests roles + 172/172 total. Sin regresiones.
+**IMPORTANTE:** `requireRole.js` es standalone. Las rutas existentes NO incluyen `requireRole` en `preHandler` todavía. La integración a rutas requiere MT-01 + MT-04 completados.
+
+#### R-03 — UI de roles en Settings
+
+**Agente:** `ux-ui--designer--connex` + `frontend--dev--connex`
+**Prerequisito:** R-02 integrado en rutas (requiere MT-04 completado) + MT-06 completado (endpoints `/api/tenants/:id/members` disponibles) + MT-02 completado (`tenantRole` en JWT y objeto usuario frontend).
+**Archivos a modificar:** `frontend/src/components/Settings.jsx` — sección "Equipo" muestra el rol de cada miembro. Solo `owner/admin` ven el botón de cambiar rol. El `owner` ve el botón de invitar.
+**Criterio de éxito:** Un usuario con `tenantRole='viewer'` no ve los controles de administración en Settings.
+**Estado:** BLOQUEADO — MT-01, MT-02, MT-04 y MT-06 son prerequisitos no cumplidos.
+
+---
+
+### Bloque 3 — API pública REST + Swagger
+
+**Prerequisito de bloque:** MT-08 completado (multi-tenant funcionando, datos aislados por tenant).
+**Orden de ejecución:** Paralelo con Bloques 2 y 4.
+
+#### API-01 — Middleware de autenticación por API token
+
+**Agente:** `backend--dev--connex` + `seguridad--connex`
+**Archivos a crear:** `backend/src/middleware/authApiToken.js` — alternativa a `auth.js` para autenticación por `api_tokens`. Extrae el token del header `Authorization: Bearer <token>`. Busca en `api_tokens` por `isActive=1`. Verifica hash con `bcrypt.compare`. Actualiza `lastUsedAt`. Inyecta `request.tenantId` y `request.tenantRole` desde el registro del token.
+**Archivos a modificar:** `backend/src/services/apiTokensService.js` (archivo nuevo) — CRUD de tokens para el tenant. `createToken(tenantId, name, permissions)` devuelve el raw token UNA SOLA VEZ (luego solo guarda el hash).
+**Criterio de éxito:** `curl -H "Authorization: Bearer <raw-token>" GET /api/chat/conversations` devuelve datos del tenant del token. Token expirado → 401.
+
+#### API-02 — Endpoints CRUD de api_tokens
+
+**Agente:** `backend--dev--connex`
+**Prerequisito:** API-01.
+**Archivos a crear:** `backend/src/controllers/apiTokensController.js`, `backend/src/routes/apiTokensRoutes.js`.
+**Endpoints:**
+```
+GET    /api/tokens               JWT → lista tokens activos (SIN tokenHash)
+POST   /api/tokens               JWT → crea token, devuelve raw token UNA VEZ
+DELETE /api/tokens/:id           JWT → isActive=0
+```
+**Criterio de éxito:** `POST /api/tokens` devuelve `{ rawToken, tokenId, name, expiresAt }`. Segundo `GET` no muestra `rawToken`. Tercer request con `rawToken` en Authorization header → 200.
+
+#### API-03 — Documentación Swagger/OpenAPI
+
+**Agente:** `tech--writer--connex` + `backend--dev--connex`
+**Prerequisito:** API-02 completado.
+**Archivos a crear:** `backend/src/swagger.js` o usar `@fastify/swagger` + `@fastify/swagger-ui`.
+**Scope:** Documentar todos los endpoints públicos de la API (los que aceptan autenticación por `api_tokens`). Incluir schemas de request/response. UI en `/api/docs`.
+**Criterio de éxito:** `curl localhost:4000/api/docs/json` devuelve OpenAPI spec válida. UI accesible en browser.
+
+#### API-04 — Rate limiting diferenciado por tier
+
+**Agente:** `backend--dev--connex`
+**Prerequisito:** API-02 completado.
+**Descripción:** Las requests autenticadas por `api_tokens` tienen límites según el plan del tenant (`tenants.subscriptionPlan`): free=100/hora, starter=1000/hora, pro=10000/hora, enterprise=ilimitado.
+**Archivos a modificar:** `authApiToken.js` — tras extraer el tenant, consultar `tenants.subscriptionPlan` e inyectar `request.apiRateLimit`. El rate limiter de Fastify aplica `config.rateLimit` basado en ese valor.
+**Criterio de éxito:** Tenant con plan `free` recibe 429 tras 100 requests/hora con API token.
+
+---
+
+### Bloque 4 — CI/CD (I-02)
+
+**Prerequisito de bloque:** Ninguno. INDEPENDIENTE — puede ejecutarse en cualquier momento.
+**Orden de ejecución:** Paralelo con cualquier otro bloque.
+
+#### CI-01 — GitHub Actions: lint + test en cada PR
+
+**Agente:** `devops--connex`
+**Archivos a crear:**
+- `.github/workflows/ci.yml`
+**Contenido del workflow:**
+```yaml
+# Trigger: pull_request a main
+# Jobs:
+#   1. backend-test: node 18, npm ci, npm test en backend/
+#   2. frontend-lint: node 18, npm ci, npm run lint en frontend/ (si existe script lint)
+# Matrix: node 18 y 20
+```
+**Criterio de éxito:** Abrir un PR al repositorio → GitHub Actions ejecuta los tests automáticamente. Un test fallido bloquea el merge.
+
+#### CI-02 — Deploy automático a staging en merge a main
+
+**Agente:** `devops--connex`
+**Prerequisito:** CI-01 completado.
+**Archivos a crear:**
+- `.github/workflows/deploy-staging.yml`
+- `Dockerfile` (backend)
+- `docker-compose.yml` (backend + SQL Server Express en contenedor)
+**Variables de entorno requeridas en GitHub Secrets:** `JWT_SECRET`, `MSSQL_PASSWORD`, `ANTHROPIC_API_KEY`, `CORS_ORIGIN`.
+**Criterio de éxito:** Merge a `main` → workflow ejecuta `npm test` → si pasan, deploya el backend al servidor de staging. URL de staging accesible.
+
+#### CI-03 — Variables de entorno documentadas para producción
+
+**Agente:** `devops--connex` + `tech--writer--connex`
+**Prerequisito:** CI-01.
+**Archivos a modificar:**
+- `backend/.env.example` — agregar todas las variables de Fase 5 (MULTI_TENANT_STRICT, REDIS_URL para refresh tokens, variables de Stripe si se implementa billing).
+- `docs/DEVELOPMENT.md` — agregar sección "Deploy a producción" con checklist: JWT_SECRET rotado, MULTI_TENANT_STRICT=true, trustServerCertificate=false, NODE_ENV=production, CORS_ORIGIN explícito.
+**Criterio de éxito:** Un developer nuevo puede hacer deploy a producción siguiendo solo `docs/DEVELOPMENT.md`.
+
+---
+
+### Bloque 5 — Analytics avanzado
+
+**Prerequisito de bloque:** MT-03 completado (servicios filtran por tenantId correctamente).
+**Orden de ejecución:** Paralelo con Bloques 3 y 6 una vez MT-03 esté completo.
+
+#### AN-01 — Endpoints de analytics por tenant
+
+**Agente:** `backend--dev--connex`
+**Archivos a crear:** `backend/src/services/analyticsService.js`, `backend/src/controllers/analyticsController.js`, `backend/src/routes/analyticsRoutes.js`.
+**Endpoints:**
+```
+GET /api/analytics/response-time   JWT — avg tiempo de primera respuesta por agente, por período
+GET /api/analytics/sla             JWT — % conversaciones resueltas dentro del SLA, por tipo
+GET /api/analytics/volume          JWT — volumen de mensajes por canal, por día/semana/mes
+GET /api/analytics/agent-perf      JWT — ranking de agentes por conversaciones resueltas
+```
+**Criterio de éxito:** `curl GET /api/analytics/response-time?range=week` con JWT válido → JSON con datos por agente.
+
+#### AN-02 — Dashboard de analytics en frontend
+
+**Agente:** `ux-ui--designer--connex` + `frontend--dev--connex`
+**Prerequisito:** AN-01 completado.
+**Archivos a crear:** `frontend/src/components/Analytics.jsx`, `frontend/src/services/analyticsService.js`.
+**Archivos a modificar:** `frontend/src/components/Sidebar.jsx` — agregar ítem de navegación para Analytics. `frontend/src/components/Dashboard.jsx` — registrar ruta `/analytics`.
+**Criterio de éxito:** Pantalla de Analytics muestra gráficos de tiempo de respuesta, SLA y volumen por canal con datos reales del backend.
+
+#### AN-03 — SLA en pqr_tickets (automático)
+
+**Agente:** `backend--dev--connex`
+**Prerequisito:** AN-01. Requiere que `pqr_tickets.slaBreached` se actualice automáticamente.
+**Descripción:** Agregar job periódico (cada hora) que actualiza `slaBreached=1` en tickets donde `slaDeadline < SYSUTCDATETIME()` y `status NOT IN ('resuelto', 'cerrado')`.
+**Archivos a crear:** `backend/src/jobs/slaBreachChecker.js` — función `checkSlaBreaches(tenantId)`. Se invoca con `setInterval` en `index.js` al startup.
+**Criterio de éxito:** Ticket con `slaDeadline` en el pasado y `status='en_proceso'` tiene `slaBreached=1` en la próxima ejecución del job.
+
+---
+
+### Bloque 6 — Mejoras IA Fase 5
+
+**Prerequisito de bloque:** Ninguno. INDEPENDIENTE de los bloques MT.
+**Orden de ejecución:** Paralelo con Bloques 4 y 5.
+
+#### IA-01 — Embeddings vectoriales para RAG semántico
+
+**Agente:** `data--engineer--connex` + `backend--dev--connex`
+**Descripción:** Reemplazar búsqueda LIKE en `knowledgeBaseService.searchRelevant()` por búsqueda semántica con embeddings. Ver DT-F3-01.
+**Decisión de arquitectura:** La columna `knowledge_base.embedding` ya existe como `NVARCHAR(MAX)` (JSON de floats). El cambio es:
+1. Al crear/actualizar artículo: generar embedding con `anthropic.embeddings.create()` o equivalente. Guardar como JSON en la columna.
+2. En `searchRelevant(query, tenantId)`: generar embedding del query. Calcular similitud coseno en memoria contra los embeddings de los artículos activos del tenant.
+**Archivos a modificar:** `backend/src/services/knowledgeBaseService.js`, `backend/src/utils/aiPipeline.js`.
+**Criterio de éxito:** `POST /api/knowledge-base/search` con `{ query: "política de devoluciones" }` devuelve artículos semánticamente relacionados aunque no contengan las palabras exactas.
+
+#### IA-02 — Multi-proveedor IA (OpenAI como alternativa)
+
+**Agente:** `backend--dev--connex`
+**Descripción:** Agregar soporte para `provider='openai'` en `ai_configs`. Ver DT-F3-02.
+**Archivos a modificar:** `backend/src/services/aiService.js` — refactorizar para soportar múltiples providers. Extraer `callClaude()` y agregar `callOpenAI()` con la misma firma de retorno `{ content, tokensUsed }`.
+**Variables de entorno nuevas:** `OPENAI_API_KEY` (opcional).
+**Criterio de éxito:** Tenant con `ai_configs.provider='openai'` recibe respuestas generadas por OpenAI. Tenant con `provider='claude'` continúa usando Claude. Tests pasan para ambos providers.
+
+#### IA-03 — Workflow actions: assign y tag
+
+**Agente:** `backend--dev--connex`
+**Descripción:** Completar los handlers de acciones `assign` y `tag` en `workflowsService.evaluateWorkflows()`. Ver DT-F3-03.
+**Cambios:**
+- Acción `assign`: llamar `assignmentService.autoAssignConversation(conversationId, tenantId)` cuando el workflow dispara.
+- Acción `tag`: llamar `tagsService.addTagToConversation(conversationId, tagId, tenantId)` cuando el workflow dispara.
+**Archivos a modificar:** `backend/src/services/workflowsService.js`, `backend/src/utils/aiPipeline.js`.
+**Criterio de éxito:** Workflow con `actionType='tag'` y `actionValue={ tagId }` agrega el tag a la conversación cuando el trigger se cumple. `executedActions` en el log incluye el resultado real de la acción.
+
+#### IA-04 — Evaluar BullMQ para pipeline IA de alto volumen
+
+**Agente:** `data--engineer--connex`
+**Descripción:** Decisión técnica documentada. Si el tenant supera 200 mensajes/minuto con IA habilitada, la cola in-process puede no ser suficiente.
+**Deliverable:** Documento de evaluación (máximo 1 página) en `docs/DECISION_BULLMQ_IA.md` con: métricas de latencia actual, umbral estimado, pro/contra de BullMQ, recomendación final.
+**Criterio de éxito:** El arquitecto aprueba el documento. Si BullMQ es recomendado, se crea tarea IA-05 en PENDING.md.
+
+---
+
+### Bloque 7 — Frontend Fase 5
+
+**Prerequisito de bloque:** MT-05 completado (Frontend base multi-tenant). Los bloques 7 pueden ejecutarse en paralelo con sus dependencias de backend una vez que los endpoints estén disponibles.
+
+#### FE-01 — UI Tags en Inbox
+
+**Agente:** `frontend--dev--connex`
+**Prerequisito:** Endpoint tags disponible (Fase 4 — YA EXISTE).
+**Descripción:** La API de tags de Fase 4 está completa pero sin UI. Agregar chips de color en `Inbox.jsx` para mostrar y gestionar tags de conversaciones.
+**Archivos a modificar:** `frontend/src/components/Inbox.jsx` — chips de tags en la lista de conversaciones y en el panel de detalle. Servicio `frontend/src/services/tagsService.js` (archivo nuevo en frontend).
+**Criterio de éxito:** Al abrir una conversación se ven sus tags. Botón `+` abre selector de tags. Tag agregado aparece inmediatamente sin recargar.
+
+#### FE-02 — Estado del agente en Header
+
+**Agente:** `frontend--dev--connex`
+**Prerequisito:** Endpoint `PUT /api/agent/status` disponible (Fase 4 — YA EXISTE).
+**Archivos a modificar:** `frontend/src/components/Header.jsx` o `UserMenu.jsx` — dropdown para cambiar estado: Online / Ausente / No disponible. Llama `PUT /api/agent/status`.
+**Criterio de éxito:** Al cambiar a "Ausente" el badge del agente cambia de color. La API recibe el nuevo estado.
+
+#### FE-03 — Panel de API tokens en Settings
+
+**Agente:** `frontend--dev--connex`
+**Prerequisito:** API-02 completado.
+**Archivos a modificar:** `frontend/src/components/Settings.jsx` — nuevo tab o sección "API". Lista tokens activos. Botón "Crear token" muestra modal con nombre y expiración. Al crear, muestra el raw token UNA SOLA VEZ con instrucción clara de copiarlo.
+**Criterio de éxito:** Token creado aparece en la lista. El raw token se muestra exactamente una vez en el modal. Al cerrar el modal no hay forma de recuperar el raw token.
+
+#### FE-04 — Dashboard analytics avanzado
+
+**Agente:** `frontend--dev--connex`
+**Prerequisito:** AN-02 completado.
+**Descripción:** Pantalla Analytics con gráficos de: tiempo de respuesta promedio, SLA por tipo de PQR, volumen por canal, ranking de agentes.
+**Ver:** Tarea AN-02 para detalles.
+
+#### FE-05 — Panel de PQR
+
+**Agente:** `frontend--dev--connex`
+**Prerequisito:** Endpoint PQR disponible (Fase 4 — YA EXISTE).
+**Archivos a crear:** `frontend/src/components/PQR.jsx`, `frontend/src/services/pqrService.js` (frontend).
+**Archivos a modificar:** `frontend/src/components/Sidebar.jsx` — ítem de navegación. `frontend/src/components/Dashboard.jsx` — ruta `/pqr`.
+**Criterio de éxito:** Lista de tickets PQR con radicado, tipo, estado y semáforo SLA (verde/amarillo/rojo). Formulario de creación. Vista de detalle con línea de tiempo de cambios de estado.
+
+---
+
+### Orden de ejecución recomendado — Fase 5
+
+```
+MT-01 (sin prereq)
+  └─ MT-02 (necesita MT-01)
+       └─ MT-03 (necesita MT-02)
+            └─ MT-04 (necesita MT-03) ──── AN-01 puede arrancar aquí
+                 └─ MT-05 (necesita MT-04)
+                      ├─ MT-06 (necesita MT-05)
+                      │    ├─ MT-07 (necesita MT-06)
+                      │    ├─ R-01 → R-02 → R-03
+                      │    └─ MT-08 (necesita MT-06)
+                      │         └─ MT-09 (necesita MT-08)
+                      │              └─ MT-10 (necesita MT-09)
+                      └─ FE-01, FE-02, FE-05 (necesitan MT-05, APIs de F4 ya listas)
+
+CI-01 (independiente, cualquier momento)
+  └─ CI-02 (necesita CI-01)
+       └─ CI-03 (necesita CI-01)
+
+IA-01, IA-02, IA-03, IA-04 (independientes entre sí, paralelos con MT)
+
+API-01 → API-02 → API-03, API-04 (después de MT-08)
+  └─ FE-03 (necesita API-02)
+
+AN-01 → AN-02 → AN-03 (después de MT-03)
+  └─ FE-04 (necesita AN-02)
+```
+
+---
+
+### Criterios de "done" para Fase 5 completa
+
+| Criterio | Cómo verificar |
+|----------|----------------|
+| Tenant A no puede leer datos de Tenant B | `multitenant.test.js` pasa 100% |
+| switch-tenant funciona sin logout | `POST /api/auth/switch-tenant` + cookies nuevas en browser |
+| Socket.IO aislado por tenant | Prueba manual: 2 browsers, 2 tenants, mensajes no se mezclan |
+| Invitación por email funciona end-to-end | `POST /api/tenants/:id/members/invite` + `POST /api/auth/accept-invitation` |
+| API tokens autentican correctamente | `curl -H "Authorization: Bearer <token>"` en endpoints privados |
+| CI/CD ejecuta tests en cada PR | Abrir PR en GitHub y verificar workflow verde |
+| Analytics muestra datos reales del tenant | Dashboard con datos de 7+ días en staging |
+| `npm test` pasa 200+ tests | Todos los tests de Fases 1–5 en verde |
+| Documentación actualizada | Un agente nuevo puede completar MT-01 sin leer código |
 
 ---
 
@@ -574,7 +1352,7 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 | ~~`tags`~~ | ~~4~~ | ~~id, tenantId, name, color~~ | **CREADA** F4-4 2026-06-04 |
 | ~~`conversation_tags`~~ | ~~4~~ | ~~id, conversationId, tagId, tenantId~~ | **CREADA** F4-4 2026-06-04 |
 | ~~`pqr_tickets`~~ | ~~4~~ | ~~id, radicado, tenantId, type, subject, description, status, slaDeadline~~ | **CREADA** F4-3 2026-06-04 |
-| `api_keys` | 5 | id, tenantId, key (hashed), permissions, lastUsed | Pendiente (renombrado a api_tokens — ya creado) |
+| ~~`api_keys`~~ | ~~5~~ | ~~id, tenantId, key (hashed), permissions, lastUsed~~ | **CREADA** como `api_tokens` — tabla existe en `initDb.js` con `tokenHash`, `lastUsedAt`, `expiresAt`, `createdBy`, `isActive`. Índice `IX_ApiTokens_Tenant`. Solo falta el middleware de autenticación (Bloque 3 API-01). |
 
 ---
 
