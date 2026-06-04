@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-03 (cuarta pasada) — F3-02: 4 tablas Fase 3 creadas en initDb.js (`ai_configs`, `ai_interactions`, `workflows`, `knowledge_base`) con índices. F2-03 confirmado completo (channelConfigBase.js ya extrae duplicación WA/TG). P-01/P-02/P-03/F2-04 confirmados resueltos. 70/70 tests. DATABASE.md v1.5.
-> Fase actual: **Fase 3 — IA y Automatización** (DB lista — servicios y endpoints pendientes) · **Fases 1 y 2 CERRADAS y completas** · **Arquitectura multi-tenant diseñada** (implementación pendiente, ver sección MT) · **T22/T23 especificados** (implementación pendiente, ver sección Fase 4)
+> Última actualización: 2026-06-04 — **Fase 4 CRM Avanzado CERRADA** — F4-1 (asignación automática T22), F4-2 (CRM 360° T23), F4-3 (PQR colombiano), F4-4 (tags/segmentación) completados. 7 tablas nuevas en initDb.js (`tags`, `conversation_tags`, `pqr_tickets`, `contact_channels`, `contact_custom_field_definitions`, `agent_capacity`, `tenant_assignment_config`). 53 tests nuevos. 159/159 tests. 5 bugs corregidos.
+> Fase actual: **Fase 4 — CRM Avanzado CERRADA** · Fase 3 en curso (tablas DB listas — servicios y endpoints de IA pendientes) · Fases 1 y 2 CERRADAS
 
 ---
 
@@ -507,14 +507,12 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 ---
 
-## Fase 4 — CRM Avanzado
+## Fase 4 — CRM Avanzado — CERRADA 2026-06-04
 
-- [ ] **Módulo Contactos** — tabla `contacts` con nombre, email, teléfono, empresa, tags
-  - Historial unificado por canal (un contacto puede tener WhatsApp + Telegram + web)
-  - Búsqueda y segmentación por tags
-  - Vista de cliente 360°
-- [ ] **PQR Colombia** — módulo de derechos de petición automatizados
-- [ ] **Etiquetas y segmentación** — tags en conversaciones y contactos
+- [x] **F4-4 Etiquetas y segmentación (tags)** — COMPLETADO 2026-06-04 — CRUD de tags por tenant con colores. Asociar/desasociar tags a conversaciones. Filtrar conversaciones por tag. Tablas: `tags`, `conversation_tags`. Endpoints: `GET/POST/PUT/DELETE /api/tags`, `GET/POST/DELETE /api/chat/conversations/:id/tags`, `GET /api/tags/:id/conversations`. Fallback in-memory. 13 tests.
+- [x] **F4-1 Asignación automática por carga de agente (T22)** — COMPLETADO 2026-06-04 — Motor least-loaded con round-robin de desempate. Estados de agente: online/away/offline/busy. Cola de espera en overflow. Drena cola al resolver conversaciones. Tablas: `agent_capacity`, `tenant_assignment_config`. Endpoints: `GET/PUT /api/tenants/:id/assignment-config`, `GET /api/tenants/:id/agent-load`, `PUT /api/agent/status`. Integración con `chatController` y `channelBase.js`. Fallback in-memory completo. 11 tests.
+- [x] **F4-2 CRM Contactos 360° (T23)** — COMPLETADO 2026-06-04 — Perfil unificado de contacto multi-canal. `findOrCreateContactByChannel` con backfill de canal legado. Tabla `contact_channels` para canales adicionales. Historial paginado de conversaciones por `primaryContactId`. Métricas calculadas (totalConversations, channelBreakdown, dominantChannel). Campos personalizados por tenant en tabla `contact_custom_field_definitions`. 13 columnas nuevas en `contacts` (lastName, jobTitle, address, country, leadScore, customerValue, sourceChannel, primaryContactId, mergedAt, mergedBy, deletedAt, ...). Soft delete. Endpoints: `GET/POST/DELETE /api/contacts/:id/channels`, `GET /api/contacts/:id/conversations`, `GET /api/contacts/:id/stats`, `GET/POST/PUT /api/tenants/:id/contact-fields`. Fallback in-memory. 11 tests.
+- [x] **F4-3 PQR colombiano automatizado** — COMPLETADO 2026-06-04 — Registro de Peticiones, Quejas y Reclamos con radicado único `PQR-{YYYY}-{tenant[:4]}-{seq:05d}`. SLA por tipo: petición 30 días hábiles, queja 15, reclamo 10. Estados: recibido→en_proceso→resuelto→cerrado. Endpoint público de consulta por radicado (sin auth). Tabla: `pqr_tickets`. Endpoints: `POST /api/pqr`, `GET /api/pqr`, `GET /api/pqr/:radicado` (público), `PATCH /api/pqr/:id/status`. Cálculo SLA omite fines de semana. Fallback in-memory. 18 tests.
 - [x] **Exportación de datos — CSV (T17)** — COMPLETADO 2026-06-02 — `GET /api/chat/conversations/export` con auth JWT, query params opcionales `from/to/channel/status`, BOM UTF-8 para Excel, filename `conversaciones-YYYY-MM-DD.csv`, campos: id, channel, status, participantName, participantId, assignedAgentName, messageCount, createdAt, updatedAt, lastMessage. Fallback in-memory funcional.
 
 ---
@@ -567,12 +565,15 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 | Tabla | Fase | Columnas principales | Estado |
 |-------|------|---------------------|--------|
-| `workflows` | 3 | id, name, trigger, conditions, actions, isActive, tenantId | Pendiente |
-| `knowledge_base` | 3 | id, title, content, embedding, tenantId | Pendiente |
-| `agent_capacity` | 4 | id, memberId, tenantId, currentStatus, activeConversations, maxConcurrentConversations, lastAssignedAt | **ESPECIFICADO** — ver `docs/BUSINESS_RULES_ASSIGNMENT.md` sección 7.1 |
-| `tenant_assignment_config` | 4 | id, tenantId, assignmentMode, defaultMaxConcurrent, maxQueueSize, businessHours, timezone | **ESPECIFICADO** — ver `docs/BUSINESS_RULES_ASSIGNMENT.md` sección 7.2 |
-| `contact_channels` | 4 | id, contactId, tenantId, channel, channelUserId, isPrimary, isActive, firstContactAt | **ESPECIFICADO** — ver `docs/CRM_CONTACT_MODEL.md` sección 3.3 |
-| `contact_custom_field_definitions` | 4 | id, tenantId, fieldKey, label, fieldType, options, isRequired, displayOrder | **ESPECIFICADO** — ver `docs/CRM_CONTACT_MODEL.md` sección 5.3 |
+| ~~`workflows`~~ | ~~3~~ | ~~id, name, trigger, conditions, actions, isActive, tenantId~~ | **CREADA** F3-02 |
+| ~~`knowledge_base`~~ | ~~3~~ | ~~id, title, content, embedding, tenantId~~ | **CREADA** F3-02 |
+| ~~`agent_capacity`~~ | ~~4~~ | ~~id, memberId, tenantId, currentStatus, activeConversations, maxConcurrentConversations, lastAssignedAt~~ | **CREADA** F4-1 2026-06-04 |
+| ~~`tenant_assignment_config`~~ | ~~4~~ | ~~id, tenantId, assignmentMode, defaultMaxConcurrent, maxQueueSize, businessHours, timezone~~ | **CREADA** F4-1 2026-06-04 |
+| ~~`contact_channels`~~ | ~~4~~ | ~~id, contactId, tenantId, channel, channelUserId, isPrimary, isActive, firstContactAt~~ | **CREADA** F4-2 2026-06-04 |
+| ~~`contact_custom_field_definitions`~~ | ~~4~~ | ~~id, tenantId, fieldKey, label, fieldType, options, isRequired, displayOrder~~ | **CREADA** F4-2 2026-06-04 |
+| ~~`tags`~~ | ~~4~~ | ~~id, tenantId, name, color~~ | **CREADA** F4-4 2026-06-04 |
+| ~~`conversation_tags`~~ | ~~4~~ | ~~id, conversationId, tagId, tenantId~~ | **CREADA** F4-4 2026-06-04 |
+| ~~`pqr_tickets`~~ | ~~4~~ | ~~id, radicado, tenantId, type, subject, description, status, slaDeadline~~ | **CREADA** F4-3 2026-06-04 |
 | `api_keys` | 5 | id, tenantId, key (hashed), permissions, lastUsed | Pendiente (renombrado a api_tokens — ya creado) |
 
 ---
@@ -581,5 +582,5 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 | Tarea | Descripción | Estado | Documento |
 |-------|-------------|--------|-----------|
-| T22 | Reglas de negocio: asignación automática de conversaciones por carga de agente | **ESPECIFICADO** 2026-06-01 | `docs/BUSINESS_RULES_ASSIGNMENT.md` |
-| T23 | Modelo de datos completo CRM contactos 360° | **ESPECIFICADO** 2026-06-01 | `docs/CRM_CONTACT_MODEL.md` |
+| T22 | Reglas de negocio: asignación automática de conversaciones por carga de agente | **IMPLEMENTADO** 2026-06-04 | `docs/BUSINESS_RULES_ASSIGNMENT.md` |
+| T23 | Modelo de datos completo CRM contactos 360° | **IMPLEMENTADO** 2026-06-04 | `docs/CRM_CONTACT_MODEL.md` |

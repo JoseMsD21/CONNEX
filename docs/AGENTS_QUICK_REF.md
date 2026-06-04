@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-03 (quinta pasada) — BLOQUE 1 Plan Maestro cerrado: F2-01 (Settings persistencia localStorage+backend), F2-02 (mobile responsive), F2-03 (channelConfigBase.js extrae duplicación WA/TG), F2-04 (SEC-18 .gitignore), F2-05 (SECURITY.md v1.5 — SEC-16/17/18/13 marcados resueltos, CORS RegExp documentado). **Sin bugs activos.** 70/70 tests. Fase 3 en curso (tablas DB creadas, F3-02).
+> **Última actualización:** 2026-06-04 — Fase 4 CRM Avanzado CERRADA: F4-1 (asignación automática T22), F4-2 (CRM 360° T23), F4-3 (PQR colombiano), F4-4 (tags/segmentación). 7 tablas nuevas. **Sin bugs activos.** 159/159 tests. Fase 3 en curso (tablas DB creadas — servicios IA pendientes).
 
 ---
 
@@ -295,6 +295,30 @@ useEffect(() => {
 | GET | /api/notifications/prefs | JWT | Preferencias de notificación del usuario |
 | PUT | /api/notifications/prefs | JWT | Guardar preferencias de notificación |
 | GET | /api/channels/status | JWT | Estado de canales: isConnected, lastMessageAt, lastError, sharedQueueDepth |
+| GET | /api/tags | JWT | Listar tags del tenant |
+| POST | /api/tags | JWT | Crear tag — body: `{ name, color? }` |
+| PUT | /api/tags/:id | JWT | Actualizar tag |
+| DELETE | /api/tags/:id | JWT | Eliminar tag y sus asociaciones |
+| GET | /api/tags/:id/conversations | JWT | Conversaciones con este tag |
+| GET | /api/chat/conversations/:id/tags | JWT | Tags de una conversación |
+| POST | /api/chat/conversations/:id/tags | JWT | Asociar tag — body: `{ tagId }` |
+| DELETE | /api/chat/conversations/:id/tags/:tagId | JWT | Desasociar tag |
+| GET | /api/tenants/:id/assignment-config | JWT | Config de asignación del tenant |
+| PUT | /api/tenants/:id/assignment-config | JWT | Actualizar config — `{ assignmentMode, defaultMaxConcurrent, ... }` |
+| GET | /api/tenants/:id/agent-load | JWT | Snapshot de carga de agentes |
+| PUT | /api/agent/status | JWT | Agente actualiza su estado — `{ status: online\|away\|offline }` |
+| GET | /api/contacts/:id/channels | JWT | Canales de comunicación del contacto |
+| POST | /api/contacts/:id/channels | JWT | Vincular canal — body: `{ channel, channelUserId, channelUserName? }` |
+| DELETE | /api/contacts/:id/channels/:channelId | JWT | Desvincular canal |
+| GET | /api/contacts/:id/conversations | JWT | Historial 360° paginado — query: `?page&limit&status` |
+| GET | /api/contacts/:id/stats | JWT | Métricas calculadas del contacto |
+| GET | /api/tenants/:id/contact-fields | JWT | Definiciones de campos custom del tenant |
+| POST | /api/tenants/:id/contact-fields | JWT | Crear campo custom — `{ fieldKey, label, fieldType, ... }` |
+| PUT | /api/tenants/:id/contact-fields/:fieldId | JWT | Actualizar campo custom |
+| POST | /api/pqr | JWT | Crear ticket PQR — body: `{ type, subject, description, contactId?, channel? }` |
+| GET | /api/pqr | JWT | Listar tickets — query: `?status&page&pageSize` |
+| GET | /api/pqr/:radicado | **Público** | Consultar estado por radicado (sin auth) |
+| PATCH | /api/pqr/:id/status | JWT | Cambiar estado — body: `{ status, resolution? }` |
 
 **Rate limit auth:** 5 req/IP/15min en `/login`, `/register` y `/refresh`.
 
@@ -312,7 +336,14 @@ useEffect(() => {
 | messages | id, conversationId↑, senderId, content, messageType, deliveryStatus, metadata, tenantId | messageType: text/image/file/audio/video |
 | whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret, lastMessageAt, lastError | accessToken NUNCA en GET |
 | telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken, lastMessageAt, lastError | botToken NUNCA en GET |
-| contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId, company, tags, channel, channelUserId | status: lead/customer/churned/blocked — UQ_Contacts_ChannelIdentity |
+| contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId, company, tags, channel, channelUserId, lastName, jobTitle, leadScore, customerValue, sourceChannel, primaryContactId, deletedAt | status: lead/customer/churned/blocked — UQ_Contacts_ChannelIdentity |
+| tags | id, tenantId↑, name, color | Etiquetas por tenant — IX_Tags_Tenant |
+| conversation_tags | id, conversationId↑, tagId↑, tenantId | Join table N:M — UQ_ConvTags |
+| pqr_tickets | id, radicado UNIQUE, tenantId↑, contactId, type, subject, description, status, slaDeadline, slaBreached, resolution, resolvedAt, closedAt | type: peticion/queja/reclamo — IX_PqrTickets_Tenant_Status |
+| agent_capacity | id, memberId↑(tenant_members), tenantId↑, currentStatus, activeConversations, maxConcurrentConversations, lastAssignedAt | currentStatus: online/away/offline/busy — UQ_AgentCapacity_Member |
+| tenant_assignment_config | id, tenantId↑ UNIQUE, assignmentMode, defaultMaxConcurrent, maxQueueSize, queueTimeoutMinutes, overflowMessage, afterHoursMessage, businessHours, timezone | assignmentMode: manual/automatic — 1 fila por tenant |
+| contact_channels | id, contactId↑, tenantId↑, channel, channelUserId, channelUserName, isPrimary, isActive, firstContactAt | UQ_ContactChannels_TenantChannelUser (filtered) — IX_ContactChannels_Contact |
+| contact_custom_field_definitions | id, tenantId↑, fieldKey, label, fieldType, options, isRequired, displayOrder, isActive | UQ_ContactCustomField_TenantKey — fieldType: text/number/date/boolean/select |
 | notification_prefs | id, userId↑, emailAlerts, newConversation, messageReceived, agentAssigned | UNIQUE(userId) — tabla EXISTENTE en initDb.js |
 | conversation_audit | id, conversationId↑, userId, action, oldValue, newValue, createdAt | Registro inmutable de cambios de estado |
 | roles | id, tenantId↑, name, permissions, isSystem | UNIQUE(tenantId, name) — roles granulares por tenant |
@@ -377,7 +408,7 @@ Room naming: `conversation:{conversationId}`
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 3 — IA y Automatización (en curso — tablas DB creadas, servicios pendientes) — Fase 1 y Fase 2 CERRADAS y completas.
+**Fase actual:** Fase 4 — CRM Avanzado CERRADA (2026-06-04) — Fase 3 en curso (tablas DB creadas, servicios de IA/workflows/knowledge-base pendientes) — Fases 1 y 2 CERRADAS y completas.
 
 | Ítem | Estado |
 |------|--------|
@@ -410,6 +441,10 @@ Room naming: `conversation:{conversationId}`
 | Headers HTTP seguridad (@fastify/helmet) | Completo — CSP en prod, deshabilitado en dev |
 | SECURITY.md — estado real de deuda de seguridad | Completo — v1.5 — SEC-16/17/18/13 marcados resueltos; solo 3 ítems de deuda abiertos |
 | Tablas Fase 3 en initDb.js (ai_configs, ai_interactions, workflows, knowledge_base) | Completo — F3-02 — servicios y endpoints pendientes |
+| F4-4 Tags y segmentación — CRUD tags + asociación a conversaciones | Completo — 13 tests — tablas: tags, conversation_tags |
+| F4-1 Asignación automática (T22) — motor least-loaded, estados agente, cola overflow | Completo — 11 tests — tablas: agent_capacity, tenant_assignment_config |
+| F4-2 CRM Contactos 360° (T23) — multi-canal, historial unificado, campos custom | Completo — 11 tests — tablas: contact_channels, contact_custom_field_definitions + 13 columnas en contacts |
+| F4-3 PQR colombiano — radicado único, SLA por tipo, consulta pública | Completo — 18 tests — tabla: pqr_tickets |
 | Multi-tenant arquitectura v2.0 | Diseño aprobado — implementación pendiente (MT-01..10) |
 
 ---

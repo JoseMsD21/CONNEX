@@ -12,7 +12,7 @@ exports.getTags = async (request, reply) => {
   try {
     const tenantId = resolveTenantId(request);
     const tags = await tagsService.getTags(tenantId);
-    sendSuccess(reply, tags, 200);
+    sendSuccess(reply, { tags }, 200);
   } catch (err) {
     request.log.error({ err }, 'getTags error');
     sendError(reply, 'Error al obtener etiquetas', 500);
@@ -26,7 +26,7 @@ exports.createTag = async (request, reply) => {
     const { name, color } = request.body || {};
     if (!name) return sendError(reply, 'El campo name es obligatorio', 400);
     const tag = await tagsService.createTag(tenantId, { name, color });
-    sendSuccess(reply, tag, 201);
+    sendSuccess(reply, { tag }, 201);
   } catch (err) {
     request.log.error({ err }, 'createTag error');
     sendError(reply, 'Error al crear etiqueta', 500);
@@ -39,9 +39,9 @@ exports.updateTag = async (request, reply) => {
     const tenantId = resolveTenantId(request);
     const { id } = request.params;
     const { name, color } = request.body || {};
-    const updated = await tagsService.updateTag(id, tenantId, { name, color });
-    if (!updated) return sendError(reply, 'Etiqueta no encontrada', 404);
-    sendSuccess(reply, updated, 200);
+    const tag = await tagsService.updateTag(id, tenantId, { name, color });
+    if (!tag) return sendError(reply, 'Etiqueta no encontrada', 404);
+    sendSuccess(reply, { tag }, 200);
   } catch (err) {
     request.log.error({ err }, 'updateTag error');
     sendError(reply, 'Error al actualizar etiqueta', 500);
@@ -72,19 +72,19 @@ exports.getConversationsByTag = async (request, reply) => {
       page: parseInt(page) || 0,
       pageSize: parseInt(pageSize) || 20,
     });
-    sendSuccess(reply, conversations, 200);
+    sendSuccess(reply, { conversations }, 200);
   } catch (err) {
     request.log.error({ err }, 'getConversationsByTag error');
     sendError(reply, 'Error al obtener conversaciones por etiqueta', 500);
   }
 };
 
-// GET /api/chat/conversations/:id/tags  (called from chatRoutes prefix)
+// GET /api/chat/conversations/:id/tags
 exports.getConversationTags = async (request, reply) => {
   try {
     const { id } = request.params;
     const tags = await tagsService.getTagsForConversation(id);
-    sendSuccess(reply, tags, 200);
+    sendSuccess(reply, { tags }, 200);
   } catch (err) {
     request.log.error({ err }, 'getConversationTags error');
     sendError(reply, 'Error al obtener etiquetas de conversación', 500);

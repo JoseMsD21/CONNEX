@@ -1,7 +1,7 @@
 # CONNEX — Database Reference
 
-> **Version:** 1.5  
-> **Last updated:** 2026-06-03 — F3-02: tablas `ai_configs`, `ai_interactions`, `workflows`, `knowledge_base` creadas en initDb.js con índices. Movidas de Planned Tables a Table Reference. DATABASE.md actualizado.  
+> **Version:** 1.6  
+> **Last updated:** 2026-06-04 — Fase 4 CRM Avanzado: 7 tablas nuevas creadas en initDb.js (`tags`, `conversation_tags`, `pqr_tickets`, `contact_channels`, `contact_custom_field_definitions`, `agent_capacity`, `tenant_assignment_config`). 13 columnas nuevas en `contacts`. Movidas de Planned Tables a Table Reference.  
 > **Engine:** SQL Server (mssql 9.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
@@ -733,7 +733,15 @@ IF NOT EXISTS (SELECT * FROM sys.columns
 19. `ai_interactions` + índices `IX_AiInteractions_Tenant` + `IX_AiInteractions_Conversation` — Fase 3
 20. `workflows` + índice `IX_Workflows_Tenant` — Fase 3
 21. `knowledge_base` + índice `IX_KnowledgeBase_Tenant` — Fase 3
-22. `runMigrations()` — aplica migraciones versionadas de `backend/src/db/migrations/` (si las hay)
+22. Migraciones Fase 4 en `contacts` (13 columnas nuevas + índice `IX_Conversations_Contact` + `IX_Contacts_Tenant_Status_Created`)
+23. `tags` (FK → tenants) — Fase 4
+24. `conversation_tags` (FK → conversations + tags) — Fase 4
+25. `pqr_tickets` (FK lógica a contacts) — Fase 4
+26. `contact_channels` (FK → contacts + tenants) — Fase 4
+27. `contact_custom_field_definitions` (FK → tenants) — Fase 4
+28. `agent_capacity` (FK → tenant_members + tenants) — Fase 4
+29. `tenant_assignment_config` (FK → tenants, seed 'default') — Fase 4
+30. `runMigrations()` — aplica migraciones versionadas de `backend/src/db/migrations/` (si las hay)
 
 > **Regla:** Si agregas una tabla nueva, agrégala también al `initDb.js` y llámala en la función `initDb()` en el orden correcto.
 
@@ -759,11 +767,8 @@ Tablas planeadas para fases futuras (no existen todavía en initDb.js):
 
 | Tabla | Fase | Columnas principales |
 |-------|------|---------------------|
-| `agent_capacity` | Fase 4 | id, memberId, tenantId, currentStatus, activeConversations, maxConcurrentConversations, lastAssignedAt |
-| `tenant_assignment_config` | Fase 4 | id, tenantId, assignmentMode, defaultMaxConcurrent, maxQueueSize, businessHours, timezone |
-| `contact_channels` | Fase 4 | id, contactId, tenantId, channel, channelUserId, isPrimary, isActive, firstContactAt |
-| `contact_custom_field_definitions` | Fase 4 | id, tenantId, fieldKey, label, fieldType, options, isRequired, displayOrder |
 | `billing_plans` | Fase 5 | id, name, price, maxAgents, maxConversations, features |
 
-> **Nota F3-02 (2026-06-03):** `workflows`, `knowledge_base`, `ai_configs` y `ai_interactions` ya fueron creadas como parte del sprint de DB Fase 3 — ver secciones de Table Reference arriba.
+> **Nota F4 (2026-06-04):** `tags`, `conversation_tags`, `pqr_tickets`, `contact_channels`, `contact_custom_field_definitions`, `agent_capacity` y `tenant_assignment_config` creadas en el sprint Fase 4.
+> **Nota F3-02 (2026-06-03):** `workflows`, `knowledge_base`, `ai_configs` y `ai_interactions` ya fueron creadas como parte del sprint de DB Fase 3.
 > **Nota Fase 2 (2026-06-01):** `roles`, `tenant_invitations` y `api_tokens` ya existen en initDb.js desde el sprint de DB preparatorio.

@@ -27,7 +27,7 @@ before(async () => {
   const convRes = await app.inject({
     method: 'POST', url: '/api/chat/conversations',
     headers: { authorization: `Bearer ${authToken}` },
-    payload: { name: 'Conversación para tags', channel: 'web' },
+    payload: { name: 'Conversacion para tags', channel: 'web' },
   });
   conversationId = JSON.parse(convRes.body).id;
 });
@@ -48,7 +48,7 @@ test('GET /api/tags → 200 lista vacía inicial', async () => {
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
-  assert.ok(Array.isArray(body), 'debe retornar array');
+  assert.ok(Array.isArray(body.tags), 'body.tags debe ser array');
 });
 
 test('POST /api/tags → 400 sin nombre', async () => {
@@ -68,10 +68,10 @@ test('POST /api/tags → 201 crea tag con nombre y color', async () => {
   });
   assert.equal(res.statusCode, 201);
   const body = JSON.parse(res.body);
-  assert.ok(body.id,                      'debe retornar id');
-  assert.equal(body.name,  'Urgente',     'nombre correcto');
-  assert.equal(body.color, '#EF4444',     'color correcto');
-  createdTagId = body.id;
+  assert.ok(body.tag?.id,                    'debe retornar tag.id');
+  assert.equal(body.tag.name,  'Urgente',    'nombre correcto');
+  assert.equal(body.tag.color, '#EF4444',    'color correcto');
+  createdTagId = body.tag.id;
 });
 
 test('POST /api/tags → 201 crea tag solo con nombre (color default)', async () => {
@@ -82,7 +82,7 @@ test('POST /api/tags → 201 crea tag solo con nombre (color default)', async ()
   });
   assert.equal(res.statusCode, 201);
   const body = JSON.parse(res.body);
-  assert.ok(body.color, 'debe tener color por defecto');
+  assert.ok(body.tag?.color, 'debe tener color por defecto');
 });
 
 test('PUT /api/tags/:id → 200 actualiza nombre del tag', async () => {
@@ -94,24 +94,24 @@ test('PUT /api/tags/:id → 200 actualiza nombre del tag', async () => {
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
-  assert.equal(body.name, 'Muy Urgente');
+  assert.equal(body.tag?.name, 'Muy Urgente');
 });
 
 // ─── Conversation ↔ Tag associations ─────────────────────────────────────────
 
-test('GET /api/chat/conversations/:id/tags → 200 lista tags de conversación', async () => {
-  assert.ok(conversationId, 'requiere conversación creada');
+test('GET /api/chat/conversations/:id/tags → 200 lista tags de conversacion', async () => {
+  assert.ok(conversationId, 'requiere conversacion creada');
   const res = await app.inject({
     method: 'GET', url: `/api/chat/conversations/${conversationId}/tags`,
     headers: { authorization: `Bearer ${authToken}` },
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
-  assert.ok(Array.isArray(body), 'debe retornar array');
+  assert.ok(Array.isArray(body.tags), 'body.tags debe ser array');
 });
 
-test('POST /api/chat/conversations/:id/tags → 200 asocia tag a conversación', async () => {
-  assert.ok(conversationId, 'requiere conversación');
+test('POST /api/chat/conversations/:id/tags → 200 asocia tag a conversacion', async () => {
+  assert.ok(conversationId, 'requiere conversacion');
   assert.ok(createdTagId,   'requiere tag creado');
   const res = await app.inject({
     method: 'POST', url: `/api/chat/conversations/${conversationId}/tags`,
@@ -138,11 +138,11 @@ test('GET /api/tags/:id/conversations → 200 filtra conversaciones por tag', as
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
-  assert.ok(Array.isArray(body), 'debe retornar array');
+  assert.ok(Array.isArray(body.conversations), 'body.conversations debe ser array');
 });
 
 test('DELETE /api/chat/conversations/:id/tags/:tagId → 200 desasocia tag', async () => {
-  assert.ok(conversationId, 'requiere conversación');
+  assert.ok(conversationId, 'requiere conversacion');
   assert.ok(createdTagId,   'requiere tag');
   const res = await app.inject({
     method: 'DELETE',

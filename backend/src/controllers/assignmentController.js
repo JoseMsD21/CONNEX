@@ -35,7 +35,8 @@ exports.getTeamLoadSnapshot = async (request, reply) => {
   try {
     const tenantId = request.params.tenantId ?? resolveTenantId(request);
     const snapshot = await assignmentService.getTeamLoadSnapshot(tenantId);
-    sendSuccess(reply, snapshot, 200);
+    // Return the array directly so clients receive a JSON array at the top level
+    reply.status(200).send(snapshot);
   } catch (err) {
     request.log.error({ err }, 'getTeamLoadSnapshot error');
     sendError(reply, 'Error al obtener snapshot de carga del equipo', 500);

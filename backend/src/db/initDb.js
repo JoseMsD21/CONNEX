@@ -601,6 +601,276 @@ async function createKnowledgeBaseTable(pool) {
   `);
 }
 
+// ---------------------------------------------------------------------------
+// Phase 4 — CRM Avanzado tables
+// ---------------------------------------------------------------------------
+
+// tags: label taxonomy per tenant with colour metadata.
+// conversation_tags is the many-to-many join table.
+async function createTagsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[tags]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[tags] (
+        id        NVARCHAR(50)  NOT NULL PRIMARY KEY,
+        tenantId  NVARCHAR(50)  NOT NULL DEFAULT 'default',
+        name      NVARCHAR(100) NOT NULL,
+        color     NVARCHAR(20)  NOT NULL DEFAULT '#6B7280',
+        createdAt DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_Tags_Tenants FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.tags') AND name = 'IX_Tags_Tenant')
+      CREATE INDEX IX_Tags_Tenant ON dbo.tags(tenantId)
+  `);
+}
+
+// conversation_tags: maps conversations to tags (N:M).
+// The UNIQUE index prevents duplicate (conversationId, tagId) pairs.
+async function createConversationTagsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[conversation_tags]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[conversation_tags] (
+        id             NVARCHAR(50) NOT NULL PRIMARY KEY,
+        conversationId NVARCHAR(50) NOT NULL,
+        tagId          NVARCHAR(50) NOT NULL,
+        tenantId       NVARCHAR(50) NOT NULL DEFAULT 'default',
+        createdAt      DATETIME2    NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_ConvTags_Conversations FOREIGN KEY (conversationId) REFERENCES dbo.conversations(id),
+        CONSTRAINT FK_ConvTags_Tags          FOREIGN KEY (tagId)          REFERENCES dbo.tags(id),
+        CONSTRAINT UQ_ConvTags               UNIQUE (conversationId, tagId)
+      )
+    END
+  `);
+}
+
+// pqr_tickets: Peticiones, Quejas y Reclamos — obligatorio para empresas de servicios en Colombia.
+// radicado is the unique human-readable reference number sent to the client.
+// slaBreached is a denormalised flag updated by a background job when slaDeadline passes.
+async function createPqrTicketsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[pqr_tickets]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[pqr_tickets] (
+        id          NVARCHAR(50)   NOT NULL PRIMARY KEY,
+        radicado    NVARCHAR(30)   NOT NULL UNIQUE,
+        tenantId    NVARCHAR(50)   NOT NULL DEFAULT 'default',
+        contactId   NVARCHAR(50)   NULL,
+        type        NVARCHAR(20)   NOT NULL,   -- 'peticion' | 'queja' | 'reclamo'
+        subject     NVARCHAR(500)  NOT NULL,
+        description NVARCHAR(MAX)  NOT NULL,
+        status      NVARCHAR(30)   NOT NULL DEFAULT 'recibido',
+                                   -- 'recibido' | 'en_proceso' | 'resuelto' | 'cerrado'
+        priority    NVARCHAR(20)   NOT NULL DEFAULT 'media',
+        channel     NVARCHAR(50)   NULL,
+        assignedTo  NVARCHAR(50)   NULL,
+        resolvedAt  DATETIME2      NULL,
+        closedAt    DATETIME2      NULL,
+        slaDeadline DATETIME2      NOT NULL,
+        slaBreached BIT            NOT NULL DEFAULT 0,
+        resolution  NVARCHAR(MAX)  NULL,
+        createdAt   DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt   DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.pqr_tickets') AND name = 'IX_PqrTickets_Tenant_Status')
+      CREATE INDEX IX_PqrTickets_Tenant_Status ON dbo.pqr_tickets(tenantId, status, createdAt)
+  `);
+}
+
+// agent_capacity: operational availability per tenant member (1:1 with tenant_members).
+// currentStatus is calculated automatically by the assignment engine.
+// Separated from tenant_members to avoid polluting the membership schema with
+// high-frequency operational data.
+async function createAgentCapacityTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[agent_capacity]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[agent_capacity] (
+        id                        NVARCHAR(50)  NOT NULL PRIMARY KEY,
+        memberId                  NVARCHAR(50)  NOT NULL,
+        tenantId                  NVARCHAR(50)  NOT NULL,
+        currentStatus             NVARCHAR(20)  NOT NULL DEFAULT 'offline',
+        activeConversations       INT           NOT NULL DEFAULT 0,
+        maxConcurrentConversations INT          NULL,
+        avgResponseTimeSeconds    INT           NULL,
+        lastAssignedAt            DATETIME2     NULL,
+        lastStatusChangeAt        DATETIME2     NULL DEFAULT SYSUTCDATETIME(),
+        createdAt                 DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt                 DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE name = 'FK_AgentCapacity_TenantMembers')
+      ALTER TABLE dbo.agent_capacity
+        ADD CONSTRAINT FK_AgentCapacity_TenantMembers
+        FOREIGN KEY (memberId) REFERENCES dbo.tenant_members(id)
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE name = 'FK_AgentCapacity_Tenants')
+      ALTER TABLE dbo.agent_capacity
+        ADD CONSTRAINT FK_AgentCapacity_Tenants
+        FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.agent_capacity') AND name = 'UQ_AgentCapacity_Member')
+      ALTER TABLE dbo.agent_capacity
+        ADD CONSTRAINT UQ_AgentCapacity_Member UNIQUE (memberId)
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.agent_capacity') AND name = 'IX_AgentCapacity_Tenant_Status_Load')
+      CREATE INDEX IX_AgentCapacity_Tenant_Status_Load
+        ON dbo.agent_capacity (tenantId, currentStatus, activeConversations, lastAssignedAt)
+  `);
+}
+
+// tenant_assignment_config: one row per tenant — configures how conversations
+// are distributed to agents (manual vs automatic mode, overflow handling, SLA).
+async function createTenantAssignmentConfigTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[tenant_assignment_config]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[tenant_assignment_config] (
+        id                   NVARCHAR(50)   NOT NULL PRIMARY KEY,
+        tenantId             NVARCHAR(50)   NOT NULL UNIQUE,
+        assignmentMode       NVARCHAR(20)   NOT NULL DEFAULT 'manual',
+        defaultMaxConcurrent INT            NOT NULL DEFAULT 10,
+        maxQueueSize         INT            NOT NULL DEFAULT 50,
+        queueTimeoutMinutes  INT            NOT NULL DEFAULT 60,
+        overflowMessage      NVARCHAR(500)  NULL,
+        afterHoursMessage    NVARCHAR(500)  NULL,
+        queueTimeoutMessage  NVARCHAR(500)  NULL,
+        businessHours        NVARCHAR(MAX)  NULL,
+        timezone             NVARCHAR(100)  NOT NULL DEFAULT 'America/Bogota',
+        createdAt            DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt            DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE name = 'FK_TenantAssignmentConfig_Tenants')
+      ALTER TABLE dbo.tenant_assignment_config
+        ADD CONSTRAINT FK_TenantAssignmentConfig_Tenants
+        FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+  `);
+  // Seed the default tenant config if it does not exist yet
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT 1 FROM dbo.tenant_assignment_config WHERE tenantId = 'default')
+      INSERT INTO dbo.tenant_assignment_config (id, tenantId)
+      VALUES ('default-assign-cfg', 'default')
+  `);
+}
+
+// contact_channels: multi-channel identity for contacts.
+// One contact can have multiple channel identities (WhatsApp + Telegram + web).
+// The UNIQUE filtered index prevents the same (channel, channelUserId) from
+// belonging to two different contacts within the same tenant.
+async function createContactChannelsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[contact_channels]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[contact_channels] (
+        id              NVARCHAR(50)  NOT NULL PRIMARY KEY,
+        contactId       NVARCHAR(50)  NOT NULL,
+        tenantId        NVARCHAR(50)  NOT NULL,
+        channel         NVARCHAR(50)  NOT NULL,
+        channelUserId   NVARCHAR(200) NOT NULL,
+        channelUserName NVARCHAR(200) NULL,
+        isPrimary       BIT           NOT NULL DEFAULT 0,
+        isActive        BIT           NOT NULL DEFAULT 1,
+        firstContactAt  DATETIME2     NULL,
+        lastContactAt   DATETIME2     NULL,
+        createdAt       DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt       DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_ContactChannels_Contacts FOREIGN KEY (contactId) REFERENCES dbo.contacts(id),
+        CONSTRAINT FK_ContactChannels_Tenants  FOREIGN KEY (tenantId)  REFERENCES dbo.tenants(id)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.contact_channels') AND name = 'UQ_ContactChannels_TenantChannelUser')
+      CREATE UNIQUE INDEX UQ_ContactChannels_TenantChannelUser
+        ON dbo.contact_channels (tenantId, channel, channelUserId)
+        WHERE isActive = 1
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.contact_channels') AND name = 'IX_ContactChannels_Contact')
+      CREATE INDEX IX_ContactChannels_Contact ON dbo.contact_channels (contactId, isActive)
+  `);
+}
+
+// contact_custom_field_definitions: per-tenant schema for dynamic CRM fields.
+// Values are stored as JSON in contacts.customFields.
+async function createContactCustomFieldDefinitionsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[contact_custom_field_definitions]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[contact_custom_field_definitions] (
+        id           NVARCHAR(50)   NOT NULL PRIMARY KEY,
+        tenantId     NVARCHAR(50)   NOT NULL,
+        fieldKey     NVARCHAR(100)  NOT NULL,
+        label        NVARCHAR(200)  NOT NULL,
+        fieldType    NVARCHAR(50)   NOT NULL DEFAULT 'text',
+        options      NVARCHAR(MAX)  NULL,
+        isRequired   BIT            NOT NULL DEFAULT 0,
+        displayOrder INT            NOT NULL DEFAULT 0,
+        isActive     BIT            NOT NULL DEFAULT 1,
+        createdAt    DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt    DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_ContactCustomFieldDefs_Tenants FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id),
+        CONSTRAINT UQ_ContactCustomField_TenantKey   UNIQUE (tenantId, fieldKey)
+      )
+    END
+  `);
+}
+
+// CRM migrations: new columns on contacts required by T23.
+// Each column is added idempotently; safe to run multiple times.
+async function migrateContactsCrm360(pool) {
+  const columns = [
+    ['lastName',         'NVARCHAR(200) NULL'],
+    ['jobTitle',         'NVARCHAR(200) NULL'],
+    ['industry',         'NVARCHAR(100) NULL'],
+    ['address',         'NVARCHAR(500) NULL'],
+    ['city',             'NVARCHAR(100) NULL'],
+    ['country',          "NVARCHAR(100) NULL DEFAULT 'Colombia'"],
+    ['leadScore',        'INT NULL'],
+    ['customerValue',    'INT NULL'],
+    ['sourceChannel',    'NVARCHAR(50)  NULL'],
+    ['primaryContactId', 'NVARCHAR(50)  NULL'],
+    ['mergedAt',         'DATETIME2     NULL'],
+    ['mergedBy',         'NVARCHAR(50)  NULL'],
+    ['deletedAt',        'DATETIME2     NULL'],
+  ];
+  for (const [col, typeDef] of columns) {
+    await pool.request().query(`
+      IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = '${col}')
+        ALTER TABLE dbo.contacts ADD ${col} ${typeDef}
+    `);
+  }
+  // Index for 360° history query (conversations by primaryContactId)
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'IX_Conversations_Contact')
+      CREATE INDEX IX_Conversations_Contact
+        ON dbo.conversations (tenantId, primaryContactId, createdAt)
+        WHERE primaryContactId IS NOT NULL
+  `);
+  // Indexes for contacts search and pagination
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'IX_Contacts_Tenant_Status_Created')
+      CREATE INDEX IX_Contacts_Tenant_Status_Created
+        ON dbo.contacts (tenantId, status, createdAt)
+        WHERE deletedAt IS NULL
+  `);
+}
+
 // Adds assignedToMember to conversations as a zero-downtime migration.
 // assignedTo (FK->agents) is kept intact for backward compatibility.
 // Code should migrate to use assignedToMember (FK->tenant_members) in Phase 2.
@@ -670,6 +940,19 @@ async function initDb() {
     await createAiInteractionsTable(pool);
     await createWorkflowsTable(pool);
     await createKnowledgeBaseTable(pool);
+
+    // Phase 4 — CRM Avanzado
+    // Step 1: extend contacts schema with new CRM columns and indexes
+    await migrateContactsCrm360(pool);
+    // Step 2: new tables that depend on contacts and tenants
+    await createTagsTable(pool);
+    await createConversationTagsTable(pool);
+    await createPqrTicketsTable(pool);
+    await createContactChannelsTable(pool);
+    await createContactCustomFieldDefinitionsTable(pool);
+    // Step 3: assignment engine tables (depend on tenant_members and tenants)
+    await createAgentCapacityTable(pool);
+    await createTenantAssignmentConfigTable(pool);
 
     // Run versioned migrations after all baseline tables exist
     await runMigrations();
