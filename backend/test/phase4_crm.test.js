@@ -1,0 +1,171 @@
+/**
+ * Integration tests — Phase 4: F4-2 CRM Contacts 360°
+ * Run: node --test test/phase4_crm.test.js
+ */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { buildApp } = require('./helpers/buildApp');
+const crmService = require('../src/services/crmContactsService');
+
+let app;
+let authToken;
+let createdContactId;
+let addedChannelRecordId;
+
+before(async () => {
+  app = await buildApp();
+  const loginRes = await app.inject({
+    method: 'POST', url: '/api/auth/login',
+    payload: { email: 'testuser@connex.test', password: 'TestPass123!' },
+  });
+  const cookies = loginRes.headers['set-cookie'];
+  const accessCookie = Array.isArray(cookies)
+    ? cookies.find(c => c.startsWith('connex_access='))
+    : null;
+  authToken = accessCookie?.split(';')[0].replace('connex_access=', '');
+
+  // Create a contact to use across tests
+  const contactRes = await app.inject({
+    method: 'POST', url: '/api/contacts',
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: { name: 'Pedro CRM', email: 'pedro@crm.test', phone: '+57 300 000 0001' },
+  });
+  createdContactId = JSON.parse(contactRes.body).contact?.id;
+});
+
+after(async () => { await app.close(); });
+
+// ─── Channel identity ────────────────────────────────────────────────────────
+
+test('GET /api/contacts/:id/channels → 401 sin JWT', async () => {
+  const res = await app.inject({
+    method: 'GET', url: `/api/contacts/any-id/channels`,
+  });
+  assert.equal(res.statusCode, 401);
+});
+
+test('GET /api/contacts/:id/channels → 200 lista canales (inicialmente vacío)', async () => {
+  assert.ok(createdContactId, 'requiere contacto creado');
+  const res = await app.inject({
+    method: 'GET', url: `/api/contacts/${createdContactId}/channels`,
+    headers: { authorization: `Bearer ${authToken}` },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.ok(Array.isArray(body), 'debe retornar array');
+});
+
+test('POST /api/contacts/:id/channels → 400 sin channel o channelUserId', async () => {
+  const res = await app.inject({
+    method: 'POST', url: `/api/contacts/${createdContactId}/channels`,
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: { channel: 'whatsapp' },
+  });
+  assert.equal(res.statusCode, 400);
+});
+
+test('POST /api/contacts/:id/channels → 201 vincula canal whatsapp al contacto', async () => {
+  assert.ok(createdContactId, 'requiere contacto');
+  const res = await app.inject({
+    method: 'POST', url: `/api/contacts/${createdContactId}/channels`,
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: {
+      channel: 'whatsapp',
+      channelUserId: '+573001234567',
+      channelUserName: 'Pedro WhatsApp',
+    },
+  });
+  assert.equal(res.statusCode, 201);
+  const body = JSON.parse(res.body);
+  assert.ok(body.id,                          'debe retornar id del registro canal');
+  assert.equal(body.channel,     'whatsapp',  'canal correcto');
+  assert.equal(body.contactId, createdContactId, 'contactId correcto');
+  addedChannelRecordId = body.id;
+});
+
+test('DELETE /api/contacts/:id/channels/:channelId → 200 desvincula canal', async () => {
+  assert.ok(addedChannelRecordId, 'requiere canal vinculado previamente');
+  const res = await app.inject({
+    method: 'DELETE',
+    url: `/api/contacts/${createdContactId}/channels/${addedChannelRecordId}`,
+    headers: { authorization: `Bearer ${authToken}` },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.equal(body.removed, true);
+});
+
+// ─── Contact conversations 360° ──────────────────────────────────────────────
+
+test('GET /api/contacts/:id/conversations → 200 retorna array vacío sin conversaciones', async () => {
+  assert.ok(createdContactId, 'requiere contacto');
+  const res = await app.inject({
+    method: 'GET', url: `/api/contacts/${createdContactId}/conversations`,
+    headers: { authorization: `Bearer ${authToken}` },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.ok(Array.isArray(body), 'debe retornar array');
+});
+
+test('GET /api/contacts/:id/stats → 200 retorna métricas del contacto', async () => {
+  assert.ok(createdContactId, 'requiere contacto');
+  const res = await app.inject({
+    method: 'GET', url: `/api/contacts/${createdContactId}/stats`,
+    headers: { authorization: `Bearer ${authToken}` },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.ok(typeof body.totalConversations === 'number', 'totalConversations numérico');
+  assert.ok(typeof body.openConversations   === 'number', 'openConversations numérico');
+  assert.ok(body.channelBreakdown,                       'channelBreakdown presente');
+});
+
+// ─── Custom field definitions ────────────────────────────────────────────────
+
+test('GET /api/tenants/:id/contact-fields → 200 lista campos custom (vacío)', async () => {
+  const res = await app.inject({
+    method: 'GET', url: '/api/tenants/default/contact-fields',
+    headers: { authorization: `Bearer ${authToken}` },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.ok(Array.isArray(body), 'debe retornar array');
+});
+
+test('POST /api/tenants/:id/contact-fields → 400 sin fieldKey o label', async () => {
+  const res = await app.inject({
+    method: 'POST', url: '/api/tenants/default/contact-fields',
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: { fieldType: 'text' },
+  });
+  assert.equal(res.statusCode, 400);
+});
+
+test('POST /api/tenants/:id/contact-fields → 201 crea definición de campo custom', async () => {
+  const res = await app.inject({
+    method: 'POST', url: '/api/tenants/default/contact-fields',
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: {
+      fieldKey:  'presupuesto',
+      label:     'Presupuesto disponible',
+      fieldType: 'number',
+      isRequired: false,
+    },
+  });
+  assert.equal(res.statusCode, 201);
+  const body = JSON.parse(res.body);
+  assert.equal(body.fieldKey, 'presupuesto');
+  assert.equal(body.fieldType, 'number');
+});
+
+// ─── findOrCreateContactByChannel service (unit-level) ──────────────────────
+
+test('findOrCreateContactByChannel → crea contacto nuevo en memoria', async () => {
+  const contact = await crmService.findOrCreateContactByChannel(
+    'default', 'telegram', 'tg-123456', 'Test User TG',
+  );
+  assert.ok(contact,                            'retorna contacto');
+  assert.equal(contact.channel,    'telegram',  'canal correcto');
+  assert.equal(contact.sourceChannel, 'telegram', 'sourceChannel correcto');
+});

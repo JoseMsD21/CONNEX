@@ -6,6 +6,8 @@ import Reports from './Reports';
 import Header from './Header';
 import WhatsAppSetup from './WhatsAppSetup';
 import ChannelStatusPanel from './ChannelStatusPanel';
+import KnowledgeBase from './KnowledgeBase';
+import Workflows from './Workflows';
 
 export default function Dashboard({ currentView = 'inbox', setCurrentView, onLogout, onMenuToggle }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -25,6 +27,10 @@ export default function Dashboard({ currentView = 'inbox', setCurrentView, onLog
         return <Reports />;
       case 'whatsapp-setup':
         return <WhatsAppSetup onBack={() => setCurrentView?.('settings')} />;
+      case 'knowledge-base':
+        return <KnowledgeBase />;
+      case 'automations':
+        return <Workflows />;
       default:
         return <Inbox searchTerm={searchTerm} filterStatus={filterStatus} />;
     }

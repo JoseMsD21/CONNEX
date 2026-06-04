@@ -4,16 +4,18 @@
 
 const es = {
   // Sidebar nav
-  'nav.inbox':       'Bandeja de Entrada',
-  'nav.contacts':    'Contactos',
-  'nav.reports':     'Reportes',
-  'nav.settings':    'Configuración',
-  'nav.channels':    'Canales',
-  'nav.addChannel':  'Añadir Canal',
-  'nav.status.new':  'Nuevos',
+  'nav.inbox':        'Bandeja de Entrada',
+  'nav.contacts':     'Contactos',
+  'nav.reports':      'Reportes',
+  'nav.settings':     'Configuración',
+  'nav.channels':     'Canales',
+  'nav.addChannel':   'Añadir Canal',
+  'nav.knowledge':    'Conocimiento',
+  'nav.automations':  'Automatizaciones',
+  'nav.status.new':   'Nuevos',
   'nav.status.progress': 'En progreso',
   'nav.status.resolved': 'Resueltos',
-  'nav.logout':      'Cerrar Sesión',
+  'nav.logout':       'Cerrar Sesión',
   'nav.status.label': 'Estados',
 
   // Settings tabs
@@ -21,6 +23,7 @@ const es = {
   'tab.security':      'Seguridad',
   'tab.notifications': 'Notificaciones',
   'tab.integrations':  'Integraciones',
+  'tab.ai':            'Asistente IA',
 
   // Settings — General
   'general.title':    'Configuración General',
@@ -80,13 +83,16 @@ const en = {
   'nav.status.new':  'New',
   'nav.status.progress': 'In progress',
   'nav.status.resolved': 'Resolved',
-  'nav.logout':      'Log Out',
+  'nav.logout':       'Log Out',
   'nav.status.label': 'Status',
+  'nav.knowledge':    'Knowledge Base',
+  'nav.automations':  'Automations',
 
   'tab.general':       'General',
   'tab.security':      'Security',
   'tab.notifications': 'Notifications',
   'tab.integrations':  'Integrations',
+  'tab.ai':            'AI Assistant',
 
   'general.title':    'General Settings',
   'general.company':  'Company Name',
@@ -140,13 +146,16 @@ const pt = {
   'nav.status.new':  'Novos',
   'nav.status.progress': 'Em andamento',
   'nav.status.resolved': 'Resolvidos',
-  'nav.logout':      'Sair',
+  'nav.logout':       'Sair',
   'nav.status.label': 'Status',
+  'nav.knowledge':    'Base de Conhecimento',
+  'nav.automations':  'Automações',
 
   'tab.general':       'Geral',
   'tab.security':      'Segurança',
   'tab.notifications': 'Notificações',
   'tab.integrations':  'Integrações',
+  'tab.ai':            'Assistente IA',
 
   'general.title':    'Configuração Geral',
   'general.company':  'Nome da Empresa',

@@ -1,0 +1,348 @@
+/**
+ * KnowledgeBase.jsx — View for managing knowledge base articles.
+ *
+ * Features:
+ *   - List articles in a responsive grid with search (debounced 300ms)
+ *   - Create / edit article in a modal (title, content, category)
+ *   - Soft-delete with confirmation
+ *   - Empty state using the shared EmptyStateWithCTA component
+ */
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Plus, Search, Edit2, Trash2, BookOpen, Loader, X } from 'lucide-react';
+import {
+  getArticles,
+  createArticle,
+  updateArticle,
+  deleteArticle,
+  searchArticles,
+} from '../services/knowledgeBaseService';
+import EmptyStateWithCTA from './EmptyStateWithCTA';
+
+const DEBOUNCE_MS = 300;
+
+// ─── Article card ─────────────────────────────────────────────────────────────
+
+function ArticleCard({ article, onEdit, onDelete }) {
+  return (
+    <div className="bg-gray-800 rounded-lg p-4 border border-gray-700 flex flex-col gap-2">
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="text-white font-medium text-sm leading-snug flex-1">{article.title}</h3>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            onClick={() => onEdit(article)}
+            className="p-1.5 rounded hover:bg-gray-700 text-gray-400 hover:text-white transition"
+            aria-label="Editar"
+          >
+            <Edit2 size={14} />
+          </button>
+          <button
+            onClick={() => onDelete(article)}
+            className="p-1.5 rounded hover:bg-red-900/40 text-gray-400 hover:text-red-400 transition"
+            aria-label="Eliminar"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </div>
+
+      {article.category && (
+        <span className="self-start bg-blue-900 text-blue-300 text-xs px-2 py-0.5 rounded">
+          {article.category}
+        </span>
+      )}
+
+      <p className="text-gray-400 text-xs line-clamp-2">{article.content}</p>
+
+      <p className="text-gray-500 text-xs mt-auto">
+        {article.updatedAt
+          ? new Date(article.updatedAt).toLocaleDateString('es-CO')
+          : new Date(article.createdAt).toLocaleDateString('es-CO')}
+      </p>
+    </div>
+  );
+}
+
+// ─── Article modal (create / edit) ────────────────────────────────────────────
+
+const EMPTY_FORM = { title: '', content: '', category: '' };
+
+function ArticleModal({ article, onClose, onSaved }) {
+  const [form, setForm] = useState(
+    article ? { title: article.title, content: article.content, category: article.category || '' } : EMPTY_FORM
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const isEditing = Boolean(article);
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) { setError('El título es obligatorio.'); return; }
+    if (!form.content.trim()) { setError('El contenido es obligatorio.'); return; }
+
+    setSaving(true);
+    setError(null);
+    try {
+      if (isEditing) {
+        await updateArticle(article.id, form);
+      } else {
+        await createArticle(form);
+      }
+      onSaved();
+    } catch (_err) {
+      setError('No se pudo guardar el artículo. Intenta de nuevo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+      <div className="bg-gray-800 border border-gray-700 rounded-xl w-full max-w-lg shadow-xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-700">
+          <h2 className="text-white font-semibold text-base">
+            {isEditing ? 'Editar artículo' : 'Nuevo artículo'}
+          </h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-white transition">
+            <X size={18} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {error && (
+            <p className="text-red-400 text-sm bg-red-900/30 border border-red-700 rounded-lg px-3 py-2">
+              {error}
+            </p>
+          )}
+
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-1.5">
+              Título <span className="text-red-400">*</span>
+            </label>
+            <input
+              type="text"
+              name="title"
+              value={form.title}
+              onChange={handleChange}
+              placeholder="Ej: Política de devoluciones"
+              className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-1.5">
+              Contenido <span className="text-red-400">*</span>
+            </label>
+            <textarea
+              name="content"
+              value={form.content}
+              onChange={handleChange}
+              rows={6}
+              placeholder="Escribe el contenido del artículo aquí..."
+              className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm resize-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-300 mb-1.5">Categoría</label>
+            <input
+              type="text"
+              name="category"
+              value={form.category}
+              onChange={handleChange}
+              placeholder="Ej: políticas, precios, soporte"
+              className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+            />
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-gray-700 rounded-lg transition"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex items-center gap-2 px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-semibold transition"
+            >
+              {saving && <Loader size={14} className="animate-spin" />}
+              {saving ? 'Guardando...' : isEditing ? 'Guardar cambios' : 'Crear artículo'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main component ───────────────────────────────────────────────────────────
+
+export default function KnowledgeBase() {
+  const [articles, setArticles] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+  const [modalArticle, setModalArticle] = useState(undefined); // undefined = closed, null = new
+  const debounceRef = useRef(null);
+
+  const loadArticles = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getArticles();
+      const data = res.data || res;
+      setArticles(data.items || []);
+    } catch (_err) {
+      setError('No se pudieron cargar los artículos.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      setLoading(true);
+      try {
+        const res = await getArticles();
+        const data = res.data || res;
+        if (!cancelled) setArticles(data.items || []);
+      } catch (_err) {
+        if (!cancelled) setError('No se pudieron cargar los artículos.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Debounced search
+  const handleSearchChange = (e) => {
+    const query = e.target.value;
+    setSearchQuery(query);
+    clearTimeout(debounceRef.current);
+
+    if (!query.trim()) {
+      loadArticles();
+      return;
+    }
+
+    debounceRef.current = setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const res = await searchArticles(query.trim());
+        const data = res.data || res;
+        setArticles(data.articles || []);
+      } catch (_err) {
+        setError('Error en la búsqueda.');
+      } finally {
+        setIsSearching(false);
+      }
+    }, DEBOUNCE_MS);
+  };
+
+  const handleDelete = async (article) => {
+    if (!window.confirm(`¿Eliminar el artículo "${article.title}"?`)) return;
+    try {
+      await deleteArticle(article.id);
+      setArticles((prev) => prev.filter((a) => a.id !== article.id));
+    } catch (_err) {
+      setError('No se pudo eliminar el artículo.');
+    }
+  };
+
+  const handleModalSaved = () => {
+    setModalArticle(undefined);
+    loadArticles();
+  };
+
+  return (
+    <div className="p-6 space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <BookOpen size={22} className="text-blue-400" />
+          <h1 className="text-xl font-bold text-white">Base de conocimiento</h1>
+        </div>
+        <button
+          onClick={() => setModalArticle(null)}
+          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition"
+        >
+          <Plus size={16} />
+          Nuevo artículo
+        </button>
+      </div>
+
+      {/* Search */}
+      <div className="relative">
+        <Search size={16} className="absolute left-3 top-2.5 text-gray-400" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={handleSearchChange}
+          placeholder="Buscar artículos..."
+          className="w-full bg-gray-800 border border-gray-700 rounded-lg pl-9 pr-4 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+        />
+        {isSearching && (
+          <Loader size={14} className="absolute right-3 top-2.5 text-gray-400 animate-spin" />
+        )}
+      </div>
+
+      {/* Error */}
+      {error && (
+        <p className="text-red-400 text-sm bg-red-900/20 border border-red-700/50 rounded-lg px-3 py-2">
+          {error}
+        </p>
+      )}
+
+      {/* Content */}
+      {loading ? (
+        <div className="flex items-center gap-2 text-gray-400 py-10 justify-center">
+          <Loader size={18} className="animate-spin" />
+          Cargando artículos...
+        </div>
+      ) : articles.length === 0 ? (
+        <EmptyStateWithCTA
+          icon={BookOpen}
+          title={searchQuery ? 'Sin resultados' : 'Base de conocimiento vacía'}
+          subtitle={
+            searchQuery
+              ? `No se encontraron artículos para "${searchQuery}".`
+              : 'Agrega artículos para que la IA los use al responder preguntas frecuentes.'
+          }
+          ctaLabel={searchQuery ? undefined : 'Crear primer artículo'}
+          onCTA={searchQuery ? undefined : () => setModalArticle(null)}
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {articles.map((article) => (
+            <ArticleCard
+              key={article.id}
+              article={article}
+              onEdit={(a) => setModalArticle(a)}
+              onDelete={handleDelete}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Modal */}
+      {modalArticle !== undefined && (
+        <ArticleModal
+          article={modalArticle}
+          onClose={() => setModalArticle(undefined)}
+          onSaved={handleModalSaved}
+        />
+      )}
+    </div>
+  );
+}

@@ -100,6 +100,15 @@ export const socketService = {
     return () => socket?.off('newWhatsAppMessage', callback);
   },
 
+  // Listen for AI escalation events — emitted when sentiment analysis or escalation
+  // keywords trigger a handoff to a human agent.
+  // Returns an off() cleanup function.
+  onConversationEscalated: (callback) => {
+    if (!socket) socketService.connect();
+    socket.on('conversationEscalated', callback);
+    return () => socket?.off('conversationEscalated', callback);
+  },
+
   // Emit message (sent from frontend, received by backend)
   sendMessageEvent: (conversationId, message) => {
     if (!socket) socketService.connect();

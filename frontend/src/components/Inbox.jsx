@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft } from 'lucide-react';
+import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X } from 'lucide-react';
 import { chatService } from '../services/chatService';
 import { socketService } from '../services/socketService';
 import telegramService from '../services/telegramService';
@@ -103,6 +103,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   const [agents, setAgents] = useState([]);
   const [assigningAgent, setAssigningAgent] = useState(false);
   const [assignError, setAssignError] = useState(null);
+  const [escalatedAlert, setEscalatedAlert] = useState(null);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
@@ -151,6 +152,16 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       });
     });
 
+    // Show escalation alert when AI detects negative sentiment or escalation keywords.
+    const offEscalated = socketService.onConversationEscalated((event) => {
+      setConversations((prev) =>
+        prev.map((c) => (c.id === event.conversationId ? { ...c, priority: 'urgent' } : c))
+      );
+      setEscalatedAlert((prev) =>
+        prev?.conversationId === event.conversationId ? prev : event
+      );
+    });
+
     const loadAgents = async () => {
       try {
         const list = await agentService.getAgents();
@@ -168,6 +179,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       offAssigned();
       offTelegram();
       offWhatsApp();
+      offEscalated();
     };
   }, []);
 
@@ -458,6 +470,16 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
               )}
             </div>
 
+            {escalatedAlert?.conversationId === selectedConversation.id && (
+              <div className="mx-4 mt-3 p-3 bg-orange-900/40 border border-orange-700/50 rounded-lg flex items-center gap-2 text-orange-300 text-sm">
+                <AlertTriangle size={16} className="shrink-0" />
+                <span className="flex-1">Esta conversación requiere atención de un agente. {escalatedAlert.reason ? `Motivo: ${escalatedAlert.reason}` : ''}</span>
+                <button onClick={() => setEscalatedAlert(null)} className="text-orange-400 hover:text-orange-200 transition">
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {selectedConversation.messages?.length > 0 ? (
                 selectedConversation.messages.map((msg) => (
@@ -465,8 +487,16 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                     <div className={`rounded-2xl px-4 py-2 max-w-xs shadow-sm ${
                       msg.senderId === 'agent'
                         ? 'bg-blue-600 text-white rounded-br-sm'
-                        : 'bg-gray-700 text-gray-100 rounded-bl-sm'
+                        : msg.senderId === 'ai' || msg.senderId === 'system'
+                          ? 'bg-purple-900/60 border border-purple-700/50 text-purple-100 rounded-bl-sm'
+                          : 'bg-gray-700 text-gray-100 rounded-bl-sm'
                     }`}>
+                      {(msg.senderId === 'ai' || msg.senderId === 'system') && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs bg-blue-900/60 border border-blue-700/50 text-blue-300 font-medium mb-1">
+                          <Brain size={10} />
+                          IA
+                        </span>
+                      )}
                       <p className="text-sm">{msg.content}</p>
                       <p className="text-xs mt-1 opacity-60 text-right">
                         {formatTime(msg.createdAt)}

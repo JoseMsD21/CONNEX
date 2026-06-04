@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Save, User, Lock, Bell, Zap,
   CheckCircle, XCircle, Loader, ExternalLink, Eye, EyeOff,
+  AlertTriangle, Brain,
 } from 'lucide-react';
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
@@ -9,6 +10,7 @@ import authService from '../services/authService';
 import notificationsService from '../services/notificationsService';
 import { useSettings } from '../context/SettingsContext';
 import { TIMEZONE_GROUPS } from '../data/timezones';
+import { useAiConfig } from '../hooks/useAiConfig';
 
 // Notification fields that are persisted in the backend
 const NOTIF_FIELDS = [
@@ -31,6 +33,7 @@ const TABS = [
   { id: 'security',      icon: Lock,  labelKey: 'tab.security' },
   { id: 'notifications', icon: Bell,  labelKey: 'tab.notifications' },
   { id: 'integrations',  icon: Zap,   labelKey: 'tab.integrations' },
+  { id: 'ai',            icon: Brain, labelKey: 'tab.ai' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -416,12 +419,136 @@ function SecurityTab() {
 }
 
 // ---------------------------------------------------------------------------
+// AI Configuration Panel
+// ---------------------------------------------------------------------------
+
+function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave }) {
+  const [form, setForm] = useState(null);
+
+  useEffect(() => {
+    if (config) setForm({ ...config, escalationKeywordsRaw: (config.escalationKeywords || []).join(', ') });
+  }, [config]);
+
+  const handleToggle = (field) => setForm((prev) => ({ ...prev, [field]: !prev[field] }));
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    const keywords = form.escalationKeywordsRaw
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean);
+    onSave({ ...form, escalationKeywords: keywords });
+  };
+
+  if (loading || !form) {
+    return <div className="flex items-center gap-2 text-gray-400 py-8"><Loader size={16} className="animate-spin" />Cargando configuración de IA...</div>;
+  }
+
+  const usagePct = Math.min(100, Math.round((usage.tokensUsed / usage.limit) * 100)) || 0;
+  const usageColor = usagePct > 80 ? 'bg-red-500' : usagePct > 60 ? 'bg-orange-500' : 'bg-blue-500';
+
+  return (
+    <div className="space-y-5">
+      {!config.apiKeyConfigured && (
+        <div className="flex items-start gap-2 p-3 rounded-lg bg-yellow-900/30 border border-yellow-700 text-yellow-300 text-sm">
+          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+          ANTHROPIC_API_KEY no configurada en el servidor. La IA está en modo demo — no enviará respuestas reales.
+        </div>
+      )}
+
+      {error && <FeedbackAlert feedback={{ type: 'error', text: error }} />}
+      {saved && <FeedbackAlert feedback={{ type: 'success', text: 'Configuración de IA guardada.' }} />}
+
+      <form onSubmit={handleSave} className="space-y-5">
+        <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <Brain size={20} className="text-blue-400" />
+            Asistente IA
+          </h2>
+
+          {/* Enable AI */}
+          <div className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
+            <div>
+              <p className="text-white font-semibold text-sm">Activar IA</p>
+              <p className="text-gray-400 text-xs mt-0.5">Habilita respuestas automáticas con inteligencia artificial</p>
+            </div>
+            <input type="checkbox" checked={!!form.isEnabled} onChange={() => handleToggle('isEnabled')}
+              className="w-5 h-5 rounded accent-blue-500 cursor-pointer" />
+          </div>
+
+          {/* Auto reply */}
+          <div className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
+            <div>
+              <p className="text-white font-semibold text-sm">Respuesta automática</p>
+              <p className="text-gray-400 text-xs mt-0.5">La IA responde cuando no hay agente disponible</p>
+            </div>
+            <input type="checkbox" checked={!!form.autoReplyEnabled} onChange={() => handleToggle('autoReplyEnabled')}
+              className="w-5 h-5 rounded accent-blue-500 cursor-pointer" />
+          </div>
+
+          {/* System prompt */}
+          <div>
+            <label className="block text-sm text-gray-300 mb-1.5">Prompt del sistema</label>
+            <textarea rows={4} value={form.systemPrompt || ''} onChange={(e) => setForm((p) => ({ ...p, systemPrompt: e.target.value }))}
+              placeholder="Eres un asistente amigable de atención al cliente de [empresa]..."
+              className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm resize-none" />
+            <p className="text-xs text-gray-500 mt-1">Define el comportamiento y tono de la IA para tu empresa.</p>
+          </div>
+        </div>
+
+        <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
+          <h3 className="font-bold text-white">Escalado automático</h3>
+
+          <div className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
+            <div>
+              <p className="text-white font-semibold text-sm">Activar escalado</p>
+              <p className="text-gray-400 text-xs mt-0.5">Deriva a un agente humano cuando detecta palabras clave o sentimiento negativo</p>
+            </div>
+            <input type="checkbox" checked={!!form.escalationEnabled} onChange={() => handleToggle('escalationEnabled')}
+              className="w-5 h-5 rounded accent-blue-500 cursor-pointer" />
+          </div>
+
+          <div>
+            <label className="block text-sm text-gray-300 mb-1.5">Palabras clave de escalado</label>
+            <input type="text" value={form.escalationKeywordsRaw || ''} onChange={(e) => setForm((p) => ({ ...p, escalationKeywordsRaw: e.target.value }))}
+              placeholder="urgente, queja, cancelar, hablar con humano"
+              className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm" />
+            <p className="text-xs text-gray-500 mt-1">Separadas por coma. Si el mensaje contiene alguna, se escala inmediatamente.</p>
+          </div>
+        </div>
+
+        <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-3">
+          <h3 className="font-bold text-white">Uso del mes</h3>
+          <div className="flex justify-between text-sm text-gray-400 mb-1">
+            <span>{usage.tokensUsed.toLocaleString()} tokens usados</span>
+            <span>{usage.limit.toLocaleString()} límite</span>
+          </div>
+          <div className="w-full bg-gray-700 rounded-full h-2.5">
+            <div className={`${usageColor} h-2.5 rounded-full transition-all`} style={{ width: `${usagePct}%` }} />
+          </div>
+          <p className="text-xs text-gray-500">{usagePct}% del límite mensual utilizado</p>
+        </div>
+
+        <div className="flex justify-end">
+          <button type="submit" disabled={saving}
+            className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
+            {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
+            {saving ? 'Guardando...' : 'Guardar configuración'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Main Settings component
 // ---------------------------------------------------------------------------
 
 export default function Settings() {
   const { settings, saveSettings, t } = useSettings();
   const [activeTab, setActiveTab] = useState('general');
+  const { config: aiConfig, usage: aiUsage, loading: aiLoading, saving: aiSaving, saved: aiSaved, error: aiError, saveConfig: saveAiConfig } = useAiConfig();
 
   // General form — initialized from persisted settings (no backend endpoint yet)
   const [generalForm, setGeneralForm] = useState({
@@ -677,6 +804,19 @@ export default function Settings() {
                 <TelegramPanel />
               </div>
             </div>
+          )}
+
+          {/* AI */}
+          {activeTab === 'ai' && (
+            <AiConfigPanel
+              config={aiConfig}
+              usage={aiUsage}
+              loading={aiLoading}
+              saving={aiSaving}
+              saved={aiSaved}
+              error={aiError}
+              onSave={saveAiConfig}
+            />
           )}
 
         </div>
