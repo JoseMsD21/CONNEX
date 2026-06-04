@@ -56,18 +56,37 @@ const telegramRoutes = require('./routes/telegramRoutes');
 const reportsRoutes = require('./routes/reportsRoutes');
 const notificationsRoutes = require('./routes/notificationsRoutes');
 const channelsRoutes = require('./routes/channelsRoutes');
-const agentRoutes  = require('./routes/agentRoutes');
-const exportRoutes = require('./routes/exportRoutes');
-fastify.register(authRoutes,          { prefix: '/api/auth' });
-fastify.register(chatRoutes,          { prefix: '/api/chat' });
-fastify.register(exportRoutes,        { prefix: '/api/chat' });
-fastify.register(contactsRoutes,      { prefix: '/api/contacts' });
-fastify.register(whatsappRoutes,      { prefix: '/api/whatsapp' });
-fastify.register(telegramRoutes,      { prefix: '/api/telegram' });
-fastify.register(reportsRoutes,       { prefix: '/api/reports' });
-fastify.register(notificationsRoutes, { prefix: '/api/notifications' });
-fastify.register(channelsRoutes,      { prefix: '/api/channels' });
-fastify.register(agentRoutes,         { prefix: '/api/agents' });
+const agentRoutes           = require('./routes/agentRoutes');
+const exportRoutes          = require('./routes/exportRoutes');
+// Phase 3 — IA y Automatización routes
+const aiRoutes              = require('./routes/aiRoutes');
+const knowledgeBaseRoutes   = require('./routes/knowledgeBaseRoutes');
+const workflowsRoutes       = require('./routes/workflowsRoutes');
+// Phase 4 — CRM Avanzado routes
+const tagsRoutes             = require('./routes/tagsRoutes');
+const conversationTagsRoutes = require('./routes/conversationTagsRoutes');
+const assignmentRoutes       = require('./routes/assignmentRoutes');
+const crmContactsRoutes      = require('./routes/crmContactsRoutes');
+const pqrRoutes              = require('./routes/pqrRoutes');
+
+fastify.register(authRoutes,            { prefix: '/api/auth' });
+fastify.register(chatRoutes,            { prefix: '/api/chat' });
+fastify.register(exportRoutes,          { prefix: '/api/chat' });
+fastify.register(conversationTagsRoutes,{ prefix: '/api/chat' });
+fastify.register(contactsRoutes,        { prefix: '/api/contacts' });
+fastify.register(crmContactsRoutes,     { prefix: '/api/contacts' });
+fastify.register(whatsappRoutes,        { prefix: '/api/whatsapp' });
+fastify.register(telegramRoutes,        { prefix: '/api/telegram' });
+fastify.register(reportsRoutes,         { prefix: '/api/reports' });
+fastify.register(notificationsRoutes,   { prefix: '/api/notifications' });
+fastify.register(channelsRoutes,        { prefix: '/api/channels' });
+fastify.register(agentRoutes,           { prefix: '/api/agents' });
+fastify.register(tagsRoutes,            { prefix: '/api/tags' });
+fastify.register(assignmentRoutes,      { prefix: '/api' });
+fastify.register(pqrRoutes,            { prefix: '/api/pqr' });
+fastify.register(aiRoutes,             { prefix: '/api/ai' });
+fastify.register(knowledgeBaseRoutes, { prefix: '/api/knowledge-base' });
+fastify.register(workflowsRoutes,     { prefix: '/api/workflows' });
 
 // Health check route
 fastify.get('/api/health', async (request, reply) => {

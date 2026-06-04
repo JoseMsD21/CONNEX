@@ -1,0 +1,300 @@
+/**
+ * workflowsService.js — CRUD + evaluation engine for automation workflows.
+ *
+ * Dual-mode: SQL Server when available, in-memory fallback otherwise.
+ * Workflow cache per tenant with TTL of 60 seconds for pipeline performance.
+ * Maximum 20 active workflows per tenant enforced at creation time.
+ */
+
+const { v4: uuidv4 } = require('uuid');
+const db = require('../db/sqlServer');
+
+const MAX_ACTIVE_WORKFLOWS_PER_TENANT = 20;
+const WORKFLOW_CACHE_TTL_MS = 60_000;
+const DEFAULT_TENANT_ID = 'default';
+
+// Valid enum values — validated in service before persisting
+const VALID_TRIGGER_TYPES = new Set(['keyword', 'channel', 'all']);
+const VALID_ACTION_TYPES  = new Set(['auto_reply', 'assign', 'tag']);
+
+// ─── Workflow cache (tenantId → { workflows: [], cachedAt: number }) ──────────
+const workflowCache = new Map();
+
+const invalidateCacheForTenant = (tenantId) => workflowCache.delete(tenantId);
+
+// ─── In-memory store ──────────────────────────────────────────────────────────
+const workflowsMemory = [];
+
+// ─── Helper: serialize DB row ─────────────────────────────────────────────────
+const serializeWorkflow = (row) => ({
+  id: row.id,
+  tenantId: row.tenantId,
+  name: row.name,
+  triggerType: row.triggerType,
+  triggerValue: row.triggerValue,
+  actionType: row.actionType,
+  actionValue: row.actionValue,
+  isActive: Boolean(row.isActive),
+  createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt,
+  updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : row.updatedAt,
+});
+
+// ─── listWorkflows ────────────────────────────────────────────────────────────
+
+const listWorkflows = async (tenantId = DEFAULT_TENANT_ID) => {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      const result = await pool.request()
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
+        .query(`
+          SELECT id, tenantId, name, triggerType, triggerValue, actionType, actionValue, isActive, createdAt, updatedAt
+          FROM dbo.workflows
+          WHERE tenantId = @tenantId
+          ORDER BY createdAt ASC
+        `);
+      return result.recordset.map(serializeWorkflow);
+    } catch (err) {
+      console.warn('workflowsService.listWorkflows DB error, using memory:', err.message);
+    }
+  }
+  return workflowsMemory.filter((w) => w.tenantId === tenantId);
+};
+
+// ─── getWorkflowById ──────────────────────────────────────────────────────────
+
+const getWorkflowById = async (id, tenantId = DEFAULT_TENANT_ID) => {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      const result = await pool.request()
+        .input('id', db.mssql.NVarChar(50), id)
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
+        .query(`
+          SELECT id, tenantId, name, triggerType, triggerValue, actionType, actionValue, isActive, createdAt, updatedAt
+          FROM dbo.workflows
+          WHERE id = @id AND tenantId = @tenantId
+        `);
+      if (result.recordset.length === 0) return null;
+      return serializeWorkflow(result.recordset[0]);
+    } catch (err) {
+      console.warn('workflowsService.getWorkflowById DB error, using memory:', err.message);
+    }
+  }
+  return workflowsMemory.find((w) => w.id === id && w.tenantId === tenantId) || null;
+};
+
+// ─── createWorkflow ───────────────────────────────────────────────────────────
+
+const createWorkflow = async (tenantId = DEFAULT_TENANT_ID, data) => {
+  const { name, triggerType, triggerValue, actionType, actionValue, isActive = true } = data;
+
+  if (!VALID_TRIGGER_TYPES.has(triggerType)) {
+    throw new Error(`triggerType inválido: ${triggerType}. Valores: ${[...VALID_TRIGGER_TYPES].join(', ')}`);
+  }
+  if (!VALID_ACTION_TYPES.has(actionType)) {
+    throw new Error(`actionType inválido: ${actionType}. Valores: ${[...VALID_ACTION_TYPES].join(', ')}`);
+  }
+
+  await enforceWorkflowLimit(tenantId, isActive);
+
+  const workflow = {
+    id: uuidv4(),
+    tenantId,
+    name,
+    triggerType,
+    triggerValue: triggerValue || null,
+    actionType,
+    actionValue: actionValue || null,
+    isActive: Boolean(isActive),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      await pool.request()
+        .input('id', db.mssql.NVarChar(50), workflow.id)
+        .input('tenantId', db.mssql.NVarChar(50), workflow.tenantId)
+        .input('name', db.mssql.NVarChar(200), workflow.name)
+        .input('triggerType', db.mssql.NVarChar(50), workflow.triggerType)
+        .input('triggerValue', db.mssql.NVarChar(db.mssql.MAX), workflow.triggerValue)
+        .input('actionType', db.mssql.NVarChar(50), workflow.actionType)
+        .input('actionValue', db.mssql.NVarChar(db.mssql.MAX), workflow.actionValue)
+        .input('isActive', db.mssql.Bit, workflow.isActive ? 1 : 0)
+        .query(`
+          INSERT INTO dbo.workflows (id, tenantId, name, triggerType, triggerValue, actionType, actionValue, isActive)
+          VALUES (@id, @tenantId, @name, @triggerType, @triggerValue, @actionType, @actionValue, @isActive)
+        `);
+      invalidateCacheForTenant(tenantId);
+      return workflow;
+    } catch (err) {
+      console.warn('workflowsService.createWorkflow DB error, using memory:', err.message);
+    }
+  }
+
+  workflowsMemory.push(workflow);
+  invalidateCacheForTenant(tenantId);
+  return workflow;
+};
+
+// Throws if tenant already has MAX_ACTIVE_WORKFLOWS_PER_TENANT active workflows
+const enforceWorkflowLimit = async (tenantId, isActive) => {
+  if (!isActive) return;
+  const all = await listWorkflows(tenantId);
+  const activeCount = all.filter((w) => w.isActive).length;
+  if (activeCount >= MAX_ACTIVE_WORKFLOWS_PER_TENANT) {
+    throw new Error(`Límite de ${MAX_ACTIVE_WORKFLOWS_PER_TENANT} workflows activos por tenant alcanzado`);
+  }
+};
+
+// ─── updateWorkflow ───────────────────────────────────────────────────────────
+
+const updateWorkflow = async (id, tenantId = DEFAULT_TENANT_ID, updates) => {
+  const existing = await getWorkflowById(id, tenantId);
+  if (!existing) return null;
+
+  const updated = {
+    ...existing,
+    name: updates.name !== undefined ? updates.name : existing.name,
+    triggerType: updates.triggerType !== undefined ? updates.triggerType : existing.triggerType,
+    triggerValue: updates.triggerValue !== undefined ? updates.triggerValue : existing.triggerValue,
+    actionType: updates.actionType !== undefined ? updates.actionType : existing.actionType,
+    actionValue: updates.actionValue !== undefined ? updates.actionValue : existing.actionValue,
+    isActive: updates.isActive !== undefined ? Boolean(updates.isActive) : existing.isActive,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      await pool.request()
+        .input('id', db.mssql.NVarChar(50), id)
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
+        .input('name', db.mssql.NVarChar(200), updated.name)
+        .input('triggerType', db.mssql.NVarChar(50), updated.triggerType)
+        .input('triggerValue', db.mssql.NVarChar(db.mssql.MAX), updated.triggerValue)
+        .input('actionType', db.mssql.NVarChar(50), updated.actionType)
+        .input('actionValue', db.mssql.NVarChar(db.mssql.MAX), updated.actionValue)
+        .input('isActive', db.mssql.Bit, updated.isActive ? 1 : 0)
+        .input('updatedAt', db.mssql.DateTime2, new Date())
+        .query(`
+          UPDATE dbo.workflows
+          SET name = @name, triggerType = @triggerType, triggerValue = @triggerValue,
+              actionType = @actionType, actionValue = @actionValue, isActive = @isActive,
+              updatedAt = @updatedAt
+          WHERE id = @id AND tenantId = @tenantId
+        `);
+      invalidateCacheForTenant(tenantId);
+      return updated;
+    } catch (err) {
+      console.warn('workflowsService.updateWorkflow DB error, using memory:', err.message);
+    }
+  }
+
+  const idx = workflowsMemory.findIndex((w) => w.id === id && w.tenantId === tenantId);
+  if (idx !== -1) workflowsMemory[idx] = updated;
+  invalidateCacheForTenant(tenantId);
+  return updated;
+};
+
+// ─── deleteWorkflow ───────────────────────────────────────────────────────────
+
+const deleteWorkflow = async (id, tenantId = DEFAULT_TENANT_ID) => {
+  const existing = await getWorkflowById(id, tenantId);
+  if (!existing) return false;
+
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      await pool.request()
+        .input('id', db.mssql.NVarChar(50), id)
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
+        .query(`DELETE FROM dbo.workflows WHERE id = @id AND tenantId = @tenantId`);
+      invalidateCacheForTenant(tenantId);
+      return true;
+    } catch (err) {
+      console.warn('workflowsService.deleteWorkflow DB error, using memory:', err.message);
+    }
+  }
+
+  const idx = workflowsMemory.findIndex((w) => w.id === id && w.tenantId === tenantId);
+  if (idx !== -1) workflowsMemory.splice(idx, 1);
+  invalidateCacheForTenant(tenantId);
+  return true;
+};
+
+// ─── toggleWorkflow ───────────────────────────────────────────────────────────
+
+const toggleWorkflow = async (id, tenantId = DEFAULT_TENANT_ID) => {
+  const existing = await getWorkflowById(id, tenantId);
+  if (!existing) return null;
+  return updateWorkflow(id, tenantId, { isActive: !existing.isActive });
+};
+
+// ─── evaluateWorkflows (AI pipeline) ─────────────────────────────────────────
+
+/**
+ * Evaluates active workflows for a tenant against an incoming message.
+ * Uses a per-tenant in-memory cache with 60s TTL to avoid repeated DB reads.
+ *
+ * @param {string} tenantId
+ * @param {{ text: string, channel: string }} message
+ * @param {object} conversation
+ * @returns {Promise<{ executedReply: boolean, executedActions: string[] }>}
+ *   executedReply: true if any auto_reply workflow ran (AI should skip its reply)
+ *   executedActions: list of action types executed
+ */
+const evaluateWorkflows = async (tenantId, message, conversation) => {
+  const activeWorkflows = await getActiveWorkflowsCached(tenantId);
+  const executedActions = [];
+  let executedReply = false;
+
+  for (const workflow of activeWorkflows) {
+    if (!matchesTrigger(workflow, message)) continue;
+
+    if (workflow.actionType === 'auto_reply' && !executedReply) {
+      executedReply = true;
+    }
+    executedActions.push(workflow.actionType);
+  }
+
+  return { executedReply, executedActions, matchedWorkflows: activeWorkflows.filter((w) => matchesTrigger(w, message)) };
+};
+
+const getActiveWorkflowsCached = async (tenantId) => {
+  const cached = workflowCache.get(tenantId);
+  const now = Date.now();
+
+  if (cached && (now - cached.cachedAt) < WORKFLOW_CACHE_TTL_MS) {
+    return cached.workflows;
+  }
+
+  const all = await listWorkflows(tenantId);
+  const active = all.filter((w) => w.isActive);
+  workflowCache.set(tenantId, { workflows: active, cachedAt: now });
+  return active;
+};
+
+const matchesTrigger = (workflow, message) => {
+  if (workflow.triggerType === 'all') return true;
+  if (workflow.triggerType === 'channel') return message.channel === workflow.triggerValue;
+  if (workflow.triggerType === 'keyword') {
+    const text = (message.text || '').toLowerCase();
+    const keyword = (workflow.triggerValue || '').toLowerCase();
+    return keyword.length > 0 && text.includes(keyword);
+  }
+  return false;
+};
+
+module.exports = {
+  listWorkflows,
+  getWorkflowById,
+  createWorkflow,
+  updateWorkflow,
+  deleteWorkflow,
+  toggleWorkflow,
+  evaluateWorkflows,
+  invalidateCacheForTenant,
+};

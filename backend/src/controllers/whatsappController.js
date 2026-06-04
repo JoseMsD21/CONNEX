@@ -4,6 +4,7 @@ const chatService = require('../services/chatService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 const messageQueue = require('../queues/messageQueue');
+const { runPipeline } = require('../utils/aiPipeline');
 
 const WHATSAPP_SIGNATURE_HEADER = 'x-hub-signature-256';
 
@@ -52,7 +53,7 @@ exports.receiveWebhook = async (request, reply) => {
   const server = request.server;
   const logger = request.log;
 
-  // jobFn: used in in-memory mode — processes message AND emits Socket.IO
+  // jobFn: used in in-memory mode — processes message, emits Socket.IO, then runs AI pipeline
   const jobFn = async () => {
     try {
       const result = await whatsappService.processIncomingWebhook(body);
@@ -60,6 +61,8 @@ exports.receiveWebhook = async (request, reply) => {
       const room = `conversation:${result.conversation.id}`;
       emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: result.message });
       emitBroadcast(server, 'newWhatsAppMessage', { conversation: result.conversation });
+      // F3-05/F3-07/F3-09: run AI pipeline after persisting and broadcasting the message
+      await runPipeline({ conversation: result.conversation, message: result.message, server });
     } catch (err) {
       logger.error({ err }, 'whatsapp receiveWebhook job error');
     }

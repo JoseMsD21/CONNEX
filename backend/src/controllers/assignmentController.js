@@ -1,0 +1,64 @@
+const assignmentService = require('../services/assignmentService');
+const { sendSuccess, sendError } = require('../utils/response');
+
+const DEFAULT_TENANT_ID = 'default';
+
+const resolveTenantId = (request) => request.user?.tenantId ?? DEFAULT_TENANT_ID;
+
+// GET /api/tenants/:tenantId/assignment-config
+exports.getAssignmentConfig = async (request, reply) => {
+  try {
+    const tenantId = request.params.tenantId ?? resolveTenantId(request);
+    const config = await assignmentService.getAssignmentConfig(tenantId);
+    sendSuccess(reply, config, 200);
+  } catch (err) {
+    request.log.error({ err }, 'getAssignmentConfig error');
+    sendError(reply, 'Error al obtener configuración de asignación', 500);
+  }
+};
+
+// PUT /api/tenants/:tenantId/assignment-config
+exports.updateAssignmentConfig = async (request, reply) => {
+  try {
+    const tenantId = request.params.tenantId ?? resolveTenantId(request);
+    const updates = request.body || {};
+    const updated = await assignmentService.updateAssignmentConfig(tenantId, updates);
+    sendSuccess(reply, updated, 200);
+  } catch (err) {
+    request.log.error({ err }, 'updateAssignmentConfig error');
+    sendError(reply, 'Error al actualizar configuración de asignación', 500);
+  }
+};
+
+// GET /api/tenants/:tenantId/agent-load
+exports.getTeamLoadSnapshot = async (request, reply) => {
+  try {
+    const tenantId = request.params.tenantId ?? resolveTenantId(request);
+    const snapshot = await assignmentService.getTeamLoadSnapshot(tenantId);
+    sendSuccess(reply, snapshot, 200);
+  } catch (err) {
+    request.log.error({ err }, 'getTeamLoadSnapshot error');
+    sendError(reply, 'Error al obtener snapshot de carga del equipo', 500);
+  }
+};
+
+// PUT /api/agent/status — agent sets their own status
+exports.setAgentStatus = async (request, reply) => {
+  try {
+    const tenantId = resolveTenantId(request);
+    const memberId = request.user?.sub ?? request.user?.id;
+    const { status } = request.body || {};
+    if (!status) return sendError(reply, 'El campo status es obligatorio', 400);
+    const result = await assignmentService.setAgentStatus(
+      memberId, tenantId, status, request.server,
+    );
+    sendSuccess(reply, result, 200);
+  } catch (err) {
+    // setAgentStatus throws a descriptive Error for invalid status values
+    if (err.message?.includes('Status inválido')) {
+      return sendError(reply, err.message, 400);
+    }
+    request.log.error({ err }, 'setAgentStatus error');
+    sendError(reply, 'Error al actualizar estado del agente', 500);
+  }
+};

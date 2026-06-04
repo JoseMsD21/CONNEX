@@ -19,26 +19,36 @@ async function buildApp() {
   const db = require('../../src/db/sqlServer');
   db.isConfigured = false;
 
-  const authRoutes          = require('../../src/routes/authRoutes');
-  const chatRoutes          = require('../../src/routes/chatRoutes');
-  const exportRoutes        = require('../../src/routes/exportRoutes');
-  const contactsRoutes      = require('../../src/routes/contactsRoutes');
-  const channelsRoutes      = require('../../src/routes/channelsRoutes');
-  const notificationsRoutes = require('../../src/routes/notificationsRoutes');
-  const errorHandler        = require('../../src/middleware/errorHandler');
-  const { inMemoryUsers }   = require('../../src/controllers/authController');
+  const authRoutes             = require('../../src/routes/authRoutes');
+  const chatRoutes             = require('../../src/routes/chatRoutes');
+  const exportRoutes           = require('../../src/routes/exportRoutes');
+  const contactsRoutes         = require('../../src/routes/contactsRoutes');
+  const crmContactsRoutes      = require('../../src/routes/crmContactsRoutes');
+  const channelsRoutes         = require('../../src/routes/channelsRoutes');
+  const notificationsRoutes    = require('../../src/routes/notificationsRoutes');
+  const tagsRoutes             = require('../../src/routes/tagsRoutes');
+  const conversationTagsRoutes = require('../../src/routes/conversationTagsRoutes');
+  const assignmentRoutes       = require('../../src/routes/assignmentRoutes');
+  const pqrRoutes              = require('../../src/routes/pqrRoutes');
+  const errorHandler           = require('../../src/middleware/errorHandler');
+  const { inMemoryUsers }      = require('../../src/controllers/authController');
 
   const app = fastify({ logger: false });
 
   await app.register(require('@fastify/cors'), { origin: '*' });
   // Cookie plugin must be registered before routes so auth middleware can read cookies
   await app.register(require('@fastify/cookie'));
-  app.register(authRoutes,          { prefix: '/api/auth' });
-  app.register(chatRoutes,          { prefix: '/api/chat' });
-  app.register(exportRoutes,        { prefix: '/api/chat' });
-  app.register(contactsRoutes,      { prefix: '/api/contacts' });
-  app.register(channelsRoutes,      { prefix: '/api/channels' });
-  app.register(notificationsRoutes, { prefix: '/api/notifications' });
+  app.register(authRoutes,             { prefix: '/api/auth' });
+  app.register(chatRoutes,             { prefix: '/api/chat' });
+  app.register(exportRoutes,           { prefix: '/api/chat' });
+  app.register(conversationTagsRoutes, { prefix: '/api/chat' });
+  app.register(contactsRoutes,         { prefix: '/api/contacts' });
+  app.register(crmContactsRoutes,      { prefix: '/api/contacts' });
+  app.register(channelsRoutes,         { prefix: '/api/channels' });
+  app.register(notificationsRoutes,    { prefix: '/api/notifications' });
+  app.register(tagsRoutes,             { prefix: '/api/tags' });
+  app.register(assignmentRoutes,       { prefix: '/api' });
+  app.register(pqrRoutes,              { prefix: '/api/pqr' });
 
   app.get('/api/health', async () => ({
     status: 'OK',
