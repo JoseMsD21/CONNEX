@@ -30,6 +30,8 @@ async function buildApp() {
   const conversationTagsRoutes = require('../../src/routes/conversationTagsRoutes');
   const assignmentRoutes       = require('../../src/routes/assignmentRoutes');
   const pqrRoutes              = require('../../src/routes/pqrRoutes');
+  const usersRoutes            = require('../../src/routes/usersRoutes');
+  const tenantMembersRoutes    = require('../../src/routes/tenantMembersRoutes');
   const errorHandler           = require('../../src/middleware/errorHandler');
   const { inMemoryUsers }      = require('../../src/controllers/authController');
 
@@ -49,6 +51,8 @@ async function buildApp() {
   app.register(tagsRoutes,             { prefix: '/api/tags' });
   app.register(assignmentRoutes,       { prefix: '/api' });
   app.register(pqrRoutes,              { prefix: '/api/pqr' });
+  app.register(usersRoutes,            { prefix: '/api/users' });
+  app.register(tenantMembersRoutes,    { prefix: '/api/tenants' });
 
   app.get('/api/health', async () => ({
     status: 'OK',

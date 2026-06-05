@@ -1,6 +1,10 @@
 const reportsController = require('../controllers/reportsController');
-const auth = require('../middleware/auth');
+const auth              = require('../middleware/auth');
+const resolveTenant     = require('../middleware/resolveTenant');
 
-module.exports = async function routes(fastify, options) {
-  fastify.get('/stats', { preHandler: auth }, reportsController.getStats);
+// MT-04: reports routes use [auth, resolveTenant] to inject request.tenantId.
+const preHandler = [auth, resolveTenant];
+
+module.exports = async function routes(fastify) {
+  fastify.get('/stats', { preHandler }, reportsController.getStats);
 };

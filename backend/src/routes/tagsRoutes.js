@@ -1,11 +1,14 @@
 const tagsController = require('../controllers/tagsController');
-const auth = require('../middleware/auth');
+const auth           = require('../middleware/auth');
+const resolveTenant  = require('../middleware/resolveTenant');
 
-// Routes mounted at /api/tags
+// MT-04: tags routes use [auth, resolveTenant] to inject request.tenantId.
+const preHandler = [auth, resolveTenant];
+
 module.exports = async function tagsRoutes(fastify) {
-  fastify.get('/',    { preHandler: auth }, tagsController.getTags);
-  fastify.post('/',   { preHandler: auth, schema: { body: { type: 'object' } } }, tagsController.createTag);
-  fastify.put('/:id', { preHandler: auth, schema: { body: { type: 'object' } } }, tagsController.updateTag);
-  fastify.delete('/:id', { preHandler: auth }, tagsController.deleteTag);
-  fastify.get('/:id/conversations', { preHandler: auth }, tagsController.getConversationsByTag);
+  fastify.get('/',    { preHandler }, tagsController.getTags);
+  fastify.post('/',   { preHandler, schema: { body: { type: 'object' } } }, tagsController.createTag);
+  fastify.put('/:id', { preHandler, schema: { body: { type: 'object' } } }, tagsController.updateTag);
+  fastify.delete('/:id', { preHandler }, tagsController.deleteTag);
+  fastify.get('/:id/conversations', { preHandler }, tagsController.getConversationsByTag);
 };

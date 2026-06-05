@@ -50,6 +50,19 @@ const emitChannelResult = (result, channel) => {
   emitBroadcast(fastifyServer, broadcastEvent, { conversation });
 };
 
+// Runs the AI pipeline after socket emission, forwarding tenantId from the conversation.
+// Defensive: if aiPipeline or runPipeline throws, the error is logged but does not
+// propagate — the message is already persisted and broadcast at this point.
+const runAiPipelineForResult = async (result) => {
+  try {
+    const { runPipeline } = require('../utils/aiPipeline');
+    const tenantId = result.conversation.tenantId || 'default';
+    await runPipeline({ conversation: result.conversation, message: result.message, server: fastifyServer, tenantId });
+  } catch (err) {
+    console.error('messageQueue: AI pipeline error after BullMQ job —', err.message);
+  }
+};
+
 // ─── Job dispatcher (BullMQ worker path) ─────────────────────────────────────
 
 const dispatchJobData = async (jobData) => {
@@ -69,6 +82,10 @@ const dispatchJobData = async (jobData) => {
 
   // SEC-11: emit Socket.IO events so the frontend receives the message in real time
   emitChannelResult(result, channel);
+
+  // F3-05/F3-07/F3-09: run AI pipeline with explicit tenantId (Fase 5 prep)
+  if (result) await runAiPipelineForResult(result);
+
   return result;
 };
 

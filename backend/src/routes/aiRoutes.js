@@ -1,13 +1,12 @@
-/**
- * aiRoutes.js — AI configuration and usage endpoints.
- * All routes require JWT authentication via the auth preHandler.
- */
+const auth          = require('../middleware/auth');
+const resolveTenant = require('../middleware/resolveTenant');
+const aiController  = require('../controllers/aiController');
 
-const auth = require('../middleware/auth');
-const aiController = require('../controllers/aiController');
+// MT-04: AI routes use [auth, resolveTenant] to inject request.tenantId.
+const preHandler = [auth, resolveTenant];
 
 module.exports = async (fastify) => {
-  fastify.get('/config',  { preHandler: auth }, aiController.getConfig);
-  fastify.put('/config',  { preHandler: auth }, aiController.updateConfig);
-  fastify.get('/usage',   { preHandler: auth }, aiController.getUsage);
+  fastify.get('/config', { preHandler }, aiController.getConfig);
+  fastify.put('/config', { preHandler }, aiController.updateConfig);
+  fastify.get('/usage',  { preHandler }, aiController.getUsage);
 };

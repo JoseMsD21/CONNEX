@@ -44,7 +44,14 @@ async function findOrCreateContactByChannel(tenantId, channel, channelUserId, di
       if (chanRes.recordset.length > 0) {
         const cRes = await pool.request()
           .input('id', db.mssql.NVarChar(50), chanRes.recordset[0].contactId)
-          .query('SELECT * FROM dbo.contacts WHERE id = @id');
+          .query(`
+          SELECT id, tenantId, name, email, phone, whatsappPhone, telegramId,
+                 webIdentifier, company, notes, tags, customFields, lastInteractionAt,
+                 status, channel, channelUserId, sourceChannel, lastName, jobTitle,
+                 industry, address, city, country, leadScore, customerValue,
+                 primaryContactId, mergedAt, mergedBy, deletedAt, createdAt, updatedAt
+          FROM dbo.contacts WHERE id = @id
+        `);
         return cRes.recordset[0];
       }
 
@@ -64,7 +71,14 @@ async function findOrCreateContactByChannel(tenantId, channel, channelUserId, di
         await migrateContactToChannels(pool, contactId, tenantId, channel, channelUserId);
         const cRes = await pool.request()
           .input('id', db.mssql.NVarChar(50), contactId)
-          .query('SELECT * FROM dbo.contacts WHERE id = @id');
+          .query(`
+          SELECT id, tenantId, name, email, phone, whatsappPhone, telegramId,
+                 webIdentifier, company, notes, tags, customFields, lastInteractionAt,
+                 status, channel, channelUserId, sourceChannel, lastName, jobTitle,
+                 industry, address, city, country, leadScore, customerValue,
+                 primaryContactId, mergedAt, mergedBy, deletedAt, createdAt, updatedAt
+          FROM dbo.contacts WHERE id = @id
+        `);
         return cRes.recordset[0];
       }
 
@@ -142,7 +156,14 @@ async function createContactWithChannel(pool, tenantId, channel, channelUserId, 
 
   const res = await pool.request()
     .input('id', db.mssql.NVarChar(50), contactId)
-    .query('SELECT * FROM dbo.contacts WHERE id = @id');
+    .query(`
+          SELECT id, tenantId, name, email, phone, whatsappPhone, telegramId,
+                 webIdentifier, company, notes, tags, customFields, lastInteractionAt,
+                 status, channel, channelUserId, sourceChannel, lastName, jobTitle,
+                 industry, address, city, country, leadScore, customerValue,
+                 primaryContactId, mergedAt, mergedBy, deletedAt, createdAt, updatedAt
+          FROM dbo.contacts WHERE id = @id
+        `);
   return res.recordset[0];
 }
 
@@ -436,7 +457,11 @@ async function upsertCustomFieldDefinition(tenantId, definition) {
       }
       const res = await pool.request()
         .input('id', db.mssql.NVarChar(50), defId)
-        .query('SELECT * FROM dbo.contact_custom_field_definitions WHERE id = @id');
+        .query(`
+          SELECT id, tenantId, fieldKey, label, fieldType, options,
+                 isRequired, displayOrder, isActive, createdAt, updatedAt
+          FROM dbo.contact_custom_field_definitions WHERE id = @id
+        `);
       return res.recordset[0];
     } catch (err) {
       console.warn('DB upsertCustomFieldDefinition failed, falling back to memory:', err.message);

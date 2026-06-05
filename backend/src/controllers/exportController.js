@@ -1,5 +1,7 @@
 const chatService = require('../services/chatService');
 
+const DEFAULT_TENANT_ID = 'default';
+
 // UTF-8 BOM: required for Excel to correctly detect the encoding on file open
 const UTF8_BOM = '﻿';
 
@@ -39,7 +41,8 @@ const buildCsvRow = (conv) => rowToCsv([
 exports.exportConversationsCsv = async (request, reply) => {
   try {
     const { from, to, channel, status } = request.query || {};
-    const rows = await chatService.fetchConversationsForExport({ from, to, channel, status });
+    const tenantId = request.user?.tenantId || DEFAULT_TENANT_ID;
+    const rows = await chatService.fetchConversationsForExport({ tenantId, from, to, channel, status });
 
     // Filename in Spanish with today's date — matches the spec (conversaciones-YYYY-MM-DD.csv)
     const dateTag = new Date().toISOString().slice(0, 10);

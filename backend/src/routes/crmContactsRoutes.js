@@ -1,37 +1,37 @@
 const crmController = require('../controllers/crmContactsController');
-const auth = require('../middleware/auth');
+const auth          = require('../middleware/auth');
+const resolveTenant = require('../middleware/resolveTenant');
 
-// Routes mounted at /api/contacts prefix (extends contactsRoutes)
+// MT-04: CRM contact routes use [auth, resolveTenant] to inject request.tenantId.
+const preHandler = [auth, resolveTenant];
+
 module.exports = async function crmContactsRoutes(fastify) {
   // Channel identity endpoints
   fastify.get(
     '/:id/channels',
-    { preHandler: auth },
+    { preHandler },
     crmController.getContactChannels,
   );
   fastify.post(
     '/:id/channels',
-    { preHandler: auth, schema: { body: { type: 'object' } } },
+    { preHandler, schema: { body: { type: 'object' } } },
     crmController.addChannelToContact,
   );
   fastify.delete(
     '/:id/channels/:channelId',
-    { preHandler: auth },
+    { preHandler },
     crmController.removeChannelFromContact,
   );
 
-  // 360° history and stats
+  // 360 degree history and stats
   fastify.get(
     '/:id/conversations',
-    { preHandler: auth },
+    { preHandler },
     crmController.getContactConversations,
   );
   fastify.get(
     '/:id/stats',
-    { preHandler: auth },
+    { preHandler },
     crmController.getContactStats,
   );
-
-  // Custom field definitions (tenant-scoped, mounted separately at /api)
-  // Registered via assignmentRoutes prefix '/api' to share the /api/tenants/:tenantId scope
 };

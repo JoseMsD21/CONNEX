@@ -5,13 +5,20 @@ const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
+const DEFAULT_TENANT_ID = 'default';
+
+// MT-04: request.tenantId is injected by resolveTenant middleware.
+// The fallback to request.user?.tenantId handles the Socket.IO sendMessage path
+// where resolveTenant does not run (Socket.IO handlers are not Fastify routes).
+const resolveTenantId = (request) => request.tenantId || request.user?.tenantId || DEFAULT_TENANT_ID;
 
 exports.getConversations = async (request, reply) => {
   try {
     const { search, status, page = 0, pageSize = DEFAULT_PAGE_SIZE } = request.query || {};
     const parsedPage = Math.max(0, parseInt(page) || 0);
     const parsedPageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(pageSize) || DEFAULT_PAGE_SIZE));
-    const result = await chatService.fetchConversations({ search, status, page: parsedPage, pageSize: parsedPageSize });
+    const tenantId = resolveTenantId(request);
+    const result = await chatService.fetchConversations({ tenantId, search, status, page: parsedPage, pageSize: parsedPageSize });
     return sendSuccess(reply, result, 200);
   } catch (error) {
     request.log.error({ err: error }, 'getConversations error');
@@ -22,7 +29,8 @@ exports.getConversations = async (request, reply) => {
 exports.getConversationById = async (request, reply) => {
   try {
     const { id } = request.params;
-    const conv = await chatService.getConversationById(id);
+    const tenantId = resolveTenantId(request);
+    const conv = await chatService.getConversationById(id, tenantId);
     if (!conv) return sendError(reply, 'Conversación no encontrada', 404);
     return sendSuccess(reply, conv, 200);
   } catch (error) {
@@ -34,7 +42,8 @@ exports.getConversationById = async (request, reply) => {
 exports.createConversation = async (request, reply) => {
   try {
     const { name, participantId, channel } = request.body || {};
-    const conv = await chatService.createConversation({ name, participantId, channel });
+    const tenantId = resolveTenantId(request);
+    const conv = await chatService.createConversation({ name, participantId, channel }, tenantId);
     return sendSuccess(reply, conv, 201);
   } catch (error) {
     request.log.error({ err: error }, 'createConversation error');
@@ -48,7 +57,8 @@ exports.postMessage = async (request, reply) => {
     const { content, senderId } = request.body || {};
     if (!content) return sendError(reply, 'Mensaje vacío', 400);
 
-    const msg = await chatService.addMessage(id, { content, senderId });
+    const tenantId = resolveTenantId(request);
+    const msg = await chatService.addMessage(id, { content, senderId }, tenantId);
     if (!msg) return sendError(reply, 'Conversación no encontrada', 404);
 
     // Emit Socket.IO event so all clients in the room receive it in real time
@@ -69,7 +79,8 @@ exports.assignConversation = async (request, reply) => {
     if (!conversationId) return sendError(reply, 'Conversation ID is required', 400);
     if (!agentId) return sendError(reply, 'Agent ID is required', 400);
 
-    const updatedConv = await chatService.assignConversationToAgent(conversationId, agentId, agentService);
+    const tenantId = resolveTenantId(request);
+    const updatedConv = await chatService.assignConversationToAgent(conversationId, agentId, agentService, tenantId);
     if (!updatedConv) return sendError(reply, 'Conversation or agent not found', 404);
 
     // Notify room participants of the new assignment
@@ -101,10 +112,11 @@ exports.updateConversationStatus = async (request, reply) => {
       return sendError(reply, `Status inválido. Valores permitidos: ${[...VALID_STATUSES].join(', ')}`, 400);
     }
 
-    const conv = await chatService.getConversationById(id);
+    const tenantId = resolveTenantId(request);
+    const conv = await chatService.getConversationById(id, tenantId);
     if (!conv) return sendError(reply, 'Conversación no encontrada', 404);
 
-    const result = await chatService.updateConversationStatus(id, status);
+    const result = await chatService.updateConversationStatus(id, status, tenantId);
     if (!result.success) return sendError(reply, result.error || 'Error al actualizar status', 500);
 
     return sendSuccess(reply, { id, status }, 200);
@@ -124,7 +136,8 @@ exports.assignConversationToMember = async (request, reply) => {
 
     if (!memberId) return sendError(reply, 'memberId is required', 400);
 
-    const result = await chatService.assignConversationToMember(id, memberId);
+    const tenantId = resolveTenantId(request);
+    const result = await chatService.assignConversationToMember(id, memberId, tenantId);
     if (!result) return sendError(reply, 'Conversation not found', 404);
 
     // Broadcast assignment so Inbox updates in real time without a full page reload

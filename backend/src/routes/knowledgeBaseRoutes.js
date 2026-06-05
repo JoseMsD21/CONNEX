@@ -1,19 +1,16 @@
-/**
- * knowledgeBaseRoutes.js — Routes for knowledge base CRUD + search.
- * All routes require JWT authentication via the auth preHandler.
- *
- * Note: /search is registered BEFORE /:id so Fastify does not interpret
- * the literal "search" as a dynamic :id parameter.
- */
+const auth          = require('../middleware/auth');
+const resolveTenant = require('../middleware/resolveTenant');
+const kbController  = require('../controllers/knowledgeBaseController');
 
-const auth = require('../middleware/auth');
-const kbController = require('../controllers/knowledgeBaseController');
+// MT-04: knowledge base routes use [auth, resolveTenant] to inject request.tenantId.
+// /search is registered BEFORE /:id so Fastify does not treat "search" as a dynamic param.
+const preHandler = [auth, resolveTenant];
 
 module.exports = async (fastify) => {
-  fastify.post('/search',     { preHandler: auth }, kbController.searchArticles);
-  fastify.get('/',            { preHandler: auth }, kbController.listArticles);
-  fastify.get('/:id',         { preHandler: auth }, kbController.getArticle);
-  fastify.post('/',           { preHandler: auth }, kbController.createArticle);
-  fastify.put('/:id',         { preHandler: auth }, kbController.updateArticle);
-  fastify.delete('/:id',      { preHandler: auth }, kbController.deleteArticle);
+  fastify.post('/search', { preHandler }, kbController.searchArticles);
+  fastify.get('/',        { preHandler }, kbController.listArticles);
+  fastify.get('/:id',     { preHandler }, kbController.getArticle);
+  fastify.post('/',       { preHandler }, kbController.createArticle);
+  fastify.put('/:id',     { preHandler }, kbController.updateArticle);
+  fastify.delete('/:id',  { preHandler }, kbController.deleteArticle);
 };

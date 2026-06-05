@@ -61,8 +61,9 @@ exports.receiveWebhook = async (request, reply) => {
       const room = `conversation:${result.conversation.id}`;
       emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: result.message });
       emitBroadcast(server, 'newWhatsAppMessage', { conversation: result.conversation });
-      // F3-05/F3-07/F3-09: run AI pipeline after persisting and broadcasting the message
-      await runPipeline({ conversation: result.conversation, message: result.message, server });
+      // F3-05/F3-07/F3-09: pass tenantId explicitly so the pipeline isolates data per tenant (Fase 5 prep)
+      const tenantId = result.conversation.tenantId || 'default';
+      await runPipeline({ conversation: result.conversation, message: result.message, server, tenantId });
     } catch (err) {
       logger.error({ err }, 'whatsapp receiveWebhook job error');
     }

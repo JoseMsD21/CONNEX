@@ -3,13 +3,19 @@ const { sendSuccess, sendError } = require('../utils/response');
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
+const DEFAULT_TENANT_ID = 'default';
+
+// MT-04: request.tenantId is injected by resolveTenant middleware.
+// Fallback to request.user?.tenantId for any path that bypasses the middleware.
+const resolveTenantId = (request) => request.tenantId || request.user?.tenantId || DEFAULT_TENANT_ID;
 
 exports.getContacts = async (request, reply) => {
   try {
     const { search, page = 0, pageSize = DEFAULT_PAGE_SIZE } = request.query || {};
     const parsedPage     = Math.max(0, parseInt(page) || 0);
     const parsedPageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(pageSize) || DEFAULT_PAGE_SIZE));
-    const result = await contactsService.fetchContacts({ search, page: parsedPage, pageSize: parsedPageSize });
+    const tenantId = resolveTenantId(request);
+    const result = await contactsService.fetchContacts({ tenantId, search, page: parsedPage, pageSize: parsedPageSize });
     sendSuccess(reply, result, 200);
   } catch (err) {
     request.log.error({ err }, 'getContacts error');
@@ -20,7 +26,8 @@ exports.getContacts = async (request, reply) => {
 exports.getContactById = async (request, reply) => {
   try {
     const { id } = request.params;
-    const contact = await contactsService.getContactById(id);
+    const tenantId = resolveTenantId(request);
+    const contact = await contactsService.getContactById(id, tenantId);
     if (!contact) return sendError(reply, 'Contacto no encontrado', 404);
     sendSuccess(reply, { contact }, 200);
   } catch (err) {
@@ -33,7 +40,8 @@ exports.createContact = async (request, reply) => {
   try {
     const { name, email, phone, company, notes } = request.body || {};
     if (!name || !name.trim()) return sendError(reply, 'El nombre del contacto es requerido', 400);
-    const contact = await contactsService.createContact({ name: name.trim(), email, phone, company, notes });
+    const tenantId = resolveTenantId(request);
+    const contact = await contactsService.createContact({ name: name.trim(), email, phone, company, notes, tenantId });
     sendSuccess(reply, { contact }, 201);
   } catch (err) {
     request.log.error({ err }, 'createContact error');
@@ -45,7 +53,8 @@ exports.updateContact = async (request, reply) => {
   try {
     const { id } = request.params;
     const { name, email, phone, company, notes } = request.body || {};
-    const updated = await contactsService.updateContact(id, { name, email, phone, company, notes });
+    const tenantId = resolveTenantId(request);
+    const updated = await contactsService.updateContact(id, { name, email, phone, company, notes }, tenantId);
     if (!updated) return sendError(reply, 'Contacto no encontrado', 404);
     sendSuccess(reply, { contact: updated }, 200);
   } catch (err) {

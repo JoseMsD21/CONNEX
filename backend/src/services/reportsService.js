@@ -2,6 +2,7 @@ const db = require('../db/sqlServer');
 
 const RANGE_TO_DAYS = { day: 1, week: 7, month: 30, year: 365 };
 const DEFAULT_RANGE_DAYS = 7;
+const DEFAULT_TENANT_ID = 'default';
 
 const STATIC_CHANNEL_FALLBACK = [
   { channel: 'WhatsApp', count: 6 },
@@ -37,9 +38,10 @@ const buildFallbackStats = (daysBack) => {
   };
 };
 
-const fetchStatsFromDb = async (pool, daysBack) => {
+const fetchStatsFromDb = async (pool, daysBack, tenantId) => {
   const totalsRes = await pool.request()
     .input('daysBack', db.mssql.Int, daysBack)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
     .query(`
       SELECT
         COUNT(*) AS conversations,
@@ -47,25 +49,27 @@ const fetchStatsFromDb = async (pool, daysBack) => {
         SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved,
         SUM(CASE WHEN status = 'waiting' THEN 1 ELSE 0 END) AS waiting
       FROM dbo.conversations
-      WHERE createdAt >= DATEADD(day, -@daysBack, SYSUTCDATETIME())
+      WHERE tenantId = @tenantId AND createdAt >= DATEADD(day, -@daysBack, SYSUTCDATETIME())
     `);
 
   const channelRes = await pool.request()
     .input('daysBack', db.mssql.Int, daysBack)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
     .query(`
       SELECT channel, COUNT(*) AS count
       FROM dbo.conversations
-      WHERE createdAt >= DATEADD(day, -@daysBack, SYSUTCDATETIME())
+      WHERE tenantId = @tenantId AND createdAt >= DATEADD(day, -@daysBack, SYSUTCDATETIME())
       GROUP BY channel
       ORDER BY count DESC
     `);
 
   const dayRes = await pool.request()
     .input('daysBack', db.mssql.Int, daysBack)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
     .query(`
       SELECT CAST(createdAt AS DATE) AS day, COUNT(*) AS count
       FROM dbo.conversations
-      WHERE createdAt >= DATEADD(day, -@daysBack, SYSUTCDATETIME())
+      WHERE tenantId = @tenantId AND createdAt >= DATEADD(day, -@daysBack, SYSUTCDATETIME())
       GROUP BY CAST(createdAt AS DATE)
       ORDER BY day ASC
     `);
@@ -87,13 +91,13 @@ const fetchStatsFromDb = async (pool, daysBack) => {
 };
 
 module.exports = {
-  getStats: async (range) => {
+  getStats: async (tenantId = DEFAULT_TENANT_ID, range) => {
     const daysBack = RANGE_TO_DAYS[range] || DEFAULT_RANGE_DAYS;
 
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
-        return await fetchStatsFromDb(pool, daysBack);
+        return await fetchStatsFromDb(pool, daysBack, tenantId);
       } catch (err) {
         console.warn('DB getStats failed, falling back to memory:', err.message || err);
       }

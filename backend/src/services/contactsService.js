@@ -55,9 +55,12 @@ const contactMatchesSearch = (contact, term) => {
   );
 };
 
-const buildSearchRequest = (pool, { search }) => {
+// MT-03: builds a parameterized request filtered by tenantId (mandatory) and optional search term.
+// tenantId is always the first WHERE condition to leverage the IX_Contacts_Tenant index.
+const buildSearchRequest = (pool, { tenantId, search }) => {
   const req = pool.request();
-  let where = 'WHERE 1=1';
+  req.input('tenantId', db.mssql.NVarChar(50), tenantId);
+  let where = 'WHERE tenantId = @tenantId';
   if (search) {
     const pattern = `%${search}%`;
     req.input('search', db.mssql.NVarChar(200), pattern);
@@ -83,15 +86,17 @@ const buildUpdateRequest = (pool, id, patch) => {
 };
 
 module.exports = {
-  async fetchContacts({ search, page = 0, pageSize = DEFAULT_PAGE_SIZE } = {}) {
+  // MT-03: tenantId is now a required parameter. The fallback also filters by tenantId
+  // so memory mode never leaks contacts across tenants.
+  async fetchContacts({ tenantId = DEFAULT_TENANT_ID, search, page = 0, pageSize = DEFAULT_PAGE_SIZE } = {}) {
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
-        const { req: countReq, where } = buildSearchRequest(pool, { search });
+        const { req: countReq, where } = buildSearchRequest(pool, { tenantId, search });
         const countRes = await countReq.query(`SELECT COUNT(*) AS total FROM dbo.contacts ${where}`);
         const total = countRes.recordset[0]?.total || 0;
 
-        const { req: dataReq } = buildSearchRequest(pool, { search });
+        const { req: dataReq } = buildSearchRequest(pool, { tenantId, search });
         dataReq.input('offset', db.mssql.Int, page * pageSize);
         dataReq.input('pageSize', db.mssql.Int, pageSize);
         const dataRes = await dataReq.query(
@@ -103,26 +108,28 @@ module.exports = {
         console.warn('DB fetchContacts failed, using in-memory:', err.message);
       }
     }
-    const filtered = search
-      ? inMemoryContacts.filter(c => contactMatchesSearch(c, search))
-      : inMemoryContacts;
+    // Fallback: always filter by tenantId — never leak contacts across tenants.
+    let filtered = inMemoryContacts.filter(c => c.tenantId === tenantId);
+    if (search) filtered = filtered.filter(c => contactMatchesSearch(c, search));
     const offset = page * pageSize;
     return { total: filtered.length, items: filtered.slice(offset, offset + pageSize), page, pageSize };
   },
 
-  async getContactById(id) {
+  // MT-03: tenantId added to scope the lookup within the correct tenant boundary.
+  async getContactById(id, tenantId = DEFAULT_TENANT_ID) {
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
         const res = await pool.request()
-          .input('id', db.mssql.NVarChar(50), id)
-          .query(`SELECT ${CONTACT_FIELDS} FROM dbo.contacts WHERE id = @id`);
+          .input('id',       db.mssql.NVarChar(50), id)
+          .input('tenantId', db.mssql.NVarChar(50), tenantId)
+          .query(`SELECT ${CONTACT_FIELDS} FROM dbo.contacts WHERE id = @id AND tenantId = @tenantId`);
         return res.recordset[0] || null;
       } catch (err) {
         console.warn('DB getContactById failed, using in-memory:', err.message);
       }
     }
-    return inMemoryContacts.find(c => c.id === id) || null;
+    return inMemoryContacts.find(c => c.id === id && c.tenantId === tenantId) || null;
   },
 
   async createContact({ name, email, phone, whatsappPhone, telegramId, webIdentifier, company, notes, tags, customFields, status, tenantId }) {
@@ -173,30 +180,34 @@ module.exports = {
     return contact;
   },
 
-  async updateContact(id, patch) {
+  // MT-03: tenantId added to scope the update within the correct tenant boundary.
+  async updateContact(id, patch, tenantId = DEFAULT_TENANT_ID) {
     const updatedAt = new Date().toISOString();
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
-        await buildUpdateRequest(pool, id, patch).query(`
+        const req = buildUpdateRequest(pool, id, patch);
+        req.input('tenantId', db.mssql.NVarChar(50), tenantId);
+        await req.query(`
           UPDATE dbo.contacts
           SET name=@name, email=@email, phone=@phone, whatsappPhone=@whatsappPhone,
               telegramId=@telegramId, webIdentifier=@webIdentifier, company=@company,
               notes=@notes, tags=@tags, customFields=@customFields, status=@status,
               updatedAt=SYSUTCDATETIME()
-          WHERE id=@id
+          WHERE id=@id AND tenantId=@tenantId
         `);
         // SELECT the full record so the response contains all fields, not only
         // the patched subset. Avoids the UI losing unedited fields (BUG-M06).
         const selectRes = await pool.request()
-          .input('id', db.mssql.NVarChar(50), id)
-          .query(`SELECT ${CONTACT_FIELDS} FROM dbo.contacts WHERE id = @id`);
+          .input('id',       db.mssql.NVarChar(50), id)
+          .input('tenantId', db.mssql.NVarChar(50), tenantId)
+          .query(`SELECT ${CONTACT_FIELDS} FROM dbo.contacts WHERE id = @id AND tenantId = @tenantId`);
         return selectRes.recordset[0] || null;
       } catch (err) {
         console.warn('DB updateContact failed, using in-memory:', err.message);
       }
     }
-    const idx = inMemoryContacts.findIndex(c => c.id === id);
+    const idx = inMemoryContacts.findIndex(c => c.id === id && c.tenantId === tenantId);
     if (idx === -1) return null;
     inMemoryContacts[idx] = { ...inMemoryContacts[idx], ...patch, updatedAt };
     return inMemoryContacts[idx];

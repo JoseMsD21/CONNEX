@@ -1,21 +1,25 @@
 const pqrController = require('../controllers/pqrController');
-const auth = require('../middleware/auth');
+const auth          = require('../middleware/auth');
+const resolveTenant = require('../middleware/resolveTenant');
 
-// Routes mounted at /api/pqr prefix
+// MT-04: protected PQR routes use [auth, resolveTenant].
+// The public /:radicado endpoint (citizens checking their own case) keeps auth-free.
+const preHandler = [auth, resolveTenant];
+
 module.exports = async function pqrRoutes(fastify) {
   // Public endpoint — no JWT required (citizens can check their own radicado)
   fastify.get('/:radicado', pqrController.getByRadicado);
 
-  // Protected endpoints — require JWT
+  // Protected endpoints — require JWT + tenant resolution
   fastify.post(
     '/',
-    { preHandler: auth, schema: { body: { type: 'object' } } },
+    { preHandler, schema: { body: { type: 'object' } } },
     pqrController.createTicket,
   );
-  fastify.get('/', { preHandler: auth }, pqrController.listTickets);
+  fastify.get('/', { preHandler }, pqrController.listTickets);
   fastify.patch(
     '/:id/status',
-    { preHandler: auth, schema: { body: { type: 'object' } } },
+    { preHandler, schema: { body: { type: 'object' } } },
     pqrController.updateStatus,
   );
 };

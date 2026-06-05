@@ -31,15 +31,20 @@ const normalizeIncomingMessage = ({ senderId, text, senderName, channel }) => ({
  * or creates a new one if none exists.
  * Replaces findOrCreateConversationByPhone (WA) and findOrCreateConversationByChat (TG).
  *
+ * MT-03: tenantId added as a required parameter so conversations are always scoped
+ * to the correct tenant. Both the SQL lookup and in-memory fallback filter by it.
+ * See ARCHITECTURE_MULTITENANT.md section 7.3.
+ *
  * @param {string} participantId  - Channel-specific ID (phone number, chatId, etc.)
  * @param {string} displayName    - Human-readable name for the conversation
  * @param {string} channel        - 'whatsapp' | 'telegram' | 'web'
+ * @param {string} tenantId       - Active tenant identifier
  * @returns {Promise<object>} Conversation record
  */
-const findOrCreateConversationByParticipant = async (participantId, displayName, channel) => {
-  const match = await chatService.findOpenConversationByParticipant(participantId, channel);
+const findOrCreateConversationByParticipant = async (participantId, displayName, channel, tenantId = 'default') => {
+  const match = await chatService.findOpenConversationByParticipant(participantId, channel, tenantId);
   if (match) return match;
-  return chatService.createConversation({ name: displayName, participantId, channel });
+  return chatService.createConversation({ name: displayName, participantId, channel }, tenantId);
 };
 
 /**

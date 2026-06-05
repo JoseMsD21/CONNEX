@@ -53,26 +53,37 @@ function buildCapacityRecord(memberId, tenantId, overrides = {}) {
 }
 
 async function getEligibleAgentsFromDb(pool, tenantId, excludeMemberIds, defaultMax) {
-  const excludeList = excludeMemberIds.length > 0 ? excludeMemberIds.join("','") : '__NONE__';
-  const result = await pool.request()
-    .input('tenantId',      db.mssql.NVarChar(50),  tenantId)
-    .input('onlineStatus',  db.mssql.NVarChar(20),  ONLINE_STATUS)
-    .input('defaultMax',    db.mssql.Int,           defaultMax)
-    .query(`
-      SELECT
-        ac.id, ac.memberId, ac.activeConversations,
-        COALESCE(ac.maxConcurrentConversations, @defaultMax) AS effectiveMax,
-        ac.lastAssignedAt, tm.joinedAt
-      FROM dbo.agent_capacity ac
-      JOIN dbo.tenant_members tm ON ac.memberId = tm.id
-      WHERE
-        ac.tenantId = @tenantId
-        AND ac.currentStatus = @onlineStatus
-        AND ac.activeConversations < COALESCE(ac.maxConcurrentConversations, @defaultMax)
-        AND tm.role IN ('agent', 'admin', 'owner')
-        AND ac.memberId NOT IN ('${excludeList}')
-      ORDER BY ac.activeConversations ASC, ac.lastAssignedAt ASC
-    `);
+  const request = pool.request()
+    .input('tenantId',     db.mssql.NVarChar(50), tenantId)
+    .input('onlineStatus', db.mssql.NVarChar(20), ONLINE_STATUS)
+    .input('defaultMax',   db.mssql.Int,          defaultMax);
+
+  // Build parameterized NOT IN clause — never concatenate user-controlled values into SQL
+  let excludeClause = '1=1';
+  if (excludeMemberIds.length > 0) {
+    const paramNames = excludeMemberIds.map((id, index) => {
+      const paramName = `excl${index}`;
+      request.input(paramName, db.mssql.NVarChar(50), id);
+      return `@${paramName}`;
+    });
+    excludeClause = `ac.memberId NOT IN (${paramNames.join(', ')})`;
+  }
+
+  const result = await request.query(`
+    SELECT
+      ac.id, ac.memberId, ac.activeConversations,
+      COALESCE(ac.maxConcurrentConversations, @defaultMax) AS effectiveMax,
+      ac.lastAssignedAt, tm.joinedAt
+    FROM dbo.agent_capacity ac
+    JOIN dbo.tenant_members tm ON ac.memberId = tm.id
+    WHERE
+      ac.tenantId = @tenantId
+      AND ac.currentStatus = @onlineStatus
+      AND ac.activeConversations < COALESCE(ac.maxConcurrentConversations, @defaultMax)
+      AND tm.role IN ('agent', 'admin', 'owner')
+      AND ${excludeClause}
+    ORDER BY ac.activeConversations ASC, ac.lastAssignedAt ASC
+  `);
   return result.recordset;
 }
 

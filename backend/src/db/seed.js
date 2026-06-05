@@ -111,18 +111,68 @@ const updatePasswordInDb = async (pool, email, passwordHash) => {
 };
 
 // ---------------------------------------------------------------------------
+// MT-02: Tenant membership seed helpers
+// ---------------------------------------------------------------------------
+
+// Maps global platform roles (users.role) to tenant-level roles (tenant_members.role).
+// Defined in ARCHITECTURE_MULTITENANT.md, Amendment 1, Brecha 4.
+const ROLE_TO_TENANT_ROLE = {
+  admin:    'owner',
+  subadmin: 'admin',
+  tester:   'agent',
+  user:     'agent',
+};
+
+// Inserts a membership row for a user in the 'default' tenant if one does not exist.
+const upsertMembershipInDb = async (pool, userId, tenantRole) => {
+  const existing = await pool.request()
+    .input('tenantId', db.mssql.NVarChar(50), 'default')
+    .input('userId',   db.mssql.NVarChar(50), userId)
+    .query('SELECT id FROM dbo.tenant_members WHERE tenantId = @tenantId AND userId = @userId');
+
+  if (existing.recordset.length > 0) return; // Already has a membership — idempotent
+
+  const { v4: uuidv4 } = require('uuid');
+  await pool.request()
+    .input('id',       db.mssql.NVarChar(50), uuidv4())
+    .input('tenantId', db.mssql.NVarChar(50), 'default')
+    .input('userId',   db.mssql.NVarChar(50), userId)
+    .input('role',     db.mssql.NVarChar(50), tenantRole)
+    .query(`
+      INSERT INTO dbo.tenant_members (id, tenantId, userId, role, isActive)
+      VALUES (@id, @tenantId, @userId, @role, 1)
+    `);
+};
+
+// Seeds tenant_members for all seeded users in the 'default' tenant.
+// Idempotent: skips users that already have a membership.
+const seedTenantMemberships = async (pool, seedResults) => {
+  for (const result of seedResults) {
+    if (!result.userId || !result.role) continue;
+    const tenantRole = ROLE_TO_TENANT_ROLE[result.role] || 'agent';
+    await upsertMembershipInDb(pool, result.userId, tenantRole);
+    if (!IS_PRODUCTION) {
+      console.log(`  MEMBERSHIP ${result.email} → tenant:default role:${tenantRole}`);
+    }
+  }
+};
+
+// ---------------------------------------------------------------------------
 // In-memory helpers (for fallback mode)
 // ---------------------------------------------------------------------------
 
 // Shared in-memory store — imported from authController so the running server
 // and the seed script see the same array when loaded in the same process.
 let inMemoryUsersRef;
+let inMemoryMembershipsRef;
 try {
   const authCtrl = require('../controllers/authController');
   inMemoryUsersRef = authCtrl.inMemoryUsers;
+  inMemoryMembershipsRef = authCtrl.inMemoryMemberships;
 } catch (_err) {
   // Standalone execution without the full app loaded
   inMemoryUsersRef = [];
+  inMemoryMembershipsRef = [];
 }
 
 const findInMemoryIndex = (email) =>
@@ -166,6 +216,14 @@ const resolvePassword = (seedUser) => {
   return `${seedUser.passwordEnvKey}_${DEV_PASSWORD_SUFFIX}`;
 };
 
+// Resolves the DB-assigned userId for an existing user by email.
+const getUserIdByEmailFromDb = async (pool, email) => {
+  const result = await pool.request()
+    .input('email', db.mssql.NVarChar(100), email)
+    .query('SELECT id, role FROM dbo.users WHERE email = @email');
+  return result.recordset[0] || null;
+};
+
 const seedWithDatabase = async (pool) => {
   console.log('\n--- Seeding SQL Server ---');
   const results = [];
@@ -177,14 +235,20 @@ const seedWithDatabase = async (pool) => {
 
     if (alreadyExists) {
       await updatePasswordInDb(pool, seedUser.email, passwordHash);
-      console.log(`  UPDATE ${seedUser.email} — password refreshed`);
-      results.push({ email: seedUser.email, status: 'updated' });
+      if (!IS_PRODUCTION) console.log(`  UPDATE ${seedUser.email} — password refreshed`);
+      // Resolve the userId so seedTenantMemberships can create the membership row
+      const dbRecord = await getUserIdByEmailFromDb(pool, seedUser.email);
+      results.push({ email: seedUser.email, userId: dbRecord?.id, role: dbRecord?.role, status: 'updated' });
     } else {
       await insertSeedUserInDb(pool, seedUser, passwordHash);
-      console.log(`  OK    ${seedUser.email} [${seedUser.role}] — ${seedUser.purpose}`);
-      results.push({ email: seedUser.email, role: seedUser.role, status: 'created' });
+      if (!IS_PRODUCTION) console.log(`  OK    ${seedUser.email} [${seedUser.role}] — ${seedUser.purpose}`);
+      results.push({ email: seedUser.email, userId: seedUser.id, role: seedUser.role, status: 'created' });
     }
   }
+
+  // MT-02: ensure every seeded user has a membership in the 'default' tenant.
+  console.log('\n--- Seeding tenant memberships ---');
+  await seedTenantMemberships(pool, results);
 
   return results;
 };
@@ -200,11 +264,12 @@ const seedInMemory = async () => {
 
     if (existingIndex >= 0) {
       updatePasswordInMemory(existingIndex, passwordHash);
-      console.log(`  UPDATE ${seedUser.email} — password refreshed`);
+      // Do not log emails or roles in production — personal data must stay out of logs
+      if (!IS_PRODUCTION) console.log(`  UPDATE ${seedUser.email} — password refreshed`);
       results.push({ email: seedUser.email, status: 'updated' });
     } else {
       insertSeedUserInMemory(seedUser, passwordHash);
-      console.log(`  OK    ${seedUser.email} [${seedUser.role}] — ${seedUser.purpose}`);
+      if (!IS_PRODUCTION) console.log(`  OK    ${seedUser.email} [${seedUser.role}] — ${seedUser.purpose}`);
       results.push({ email: seedUser.email, role: seedUser.role, status: 'created' });
     }
   }
@@ -241,13 +306,18 @@ const runSeed = async () => {
   const updated = results.filter(r => r.status === 'updated').length;
 
   console.log(`\nSeed complete — ${created} created, ${updated} updated`);
-  console.log('\nCredentials summary:');
-  console.log('--------------------');
-  for (const seedUser of SEED_USERS) {
-    const pwSource = process.env[seedUser.passwordEnvKey]
-      ? `env:${seedUser.passwordEnvKey}`
-      : 'fallback';
-    console.log(`  ${seedUser.email.padEnd(30)} role=${seedUser.role.padEnd(10)} pw-source=${pwSource}`);
+
+  // Credentials summary is only printed in development — emails and roles must
+  // not appear in production logs (security policy: no personal data in logs).
+  if (!IS_PRODUCTION) {
+    console.log('\nCredentials summary:');
+    console.log('--------------------');
+    for (const seedUser of SEED_USERS) {
+      const pwSource = process.env[seedUser.passwordEnvKey]
+        ? `env:${seedUser.passwordEnvKey}`
+        : 'fallback';
+      console.log(`  ${seedUser.email.padEnd(30)} role=${seedUser.role.padEnd(10)} pw-source=${pwSource}`);
+    }
   }
 
   return results;

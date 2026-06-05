@@ -68,6 +68,12 @@ const conversationTagsRoutes = require('./routes/conversationTagsRoutes');
 const assignmentRoutes       = require('./routes/assignmentRoutes');
 const crmContactsRoutes      = require('./routes/crmContactsRoutes');
 const pqrRoutes              = require('./routes/pqrRoutes');
+// User profile routes
+const usersRoutes            = require('./routes/usersRoutes');
+// Phase 5 — Multi-tenant routes
+const tenantMembersRoutes    = require('./routes/tenantMembersRoutes');
+// Phase 5 — Bloque 3: API token management
+const apiTokensRoutes        = require('./routes/apiTokensRoutes');
 
 fastify.register(authRoutes,            { prefix: '/api/auth' });
 fastify.register(chatRoutes,            { prefix: '/api/chat' });
@@ -87,6 +93,9 @@ fastify.register(pqrRoutes,            { prefix: '/api/pqr' });
 fastify.register(aiRoutes,             { prefix: '/api/ai' });
 fastify.register(knowledgeBaseRoutes, { prefix: '/api/knowledge-base' });
 fastify.register(workflowsRoutes,     { prefix: '/api/workflows' });
+fastify.register(usersRoutes,         { prefix: '/api/users' });
+fastify.register(tenantMembersRoutes, { prefix: '/api/tenants' });
+fastify.register(apiTokensRoutes,     { prefix: '/api/tokens' });
 
 // Health check route
 fastify.get('/api/health', async (request, reply) => {
@@ -103,7 +112,8 @@ const errorHandler = require('./middleware/errorHandler');
 fastify.setErrorHandler(errorHandler);
 
 // Verifies the JWT from the connex_access HttpOnly cookie in the Socket.IO handshake.
-// Attaches userId, userEmail, and userRole to the socket for use in event handlers.
+// MT-05: also extracts tenantId and tenantRole from the decoded payload so every
+// event handler can enforce tenant isolation without extra DB lookups.
 const authenticateSocketConnection = (socket, next) => {
   const cookieHeader = socket.handshake.headers.cookie || '';
   const accessToken = parseCookieValue(cookieHeader, 'connex_access');
@@ -117,6 +127,9 @@ const authenticateSocketConnection = (socket, next) => {
     socket.userId    = decoded.sub;
     socket.userEmail = decoded.email;
     socket.userRole  = decoded.role;
+    // MT-05: inject tenant context — available in all downstream event handlers.
+    socket.tenantId   = decoded.tenantId   || 'default';
+    socket.tenantRole = decoded.tenantRole || 'agent';
     return next();
   } catch (_err) {
     return next(new Error('Invalid or expired token'));
@@ -124,6 +137,7 @@ const authenticateSocketConnection = (socket, next) => {
 };
 
 // Persists and broadcasts a message received via Socket.IO.
+// MT-05: uses tenant-scoped room names (tenant:{tenantId}:conversation:{id}).
 // Defense-in-depth: re-checks socket.userId even though the io.use middleware already
 // validated the JWT. Returns an error event to the sender if the message cannot be saved.
 const handleSendMessage = async (io, socket, data) => {
@@ -138,14 +152,16 @@ const handleSendMessage = async (io, socket, data) => {
     return;
   }
 
-  const room = `conversation:${conversationId}`;
+  const tenantId = socket.tenantId || 'default';
+  // MT-05: room name includes tenantId to isolate events between tenants.
+  const room = `tenant:${tenantId}:conversation:${conversationId}`;
 
   try {
     const chatService = require('./services/chatService');
     const message = await chatService.addMessage(conversationId, {
       content,
       senderId: socket.userId,
-    });
+    }, tenantId);
     io.to(room).emit('message', { conversationId, message });
     fastify.log.info({ room }, 'Message persisted and broadcast via socket');
   } catch (err) {
@@ -175,24 +191,33 @@ const setupSocketIO = (server) => {
   io.on('connection', (socket) => {
     fastify.log.info({ socketId: socket.id, userId: socket.userId }, 'Socket connected');
 
-    // SEC-13: verify the conversation exists before joining the room.
-    // Prevents authenticated users from subscribing to rooms for arbitrary
-    // conversation IDs (cross-tenant data leak risk in Phase 5).
+    // SEC-13 + MT-05: verify the conversation exists AND belongs to the socket's tenant
+    // before joining the room. Prevents authenticated users from subscribing to rooms
+    // for conversations in other tenants (cross-tenant data isolation).
     socket.on('joinConversation', async (data) => {
-      const conversationId = data?.conversationId;
+      const { conversationId, tenantId: requestedTenantId } = data || {};
       if (!conversationId) {
         socket.emit('error', { message: 'conversationId is required' });
         return;
       }
 
+      // MT-05: reject if the client requests a room in a tenant they don't own.
+      const socketTenantId = socket.tenantId || 'default';
+      const targetTenantId = requestedTenantId || socketTenantId;
+      if (targetTenantId !== socketTenantId) {
+        socket.emit('error', { message: 'Acceso denegado' });
+        return;
+      }
+
       try {
         const chatService = require('./services/chatService');
-        const conversation = await chatService.getConversationById(conversationId);
+        const conversation = await chatService.getConversationById(conversationId, socketTenantId);
         if (!conversation) {
           socket.emit('error', { message: 'Conversation not found' });
           return;
         }
-        const room = `conversation:${conversationId}`;
+        // MT-05: room name includes tenantId for full isolation between tenants.
+        const room = `tenant:${socketTenantId}:conversation:${conversationId}`;
         socket.join(room);
         fastify.log.info({ socketId: socket.id, room }, 'Socket joined room');
       } catch (err) {
@@ -202,7 +227,8 @@ const setupSocketIO = (server) => {
     });
 
     socket.on('leaveConversation', (data) => {
-      const room = `conversation:${data.conversationId}`;
+      const socketTenantId = socket.tenantId || 'default';
+      const room = `tenant:${socketTenantId}:conversation:${data?.conversationId}`;
       socket.leave(room);
       fastify.log.info({ socketId: socket.id, room }, 'Socket left room');
     });

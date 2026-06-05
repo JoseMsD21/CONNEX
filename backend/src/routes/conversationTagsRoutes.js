@@ -1,21 +1,24 @@
 const tagsController = require('../controllers/tagsController');
-const auth = require('../middleware/auth');
+const auth           = require('../middleware/auth');
+const resolveTenant  = require('../middleware/resolveTenant');
 
-// Routes mounted at /api/chat prefix (alongside chatRoutes)
+// MT-04: conversation-tag association routes use [auth, resolveTenant].
+const preHandler = [auth, resolveTenant];
+
 module.exports = async function conversationTagsRoutes(fastify) {
   fastify.get(
     '/conversations/:id/tags',
-    { preHandler: auth },
+    { preHandler },
     tagsController.getConversationTags,
   );
   fastify.post(
     '/conversations/:id/tags',
-    { preHandler: auth, schema: { body: { type: 'object' } } },
+    { preHandler, schema: { body: { type: 'object' } } },
     tagsController.addTagToConversation,
   );
   fastify.delete(
     '/conversations/:id/tags/:tagId',
-    { preHandler: auth },
+    { preHandler },
     tagsController.removeTagFromConversation,
   );
 };
