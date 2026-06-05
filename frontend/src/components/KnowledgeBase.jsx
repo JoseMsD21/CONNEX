@@ -199,8 +199,10 @@ export default function KnowledgeBase() {
     setError(null);
     try {
       const res = await getArticles();
-      const data = res.data || res;
-      if (!signal?.cancelled) setArticles(data.items || []);
+      // apiClient interceptor unwraps axios response to body: res IS { success, data: { items, ... } }
+      // res.data is the inner payload; never fall back to res itself (would set state to the full body object)
+      const items = Array.isArray(res.data?.items) ? res.data.items : [];
+      if (!signal?.cancelled) setArticles(items);
     } catch (_err) {
       if (!signal?.cancelled) setError('No se pudieron cargar los artículos.');
     } finally {
@@ -229,8 +231,9 @@ export default function KnowledgeBase() {
       setIsSearching(true);
       try {
         const res = await searchArticles(query.trim());
-        const data = res.data || res;
-        setArticles(data.articles || []);
+        // Search endpoint returns { success, data: { articles: [...] } }
+        const articles = Array.isArray(res.data?.articles) ? res.data.articles : [];
+        setArticles(articles);
       } catch (_err) {
         setError('Error en la búsqueda.');
       } finally {

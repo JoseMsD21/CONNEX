@@ -45,7 +45,12 @@ function StepCompany({ companyName, onChange }) {
   );
 }
 
-// ── Step 2: Invite agents (UI only — endpoint coming soon) ────────────────────
+// ── Step 2: Invite agents ─────────────────────────────────────────────────────
+//
+// TODO (MT-06): When POST /api/tenants/:id/invitations is implemented, call it
+// here with each email in `invites` on handleNext from step 2.
+// Table `tenant_invitations` already exists in DB — only the endpoint is missing.
+// Until then, collected emails are NOT sent anywhere. The UI makes this explicit.
 
 function InviteRow({ email, onRemove }) {
   return (
@@ -90,7 +95,7 @@ function StepInviteAgents({ invites, onAdd, onRemove }) {
       <div>
         <h2 className="text-xl font-bold text-white">Invita a tu equipo</h2>
         <p className="text-gray-400 text-sm mt-1">
-          Agrega los agentes que atenderán conversaciones contigo.
+          Agrega los emails de los agentes que atenderán conversaciones contigo.
         </p>
       </div>
 
@@ -122,11 +127,13 @@ function StepInviteAgents({ invites, onAdd, onRemove }) {
         </div>
       )}
 
-      <div className="flex items-start gap-2 bg-blue-900/20 border border-blue-700/30 rounded-xl p-3">
-        <Users size={14} className="text-blue-400 shrink-0 mt-0.5" />
-        <p className="text-xs text-blue-300">
-          <strong>Proximamente:</strong> los invitados recibirán un email con instrucciones para unirse.
-          Por ahora, puedes agregar agentes manualmente desde Configuración.
+      {/* Explicit notice: emails are captured but NOT sent yet — no silent fake success */}
+      <div className="flex items-start gap-2 bg-yellow-900/20 border border-yellow-700/30 rounded-xl p-3">
+        <Users size={14} className="text-yellow-400 shrink-0 mt-0.5" />
+        <p className="text-xs text-yellow-300">
+          <strong>Aviso:</strong> las invitaciones no se envían todavía.
+          Anota los emails y agrégalos manualmente desde{' '}
+          <strong>Configuracion &rsaquo; Equipo</strong> cuando esa funcionalidad esté disponible.
         </p>
       </div>
     </div>
@@ -294,10 +301,10 @@ function StepDone({ companyName, selectedChannel, invites, onGoToInbox }) {
         <SummaryItem label="Empresa"        value={companyName || '(sin nombre)'} />
         <SummaryItem label="Canal configurado" value={channelLabel || 'Ninguno — configura después'} />
         <SummaryItem
-          label="Agentes invitados"
+          label="Emails anotados"
           value={
             invites.length > 0
-              ? `${invites.length} email${invites.length > 1 ? 's' : ''} pendiente${invites.length > 1 ? 's' : ''}`
+              ? `${invites.length} email${invites.length > 1 ? 's' : ''} (invitaciones aún no enviadas)`
               : null
           }
         />

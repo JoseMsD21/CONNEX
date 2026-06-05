@@ -5,8 +5,10 @@ const SOCKET_URL = API_URL.replace('/api', ''); // Get base URL (http://localhos
 
 let socket = null;
 
-// Track the active conversation room so we can re-join after reconnect
+// MT-05: track both conversationId and tenantId so the socket can re-join
+// the correctly-scoped room after reconnect without missing messages.
 let activeConversationId = null;
+let activeTenantId = null;
 
 export const socketService = {
   // Initialize socket connection
@@ -26,9 +28,13 @@ export const socketService = {
     });
 
     socket.on('connect', () => {
-      // Re-join the active conversation room after reconnect to avoid missing messages
+      // MT-05: re-join with both conversationId and tenantId so the server places
+      // the socket in the correct tenant-scoped room after reconnect.
       if (activeConversationId) {
-        socket.emit('joinConversation', { conversationId: activeConversationId });
+        socket.emit('joinConversation', {
+          conversationId: activeConversationId,
+          tenantId: activeTenantId,
+        });
       }
     });
 
@@ -49,6 +55,7 @@ export const socketService = {
       socket.disconnect();
       socket = null;
       activeConversationId = null;
+      activeTenantId = null;
     }
   },
 
@@ -116,11 +123,16 @@ export const socketService = {
   },
 
   // Join a conversation room (for targeted messages).
-  // Stores the conversationId so the socket can re-join after reconnect.
+  // MT-05: tenantId is included so the server places the socket in the correct
+  // tenant-scoped room (tenant:{tenantId}:conversation:{id}).
+  // Reads tenantId from authService to avoid passing it as an argument everywhere.
   joinConversation: (conversationId) => {
     if (!socket) socketService.connect();
     activeConversationId = conversationId;
-    socket.emit('joinConversation', { conversationId });
+    // Import lazily to avoid circular dependency with authService
+    const authService = require('./authService').default;
+    activeTenantId = authService.getUser()?.tenantId || 'default';
+    socket.emit('joinConversation', { conversationId, tenantId: activeTenantId });
   },
 
   // Leave a conversation room.
@@ -129,6 +141,7 @@ export const socketService = {
     if (!socket) socketService.connect();
     if (activeConversationId === conversationId) {
       activeConversationId = null;
+      activeTenantId = null;
     }
     socket.emit('leaveConversation', { conversationId });
   },

@@ -2,12 +2,14 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Save, User, Lock, Bell, Zap,
   CheckCircle, XCircle, Loader, ExternalLink, Eye, EyeOff,
-  AlertTriangle, Brain,
+  AlertTriangle, Brain, Users, UserPlus, Trash2,
 } from 'lucide-react';
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
 import authService from '../services/authService';
 import notificationsService from '../services/notificationsService';
+import userProfileService from '../services/userProfileService';
+import tenantMembersService from '../services/tenantMembersService';
 import { useSettings } from '../context/SettingsContext';
 import { TIMEZONE_GROUPS } from '../data/timezones';
 import { useAiConfig } from '../hooks/useAiConfig';
@@ -34,6 +36,7 @@ const TABS = [
   { id: 'notifications', icon: Bell,  labelKey: 'tab.notifications' },
   { id: 'integrations',  icon: Zap,   labelKey: 'tab.integrations' },
   { id: 'ai',            icon: Brain, labelKey: 'tab.ai' },
+  { id: 'team',          icon: Users, labelKey: 'tab.team' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -544,6 +547,231 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
 // ---------------------------------------------------------------------------
 // Main Settings component
 // ---------------------------------------------------------------------------
+// Team Tab — gestión de miembros del tenant (MT-07)
+// ---------------------------------------------------------------------------
+
+const MEMBER_ROLES = ['owner', 'admin', 'agent', 'viewer'];
+
+const ROLE_BADGE_COLORS = {
+  owner:  'bg-purple-900/40 text-purple-300 border border-purple-700',
+  admin:  'bg-blue-900/40 text-blue-300 border border-blue-700',
+  agent:  'bg-green-900/40 text-green-300 border border-green-700',
+  viewer: 'bg-gray-700 text-gray-300 border border-gray-600',
+};
+
+function RoleBadge({ role }) {
+  const classes = ROLE_BADGE_COLORS[role] || ROLE_BADGE_COLORS.viewer;
+  return (
+    <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${classes}`}>{role}</span>
+  );
+}
+
+function InvitationTokenModal({ token, expiresAt, onClose }) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = () => {
+    navigator.clipboard.writeText(token).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+      <div className="bg-gray-800 border border-gray-700 rounded-xl p-6 max-w-md w-full shadow-2xl">
+        <h3 className="text-white font-bold text-lg mb-2">Invitación generada</h3>
+        <p className="text-gray-400 text-sm mb-4">
+          Copia este token y envíalo al usuario invitado. Expira el{' '}
+          <span className="text-gray-200">{new Date(expiresAt).toLocaleDateString('es-CO')}</span>.
+        </p>
+        <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4 font-mono text-xs text-gray-300 break-all">
+          {token}
+        </div>
+        <div className="flex gap-3 justify-end">
+          <button onClick={handleCopy} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition">
+            {copied ? '¡Copiado!' : 'Copiar token'}
+          </button>
+          <button onClick={onClose} className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-200 rounded-lg text-sm font-medium transition">
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MemberRow({ member, currentUserId, onRemove }) {
+  return (
+    <li className="flex items-center gap-3 p-3 bg-gray-700 rounded-lg">
+      <div className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
+        {(member.name || member.email || '?').slice(0, 2).toUpperCase()}
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-white text-sm font-medium truncate">
+          {member.name || member.email}
+          {member.userId === currentUserId && <span className="ml-2 text-xs text-gray-500">(tú)</span>}
+        </p>
+        {member.name && <p className="text-gray-400 text-xs truncate">{member.email}</p>}
+      </div>
+      <RoleBadge role={member.role} />
+      {member.userId !== currentUserId && (
+        <button
+          onClick={onRemove}
+          className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-900/20 rounded-lg transition"
+          aria-label={`Remover a ${member.email}`}
+        >
+          <Trash2 size={15} />
+        </button>
+      )}
+    </li>
+  );
+}
+
+function TeamTab() {
+  const user = authService.getUser();
+  const tenantId = user?.tenantId;
+  const [members, setMembers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState(null);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState('agent');
+  const [inviting, setInviting] = useState(false);
+  const [inviteFeedback, setInviteFeedback] = useState(null);
+  const [invitationResult, setInvitationResult] = useState(null);
+  const [pendingRemove, setPendingRemove] = useState(null);
+
+  useEffect(() => {
+    if (!tenantId) return;
+    let cancelled = false;
+    const load = async () => {
+      setLoading(true);
+      setListError(null);
+      try {
+        const data = await tenantMembersService.listMembers(tenantId);
+        const list = Array.isArray(data) ? data : (data.members ?? []);
+        if (!cancelled) setMembers(list);
+      } catch (err) {
+        if (!cancelled) setListError(err?.response?.data?.message || 'No se pudieron cargar los miembros.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, [tenantId]);
+
+  const handleInvite = async (e) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+    setInviting(true);
+    setInviteFeedback(null);
+    try {
+      const result = await tenantMembersService.inviteMember(tenantId, inviteEmail.trim(), inviteRole);
+      setInvitationResult(result);
+      setInviteEmail('');
+      setInviteRole('agent');
+    } catch (err) {
+      setInviteFeedback({ type: 'error', text: err?.response?.data?.message || 'No se pudo enviar la invitación.' });
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const handleConfirmRemove = async () => {
+    if (!pendingRemove) return;
+    try {
+      await tenantMembersService.removeMember(tenantId, pendingRemove.id);
+      setMembers((prev) => prev.filter((m) => m.id !== pendingRemove.id));
+    } catch (err) {
+      setListError(err?.response?.data?.message || 'No se pudo remover el miembro.');
+    } finally {
+      setPendingRemove(null);
+    }
+  };
+
+  if (!tenantId) return (
+    <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+      <p className="text-gray-400 text-sm">No hay un tenant activo. Inicia sesión de nuevo.</p>
+    </div>
+  );
+
+  return (
+    <>
+      {invitationResult && (
+        <InvitationTokenModal
+          token={invitationResult.token}
+          expiresAt={invitationResult.expiresAt}
+          onClose={() => setInvitationResult(null)}
+        />
+      )}
+
+      {pendingRemove && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-gray-800 border border-gray-700 rounded-xl p-6 max-w-sm w-full shadow-2xl">
+            <h3 className="text-white font-bold text-lg mb-2">Remover miembro</h3>
+            <p className="text-gray-400 text-sm mb-6">
+              ¿Estás seguro de que deseas remover a <span className="text-gray-200 font-semibold">{pendingRemove.email}</span>?
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button onClick={handleConfirmRemove} className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg text-sm font-medium transition">Remover</button>
+              <button onClick={() => setPendingRemove(null)} className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-200 rounded-lg text-sm font-medium transition">Cancelar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
+        <h2 className="text-xl font-bold text-white flex items-center gap-2">
+          <UserPlus size={20} className="text-blue-400" /> Invitar miembro
+        </h2>
+        <FeedbackAlert feedback={inviteFeedback} />
+        <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="email"
+            placeholder="correo@empresa.com"
+            value={inviteEmail}
+            onChange={(e) => setInviteEmail(e.target.value)}
+            required
+            className="flex-1 px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+          />
+          <select
+            value={inviteRole}
+            onChange={(e) => setInviteRole(e.target.value)}
+            className="px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500 text-sm"
+          >
+            {MEMBER_ROLES.map((r) => <option key={r} value={r} className="capitalize">{r}</option>)}
+          </select>
+          <button
+            type="submit"
+            disabled={inviting || !inviteEmail.trim()}
+            className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
+          >
+            {inviting ? <Loader size={15} className="animate-spin" /> : <UserPlus size={15} />}
+            {inviting ? 'Invitando...' : 'Invitar'}
+          </button>
+        </form>
+      </div>
+
+      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+        <h2 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
+          <Users size={20} className="text-blue-400" /> Miembros activos
+        </h2>
+        {loading && <div className="flex items-center gap-2 text-gray-400 py-4"><Loader size={16} className="animate-spin" /> Cargando...</div>}
+        {listError && <FeedbackAlert feedback={{ type: 'error', text: listError }} />}
+        {!loading && !listError && members.length === 0 && (
+          <p className="text-gray-500 text-sm py-4">No hay miembros registrados en este tenant.</p>
+        )}
+        {!loading && members.length > 0 && (
+          <ul className="space-y-2">
+            {members.map((m) => (
+              <MemberRow key={m.id} member={m} currentUserId={user.id} onRemove={() => setPendingRemove(m)} />
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
 
 export default function Settings() {
   const { settings, saveSettings, t } = useSettings();
@@ -603,16 +831,36 @@ export default function Settings() {
     setGeneralForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleGeneralSave = (e) => {
+  const handleGeneralSave = async (e) => {
     e.preventDefault();
     setGeneralSaving(true);
     setGeneralFeedback(null);
-    // General settings persist only to localStorage — no user-profile endpoint yet
-    setTimeout(() => {
-      saveSettings(generalForm);
+
+    // Persist timezone and language locally — no backend column for these yet
+    saveSettings({ timezone: generalForm.timezone, language: generalForm.language });
+
+    // Persist username (companyName field) and email to the backend
+    const profilePayload = {};
+    if (generalForm.companyName.trim()) profilePayload.username = generalForm.companyName.trim();
+    if (generalForm.email.trim())       profilePayload.email    = generalForm.email.trim();
+
+    try {
+      if (Object.keys(profilePayload).length > 0) {
+        const updated = await userProfileService.updateProfile(profilePayload);
+        // Keep localStorage context in sync with the server response
+        saveSettings({ companyName: updated.username, email: updated.email });
+      }
       setGeneralFeedback({ type: 'success', text: t('general.saved') });
+    } catch (_err) {
+      // Backend unreachable — settings were already saved locally; inform the user
+      saveSettings({ companyName: generalForm.companyName, email: generalForm.email });
+      setGeneralFeedback({
+        type: 'error',
+        text: 'No se pudo guardar en el servidor. Los cambios se guardaron localmente.',
+      });
+    } finally {
       setGeneralSaving(false);
-    }, 300);
+    }
   };
 
   const handleNotifChange = (e) => {
@@ -818,6 +1066,9 @@ export default function Settings() {
               onSave={saveAiConfig}
             />
           )}
+
+          {/* TEAM */}
+          {activeTab === 'team' && <TeamTab />}
 
         </div>
       </div>

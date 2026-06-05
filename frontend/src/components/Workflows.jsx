@@ -315,8 +315,10 @@ export default function Workflows() {
     setError(null);
     try {
       const res = await getWorkflows();
-      const data = res.data || res;
-      if (!signal?.cancelled) setWorkflows(data.workflows || []);
+      // apiClient interceptor unwraps axios response to body: res IS { success, data: { workflows: [...] } }
+      // res.data is the inner payload; never fall back to res itself (would set state to the full body object)
+      const items = Array.isArray(res.data?.workflows) ? res.data.workflows : [];
+      if (!signal?.cancelled) setWorkflows(items);
     } catch (_err) {
       if (!signal?.cancelled) setError('No se pudieron cargar los workflows.');
     } finally {
@@ -343,7 +345,8 @@ export default function Workflows() {
   const handleToggle = async (id) => {
     try {
       const res = await toggleWorkflow(id);
-      const updated = res.data?.workflow || res.workflow;
+      // Toggle endpoint returns { success, data: { workflow: {...} } }
+      const updated = res.data?.workflow ?? null;
       if (updated) {
         setWorkflows((prev) => prev.map((w) => (w.id === id ? updated : w)));
       }
