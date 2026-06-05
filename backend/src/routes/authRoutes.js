@@ -30,4 +30,12 @@ module.exports = async function authRoutes(fastify, options) {
     preHandler: auth,
     schema: { body: { type: 'object' } },
   }, authController.changePassword);
+
+  // MT-02: switch-tenant — issues new cookies with the selected tenantId in the JWT.
+  // Requires a valid connex_access cookie (auth middleware). Does NOT use resolveTenant
+  // because this endpoint IS the one that resolves the tenant for the session.
+  fastify.post('/switch-tenant', {
+    preHandler: auth,
+    schema: { body: { type: 'object' } },
+  }, authController.switchTenant);
 };

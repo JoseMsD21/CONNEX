@@ -88,6 +88,11 @@ async function migrateUsersTable(pool) {
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'isActive')
       ALTER TABLE dbo.users ADD isActive BIT DEFAULT 1
   `);
+  // Refresh token persistence — allows tokens to survive server restarts (BUG-LOW-3)
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'refreshToken')
+      ALTER TABLE dbo.users ADD refreshToken NVARCHAR(500) NULL
+  `);
 }
 
 async function createAgentsTable(pool) {
@@ -483,6 +488,15 @@ async function createApiTokensTable(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.api_tokens') AND name = 'IX_ApiTokens_Tenant')
       CREATE INDEX IX_ApiTokens_Tenant ON dbo.api_tokens(tenantId, isActive)
+  `);
+}
+
+// Phase 5 — Bloque 3: add permissions column to api_tokens.
+// Stores a JSON array of permission strings (e.g. ["read", "admin"]).
+async function migrateApiTokensPermissions(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.api_tokens') AND name = 'permissions')
+      ALTER TABLE dbo.api_tokens ADD permissions NVARCHAR(MAX) NULL
   `);
 }
 
@@ -903,6 +917,48 @@ async function createConversationAuditTable(pool) {
   `);
 }
 
+// Phase 5 — Multi-tenant: add billing-cycle limit columns to tenants table.
+// Each column is added idempotently; safe to run multiple times.
+async function migrateTenantLimits(pool) {
+  const columns = [
+    ['maxMessagesPerMonth',  'INT DEFAULT 10000'],
+    ['maxKnowledgeBaseItems','INT DEFAULT 100'],
+    ['currentMonthMessages', 'INT DEFAULT 0'],
+    ['billingCycleResetAt',  'DATETIME2 NULL'],
+  ];
+  for (const [col, typeDef] of columns) {
+    await pool.request().query(`
+      IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenants') AND name = '${col}')
+        ALTER TABLE dbo.tenants ADD ${col} ${typeDef}
+    `);
+  }
+}
+
+// Phase 5 — Multi-tenant: performance indexes for channel and member lookups.
+// All indexes are created idempotently using IF NOT EXISTS guards.
+async function migrateTenantPhase5Indexes(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_WhatsappChannels_Tenant'
+                  AND object_id = OBJECT_ID('dbo.whatsapp_channels'))
+      CREATE INDEX IX_WhatsappChannels_Tenant ON dbo.whatsapp_channels(tenantId)
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_TelegramChannels_Tenant'
+                  AND object_id = OBJECT_ID('dbo.telegram_channels'))
+      CREATE INDEX IX_TelegramChannels_Tenant ON dbo.telegram_channels(tenantId)
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Contacts_Tenant'
+                  AND object_id = OBJECT_ID('dbo.contacts'))
+      CREATE INDEX IX_Contacts_Tenant ON dbo.contacts(tenantId, status, createdAt)
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_TenantMembers_User'
+                  AND object_id = OBJECT_ID('dbo.tenant_members'))
+      CREATE INDEX IX_TenantMembers_User ON dbo.tenant_members(userId, isActive)
+  `);
+}
+
 async function initDb() {
   try {
     await createDatabaseIfNotExists();
@@ -934,6 +990,7 @@ async function initDb() {
     await createRolesTable(pool);
     await createTenantInvitationsTable(pool);
     await createApiTokensTable(pool);
+    await migrateApiTokensPermissions(pool);
 
     // Phase 3 — AI & Automation
     await createAiConfigsTable(pool);
@@ -953,6 +1010,10 @@ async function initDb() {
     // Step 3: assignment engine tables (depend on tenant_members and tenants)
     await createAgentCapacityTable(pool);
     await createTenantAssignmentConfigTable(pool);
+
+    // Phase 5 — Multi-tenant core
+    await migrateTenantLimits(pool);
+    await migrateTenantPhase5Indexes(pool);
 
     // Run versioned migrations after all baseline tables exist
     await runMigrations();

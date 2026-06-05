@@ -3,9 +3,14 @@ const bcrypt = require('bcryptjs');
 const { v4: uuidv4 } = require('uuid');
 const { sendSuccess, sendError } = require('../utils/response');
 const db = require('../db/sqlServer');
+const tenantMembersService = require('../services/tenantMembersService');
 
-// In-memory store shared with seed.js for development fallback
+// In-memory stores shared with seed.js for development fallback.
 const inMemoryUsers = [];
+const inMemoryTenants = [
+  { id: 'default', name: 'Default Tenant', slug: 'default', isActive: true },
+];
+const inMemoryMemberships = [];
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -23,6 +28,7 @@ const REMEMBER_ME_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const BCRYPT_ROUNDS = 10;
 const GENERIC_AUTH_ERROR = 'Credenciales inválidas';
 const MIN_PASSWORD_LENGTH = 6;
+const DEFAULT_TENANT_ID = 'default';
 
 // In-memory refresh token store keyed by userId.
 // Acceptable for MVP: tokens are lost on server restart (users must re-login).
@@ -30,8 +36,6 @@ const MIN_PASSWORD_LENGTH = 6;
 const refreshTokenStore = new Map();
 
 // Cap the in-memory store to prevent unbounded memory growth in long-running processes.
-// When the limit is reached, the oldest entry (insertion order) is evicted first.
-// Temporary mitigation — replace with Redis-backed store before production.
 const MAX_REFRESH_STORE_SIZE = 10000;
 
 // --- Cookie helpers ----------------------------------------------------------
@@ -48,7 +52,6 @@ const setAuthCookies = (reply, accessToken, refreshToken, rememberMe = false) =>
   const secure = process.env.NODE_ENV === 'production';
   reply.setCookie('connex_access', accessToken, { ...COOKIE_OPTIONS_BASE, secure });
   const refreshOpts = { ...COOKIE_OPTIONS_BASE, secure };
-  // rememberMe: persistent cookie (30 days). Otherwise: session cookie (expires when browser closes).
   if (rememberMe) refreshOpts.maxAge = REMEMBER_ME_MAX_AGE_SECONDS;
   reply.setCookie('connex_refresh', refreshToken, refreshOpts);
 };
@@ -60,25 +63,32 @@ const clearAuthCookies = (reply) => {
 
 // --- Token helpers -----------------------------------------------------------
 
-const signAccessToken = (user) =>
+// MT-02: JWT now includes tenantId and tenantRole from the active membership.
+const signAccessToken = (user, membership) =>
   jwt.sign(
-    { sub: user.id, email: user.email, role: user.role },
+    {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      tenantId: membership?.tenantId || null,
+      tenantRole: membership?.role || null,
+    },
     JWT_SECRET,
     { expiresIn: ACCESS_TOKEN_EXPIRES }
   );
 
 const signRefreshToken = (user) =>
-  jwt.sign(
-    { sub: user.id },
-    JWT_SECRET,
-    { expiresIn: REFRESH_TOKEN_EXPIRES }
-  );
+  jwt.sign({ sub: user.id }, JWT_SECRET, { expiresIn: REFRESH_TOKEN_EXPIRES });
 
-const buildPublicUser = (user) => ({
+// MT-02: buildPublicUser now includes tenant context so the frontend can read
+// tenantId from authService.getUser() without decoding the HttpOnly JWT cookie.
+const buildPublicUser = (user, membership) => ({
   id: user.id,
   email: user.email,
   name: user.name,
   role: user.role,
+  tenantId: membership?.tenantId || null,
+  tenantRole: membership?.role || null,
 });
 
 // --- SQL Server helpers -------------------------------------------------------
@@ -117,8 +127,28 @@ const updatePasswordInDb = async (pool, userId, passwordHash) => {
     .query('UPDATE dbo.users SET passwordHash = @passwordHash WHERE id = @id');
 };
 
+const saveRefreshTokenInDb = async (pool, userId, token) => {
+  await pool.request()
+    .input('id', db.mssql.NVarChar(50), userId)
+    .input('token', db.mssql.NVarChar(500), token)
+    .query('UPDATE dbo.users SET refreshToken = @token WHERE id = @id');
+};
+
+const clearRefreshTokenInDb = async (pool, userId) => {
+  await pool.request()
+    .input('id', db.mssql.NVarChar(50), userId)
+    .input('token', db.mssql.NVarChar(500), null)
+    .query('UPDATE dbo.users SET refreshToken = @token WHERE id = @id');
+};
+
+const loadRefreshTokenFromDb = async (pool, userId) => {
+  const result = await pool.request()
+    .input('id', db.mssql.NVarChar(50), userId)
+    .query('SELECT refreshToken FROM dbo.users WHERE id = @id');
+  return result.recordset[0]?.refreshToken || null;
+};
+
 // Evicts the oldest entry from the store when the size cap is reached.
-// Maps preserve insertion order, so keys().next().value is the first inserted key.
 const evictOldestRefreshToken = () => {
   if (refreshTokenStore.size >= MAX_REFRESH_STORE_SIZE) {
     const oldestKey = refreshTokenStore.keys().next().value;
@@ -126,16 +156,115 @@ const evictOldestRefreshToken = () => {
   }
 };
 
+// --- Helper: persist refresh token with DB-first, memory fallback strategy ---
+
+const persistRefreshToken = async (userId, token) => {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      await saveRefreshTokenInDb(pool, userId, token);
+      return;
+    } catch (err) {
+      console.warn('Failed to persist refresh token in DB, using memory store:', err.message);
+    }
+  }
+  evictOldestRefreshToken();
+  refreshTokenStore.set(userId, token);
+};
+
+const resolveStoredRefreshToken = async (userId) => {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      const dbToken = await loadRefreshTokenFromDb(pool, userId);
+      if (dbToken) return dbToken;
+    } catch (err) {
+      console.warn('Failed to load refresh token from DB, checking memory store:', err.message);
+    }
+  }
+  return refreshTokenStore.get(userId) || null;
+};
+
+const revokeRefreshToken = async (userId) => {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      await clearRefreshTokenInDb(pool, userId);
+    } catch (err) {
+      console.warn('Failed to clear refresh token from DB:', err.message);
+    }
+  }
+  refreshTokenStore.delete(userId);
+};
+
+// --- Tenant helpers ----------------------------------------------------------
+
+// Generates a URL-safe slug from a tenant name.
+// Applied in register() to derive the tenant slug automatically.
+const generateTenantSlug = (name) =>
+  name.toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .slice(0, 100);
+
+// Inserts a new tenant row; retries with a numeric suffix if the slug collides.
+const insertTenantInDb = async (pool, tenant) => {
+  const MAX_SLUG_ATTEMPTS = 10;
+  let slug = tenant.slug;
+  for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt++) {
+    const candidateSlug = attempt === 0 ? slug : `${slug}-${attempt + 1}`;
+    try {
+      await pool.request()
+        .input('id',   db.mssql.NVarChar(50),  tenant.id)
+        .input('name', db.mssql.NVarChar(200), tenant.name)
+        .input('slug', db.mssql.NVarChar(100), candidateSlug)
+        .query(`
+          INSERT INTO dbo.tenants (id, name, slug)
+          VALUES (@id, @name, @slug)
+        `);
+      return candidateSlug;
+    } catch (err) {
+      if (err.message && err.message.includes('UNIQUE') && attempt < MAX_SLUG_ATTEMPTS - 1) {
+        continue; // Slug collision — retry with suffix
+      }
+      throw err;
+    }
+  }
+};
+
+// Looks up the first active membership for a user across all tenants.
+const resolveFirstMembership = async (pool, userId) => {
+  const result = await pool.request()
+    .input('userId', db.mssql.NVarChar(50), userId)
+    .query(`
+      SELECT TOP 1 id, tenantId, userId, role, isActive
+      FROM dbo.tenant_members
+      WHERE userId = @userId AND isActive = 1
+      ORDER BY joinedAt ASC
+    `);
+  return result.recordset[0] || null;
+};
+
 // --- Helper: issue tokens + set cookies for a resolved user object -----------
 
-const issueSessionForUser = (reply, user, rememberMe = false) => {
-  const accessToken = signAccessToken(user);
+const issueSessionForUser = async (reply, user, membership, rememberMe = false) => {
+  const accessToken = signAccessToken(user, membership);
   const refreshToken = signRefreshToken(user);
-  evictOldestRefreshToken();
-  refreshTokenStore.set(user.id, refreshToken);
+  await persistRefreshToken(user.id, refreshToken);
   setAuthCookies(reply, accessToken, refreshToken, rememberMe);
-  return { user: buildPublicUser(user) };
+  return { user: buildPublicUser(user, membership) };
 };
+
+// --- In-memory membership fallback helpers -----------------------------------
+
+const findInMemoryMembership = (userId) =>
+  inMemoryMemberships.find(m => m.userId === userId && m.isActive) || null;
+
+const findInMemoryMembershipByTenant = (tenantId, userId) =>
+  inMemoryMemberships.find(m =>
+    m.tenantId === tenantId && m.userId === userId && m.isActive
+  ) || null;
 
 // --- Controllers -------------------------------------------------------------
 
@@ -153,7 +282,15 @@ exports.register = async (request, reply) => {
         const hashed = await bcrypt.hash(password, BCRYPT_ROUNDS);
         const newUser = { id: uuidv4(), email, name: name || email, password: hashed, role: 'user' };
         await insertUserInDb(pool, newUser);
-        const payload = issueSessionForUser(reply, newUser);
+
+        // MT-02: create a dedicated tenant and owner membership for each new user.
+        const tenantName = name || email;
+        const tenantId = uuidv4();
+        const slug = generateTenantSlug(tenantName);
+        await insertTenantInDb(pool, { id: tenantId, name: tenantName, slug });
+        const membership = await tenantMembersService.addMember(tenantId, newUser.id, 'owner');
+
+        const payload = await issueSessionForUser(reply, newUser, membership);
         return sendSuccess(reply, payload, 201);
       } catch (err) {
         console.warn('DB register failed, falling back to memory:', err.message || err);
@@ -166,7 +303,17 @@ exports.register = async (request, reply) => {
     const hashed = await bcrypt.hash(password, BCRYPT_ROUNDS);
     const newUser = { id: uuidv4(), email, name: name || email, password: hashed, role: 'user' };
     inMemoryUsers.push(newUser);
-    const payload = issueSessionForUser(reply, newUser);
+
+    // In-memory fallback: all users belong to the 'default' tenant so that
+    // MULTI_TENANT_STRICT=false (non-strict mode) accepts their JWT without a DB lookup.
+    // When MSSQL is available, each register creates a real tenant with a UUID.
+    const membership = {
+      id: uuidv4(), tenantId: DEFAULT_TENANT_ID, userId: newUser.id, role: 'owner',
+      isActive: true, joinedAt: new Date().toISOString(),
+    };
+    inMemoryMemberships.push(membership);
+
+    const payload = await issueSessionForUser(reply, newUser, membership);
     return sendSuccess(reply, payload, 201);
   } catch (err) {
     console.error('Register error:', err);
@@ -189,7 +336,12 @@ exports.login = async (request, reply) => {
         if (!passwordMatches) return sendError(reply, GENERIC_AUTH_ERROR, 401);
 
         const user = { id: dbUser.id, email: dbUser.email, name: dbUser.username, role: dbUser.role };
-        const payload = issueSessionForUser(reply, user, rememberMe);
+
+        // MT-02: resolve the first active membership to include tenantId in JWT.
+        const membership = await resolveFirstMembership(pool, user.id);
+        if (!membership) return sendError(reply, 'El usuario no pertenece a ningún tenant activo', 403);
+
+        const payload = await issueSessionForUser(reply, user, membership, rememberMe);
         return sendSuccess(reply, payload, 200);
       } catch (err) {
         console.warn('DB login failed, falling back to memory:', err.message || err);
@@ -202,7 +354,14 @@ exports.login = async (request, reply) => {
     const passwordMatches = await bcrypt.compare(password, memUser.password);
     if (!passwordMatches) return sendError(reply, GENERIC_AUTH_ERROR, 401);
 
-    const payload = issueSessionForUser(reply, memUser, rememberMe);
+    // In-memory fallback: use default membership if user has none registered.
+    let membership = findInMemoryMembership(memUser.id);
+    if (!membership) {
+      membership = { id: uuidv4(), tenantId: DEFAULT_TENANT_ID, userId: memUser.id, role: 'owner', isActive: true };
+      inMemoryMemberships.push(membership);
+    }
+
+    const payload = await issueSessionForUser(reply, memUser, membership, rememberMe);
     return sendSuccess(reply, payload, 200);
   } catch (err) {
     console.error('Login error:', err);
@@ -213,9 +372,7 @@ exports.login = async (request, reply) => {
 exports.refresh = async (request, reply) => {
   try {
     const refreshToken = request.cookies?.connex_refresh;
-    if (!refreshToken) {
-      return sendError(reply, 'Invalid refresh token', 401);
-    }
+    if (!refreshToken) return sendError(reply, 'Invalid refresh token', 401);
 
     let decoded;
     try {
@@ -224,14 +381,14 @@ exports.refresh = async (request, reply) => {
       return sendError(reply, 'Invalid refresh token', 401);
     }
 
-    const storedToken = refreshTokenStore.get(decoded.sub);
+    const storedToken = await resolveStoredRefreshToken(decoded.sub);
     if (!storedToken || storedToken !== refreshToken) {
       return sendError(reply, 'Invalid refresh token', 401);
     }
 
-    // Look up the full user to include all claims (email, role) in the new access token.
-    // Without this, request.user.email and request.user.role are undefined after the first refresh.
+    // Look up the full user to include all claims in the new access token.
     let resolvedUser = null;
+    let membership = null;
 
     if (db.isConfigured) {
       try {
@@ -239,6 +396,11 @@ exports.refresh = async (request, reply) => {
         const dbUser = await findUserByIdInDb(pool, decoded.sub);
         if (dbUser) {
           resolvedUser = { id: dbUser.id, email: dbUser.email, name: dbUser.username, role: dbUser.role };
+          // MT-02: Riesgo 2 — refresh must also re-resolve tenantId and tenantRole.
+          // Re-use the current tenantId from the decoded refresh payload (sub only),
+          // so we look up membership by the tenantId that was active in the prior access token.
+          // The prior access token's tenantId is not in the refresh token — look up first active membership.
+          membership = await resolveFirstMembership(pool, resolvedUser.id);
         }
       } catch (_err) {
         // DB unavailable — fall through to memory
@@ -247,14 +409,18 @@ exports.refresh = async (request, reply) => {
 
     if (!resolvedUser) {
       resolvedUser = inMemoryUsers.find(u => u.id === decoded.sub) || null;
+      if (resolvedUser) {
+        membership = findInMemoryMembership(resolvedUser.id);
+        if (!membership) {
+          membership = { id: uuidv4(), tenantId: DEFAULT_TENANT_ID, userId: resolvedUser.id, role: 'owner', isActive: true };
+        }
+      }
     }
 
-    if (!resolvedUser) {
-      return sendError(reply, 'Invalid refresh token', 401);
-    }
+    if (!resolvedUser) return sendError(reply, 'Invalid refresh token', 401);
 
     // Rotate: issue a new access token with full claims; refresh token stays the same
-    const accessToken = signAccessToken(resolvedUser);
+    const accessToken = signAccessToken(resolvedUser, membership);
     const secure = process.env.NODE_ENV === 'production';
     reply.setCookie('connex_access', accessToken, { ...COOKIE_OPTIONS_BASE, secure });
     return sendSuccess(reply, {}, 200);
@@ -270,7 +436,7 @@ exports.logout = async (request, reply) => {
     if (refreshToken) {
       try {
         const decoded = jwt.verify(refreshToken, JWT_SECRET);
-        refreshTokenStore.delete(decoded.sub);
+        await revokeRefreshToken(decoded.sub);
       } catch (_err) {
         // Token already invalid — still proceed with cookie cleanup
       }
@@ -326,16 +492,80 @@ exports.changePassword = async (request, reply) => {
   }
 };
 
-// Exported to allow seed.js to pre-populate the in-memory store
+// MT-02: switch-tenant — allows a user to switch their active tenant without logout.
+// The server issues new cookies with the new tenantId in the JWT payload.
+exports.switchTenant = async (request, reply) => {
+  try {
+    const { tenantId } = request.body || {};
+    if (!tenantId) return sendError(reply, 'tenantId requerido', 400);
+
+    const userId = request.user?.sub;
+
+    let membership = null;
+
+    if (db.isConfigured) {
+      try {
+        membership = await tenantMembersService.getMemberByUserId(tenantId, userId);
+      } catch (err) {
+        console.warn('DB switchTenant membership lookup failed:', err.message);
+      }
+    }
+
+    if (!membership) {
+      membership = findInMemoryMembershipByTenant(tenantId, userId);
+    }
+
+    if (!membership || !membership.isActive) {
+      return sendError(reply, 'No tienes acceso a este tenant', 403);
+    }
+
+    // Look up the full user record for signing the new tokens
+    let resolvedUser = null;
+
+    if (db.isConfigured) {
+      try {
+        const pool = await db.connect();
+        const dbUser = await findUserByIdInDb(pool, userId);
+        if (dbUser) {
+          resolvedUser = { id: dbUser.id, email: dbUser.email, name: dbUser.username, role: dbUser.role };
+        }
+      } catch (_err) {
+        // fall through to memory
+      }
+    }
+
+    if (!resolvedUser) {
+      resolvedUser = inMemoryUsers.find(u => u.id === userId) || null;
+    }
+
+    if (!resolvedUser) return sendError(reply, 'Usuario no encontrado', 404);
+
+    const newAccessToken = signAccessToken(resolvedUser, membership);
+    const newRefreshToken = signRefreshToken(resolvedUser);
+    await persistRefreshToken(resolvedUser.id, newRefreshToken);
+    setAuthCookies(reply, newAccessToken, newRefreshToken);
+
+    // Return tenant context so the frontend can update connex_user in localStorage.
+    return sendSuccess(reply, { tenantId: membership.tenantId, tenantRole: membership.role }, 200);
+  } catch (err) {
+    console.error('switchTenant error:', err);
+    return sendError(reply, 'Error al cambiar de tenant', 500);
+  }
+};
+
+// Exported to allow seed.js to pre-populate the in-memory store.
 exports.inMemoryUsers = inMemoryUsers;
+exports.inMemoryTenants = inMemoryTenants;
+exports.inMemoryMemberships = inMemoryMemberships;
 
 /*
+ * curl de prueba — switch-tenant:
+ * curl -X POST http://localhost:4000/api/auth/switch-tenant \
+ *   -H "Content-Type: application/json" \
+ *   --cookie "connex_access=TU_ACCESS_TOKEN" \
+ *   -d '{"tenantId":"default"}'
+ *
  * curl de prueba — refresh token:
  * curl -X POST http://localhost:4000/api/auth/refresh \
- *   -H "Content-Type: application/json" \
- *   --cookie "connex_refresh=TU_REFRESH_TOKEN"
- *
- * curl de prueba — logout:
- * curl -X POST http://localhost:4000/api/auth/logout \
  *   --cookie "connex_refresh=TU_REFRESH_TOKEN"
  */
