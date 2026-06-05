@@ -2,6 +2,7 @@ require('dotenv').config();
 const fastify = require('fastify')({ logger: true });
 const jwt = require('jsonwebtoken');
 const { parseCookieValue } = require('./utils/cookieParser');
+const { registerSwagger } = require('./swagger');
 const { runSeed } = require('./db/seed');
 
 // CORS — must be registered before routes.
@@ -43,6 +44,12 @@ fastify.register(require('@fastify/rate-limit'), {
     err.statusCode = 429;
     return err;
   },
+});
+
+// API-03: OpenAPI / Swagger — registered before routes so all route schemas are collected.
+// UI available at /api/docs; JSON spec at /api/docs/json.
+registerSwagger(fastify).catch((err) => {
+  fastify.log.warn({ err: err.message }, 'Swagger registration failed — docs will not be available');
 });
 
 const messageQueue = require('./queues/messageQueue');
