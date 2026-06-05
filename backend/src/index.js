@@ -81,6 +81,8 @@ const usersRoutes            = require('./routes/usersRoutes');
 const tenantMembersRoutes    = require('./routes/tenantMembersRoutes');
 // Phase 5 — Bloque 3: API token management
 const apiTokensRoutes        = require('./routes/apiTokensRoutes');
+// Phase 5 — Bloque 5: Advanced analytics
+const analyticsRoutes        = require('./routes/analyticsRoutes');
 
 fastify.register(authRoutes,            { prefix: '/api/auth' });
 fastify.register(chatRoutes,            { prefix: '/api/chat' });
@@ -103,6 +105,7 @@ fastify.register(workflowsRoutes,     { prefix: '/api/workflows' });
 fastify.register(usersRoutes,         { prefix: '/api/users' });
 fastify.register(tenantMembersRoutes, { prefix: '/api/tenants' });
 fastify.register(apiTokensRoutes,     { prefix: '/api/tokens' });
+fastify.register(analyticsRoutes,     { prefix: '/api/analytics' });
 
 // Health check route
 fastify.get('/api/health', async (request, reply) => {
