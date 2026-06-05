@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-05 (quinta pasada) — **Fase 5 Bloque 4 CI/CD completado**: CI-01 (ci.yml mejorado — matrix Node 18/20, frontend build job), CI-02 (deploy-staging.yml + Dockerfile + docker-compose.yml), CI-03 (.env.example ampliado, DEVELOPMENT.md v1.4 con sección Deploy a producción). 172+ tests. Sin bugs activos. Bloque 4 CERRADO.
-> Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloque 4 CI/CD cerrado)** · Fases 1, 2, 3 y 4 CERRADAS
+> Última actualización: 2026-06-05 (sexta pasada) — **Fase 5 MT Bloque 1 completo (MT-01..MT-10)**: `resolveTenant.js` + `requireRole.js`, JWT con tenantId/tenantRole, `switch-tenant`, `tenantMembersRoutes` CRUD miembros, Socket.IO tenant-scoped rooms, `chatService`/`reportsService`/`contactsService` filtran por tenantId, `channelBase` parametrizado, `TenantSwitcher` frontend, tab Equipo en Settings, `multitenant.test.js` + `tenantMembers.test.js` (22 tests nuevos). Bloque 4 CI/CD cerrado. **194/194 tests. Sin bugs activos.**
+> Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloques 1 y 4 CERRADOS)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
 
