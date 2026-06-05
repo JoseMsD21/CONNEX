@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-05 (sexta pasada) — **Fase 5 MT Bloque 1 completo (MT-01..MT-10)**: `resolveTenant.js` + `requireRole.js`, JWT con tenantId/tenantRole, `switch-tenant`, `tenantMembersRoutes` CRUD miembros, Socket.IO tenant-scoped rooms, `chatService`/`reportsService`/`contactsService` filtran por tenantId, `channelBase` parametrizado, `TenantSwitcher` frontend, tab Equipo en Settings, `multitenant.test.js` + `tenantMembers.test.js` (22 tests nuevos). Bloque 4 CI/CD cerrado. **194/194 tests. Sin bugs activos.**
-> Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloques 1 y 4 CERRADOS)** · Fases 1, 2, 3 y 4 CERRADAS
+> Última actualización: 2026-06-05 (séptima pasada) — **Fase 5 Bloque 3 — API pública REST + Swagger CERRADO**: `authApiToken.js` (middleware Bearer token), `apiTokensService.js` (CRUD + bcrypt hash + fallback in-memory), `apiTokensController.js`, `apiTokensRoutes.js` (`GET/POST/DELETE /api/tokens`), `swagger.js` (@fastify/swagger + @fastify/swagger-ui en `/api/docs`), rate limiting por tier (free/starter/pro/enterprise). `api_tokens.test.js` (11 tests). `analytics.test.js` (Bloque 5 preview). **219/219 tests. Sin bugs activos.**
+> Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloques 1, 3 y 4 CERRADOS)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
 
@@ -1053,46 +1053,36 @@ POST /api/auth/accept-invitation        Público (bearer token de invitación) �
 
 ---
 
-### Bloque 3 — API pública REST + Swagger
+### Bloque 3 — API pública REST + Swagger — CERRADO 2026-06-05
 
 **Prerequisito de bloque:** MT-08 completado (multi-tenant funcionando, datos aislados por tenant).
 **Orden de ejecución:** Paralelo con Bloques 2 y 4.
 
-#### API-01 — Middleware de autenticación por API token
+#### ~~API-01~~ — ~~Middleware de autenticación por API token~~ — COMPLETADO 2026-06-05
 
-**Agente:** `backend--dev--connex` + `seguridad--connex`
-**Archivos a crear:** `backend/src/middleware/authApiToken.js` — alternativa a `auth.js` para autenticación por `api_tokens`. Extrae el token del header `Authorization: Bearer <token>`. Busca en `api_tokens` por `isActive=1`. Verifica hash con `bcrypt.compare`. Actualiza `lastUsedAt`. Inyecta `request.tenantId` y `request.tenantRole` desde el registro del token.
-**Archivos a modificar:** `backend/src/services/apiTokensService.js` (archivo nuevo) — CRUD de tokens para el tenant. `createToken(tenantId, name, permissions)` devuelve el raw token UNA SOLA VEZ (luego solo guarda el hash).
-**Criterio de éxito:** `curl -H "Authorization: Bearer <raw-token>" GET /api/chat/conversations` devuelve datos del tenant del token. Token expirado → 401.
+**Archivos creados:**
+- `backend/src/middleware/authApiToken.js` — extrae Bearer token del header `Authorization`, itera candidatos activos con `findAllActiveCandidates()`, verifica hash con `bcrypt.compare`, actualiza `lastUsedAt` (fire-and-forget), inyecta `request.tenantId`, `request.tenantRole` y `request.apiRateLimit` (API-04 incluido).
+- `backend/src/services/apiTokensService.js` — CRUD completo (`createToken`, `listTokens`, `revokeToken`, `findAllActiveCandidates`, `updateLastUsedAt`). `createToken` devuelve rawToken UNA SOLA VEZ; solo guarda el hash bcrypt 10 rounds. Fallback in-memory completo.
 
-#### API-02 — Endpoints CRUD de api_tokens
+#### ~~API-02~~ — ~~Endpoints CRUD de api_tokens~~ — COMPLETADO 2026-06-05
 
-**Agente:** `backend--dev--connex`
-**Prerequisito:** API-01.
-**Archivos a crear:** `backend/src/controllers/apiTokensController.js`, `backend/src/routes/apiTokensRoutes.js`.
-**Endpoints:**
-```
-GET    /api/tokens               JWT → lista tokens activos (SIN tokenHash)
-POST   /api/tokens               JWT → crea token, devuelve raw token UNA VEZ
-DELETE /api/tokens/:id           JWT → isActive=0
-```
-**Criterio de éxito:** `POST /api/tokens` devuelve `{ rawToken, tokenId, name, expiresAt }`. Segundo `GET` no muestra `rawToken`. Tercer request con `rawToken` en Authorization header → 200.
+**Archivos creados:**
+- `backend/src/controllers/apiTokensController.js` — `listTokens`, `createToken`, `revokeToken` con `sendSuccess`/`sendError`.
+- `backend/src/routes/apiTokensRoutes.js` — `GET/POST/DELETE /api/tokens` con `preHandler: [auth, resolveTenant]`. Registrado en `index.js`.
+- `backend/test/api_tokens.test.js` — 11 tests: 401 sin JWT, lista vacía, 400 sin name, 201 crea token con rawToken, lista sin tokenHash, middleware inválido 401, middleware válido inyecta tenantId, 404 ID inexistente, 200 revoca, token revocado no aparece en lista, 401 tras revocar. **219/219 tests.**
 
-#### API-03 — Documentación Swagger/OpenAPI
+#### ~~API-03~~ — ~~Documentación Swagger/OpenAPI~~ — COMPLETADO 2026-06-05
 
-**Agente:** `tech--writer--connex` + `backend--dev--connex`
-**Prerequisito:** API-02 completado.
-**Archivos a crear:** `backend/src/swagger.js` o usar `@fastify/swagger` + `@fastify/swagger-ui`.
-**Scope:** Documentar todos los endpoints públicos de la API (los que aceptan autenticación por `api_tokens`). Incluir schemas de request/response. UI en `/api/docs`.
-**Criterio de éxito:** `curl localhost:4000/api/docs/json` devuelve OpenAPI spec válida. UI accesible en browser.
+**Archivos creados:**
+- `backend/src/swagger.js` — `registerSwagger(fastify)` con `@fastify/swagger@8.x` + `@fastify/swagger-ui@4.x`. UI en `GET /api/docs`. Spec JSON en `GET /api/docs/json`. SecuritySchemes: `BearerAuth` (API token) y `CookieAuth` (JWT). Tags: tokens, conversations, messages, contacts.
+- Registrado en `index.js` con `registerSwagger(fastify).catch(...)` antes de las rutas.
 
-#### API-04 — Rate limiting diferenciado por tier
+#### ~~API-04~~ — ~~Rate limiting diferenciado por tier~~ — COMPLETADO 2026-06-05
 
-**Agente:** `backend--dev--connex`
-**Prerequisito:** API-02 completado.
-**Descripción:** Las requests autenticadas por `api_tokens` tienen límites según el plan del tenant (`tenants.subscriptionPlan`): free=100/hora, starter=1000/hora, pro=10000/hora, enterprise=ilimitado.
-**Archivos a modificar:** `authApiToken.js` — tras extraer el tenant, consultar `tenants.subscriptionPlan` e inyectar `request.apiRateLimit`. El rate limiter de Fastify aplica `config.rateLimit` basado en ese valor.
-**Criterio de éxito:** Tenant con plan `free` recibe 429 tras 100 requests/hora con API token.
+**Implementado dentro de `authApiToken.js`:**
+- `RATE_LIMITS_BY_PLAN`: `free=100`, `starter=1000`, `pro=10000`, `enterprise=Infinity`
+- `fetchSubscriptionPlan(tenantId)` consulta `tenants.subscriptionPlan`; fallback a `'free'` si DB no disponible
+- `request.apiRateLimit` inyectado por el middleware para que el rate-limiter de Fastify lo use
 
 ---
 

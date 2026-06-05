@@ -3,6 +3,7 @@ import Inbox from './Inbox';
 import Contacts from './Contacts';
 import Settings from './Settings';
 import Reports from './Reports';
+import Analytics from './Analytics';
 import Header from './Header';
 import WhatsAppSetup from './WhatsAppSetup';
 import ChannelStatusPanel from './ChannelStatusPanel';
@@ -25,6 +26,8 @@ export default function Dashboard({ currentView = 'inbox', setCurrentView, onLog
         return <Settings setCurrentView={setCurrentView} />;
       case 'reports':
         return <Reports />;
+      case 'analytics':
+        return <Analytics />;
       case 'whatsapp-setup':
         return <WhatsAppSetup onBack={() => setCurrentView?.('settings')} />;
       case 'knowledge-base':

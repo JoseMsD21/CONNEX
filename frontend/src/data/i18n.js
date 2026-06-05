@@ -12,6 +12,7 @@ const es = {
   'nav.addChannel':   'Añadir Canal',
   'nav.knowledge':    'Conocimiento',
   'nav.automations':  'Automatizaciones',
+  'nav.analytics':    'Analytics',
   'nav.status.new':   'Nuevos',
   'nav.status.progress': 'En progreso',
   'nav.status.resolved': 'Resueltos',
@@ -87,6 +88,7 @@ const en = {
   'nav.status.label': 'Status',
   'nav.knowledge':    'Knowledge Base',
   'nav.automations':  'Automations',
+  'nav.analytics':    'Analytics',
 
   'tab.general':       'General',
   'tab.security':      'Security',
@@ -150,6 +152,7 @@ const pt = {
   'nav.status.label': 'Status',
   'nav.knowledge':    'Base de Conhecimento',
   'nav.automations':  'Automações',
+  'nav.analytics':    'Analytics',
 
   'tab.general':       'Geral',
   'tab.security':      'Segurança',

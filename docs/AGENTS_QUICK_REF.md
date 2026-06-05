@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-05 (novena pasada) — **Fase 5 MT Bloque 1 completo (MT-01..MT-10)**: `resolveTenant.js` + `requireRole.js`, JWT con tenantId/tenantRole, `switch-tenant`, `tenantMembersRoutes` (CRUD miembros), Socket.IO tenant-scoped rooms, `chatService`/`reportsService`/`contactsService` filtran por tenantId, `TenantSwitcher` frontend, tab Equipo en Settings, 22 tests multi-tenant nuevos. **194/194 tests. Sin bugs activos.**
+> **Última actualización:** 2026-06-05 (décima pasada) — **Fase 5 Bloque 5 Analytics completado (AN-01/AN-02)**: `analyticsService.js` (4 métricas: volume/response-time/agent-perf/messages), `analyticsController.js`, `analyticsRoutes.js` en `/api/analytics/*`, `Analytics.jsx` con recharts (BarChart apilado, PieChart donut, tabla agentes), `useAnalytics.js` (Promise.all paralelo), `analyticsService.js` frontend, ítem sidebar TrendingUp, i18n ES/EN/PT. **206/206 tests. Sin bugs activos.**
 
 ---
 
@@ -45,6 +45,7 @@ CONNEX/
 │   │   ├── telegramController.js     usa webhookQueue + webhookHelper
 │   │   ├── channelsController.js     GET /api/channels/status
 │   │   ├── reportsController.js      GET /api/reports/stats
+│   │   ├── analyticsController.js    GET /api/analytics/* — Bloque 5
 │   │   ├── notificationsController.js GET/PUT /api/notifications/prefs
 │   │   ├── aiController.js           GET/PUT /api/ai/config, GET /api/ai/usage — Fase 3
 │   │   ├── knowledgeBaseController.js CRUD + search /api/knowledge-base — Fase 3
@@ -58,6 +59,7 @@ CONNEX/
 │   │   ├── telegramService.js        retry + lastMessageAt + lastError
 │   │   ├── channelStatusService.js   getChannelsStatus() — Fase 2
 │   │   ├── reportsService.js
+│   │   ├── analyticsService.js         volume/responseTime/agentPerf/messageMetrics — Bloque 5
 │   │   ├── notificationsService.js
 │   │   ├── tenantMembersService.js
 │   │   ├── aiService.js              Claude API + ai_configs + ai_interactions — Fase 3
@@ -71,6 +73,7 @@ CONNEX/
 │   │   ├── telegramRoutes.js         /api/telegram
 │   │   ├── channelsRoutes.js         /api/channels (Fase 2)
 │   │   ├── reportsRoutes.js          /api/reports (usa [auth, resolveTenant])
+│   │   ├── analyticsRoutes.js        /api/analytics (usa [auth, resolveTenant]) — Bloque 5
 │   │   ├── notificationsRoutes.js    /api/notifications
 │   │   ├── tenantMembersRoutes.js    /api/tenants — CRUD miembros (Fase 5)
 │   │   ├── aiRoutes.js               /api/ai — Fase 3
@@ -101,10 +104,11 @@ CONNEX/
 │   ├── components/
 │   │   ├── Landing.jsx           página pública principal
 │   │   ├── Login.jsx             formulario auth → cookies HttpOnly (backend) + connex_user en localStorage
-│   │   ├── Dashboard.jsx         contenedor autenticado — rutas: /inbox, /knowledge-base, /automations
+│   │   ├── Dashboard.jsx         contenedor autenticado — rutas: /inbox, /knowledge-base, /automations, /analytics
 │   │   ├── Inbox.jsx             conversaciones + chat real-time + badge IA + banner conversationEscalated
 │   │   ├── Contacts.jsx          UI contactos (backend funcional — sin tests end-to-end)
 │   │   ├── Reports.jsx           UI métricas conectada a /api/reports/stats
+│   │   ├── Analytics.jsx         Dashboard analytics avanzado con recharts — Bloque 5
 │   │   ├── Settings.jsx          tabs: General, Seguridad, Integraciones, Brain (IA config) — Fase 3
 │   │   ├── KnowledgeBase.jsx     CRUD artículos + búsqueda debounced — Fase 3
 │   │   ├── Workflows.jsx         CRUD automatizaciones + toggle on/off — Fase 3
@@ -314,6 +318,10 @@ useEffect(() => {
 | GET | /api/telegram/info | JWT | Info del bot |
 | POST | /api/telegram/send | JWT | Enviar mensaje Telegram |
 | GET | /api/reports/stats | JWT | Métricas: totales, por canal, por día (query: `?range=day\|week\|month\|year`) |
+| GET | /api/analytics/volume | JWT | Volumen conversaciones por día y por canal — Bloque 5 |
+| GET | /api/analytics/response-time | JWT | Tiempo promedio primera respuesta global + por agente — Bloque 5 |
+| GET | /api/analytics/agent-perf | JWT | Rendimiento por agente: assigned/resolved/pending/resolutionRate — Bloque 5 |
+| GET | /api/analytics/messages | JWT | Mensajes enviados/recibidos total + breakdown por canal — Bloque 5 |
 | GET | /api/notifications/prefs | JWT | Preferencias de notificación del usuario |
 | PUT | /api/notifications/prefs | JWT | Guardar preferencias de notificación |
 | GET | /api/channels/status | JWT | Estado de canales: isConnected, lastMessageAt, lastError, sharedQueueDepth |
