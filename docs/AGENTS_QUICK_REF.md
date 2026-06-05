@@ -475,6 +475,8 @@ Room naming: `conversation:{conversationId}`
 | Multi-tenant base (tabla tenants) | Completo |
 | Reports backend GET /api/reports/stats | Completo (SQL + fallback) |
 | Reports frontend conectado | Completo (useReportsStats + res.data.data correcto) |
+| Analytics backend /api/analytics/* (AN-01) | Completo — Bloque 5 — 4 endpoints, fallback in-memory, 12 tests |
+| Analytics frontend Analytics.jsx (AN-02) | Completo — Bloque 5 — recharts, useAnalytics hook, sidebar TrendingUp |
 | Notifications backend GET/PUT /api/notifications/prefs | Completo (tabla + routes + controller + service) |
 | Tests de integración (auth + chat + contacts + channels + notifications) | Completo — 70 casos con Node test runner nativo |
 | 4 bugs críticos del roadmap (App.jsx, Login.jsx, Inbox.jsx, useConversations.js) | Todos RESUELTOS |
