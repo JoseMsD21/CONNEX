@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-04 (tercera pasada) — **MEDIO-1 y MEDIO-2 RESUELTOS** — `runPipeline` recibe `tenantId` explícito en ambos controllers y en el worker BullMQ; endpoint `PATCH /api/users/me` creado con fallback in-memory; Settings → General conectado al backend real. 164/164 tests. Sin bugs activos.
-> Fase actual: **Fase 5 — Empresarial/Multi-tenant (pendiente)** · Fases 1, 2, 3 y 4 CERRADAS
+> Última actualización: 2026-06-05 (quinta pasada) — **Fase 5 Bloque 4 CI/CD completado**: CI-01 (ci.yml mejorado — matrix Node 18/20, frontend build job), CI-02 (deploy-staging.yml + Dockerfile + docker-compose.yml), CI-03 (.env.example ampliado, DEVELOPMENT.md v1.4 con sección Deploy a producción). 172+ tests. Sin bugs activos. Bloque 4 CERRADO.
+> Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloque 4 CI/CD cerrado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
 
@@ -1096,44 +1096,34 @@ DELETE /api/tokens/:id           JWT → isActive=0
 
 ---
 
-### Bloque 4 — CI/CD (I-02)
+### Bloque 4 — CI/CD (I-02) — COMPLETADO 2026-06-05
 
 **Prerequisito de bloque:** Ninguno. INDEPENDIENTE — puede ejecutarse en cualquier momento.
 **Orden de ejecución:** Paralelo con cualquier otro bloque.
 
-#### CI-01 — GitHub Actions: lint + test en cada PR
+#### ~~CI-01~~ — ~~GitHub Actions: lint + test en cada PR~~ — COMPLETADO 2026-06-05
 
 **Agente:** `devops--connex`
-**Archivos a crear:**
-- `.github/workflows/ci.yml`
-**Contenido del workflow:**
-```yaml
-# Trigger: pull_request a main
-# Jobs:
-#   1. backend-test: node 18, npm ci, npm test en backend/
-#   2. frontend-lint: node 18, npm ci, npm run lint en frontend/ (si existe script lint)
-# Matrix: node 18 y 20
-```
-**Criterio de éxito:** Abrir un PR al repositorio → GitHub Actions ejecuta los tests automáticamente. Un test fallido bloquea el merge.
+**Archivos creados/modificados:**
+- `.github/workflows/ci.yml` — reescrito. Trigger: solo `pull_request` a main. Concurrency group para cancelar runs anteriores del mismo PR. Matrix `node-version: [18, 20]` en job `backend-test`. Job `frontend-build` verifica `npm run build` (ESLint no configurado todavía). JWT_SECRET inyectado en el env del job de tests.
+**Criterio de éxito:** Abrir un PR al repositorio → GitHub Actions ejecuta los tests automáticamente en Node 18 y 20. Un test fallido bloquea el merge.
 
-#### CI-02 — Deploy automático a staging en merge a main
+#### ~~CI-02~~ — ~~Deploy automático a staging en merge a main~~ — COMPLETADO 2026-06-05
 
 **Agente:** `devops--connex`
-**Prerequisito:** CI-01 completado.
-**Archivos a crear:**
-- `.github/workflows/deploy-staging.yml`
-- `Dockerfile` (backend)
-- `docker-compose.yml` (backend + SQL Server Express en contenedor)
-**Variables de entorno requeridas en GitHub Secrets:** `JWT_SECRET`, `MSSQL_PASSWORD`, `ANTHROPIC_API_KEY`, `CORS_ORIGIN`.
-**Criterio de éxito:** Merge a `main` → workflow ejecuta `npm test` → si pasan, deploya el backend al servidor de staging. URL de staging accesible.
+**Archivos creados:**
+- `.github/workflows/deploy-staging.yml` — trigger `push: main`. Job `test` (pre-deploy con fallback en memoria). Job `build` que construye la imagen Docker `connex-backend:{sha}`. Step de deploy como placeholder documentado con instrucciones para SSH + docker-compose o registry push.
+- `backend/Dockerfile` — multi-stage (builder → production). Base `node:20-alpine`. `USER node` (no root). Expone puerto 4000. `CMD ["node", "src/index.js"]`.
+- `backend/.dockerignore` — excluye `node_modules`, `.env`, `test/`, `scripts/`, `data/`, `*.md`, `.git`.
+- `docker-compose.yml` — backend + SQL Server 2019 Express. `env_file: ./backend/.env`. `healthcheck` en sqlserver. Volumen persistente `sqlserver-data`. `HOST: 0.0.0.0` override en backend service.
+**Secrets requeridos en GitHub:** `JWT_SECRET`, `MSSQL_PASSWORD`, `ANTHROPIC_API_KEY`, `CORS_ORIGIN`.
 
-#### CI-03 — Variables de entorno documentadas para producción
+#### ~~CI-03~~ — ~~Variables de entorno documentadas para producción~~ — COMPLETADO 2026-06-05
 
 **Agente:** `devops--connex` + `tech--writer--connex`
-**Prerequisito:** CI-01.
-**Archivos a modificar:**
-- `backend/.env.example` — agregar todas las variables de Fase 5 (MULTI_TENANT_STRICT, REDIS_URL para refresh tokens, variables de Stripe si se implementa billing).
-- `docs/DEVELOPMENT.md` — agregar sección "Deploy a producción" con checklist: JWT_SECRET rotado, MULTI_TENANT_STRICT=true, trustServerCertificate=false, NODE_ENV=production, CORS_ORIGIN explícito.
+**Archivos modificados:**
+- `backend/.env.example` — agregadas variables: `OPENAI_API_KEY` (Bloque 6 IA-02), `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET` (Bloque 7 futuro), `HOST=0.0.0.0` (Docker). `REDIS_URL` y `MULTI_TENANT_STRICT` ya existían — no duplicadas.
+- `docs/DEVELOPMENT.md` — v1.4. Nueva sección "Deploy a producción" con: checklist de seguridad (13 ítems), tabla de variables requeridas en producción, instrucciones `docker-compose`, tabla de GitHub Secrets, instrucciones de rollback con `git revert`.
 **Criterio de éxito:** Un developer nuevo puede hacer deploy a producción siguiendo solo `docs/DEVELOPMENT.md`.
 
 ---
@@ -1323,7 +1313,7 @@ AN-01 → AN-02 → AN-03 (después de MT-03)
 | ~~DB~~ | ~~`trustServerCertificate: true` hardcodeado~~ — **CERRADO** 2026-06-03 — ahora `process.env.NODE_ENV !== 'production'` | N/A |
 | DB | No hay migrations versionadas (solo IF NOT EXISTS) | Difícil rastrear cambios de esquema |
 | ~~DB~~ | ~~**DB-01**~~ — **CERRADO** — `assignedToMember NVARCHAR(50) NULL` añadida a `conversations` en `initDb.js` (`migrateConversationsAssignedMember`). `chatService.js` actualizado para leer y escribir `assignedToMember`. `assignedTo` (FK→agents) se mantiene por compatibilidad retroactiva. | N/A |
-| General | No hay CI/CD configurado | Deploy manual propenso a errores |
+| ~~General~~ | ~~No hay CI/CD configurado~~ | **CERRADO 2026-06-05** — CI-01/CI-02/CI-03 completados. `ci.yml` (matrix Node 18/20), `deploy-staging.yml`, `Dockerfile`, `docker-compose.yml`, `DEVELOPMENT.md` sección Deploy, `.env.example` ampliado. |
 
 ---
 

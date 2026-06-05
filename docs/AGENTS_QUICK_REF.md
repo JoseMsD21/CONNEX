@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-04 — Fase 4 CRM Avanzado CERRADA: F4-1 (asignación automática T22), F4-2 (CRM 360° T23), F4-3 (PQR colombiano), F4-4 (tags/segmentación). 7 tablas nuevas. **Sin bugs activos.** 159/159 tests. Fase 3 en curso (tablas DB creadas — servicios IA pendientes).
+> **Última actualización:** 2026-06-05 (novena pasada) — **Fase 5 MT Bloque 1 completo (MT-01..MT-10)**: `resolveTenant.js` + `requireRole.js`, JWT con tenantId/tenantRole, `switch-tenant`, `tenantMembersRoutes` (CRUD miembros), Socket.IO tenant-scoped rooms, `chatService`/`reportsService`/`contactsService` filtran por tenantId, `TenantSwitcher` frontend, tab Equipo en Settings, 22 tests multi-tenant nuevos. **194/194 tests. Sin bugs activos.**
 
 ---
 
@@ -45,38 +45,54 @@ CONNEX/
 │   │   ├── telegramController.js     usa webhookQueue + webhookHelper
 │   │   ├── channelsController.js     GET /api/channels/status
 │   │   ├── reportsController.js      GET /api/reports/stats
-│   │   └── notificationsController.js GET/PUT /api/notifications/prefs
+│   │   ├── notificationsController.js GET/PUT /api/notifications/prefs
+│   │   ├── aiController.js           GET/PUT /api/ai/config, GET /api/ai/usage — Fase 3
+│   │   ├── knowledgeBaseController.js CRUD + search /api/knowledge-base — Fase 3
+│   │   ├── workflowsController.js    CRUD + toggle /api/workflows — Fase 3
+│   │   └── userController.js         PATCH /api/users/me — perfil del usuario autenticado
 │   ├── services/             ← business logic + dual DB/memory
-│   │   ├── chatService.js
+│   │   ├── chatService.js              todas las funciones aceptan tenantId (Fase 5)
 │   │   ├── agentService.js
-│   │   ├── contactsService.js
+│   │   ├── contactsService.js          todas las funciones aceptan tenantId (Fase 5)
 │   │   ├── whatsappService.js        retry + lastMessageAt + lastError
 │   │   ├── telegramService.js        retry + lastMessageAt + lastError
 │   │   ├── channelStatusService.js   getChannelsStatus() — Fase 2
 │   │   ├── reportsService.js
 │   │   ├── notificationsService.js
-│   │   └── tenantMembersService.js
+│   │   ├── tenantMembersService.js
+│   │   ├── aiService.js              Claude API + ai_configs + ai_interactions — Fase 3
+│   │   ├── knowledgeBaseService.js   CRUD + search + searchRelevant() RAG — Fase 3
+│   │   └── workflowsService.js       CRUD + evaluateWorkflows() + cache TTL 60s — Fase 3
 │   ├── routes/               ← Fastify route declarations
-│   │   ├── authRoutes.js             /api/auth (rate-limited)
-│   │   ├── chatRoutes.js             /api/chat
-│   │   ├── contactsRoutes.js         /api/contacts
+│   │   ├── authRoutes.js             /api/auth (rate-limited; incluye /switch-tenant)
+│   │   ├── chatRoutes.js             /api/chat (usa [auth, resolveTenant])
+│   │   ├── contactsRoutes.js         /api/contacts (usa [auth, resolveTenant])
 │   │   ├── whatsappRoutes.js         /api/whatsapp
 │   │   ├── telegramRoutes.js         /api/telegram
 │   │   ├── channelsRoutes.js         /api/channels (Fase 2)
-│   │   ├── reportsRoutes.js          /api/reports
-│   │   └── notificationsRoutes.js    /api/notifications
+│   │   ├── reportsRoutes.js          /api/reports (usa [auth, resolveTenant])
+│   │   ├── notificationsRoutes.js    /api/notifications
+│   │   ├── tenantMembersRoutes.js    /api/tenants — CRUD miembros (Fase 5)
+│   │   ├── aiRoutes.js               /api/ai — Fase 3
+│   │   ├── knowledgeBaseRoutes.js    /api/knowledge-base — Fase 3
+│   │   └── workflowsRoutes.js        /api/workflows — Fase 3
 │   ├── middleware/
 │   │   ├── auth.js               jwt.verify → request.user
-│   │   └── errorHandler.js       Fastify setErrorHandler
+│   │   ├── resolveTenant.js      MT-04: verifica tenantId del JWT → request.tenantId (Fase 5)
+│   │   ├── requireRole.js        MT-R02: verifica tenantRole mínimo requerido (Fase 5)
+│   │   ├── errorHandler.js       Fastify setErrorHandler
+│   │   └── requireRole.js        requireRole(['owner','admin']) → preHandler factory — Bloque 2 R-02
 │   ├── db/
 │   │   ├── sqlServer.js          { connect, mssql, isConfigured }
-│   │   ├── initDb.js             CREATE TABLE IF NOT EXISTS (11 tablas + migraciones Fase 2)
+│   │   ├── initDb.js             CREATE TABLE IF NOT EXISTS (tablas Fase 1-4 + migraciones)
 │   │   └── seed.js               7 usuarios de prueba
 │   ├── utils/
 │   │   ├── response.js           sendSuccess(), sendError()
 │   │   ├── webhookHelper.js      emitToRoom(), emitBroadcast() — Fase 2
 │   │   ├── channelBase.js        normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff() — Fase 2
-│   │   └── webhookQueue.js       enqueue(), getQueueDepth(), isProcessing() — Fase 2
+│   │   ├── webhookQueue.js       enqueue(), getQueueDepth(), isProcessing() — Fase 2
+│   │   ├── aiPipeline.js         runPipeline() — orquesta workflows→KB→sentimiento→Claude — Fase 3
+│   │   └── sentimentAnalyzer.js  analyze() — clasificación sentiment via Claude — Fase 3
 │   └── scripts/
 │       └── ngrok-setup.js        helper de desarrollo para tunnel público — Fase 2
 │
@@ -85,16 +101,19 @@ CONNEX/
 │   ├── components/
 │   │   ├── Landing.jsx           página pública principal
 │   │   ├── Login.jsx             formulario auth → cookies HttpOnly (backend) + connex_user en localStorage
-│   │   ├── Dashboard.jsx         contenedor autenticado
-│   │   ├── Inbox.jsx             conversaciones + chat real-time + fallback a mock si backend vacío
+│   │   ├── Dashboard.jsx         contenedor autenticado — rutas: /inbox, /knowledge-base, /automations
+│   │   ├── Inbox.jsx             conversaciones + chat real-time + badge IA + banner conversationEscalated
 │   │   ├── Contacts.jsx          UI contactos (backend funcional — sin tests end-to-end)
 │   │   ├── Reports.jsx           UI métricas conectada a /api/reports/stats
-│   │   ├── Settings.jsx          tabs: General, Seguridad, Integraciones (WhatsApp + Telegram)
-│   │   ├── Sidebar.jsx + Header.jsx
+│   │   ├── Settings.jsx          tabs: General, Seguridad, Integraciones, Brain (IA config) — Fase 3
+│   │   ├── KnowledgeBase.jsx     CRUD artículos + búsqueda debounced — Fase 3
+│   │   ├── Workflows.jsx         CRUD automatizaciones + toggle on/off — Fase 3
+│   │   ├── Sidebar.jsx + Header.jsx — items: BookOpen (KB), Zap (Automatizaciones)
 │   │   ├── EmptyStateWithCTA.jsx componente reutilizable de estado vacío
 │   │   └── pages/                páginas públicas del landing
 │   ├── hooks/
 │   │   ├── useReportsStats.js    llama a /api/reports/stats
+│   │   ├── useAiConfig.js        carga y guarda config IA + usage — Fase 3
 │   │   └── useToast.jsx
 │   ├── services/
 │   │   ├── api.js                axios + withCredentials + interceptor refresh silencioso (TOKEN_EXPIRED)
@@ -104,7 +123,10 @@ CONNEX/
 │   │   ├── socketService.js
 │   │   ├── whatsappService.js
 │   │   ├── telegramService.js
-│   │   └── reportsService.js     getStats(range) → res.data.data
+│   │   ├── reportsService.js     getStats(range) → res.data.data
+│   │   ├── aiService.js          getAiConfig(), updateAiConfig(), getAiUsage() — Fase 3
+│   │   ├── knowledgeBaseService.js CRUD + search artículos — Fase 3
+│   │   └── workflowsService.js   CRUD + toggle workflows — Fase 3
 │   ├── data/
 │   │   ├── mockConversations.js  datos demo para Inbox cuando el backend está vacío
 │   │   ├── i18n.js
@@ -295,6 +317,21 @@ useEffect(() => {
 | GET | /api/notifications/prefs | JWT | Preferencias de notificación del usuario |
 | PUT | /api/notifications/prefs | JWT | Guardar preferencias de notificación |
 | GET | /api/channels/status | JWT | Estado de canales: isConnected, lastMessageAt, lastError, sharedQueueDepth |
+| GET | /api/ai/config | JWT | Config IA del tenant — `apiKeyConfigured` indica si ANTHROPIC_API_KEY está definida — Fase 3 |
+| PUT | /api/ai/config | JWT | Actualiza config IA — campos: isEnabled, autoReplyEnabled, escalationEnabled, escalationKeywords, systemPrompt, monthlyTokenLimit — Fase 3 |
+| GET | /api/ai/usage | JWT | Tokens usados en el mes: tokensUsed, limit, percentage, resetDate — Fase 3 |
+| GET | /api/workflows | JWT | Listar workflows del tenant — Fase 3 |
+| GET | /api/workflows/:id | JWT | Ver workflow por ID — Fase 3 |
+| POST | /api/workflows | JWT | Crear workflow — triggerType: keyword/channel/all, actionType: auto_reply/assign/tag — Fase 3 |
+| PUT | /api/workflows/:id | JWT | Actualizar workflow (merge parcial) — Fase 3 |
+| PATCH | /api/workflows/:id/toggle | JWT | Invertir isActive del workflow — Fase 3 |
+| DELETE | /api/workflows/:id | JWT | Eliminar workflow — Fase 3 |
+| GET | /api/knowledge-base | JWT | Listar artículos activos paginados — query: `?page&limit` — Fase 3 |
+| GET | /api/knowledge-base/:id | JWT | Ver artículo por ID — Fase 3 |
+| POST | /api/knowledge-base | JWT | Crear artículo — body: `{ title, content, category? }` — Fase 3 |
+| PUT | /api/knowledge-base/:id | JWT | Actualizar artículo (merge parcial) — Fase 3 |
+| DELETE | /api/knowledge-base/:id | JWT | Soft-delete artículo (isActive=0) — Fase 3 |
+| POST | /api/knowledge-base/search | JWT | Buscar artículos por query en title+content — body: `{ query }` — Fase 3 |
 | GET | /api/tags | JWT | Listar tags del tenant |
 | POST | /api/tags | JWT | Crear tag — body: `{ name, color? }` |
 | PUT | /api/tags/:id | JWT | Actualizar tag |
@@ -337,6 +374,10 @@ useEffect(() => {
 | whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret, lastMessageAt, lastError | accessToken NUNCA en GET |
 | telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken, lastMessageAt, lastError | botToken NUNCA en GET |
 | contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId, company, tags, channel, channelUserId, lastName, jobTitle, leadScore, customerValue, sourceChannel, primaryContactId, deletedAt | status: lead/customer/churned/blocked — UQ_Contacts_ChannelIdentity |
+| ai_configs | id, tenantId↑ UNIQUE, isEnabled, provider, modelName, systemPrompt, autoReplyEnabled, escalationEnabled, escalationKeywords(JSON), monthlyTokenLimit | Config IA por tenant — 1 fila por tenant (upsert) — Fase 3 |
+| ai_interactions | id, tenantId↑, conversationId, messageId, prompt, response, tokensUsed, modelUsed, latencyMs, wasEscalated | Log de cada llamada IA — para usage tracking — Fase 3 |
+| workflows | id, tenantId↑, name, triggerType, triggerValue, actionType, actionValue, isActive | Automatizaciones — max 20 activos por tenant — Fase 3 |
+| knowledge_base | id, tenantId↑, title, content, category, isActive | Artículos RAG — soft-delete (isActive=0) — Fase 3 |
 | tags | id, tenantId↑, name, color | Etiquetas por tenant — IX_Tags_Tenant |
 | conversation_tags | id, conversationId↑, tagId↑, tenantId | Join table N:M — UQ_ConvTags |
 | pqr_tickets | id, radicado UNIQUE, tenantId↑, contactId, type, subject, description, status, slaDeadline, slaBreached, resolution, resolvedAt, closedAt | type: peticion/queja/reclamo — IX_PqrTickets_Tenant_Status |
@@ -366,6 +407,7 @@ useEffect(() => {
 | conversationAssigned | server→room | `{ conversationId, memberId }` |
 | newWhatsAppMessage | server→todos | `{ conversation }` |
 | newTelegramMessage | server→todos | `{ conversation }` |
+| conversationEscalated | server→room + todos | `{ conversationId, reason, sentiment, confidence }` — emitido por aiPipeline cuando sentimiento urgente o keyword de escalado — Fase 3 |
 
 Room naming: `conversation:{conversationId}`
 
@@ -402,13 +444,13 @@ Room naming: `conversation:{conversationId}`
 | ~~BAJA~~ | ~~`backend/src/utils/devConfigStore.js`~~ | ~~SEC-15~~ **CONFIRMADO RESUELTO** 2026-06-03 — guard `IS_PRODUCTION` en `loadDevConfig`/`saveDevConfig`; `backend/data/` en `.gitignore`. |
 | DEUDA/BAJA | `backend/src/controllers/authController.js` | **SEC-17-refresh** — `refreshTokenStore` en memoria no sobrevive reinicios. Deuda conocida, documentada. `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento. Migración a Redis planificada para Fase 5. |
 
-> Sin bugs activos. DT-03, DT-04, DT-05 resueltos. SEC-18 confirmado. SEC-17-refresh es deuda documentada para Fase 5, no bug activo (ver `docs/PENDING.md`). Fase 3 lista para iniciar.
+> Sin bugs activos. Fase 3 CERRADA 2026-06-04. Fase 4 CERRADA 2026-06-04. SEC-17-refresh es deuda documentada para Fase 5, no bug activo (ver `docs/PENDING.md`).
 
 ---
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 4 — CRM Avanzado CERRADA (2026-06-04) — Fase 3 en curso (tablas DB creadas, servicios de IA/workflows/knowledge-base pendientes) — Fases 1 y 2 CERRADAS y completas.
+**Fase actual:** Fase 5 — Empresarial/Multi-tenant (pendiente) — Fases 1, 2, 3 y 4 CERRADAS y completas.
 
 | Ítem | Estado |
 |------|--------|
@@ -440,7 +482,16 @@ Room naming: `conversation:{conversationId}`
 | Socket.IO autenticado (SEC-NUEVO-01/02) | Completo — verifica JWT en handshake; persiste antes de broadcast |
 | Headers HTTP seguridad (@fastify/helmet) | Completo — CSP en prod, deshabilitado en dev |
 | SECURITY.md — estado real de deuda de seguridad | Completo — v1.5 — SEC-16/17/18/13 marcados resueltos; solo 3 ítems de deuda abiertos |
-| Tablas Fase 3 en initDb.js (ai_configs, ai_interactions, workflows, knowledge_base) | Completo — F3-02 — servicios y endpoints pendientes |
+| Tablas Fase 3 en initDb.js (ai_configs, ai_interactions, workflows, knowledge_base) | Completo — Fase 3 CERRADA |
+| aiService.js + knowledgeBaseService.js + workflowsService.js | Completo — Fase 3 CERRADA — fallback in-memory + SQL Server |
+| aiController + knowledgeBaseController + workflowsController | Completo — Fase 3 CERRADA |
+| aiRoutes + knowledgeBaseRoutes + workflowsRoutes (registradas en index.js) | Completo — Fase 3 CERRADA |
+| aiPipeline.js — pipeline completo: workflows→KB→sentimiento→Claude→log | Completo — Fase 3 CERRADA |
+| sentimentAnalyzer.js — clasificación sentiment via Claude API | Completo — Fase 3 CERRADA |
+| KnowledgeBase.jsx + Workflows.jsx + useAiConfig.js + 3 frontend services | Completo — Fase 3 CERRADA |
+| Settings.jsx tab Brain — panel config IA (modelo, system prompt, escalación) | Completo — Fase 3 CERRADA |
+| Inbox.jsx — badge IA en mensajes, banner conversationEscalated | Completo — Fase 3 CERRADA |
+| Tests Fase 3 — ai.test.js, workflows.test.js, knowledge_base.test.js | Completo — 159/159 tests — Fase 3 CERRADA |
 | F4-4 Tags y segmentación — CRUD tags + asociación a conversaciones | Completo — 13 tests — tablas: tags, conversation_tags |
 | F4-1 Asignación automática (T22) — motor least-loaded, estados agente, cola overflow | Completo — 11 tests — tablas: agent_capacity, tenant_assignment_config |
 | F4-2 CRM Contactos 360° (T23) — multi-canal, historial unificado, campos custom | Completo — 11 tests — tablas: contact_channels, contact_custom_field_definitions + 13 columnas en contacts |

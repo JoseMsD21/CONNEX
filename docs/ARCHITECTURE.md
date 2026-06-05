@@ -1,8 +1,8 @@
 # CONNEX — System Architecture
 
-> **Version:** 2.4  
-> **Last updated:** 2026-06-02 — Auditoría de documentación: tests actualizados a 52 casos; sección Multi-Tenant corregida de "Fase 3 en adelante" a "Fase 5" para alinear con el roadmap aprobado.  
-> **Status:** Fase 2 CERRADA — Fase 3 (IA y Automatización) pendiente de inicio  
+> **Version:** 2.5  
+> **Last updated:** 2026-06-04 — Auditoría Mesa de Trabajo: Fases 3 y 4 marcadas como CERRADAS. 159/159 tests. Fase 5 Empresarial/Multi-tenant es la fase activa.  
+> **Status:** Fases 1, 2, 3 y 4 CERRADAS — Fase 5 (Empresarial/Multi-tenant) ACTIVA  
 > **Owner:** arquitecto--connex · product-owner--architect-superior--connex
 
 ---
