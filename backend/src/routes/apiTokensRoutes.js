@@ -13,14 +13,21 @@
 const auth          = require('../middleware/auth');
 const resolveTenant = require('../middleware/resolveTenant');
 const ctrl          = require('../controllers/apiTokensController');
+const { tokenSchemas } = require('../swagger');
 
 module.exports = async function apiTokensRoutes(fastify) {
-  // GET /api/tokens — list active tokens (no tokenHash)
-  fastify.get('/', { preHandler: [auth, resolveTenant] }, ctrl.listTokens);
+  fastify.get('/', {
+    preHandler: [auth, resolveTenant],
+    schema: tokenSchemas.listTokens,
+  }, ctrl.listTokens);
 
-  // POST /api/tokens — create token, returns rawToken once
-  fastify.post('/', { preHandler: [auth, resolveTenant] }, ctrl.createToken);
+  fastify.post('/', {
+    preHandler: [auth, resolveTenant],
+    schema: tokenSchemas.createToken,
+  }, ctrl.createToken);
 
-  // DELETE /api/tokens/:id — revoke token (isActive=0)
-  fastify.delete('/:id', { preHandler: [auth, resolveTenant] }, ctrl.revokeToken);
+  fastify.delete('/:id', {
+    preHandler: [auth, resolveTenant],
+    schema: tokenSchemas.revokeToken,
+  }, ctrl.revokeToken);
 };
