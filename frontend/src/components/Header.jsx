@@ -1,6 +1,8 @@
 import React from 'react';
 import { Search, Bell, Menu } from 'lucide-react';
 import UserMenu from './ui/UserMenu';
+import TenantSwitcher from './TenantSwitcher';
+import authService from '../services/authService';
 
 const VIEW_TITLES = {
   inbox: 'Bandeja de Entrada',
@@ -20,6 +22,7 @@ export default function Header({
   onMenuToggle,
 }) {
   const title = VIEW_TITLES[currentView] || 'Bandeja de Entrada';
+  const user = authService.getUser();
 
   return (
     <div className="bg-gray-800 border-b border-gray-700 p-4 sticky top-0 z-10">
@@ -39,6 +42,7 @@ export default function Header({
           <button className="p-2 hover:bg-gray-700 rounded-lg transition" aria-label="Notificaciones">
             <Bell size={20} className="text-gray-400" />
           </button>
+          {user?.tenantId && <TenantSwitcher />}
           <UserMenu onLogout={onLogout} onSettings={onSettings} />
         </div>
       </div>
