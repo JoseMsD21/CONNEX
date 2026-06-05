@@ -1,15 +1,28 @@
 name: CI
 
+# Trigger: pull_request to main only.
+# Avoiding "push: main" prevents duplicate runs when a PR is merged.
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
 
+# Cancel in-progress runs for the same PR to save Actions minutes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
-    name: Backend Tests
+  # ─── Backend tests ──────────────────────────────────────────────────────────
+  # Tests rely on the in-memory fallback — no SQL Server instance is required.
+  # JWT_SECRET must be defined so the server does not refuse to start.
+  backend-test:
+    name: Backend Tests (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        node-version: [18, 20]
+      fail-fast: false
 
     defaults:
       run:
@@ -19,20 +32,46 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
+      - name: Set up Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: ${{ matrix.node-version }}
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      # Tests use the in-memory fallback — no SQL Server instance required.
-      # JWT_SECRET must be defined so the server does not refuse to start.
-      - name: Run tests
+      - name: Run test suite
         run: npm test
         env:
           NODE_ENV: test
           JWT_SECRET: ci-test-secret-not-used-in-production
+
+  # ─── Frontend build verification ────────────────────────────────────────────
+  # ESLint is not yet configured — build verification only.
+  # This job ensures the production bundle compiles without errors.
+  frontend-build:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build production bundle
+        run: npm run build

@@ -1,0 +1,81 @@
+name: Deploy to Staging
+
+# Trigger: push to main (runs after PRs are merged and CI has passed).
+on:
+  push:
+    branches: [main]
+
+# Cancel in-progress staging deploys when a new push arrives.
+concurrency:
+  group: deploy-staging-${{ github.ref }}
+  cancel-in-progress: true
+
+# Required GitHub Secrets (configure at Settings → Secrets and variables → Actions):
+#   JWT_SECRET        — JWT signing secret for the staging environment
+#   MSSQL_PASSWORD    — SQL Server password for the staging database
+#   ANTHROPIC_API_KEY — Anthropic API key (optional; IA features will run in demo mode if absent)
+#   CORS_ORIGIN       — Frontend URL for the staging environment (e.g. https://staging.connex.app)
+
+jobs:
+  # ─── Run tests before building the Docker image ─────────────────────────────
+  # Tests use the in-memory fallback — no SQL Server instance is required.
+  test:
+    name: Pre-deploy Tests
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run test suite
+        run: npm test
+        env:
+          NODE_ENV: test
+          # Use the secret if defined; fall back to a CI-only placeholder otherwise.
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'ci-test-secret-not-used-in-production' }}
+
+  # ─── Build Docker image ──────────────────────────────────────────────────────
+  build:
+    name: Build Docker Image
+    runs-on: ubuntu-latest
+    needs: test
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build backend Docker image
+        run: docker build -t connex-backend:${{ github.sha }} -t connex-backend:latest ./backend
+
+      # ── Deploy step placeholder ───────────────────────────────────────────────
+      # Replace the block below with your actual deploy command once the target
+      # infrastructure is defined.  Common options:
+      #
+      #   A) SSH + docker-compose pull && docker-compose up -d
+      #      - Add SSH_PRIVATE_KEY, STAGING_HOST and STAGING_USER as GitHub Secrets.
+      #      - Use actions/checkout + appleboy/ssh-action.
+      #
+      #   B) Push image to a container registry (ECR, GHCR, Docker Hub) and
+      #      trigger a rollout on the hosting platform (ECS, Fly.io, Render, etc.).
+      #
+      # Until a real target exists this step only confirms the image builds
+      # successfully, which is the most critical signal for a staging pipeline.
+      - name: Deploy (placeholder — replace with real deploy command)
+        run: |
+          echo "Docker image connex-backend:${{ github.sha }} built successfully."
+          echo "Add your deploy command here (SSH, registry push, etc.)."
+          echo "See comments in this file for common patterns."

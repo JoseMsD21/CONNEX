@@ -1,0 +1,75 @@
+# CONNEX — Docker Compose
+#
+# Intended for local development with Docker and for staging environments.
+# Do NOT use in production without reviewing the security notes below.
+#
+# Usage:
+#   docker-compose up -d            # start all services
+#   docker-compose logs -f backend  # stream backend logs
+#   docker-compose down             # stop and remove containers
+#   docker-compose down -v          # stop and remove containers + volumes (deletes DB data)
+#
+# Prerequisites:
+#   - backend/.env must exist (copy from backend/.env.example and fill in the values)
+#   - MSSQL_PASSWORD in backend/.env must satisfy SQL Server's password policy:
+#     at least 8 characters, uppercase, lowercase, digit and symbol.
+
+version: '3.9'
+
+services:
+  # ─── Backend ──────────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      target: production
+    ports:
+      - '4000:4000'
+    # Read all runtime variables from backend/.env.
+    # This file is in .gitignore and is never committed.
+    env_file:
+      - ./backend/.env
+    environment:
+      # Override HOST so the process binds to all interfaces inside the container.
+      HOST: '0.0.0.0'
+      # Point the backend to the SQL Server service defined below.
+      MSSQL_SERVER: sqlserver
+      MSSQL_PORT: '1433'
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ─── SQL Server Express ───────────────────────────────────────────────────
+  # Image: ~1.5 GB on first pull. Subsequent starts use the local cache.
+  # SA_PASSWORD is read from MSSQL_PASSWORD in backend/.env via the
+  # MSSQL_PASSWORD variable mapped below.
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2019-latest
+    ports:
+      - '1433:1433'
+    environment:
+      ACCEPT_EULA: 'Y'
+      # Map the application's MSSQL_PASSWORD variable to the SA_PASSWORD
+      # that SQL Server expects. Both come from backend/.env via env_file.
+      SA_PASSWORD: ${MSSQL_PASSWORD}
+      MSSQL_PID: Express
+    env_file:
+      - ./backend/.env
+    volumes:
+      # Persist database files across container restarts.
+      - sqlserver-data:/var/opt/mssql
+    healthcheck:
+      # Wait until SQL Server is ready to accept connections before starting the backend.
+      test:
+        - CMD-SHELL
+        - /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P "$$SA_PASSWORD" -Q "SELECT 1" -b
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  # Named volume for SQL Server data files.
+  # Deleting this volume removes all persisted data — use with care.
+  sqlserver-data:

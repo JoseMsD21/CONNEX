@@ -1,0 +1,22 @@
+# Dependencies — never copy from host; let the image install them fresh.
+node_modules
+
+# Environment variables — secrets must NEVER be baked into the image.
+.env
+.env.*
+
+# Test files — not needed at runtime.
+test/
+
+# Development scripts — not needed at runtime.
+scripts/
+
+# Local SQLite / dev data.
+data/
+
+# Documentation.
+*.md
+
+# Git internals.
+.git
+.gitignore
