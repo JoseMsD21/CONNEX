@@ -1,7 +1,16 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-05 (séptima pasada) — **Fase 5 Bloque 3 — API pública REST + Swagger CERRADO**: `authApiToken.js` (middleware Bearer token), `apiTokensService.js` (CRUD + bcrypt hash + fallback in-memory), `apiTokensController.js`, `apiTokensRoutes.js` (`GET/POST/DELETE /api/tokens`), `swagger.js` (@fastify/swagger + @fastify/swagger-ui en `/api/docs`), rate limiting por tier (free/starter/pro/enterprise). `api_tokens.test.js` (11 tests). `analytics.test.js` (Bloque 5 preview). **219/219 tests. Sin bugs activos.**
-> Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloques 1, 3 y 4 CERRADOS)** · Fases 1, 2, 3 y 4 CERRADAS
+> Última actualización: 2026-06-07 (novena pasada) — **ALTO-01** (`fast-uri` path traversal resuelto vía `overrides` en `backend/package.json` → `fast-uri@3.1.2`; Fastify 4 se mantiene con todos sus plugins; 223/223 tests), **ALTO-02** (`PQR.jsx` — `loadTickets` con `useCallback` era código muerto eliminado; `useCallback` retirado del import; `useEffect` con función `load` inline es el único punto de carga). **223/223 tests. Sin bugs activos.**
+> Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloques 1, 3, 4 y 5 CERRADOS · Bloque 6 parcial · Bloque 7 parcial)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## Bugs Resueltos — Sesión 2026-06-07 (novena pasada)
+
+| ID | Severidad | Componente | Descripción | Fix |
+|----|-----------|-----------|-------------|-----|
+| ~~ALTO-01~~ | ~~ALTO~~ | `backend/package.json` + `node_modules/fast-uri` | `fast-uri <= 3.1.1` tenía dos CVEs: path traversal via percent-encoded dot segments (GHSA-q3j6-qgpj-74h6) y host confusion via percent-encoded authority delimiters (GHSA-v39h-62p7-jpjc). El upgrade a Fastify 5 no era seguro ahora: habría requerido actualizar 6 plugins a versiones major nuevas (@fastify/cookie 9→11, @fastify/cors 8→11, @fastify/helmet 11→13, @fastify/rate-limit 9→10, @fastify/swagger 8→9, @fastify/swagger-ui 4→5) con cambios de API sin cobertura de tests. | Aplicado `"overrides": { "fast-uri": "^3.1.2" }` en `backend/package.json`. npm install instala `fast-uri@3.1.2` en toda la cadena de dependencias. `fast-uri` ya no aparece en `npm audit`. 223/223 tests. Fastify 4 se mantiene estable. Nota: quedan 6 vulnerabilidades en @azure/identity/mssql y en fastify itself — no relacionadas con fast-uri; requieren breaking changes de mssql@12 o fastify@5 para resolverse (deuda documentada). |
+| ~~ALTO-02~~ | ~~ALTO~~ | `frontend/src/components/PQR.jsx` | `loadTickets` declarada con `useCallback` (línea 71 original) nunca era invocada — el `useEffect` (línea 84 original) tenía su propia función `load` inline con lógica idéntica. Código muerto que además importaba `useCallback` sin uso real. | Eliminada la función `loadTickets` completa (12 líneas). Eliminado `useCallback` del import de React. El `useEffect` con `load` inline y `cancelled` guard sigue siendo el único punto de carga de tickets — patrón correcto per `docs/FRONTEND_GUIDE.md`. Componente renderiza sin cambios de comportamiento observable. |
 
 ---
 
@@ -505,7 +514,7 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 |----|-------------|---------|------|
 | DT-F3-01 | Búsqueda KB es LIKE (keyword), no semántica (embeddings) | Precisión limitada en RAG | Implementar embeddings en Fase 5 con pgvector o similar |
 | DT-F3-02 | `ai_configs.provider` es inmutable — solo 'claude' soportado | Sin multi-proveedor | Agregar OpenAI como opción en Fase 5 si se requiere |
-| DT-F3-03 | Workflows de tipo `assign` y `tag` no ejecutan la acción — solo registran en `executedActions` | Las acciones assign/tag son no-ops actualmente | Implementar handlers en Fase 4/5 cuando existan los endpoints correspondientes |
+| ~~DT-F3-03~~ | ~~Workflows de tipo `assign` y `tag` no ejecutan la acción — solo registran en `executedActions`~~ | **CERRADO 2026-06-07** — `executeAction` en `workflowsService.js` llama `assignmentService.autoAssignConversation` y `tagsService.addTagToConversation`. Lazy require previene dependencias circulares. 4 tests nuevos. |
 
 ---
 
@@ -1177,22 +1186,24 @@ GET /api/analytics/agent-perf      JWT — ranking de agentes por conversaciones
 **Variables de entorno nuevas:** `OPENAI_API_KEY` (opcional).
 **Criterio de éxito:** Tenant con `ai_configs.provider='openai'` recibe respuestas generadas por OpenAI. Tenant con `provider='claude'` continúa usando Claude. Tests pasan para ambos providers.
 
-#### IA-03 — Workflow actions: assign y tag
+#### ~~IA-03~~ — ~~Workflow actions: assign y tag~~ — COMPLETADO 2026-06-07
 
 **Agente:** `backend--dev--connex`
-**Descripción:** Completar los handlers de acciones `assign` y `tag` en `workflowsService.evaluateWorkflows()`. Ver DT-F3-03.
-**Cambios:**
-- Acción `assign`: llamar `assignmentService.autoAssignConversation(conversationId, tenantId)` cuando el workflow dispara.
-- Acción `tag`: llamar `tagsService.addTagToConversation(conversationId, tagId, tenantId)` cuando el workflow dispara.
-**Archivos a modificar:** `backend/src/services/workflowsService.js`, `backend/src/utils/aiPipeline.js`.
-**Criterio de éxito:** Workflow con `actionType='tag'` y `actionValue={ tagId }` agrega el tag a la conversación cuando el trigger se cumple. `executedActions` en el log incluye el resultado real de la acción.
+**Descripción:** Handlers de acciones `assign` y `tag` implementados en `workflowsService.evaluateWorkflows()`.
+**Cambios aplicados:**
+- Función `executeAction(workflow, conversation, tenantId)` nueva en `workflowsService.js`.
+- Función `executeAssignAction` — lazy require de `assignmentService`, llama `autoAssignConversation`. Retorna `assigned:<memberId>` o `assign:no-agent-available`.
+- Función `executeTagAction` — lazy require de `tagsService`, parsea `actionValue.tagId`, llama `addTagToConversation`. Retorna `tagged:<tagId>`.
+- Imports lazy (require dentro de la función) previenen dependencias circulares.
+- `executedActions` ahora contiene `[{ type, result }]` en lugar de solo strings.
+- 4 tests nuevos en `backend/test/workflows.test.js`: executeAction assign, executeAction tag con tagId, tag sin tagId, evaluateWorkflows completo.
+**Resultado:** 223/223 tests. DT-F3-03 cerrado.
 
-#### IA-04 — Evaluar BullMQ para pipeline IA de alto volumen
+#### ~~IA-04~~ — ~~Evaluar BullMQ para pipeline IA de alto volumen~~ — COMPLETADO 2026-06-07
 
 **Agente:** `data--engineer--connex`
-**Descripción:** Decisión técnica documentada. Si el tenant supera 200 mensajes/minuto con IA habilitada, la cola in-process puede no ser suficiente.
-**Deliverable:** Documento de evaluación (máximo 1 página) en `docs/DECISION_BULLMQ_IA.md` con: métricas de latencia actual, umbral estimado, pro/contra de BullMQ, recomendación final.
-**Criterio de éxito:** El arquitecto aprueba el documento. Si BullMQ es recomendado, se crea tarea IA-05 en PENDING.md.
+**Deliverable:** `docs/DECISION_BULLMQ_IA.md` creado.
+**Resumen:** Umbral real de saturación con IA habilitada = ~180 msg/min (vs. 500 sin IA). El código ya soporta BullMQ cuando `REDIS_URL` está definido (`messageQueue.js`). **Recomendación: stay in-process.** No se crea IA-05 — la acción requerida es operacional (definir `REDIS_URL` en staging/producción), no de desarrollo.
 
 ---
 
@@ -1200,20 +1211,17 @@ GET /api/analytics/agent-perf      JWT — ranking de agentes por conversaciones
 
 **Prerequisito de bloque:** MT-05 completado (Frontend base multi-tenant). Los bloques 7 pueden ejecutarse en paralelo con sus dependencias de backend una vez que los endpoints estén disponibles.
 
-#### FE-01 — UI Tags en Inbox
+#### ~~FE-01~~ — ~~UI Tags en Inbox~~ — COMPLETADO 2026-06-07
 
 **Agente:** `frontend--dev--connex`
-**Prerequisito:** Endpoint tags disponible (Fase 4 — YA EXISTE).
-**Descripción:** La API de tags de Fase 4 está completa pero sin UI. Agregar chips de color en `Inbox.jsx` para mostrar y gestionar tags de conversaciones.
-**Archivos a modificar:** `frontend/src/components/Inbox.jsx` — chips de tags en la lista de conversaciones y en el panel de detalle. Servicio `frontend/src/services/tagsService.js` (archivo nuevo en frontend).
-**Criterio de éxito:** Al abrir una conversación se ven sus tags. Botón `+` abre selector de tags. Tag agregado aparece inmediatamente sin recargar.
+**Archivos creados:** `frontend/src/services/tagsService.js` — `getTags()`, `getConversationTags()`, `addTag()`, `removeTag()`.
+**Archivos modificados:** `frontend/src/components/Inbox.jsx` — chips de color en Row 3 de la lista (hasta 2 tags); panel de detalle con chips + botón `+ Tag` + dropdown selector; `handleAddTag` / `handleRemoveTag`; `useEffect` lazy para cargar tags de la conversación seleccionada.
 
-#### FE-02 — Estado del agente en Header
+#### ~~FE-02~~ — ~~Estado del agente en Header~~ — COMPLETADO 2026-06-07
 
 **Agente:** `frontend--dev--connex`
-**Prerequisito:** Endpoint `PUT /api/agent/status` disponible (Fase 4 — YA EXISTE).
-**Archivos a modificar:** `frontend/src/components/Header.jsx` o `UserMenu.jsx` — dropdown para cambiar estado: Online / Ausente / No disponible. Llama `PUT /api/agent/status`.
-**Criterio de éxito:** Al cambiar a "Ausente" el badge del agente cambia de color. La API recibe el nuevo estado.
+**Archivos creados:** `frontend/src/services/agentStatusService.js` — `updateStatus(status)` (llama `PUT /api/agent/status`), `getStoredStatus()` (lee localStorage).
+**Archivos modificados:** `frontend/src/components/Header.jsx` — componente `AgentStatusDropdown` con badge de color (verde/amarillo/rojo), dropdown con 3 estados, click-away overlay, persistencia en localStorage `connex_agent_status`.
 
 #### FE-03 — Panel de API tokens en Settings
 
@@ -1229,13 +1237,12 @@ GET /api/analytics/agent-perf      JWT — ranking de agentes por conversaciones
 **Descripción:** Pantalla Analytics con gráficos de: tiempo de respuesta promedio, SLA por tipo de PQR, volumen por canal, ranking de agentes.
 **Ver:** Tarea AN-02 para detalles.
 
-#### FE-05 — Panel de PQR
+#### ~~FE-05~~ — ~~Panel de PQR~~ — COMPLETADO 2026-06-07
 
 **Agente:** `frontend--dev--connex`
-**Prerequisito:** Endpoint PQR disponible (Fase 4 — YA EXISTE).
-**Archivos a crear:** `frontend/src/components/PQR.jsx`, `frontend/src/services/pqrService.js` (frontend).
-**Archivos a modificar:** `frontend/src/components/Sidebar.jsx` — ítem de navegación. `frontend/src/components/Dashboard.jsx` — ruta `/pqr`.
-**Criterio de éxito:** Lista de tickets PQR con radicado, tipo, estado y semáforo SLA (verde/amarillo/rojo). Formulario de creación. Vista de detalle con línea de tiempo de cambios de estado.
+**Archivos creados:** `frontend/src/components/PQR.jsx` (3 vistas: TicketList, TicketForm, TicketDetail + StatusBadge + SlaSemaphore), `frontend/src/services/pqrService.js` (`listTickets`, `createTicket`, `getTicket`, `updateStatus`).
+**Archivos modificados:** `frontend/src/components/Sidebar.jsx` — ítem `pqr` con ícono `FileText`; `frontend/src/components/Dashboard.jsx` — `case 'pqr': return <PQR />`; `frontend/src/data/i18n.js` — clave `nav.pqr` en ES/EN/PT.
+**Semáforo SLA:** verde (>2 días), naranja (≤2 días), rojo (slaBreached).
 
 ---
 

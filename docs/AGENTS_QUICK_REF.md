@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-05 (décima pasada) — **Fase 5 Bloque 5 Analytics completado (AN-01/AN-02)**: `analyticsService.js` (4 métricas: volume/response-time/agent-perf/messages), `analyticsController.js`, `analyticsRoutes.js` en `/api/analytics/*`, `Analytics.jsx` con recharts (BarChart apilado, PieChart donut, tabla agentes), `useAnalytics.js` (Promise.all paralelo), `analyticsService.js` frontend, ítem sidebar TrendingUp, i18n ES/EN/PT. **206/206 tests. Sin bugs activos.**
+> **Última actualización:** 2026-06-07 (duodécima pasada) — **ALTO-01** (`fast-uri` CVEs resueltos vía overrides en package.json → `fast-uri@3.1.2`; Fastify 4 se mantiene), **ALTO-02** (`PQR.jsx` — `loadTickets` dead code eliminado; `useCallback` removido del import). **223/223 tests. Sin bugs activos.**
 
 ---
 
@@ -104,7 +104,7 @@ CONNEX/
 │   ├── components/
 │   │   ├── Landing.jsx           página pública principal
 │   │   ├── Login.jsx             formulario auth → cookies HttpOnly (backend) + connex_user en localStorage
-│   │   ├── Dashboard.jsx         contenedor autenticado — rutas: /inbox, /knowledge-base, /automations, /analytics
+│   │   ├── Dashboard.jsx         contenedor autenticado — rutas: /inbox, /knowledge-base, /automations, /analytics, /pqr
 │   │   ├── Inbox.jsx             conversaciones + chat real-time + badge IA + banner conversationEscalated
 │   │   ├── Contacts.jsx          UI contactos (backend funcional — sin tests end-to-end)
 │   │   ├── Reports.jsx           UI métricas conectada a /api/reports/stats
@@ -112,7 +112,8 @@ CONNEX/
 │   │   ├── Settings.jsx          tabs: General, Seguridad, Integraciones, Brain (IA config) — Fase 3
 │   │   ├── KnowledgeBase.jsx     CRUD artículos + búsqueda debounced — Fase 3
 │   │   ├── Workflows.jsx         CRUD automatizaciones + toggle on/off — Fase 3
-│   │   ├── Sidebar.jsx + Header.jsx — items: BookOpen (KB), Zap (Automatizaciones)
+│   │   ├── PQR.jsx               lista + formulario + detalle de tickets PQR — FE-05
+│   │   ├── Sidebar.jsx + Header.jsx — items: BookOpen (KB), Zap (Automatizaciones), FileText (PQR); Header con AgentStatusDropdown
 │   │   ├── EmptyStateWithCTA.jsx componente reutilizable de estado vacío
 │   │   └── pages/                páginas públicas del landing
 │   ├── hooks/
@@ -130,7 +131,10 @@ CONNEX/
 │   │   ├── reportsService.js     getStats(range) → res.data.data
 │   │   ├── aiService.js          getAiConfig(), updateAiConfig(), getAiUsage() — Fase 3
 │   │   ├── knowledgeBaseService.js CRUD + search artículos — Fase 3
-│   │   └── workflowsService.js   CRUD + toggle workflows — Fase 3
+│   │   ├── workflowsService.js   CRUD + toggle workflows — Fase 3
+│   │   ├── tagsService.js        getTags(), getConversationTags(), addTag(), removeTag() — FE-01
+│   │   ├── agentStatusService.js updateStatus(status), getStoredStatus() — FE-02
+│   │   └── pqrService.js         listTickets(), createTicket(), getTicket(), updateStatus() — FE-05
 │   ├── data/
 │   │   ├── mockConversations.js  datos demo para Inbox cuando el backend está vacío
 │   │   ├── i18n.js
@@ -452,7 +456,7 @@ Room naming: `conversation:{conversationId}`
 | ~~BAJA~~ | ~~`backend/src/utils/devConfigStore.js`~~ | ~~SEC-15~~ **CONFIRMADO RESUELTO** 2026-06-03 — guard `IS_PRODUCTION` en `loadDevConfig`/`saveDevConfig`; `backend/data/` en `.gitignore`. |
 | DEUDA/BAJA | `backend/src/controllers/authController.js` | **SEC-17-refresh** — `refreshTokenStore` en memoria no sobrevive reinicios. Deuda conocida, documentada. `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento. Migración a Redis planificada para Fase 5. |
 
-> Sin bugs activos. Fase 3 CERRADA 2026-06-04. Fase 4 CERRADA 2026-06-04. SEC-17-refresh es deuda documentada para Fase 5, no bug activo (ver `docs/PENDING.md`).
+> Sin bugs activos. Fase 3 CERRADA 2026-06-04. Fase 4 CERRADA 2026-06-04. IA-03 CERRADO 2026-06-07 (assign/tag ahora ejecutan acciones reales). SEC-17-refresh es deuda documentada para Fase 5, no bug activo (ver `docs/PENDING.md`).
 
 ---
 
@@ -475,8 +479,13 @@ Room naming: `conversation:{conversationId}`
 | Multi-tenant base (tabla tenants) | Completo |
 | Reports backend GET /api/reports/stats | Completo (SQL + fallback) |
 | Reports frontend conectado | Completo (useReportsStats + res.data.data correcto) |
-| Analytics backend /api/analytics/* (AN-01) | Completo — Bloque 5 — 4 endpoints, fallback in-memory, 12 tests |
-| Analytics frontend Analytics.jsx (AN-02) | Completo — Bloque 5 — recharts, useAnalytics hook, sidebar TrendingUp |
+| Analytics backend /api/analytics/* (AN-01) | Completo — Bloque 5 CERRADO — 4 endpoints, fallback in-memory, 11 tests |
+| Analytics frontend Analytics.jsx (AN-02) | Completo — Bloque 5 CERRADO — recharts, useAnalytics hook, sidebar TrendingUp |
+| IA-03 Workflow actions assign/tag ejecutan acciones reales | Completo — 2026-06-07 — assignmentService + tagsService integrados, 4 tests nuevos |
+| IA-04 Decisión BullMQ | Completo — 2026-06-07 — docs/DECISION_BULLMQ_IA.md — recomendación: stay in-process |
+| FE-01 UI Tags en Inbox | Completo — 2026-06-07 — tagsService.js, chips en lista, selector en detalle |
+| FE-02 Estado agente en Header | Completo — 2026-06-07 — agentStatusService.js, AgentStatusDropdown en Header |
+| FE-05 Panel PQR | Completo — 2026-06-07 — PQR.jsx, pqrService.js, ítem Sidebar, ruta Dashboard |
 | Notifications backend GET/PUT /api/notifications/prefs | Completo (tabla + routes + controller + service) |
 | Tests de integración (auth + chat + contacts + channels + notifications) | Completo — 70 casos con Node test runner nativo |
 | 4 bugs críticos del roadmap (App.jsx, Login.jsx, Inbox.jsx, useConversations.js) | Todos RESUELTOS |
