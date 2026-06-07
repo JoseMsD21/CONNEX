@@ -4,6 +4,10 @@
  * Dual-mode: SQL Server when available, in-memory fallback otherwise.
  * Workflow cache per tenant with TTL of 60 seconds for pipeline performance.
  * Maximum 20 active workflows per tenant enforced at creation time.
+ *
+ * IA-03: action handlers for 'assign' and 'tag' action types now execute
+ * real side effects via assignmentService and tagsService. Imports are lazy
+ * (require inside the function) to prevent circular dependency issues.
  */
 
 const { v4: uuidv4 } = require('uuid');
@@ -239,12 +243,16 @@ const toggleWorkflow = async (id, tenantId = DEFAULT_TENANT_ID) => {
  * Evaluates active workflows for a tenant against an incoming message.
  * Uses a per-tenant in-memory cache with 60s TTL to avoid repeated DB reads.
  *
+ * IA-03: actionType='assign' and actionType='tag' now execute real side effects.
+ * Lazy requires prevent circular dependency issues (workflowsService ← assignmentService
+ * ← chatService; never ← workflowsService).
+ *
  * @param {string} tenantId
  * @param {{ text: string, channel: string }} message
  * @param {object} conversation
- * @returns {Promise<{ executedReply: boolean, executedActions: string[] }>}
+ * @returns {Promise<{ executedReply: boolean, executedActions: Array<{type,result}> }>}
  *   executedReply: true if any auto_reply workflow ran (AI should skip its reply)
- *   executedActions: list of action types executed
+ *   executedActions: list of executed action records with type and result
  */
 const evaluateWorkflows = async (tenantId, message, conversation) => {
   const activeWorkflows = await getActiveWorkflowsCached(tenantId);
@@ -256,11 +264,70 @@ const evaluateWorkflows = async (tenantId, message, conversation) => {
 
     if (workflow.actionType === 'auto_reply' && !executedReply) {
       executedReply = true;
+      executedActions.push({ type: 'auto_reply', result: 'queued' });
+      continue;
     }
-    executedActions.push(workflow.actionType);
+
+    const actionResult = await executeAction(workflow, conversation, tenantId);
+    executedActions.push({ type: workflow.actionType, result: actionResult });
   }
 
-  return { executedReply, executedActions, matchedWorkflows: activeWorkflows.filter((w) => matchesTrigger(w, message)) };
+  return {
+    executedReply,
+    executedActions,
+    matchedWorkflows: activeWorkflows.filter((w) => matchesTrigger(w, message)),
+  };
+};
+
+/**
+ * Executes a non-auto_reply workflow action against the conversation.
+ * Returns a string describing the outcome for logging purposes.
+ *
+ * @param {object} workflow
+ * @param {object} conversation
+ * @param {string} tenantId
+ * @returns {Promise<string>}
+ */
+const executeAction = async (workflow, conversation, tenantId) => {
+  const conversationId = conversation?.id;
+  if (!conversationId) return 'skipped:no-conversation-id';
+
+  if (workflow.actionType === 'assign') {
+    return executeAssignAction(conversationId, tenantId);
+  }
+
+  if (workflow.actionType === 'tag') {
+    return executeTagAction(conversationId, workflow.actionValue, tenantId);
+  }
+
+  return 'skipped:unknown-action-type';
+};
+
+const executeAssignAction = async (conversationId, tenantId) => {
+  try {
+    // Lazy require prevents circular dependency: workflowsService → assignmentService → chatService
+    const assignmentService = require('./assignmentService');
+    const result = await assignmentService.autoAssignConversation(conversationId, tenantId, null);
+    return result ? `assigned:${result.memberId || 'ok'}` : 'assign:no-agent-available';
+  } catch (err) {
+    console.warn('workflowsService: assign action failed:', err.message);
+    return `assign:error:${err.message}`;
+  }
+};
+
+const executeTagAction = async (conversationId, actionValue, tenantId) => {
+  try {
+    const parsedValue = typeof actionValue === 'string' ? JSON.parse(actionValue) : actionValue;
+    const tagId = parsedValue?.tagId;
+    if (!tagId) return 'tag:skipped:no-tagId-in-actionValue';
+    // Lazy require prevents any potential circular chain
+    const tagsService = require('./tagsService');
+    await tagsService.addTagToConversation(conversationId, tagId, tenantId);
+    return `tagged:${tagId}`;
+  } catch (err) {
+    console.warn('workflowsService: tag action failed:', err.message);
+    return `tag:error:${err.message}`;
+  }
 };
 
 const getActiveWorkflowsCached = async (tenantId) => {
@@ -297,4 +364,6 @@ module.exports = {
   toggleWorkflow,
   evaluateWorkflows,
   invalidateCacheForTenant,
+  // Exported for unit testing of individual action handlers
+  executeAction,
 };

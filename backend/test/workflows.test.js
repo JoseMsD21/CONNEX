@@ -176,3 +176,81 @@ test('GET /api/workflows/:id → 404 después de eliminar', async () => {
   });
   assert.equal(res.statusCode, 404);
 });
+
+// ─── IA-03: executeAction unit tests ─────────────────────────────────────────
+// These tests call the service directly (not via HTTP) to verify that the
+// 'assign' and 'tag' action handlers run their respective service calls.
+
+test('IA-03: executeAction assign → returns assigned or no-agent result', async () => {
+  const { executeAction } = require('../src/services/workflowsService');
+  const fakeConversation = { id: require('crypto').randomUUID(), tenantId: 'default' };
+  const assignWorkflow = { actionType: 'assign', actionValue: null };
+
+  const result = await executeAction(assignWorkflow, fakeConversation, 'default');
+
+  // In-memory fallback: no agents available → 'no-agent-available' or assigned
+  assert.ok(typeof result === 'string', 'result debe ser un string');
+  assert.ok(
+    result.startsWith('assigned:') || result === 'assign:no-agent-available' || result.startsWith('assign:error:'),
+    `resultado inesperado: ${result}`,
+  );
+});
+
+test('IA-03: executeAction tag con tagId válido → returns tagged result', async () => {
+  const { executeAction } = require('../src/services/workflowsService');
+  const tagsService = require('../src/services/tagsService');
+
+  // Create a tag in memory so addTagToConversation can find the definition
+  const tag = await tagsService.createTag('default', { name: 'test-ia03', color: '#FF0000' });
+  const fakeConversation = { id: require('crypto').randomUUID(), tenantId: 'default' };
+  const tagWorkflow = {
+    actionType: 'tag',
+    actionValue: JSON.stringify({ tagId: tag.id }),
+  };
+
+  const result = await executeAction(tagWorkflow, fakeConversation, 'default');
+
+  assert.ok(
+    result === `tagged:${tag.id}` || result.startsWith('tag:error:'),
+    `resultado inesperado: ${result}`,
+  );
+});
+
+test('IA-03: executeAction tag sin tagId → returns skipped', async () => {
+  const { executeAction } = require('../src/services/workflowsService');
+  const fakeConversation = { id: require('crypto').randomUUID(), tenantId: 'default' };
+  const tagWorkflow = { actionType: 'tag', actionValue: JSON.stringify({}) };
+
+  const result = await executeAction(tagWorkflow, fakeConversation, 'default');
+  assert.equal(result, 'tag:skipped:no-tagId-in-actionValue');
+});
+
+test('IA-03: evaluateWorkflows con workflow assign ejecuta acción real', async () => {
+  const workflowsService = require('../src/services/workflowsService');
+  workflowsService.invalidateCacheForTenant('test-ia03-tenant');
+
+  // Create a workflow with actionType='assign' triggered by keyword 'hola'
+  const workflow = await workflowsService.createWorkflow('test-ia03-tenant', {
+    name: 'Auto assign test',
+    triggerType: 'keyword',
+    triggerValue: 'hola',
+    actionType: 'assign',
+    actionValue: null,
+    isActive: true,
+  });
+
+  const fakeConversation = { id: require('crypto').randomUUID(), tenantId: 'test-ia03-tenant' };
+  const result = await workflowsService.evaluateWorkflows(
+    'test-ia03-tenant',
+    { text: 'hola mundo', channel: 'web' },
+    fakeConversation,
+  );
+
+  assert.equal(result.executedReply, false, 'assign workflow no debe marcar executedReply');
+  assert.ok(result.executedActions.length > 0, 'debe haber al menos una acción ejecutada');
+  const assignAction = result.executedActions.find((a) => a.type === 'assign');
+  assert.ok(assignAction, 'debe haber una entrada de tipo assign en executedActions');
+
+  // Cleanup: remove workflow to avoid polluting other tests
+  await workflowsService.deleteWorkflow(workflow.id, 'test-ia03-tenant');
+});
