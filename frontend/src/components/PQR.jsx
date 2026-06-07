@@ -1,0 +1,449 @@
+import React, { useState, useEffect } from 'react';
+import { FileText, Plus, AlertCircle, Clock, CheckCircle, XCircle, ChevronLeft, Loader } from 'lucide-react';
+import pqrService from '../services/pqrService';
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const TICKET_TYPES = ['peticion', 'queja', 'reclamo'];
+
+const STATUS_OPTIONS = ['recibido', 'en_proceso', 'resuelto', 'cerrado'];
+
+const STATUS_META = {
+  recibido:   { label: 'Recibido',    color: 'bg-blue-900/40 text-blue-400 border-blue-700/50',   icon: Clock },
+  en_proceso: { label: 'En proceso',  color: 'bg-yellow-900/40 text-yellow-400 border-yellow-700/50', icon: Clock },
+  resuelto:   { label: 'Resuelto',    color: 'bg-green-900/40 text-green-400 border-green-700/50', icon: CheckCircle },
+  cerrado:    { label: 'Cerrado',     color: 'bg-gray-700/60 text-gray-400 border-gray-600/50',   icon: XCircle },
+};
+
+const TYPE_LABELS = { peticion: 'Petición', queja: 'Queja', reclamo: 'Reclamo' };
+
+const SLA_DAYS = { peticion: 30, queja: 15, reclamo: 10 };
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const getSlaColor = (ticket) => {
+  if (!ticket.slaDeadline) return 'bg-gray-500';
+  if (ticket.slaBreached) return 'bg-red-500';
+  const daysLeft = (new Date(ticket.slaDeadline) - Date.now()) / 86400000;
+  if (daysLeft <= 2) return 'bg-orange-500';
+  return 'bg-green-500';
+};
+
+const formatDate = (isoString) => {
+  if (!isoString) return '—';
+  return new Date(isoString).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+// ─── Sub-components ───────────────────────────────────────────────────────────
+
+function StatusBadge({ status }) {
+  const meta = STATUS_META[status] || STATUS_META.recibido;
+  const Icon = meta.icon;
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${meta.color}`}>
+      <Icon size={12} />
+      {meta.label}
+    </span>
+  );
+}
+
+function SlaSemaphore({ ticket }) {
+  const color = getSlaColor(ticket);
+  const daysLabel = ticket.slaDeadline
+    ? `SLA: ${formatDate(ticket.slaDeadline)}`
+    : `SLA: ${SLA_DAYS[ticket.type] ?? '?'} días hábiles`;
+  return (
+    <span className="flex items-center gap-1.5 text-xs text-gray-400">
+      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${color}`} />
+      {daysLabel}
+    </span>
+  );
+}
+
+// ─── TicketList ───────────────────────────────────────────────────────────────
+
+function TicketList({ onSelect, onNew }) {
+  const [tickets, setTickets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError]   = useState(null);
+  const [filterStatus, setFilterStatus] = useState('all');
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await pqrService.listTickets({ status: filterStatus });
+        if (!cancelled) setTickets(data.tickets ?? data.items ?? []);
+      } catch {
+        if (!cancelled) setError('No se pudo cargar los tickets.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, [filterStatus]);
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* Toolbar */}
+      <div className="flex items-center justify-between gap-4 p-4 border-b border-gray-700">
+        <div className="flex items-center gap-2">
+          {STATUS_OPTIONS.map((s) => (
+            <button
+              key={s}
+              onClick={() => setFilterStatus(s)}
+              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
+                filterStatus === s ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+              }`}
+            >
+              {STATUS_META[s]?.label ?? s}
+            </button>
+          ))}
+          <button
+            onClick={() => setFilterStatus('all')}
+            className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
+              filterStatus === 'all' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+            }`}
+          >
+            Todos
+          </button>
+        </div>
+        <button
+          onClick={onNew}
+          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold transition"
+        >
+          <Plus size={16} />
+          Nuevo ticket
+        </button>
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 overflow-auto p-4">
+        {loading && (
+          <div className="flex justify-center items-center py-16 text-gray-400">
+            <Loader size={24} className="animate-spin mr-2" />
+            Cargando tickets...
+          </div>
+        )}
+        {error && (
+          <div className="flex items-center gap-2 p-4 bg-red-900/30 border border-red-700/50 rounded-lg text-red-400">
+            <AlertCircle size={18} />
+            {error}
+          </div>
+        )}
+        {!loading && !error && tickets.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-16 text-gray-500 gap-3">
+            <FileText size={40} />
+            <p className="font-semibold">Sin tickets en esta categoría</p>
+            <p className="text-sm">Crea el primer ticket usando el botón "Nuevo ticket".</p>
+          </div>
+        )}
+        {!loading && !error && tickets.length > 0 && (
+          <div className="space-y-3">
+            {tickets.map((ticket) => (
+              <button
+                key={ticket.id}
+                onClick={() => onSelect(ticket)}
+                className="w-full text-left p-4 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg transition group"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-xs font-mono text-gray-500">{ticket.radicado}</span>
+                      <span className="text-xs text-gray-500 uppercase">{TYPE_LABELS[ticket.type] ?? ticket.type}</span>
+                    </div>
+                    <p className="font-semibold text-white truncate group-hover:text-blue-300 transition">{ticket.subject}</p>
+                    <p className="text-sm text-gray-400 mt-1 line-clamp-1">{ticket.description}</p>
+                  </div>
+                  <div className="flex flex-col items-end gap-2 shrink-0">
+                    <StatusBadge status={ticket.status} />
+                    <SlaSemaphore ticket={ticket} />
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── TicketForm ───────────────────────────────────────────────────────────────
+
+const EMPTY_FORM = { type: 'peticion', subject: '', description: '', channel: '' };
+
+function TicketForm({ onCreated, onCancel }) {
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [error, setError]   = useState(null);
+
+  const handleChange = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }));
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.subject.trim()) { setError('El asunto es obligatorio.'); return; }
+    if (!form.description.trim()) { setError('La descripción es obligatoria.'); return; }
+    setSaving(true);
+    setError(null);
+    try {
+      const data = await pqrService.createTicket(form);
+      onCreated(data.ticket ?? data);
+    } catch (err) {
+      setError(err.response?.data?.message ?? 'Error al crear el ticket. Intenta de nuevo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="flex items-center gap-3 p-4 border-b border-gray-700">
+        <button onClick={onCancel} className="p-1.5 hover:bg-gray-700 rounded-lg transition" aria-label="Volver">
+          <ChevronLeft size={20} className="text-gray-400" />
+        </button>
+        <h2 className="text-lg font-bold">Nuevo ticket PQR</h2>
+      </div>
+
+      <form onSubmit={handleSubmit} className="flex-1 overflow-auto p-6 space-y-5">
+        {error && (
+          <div className="flex items-center gap-2 p-3 bg-red-900/30 border border-red-700/50 rounded-lg text-red-400 text-sm">
+            <AlertCircle size={16} />
+            {error}
+          </div>
+        )}
+
+        <div>
+          <label className="block text-sm font-semibold text-gray-300 mb-1.5">Tipo *</label>
+          <select
+            value={form.type}
+            onChange={handleChange('type')}
+            className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500"
+          >
+            {TICKET_TYPES.map((t) => (
+              <option key={t} value={t}>{TYPE_LABELS[t]}</option>
+            ))}
+          </select>
+          <p className="text-xs text-gray-500 mt-1">
+            SLA: {SLA_DAYS[form.type]} días hábiles
+          </p>
+        </div>
+
+        <div>
+          <label className="block text-sm font-semibold text-gray-300 mb-1.5">Asunto *</label>
+          <input
+            type="text"
+            value={form.subject}
+            onChange={handleChange('subject')}
+            placeholder="Describe brevemente el motivo"
+            maxLength={200}
+            className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-semibold text-gray-300 mb-1.5">Descripción *</label>
+          <textarea
+            value={form.description}
+            onChange={handleChange('description')}
+            placeholder="Describe el caso con el mayor detalle posible"
+            rows={5}
+            className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 resize-none"
+          />
+        </div>
+
+        <div className="flex gap-3 pt-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="flex-1 py-2.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg font-semibold transition"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg font-semibold transition flex items-center justify-center gap-2"
+          >
+            {saving && <Loader size={16} className="animate-spin" />}
+            {saving ? 'Creando...' : 'Crear ticket'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ─── TicketDetail ─────────────────────────────────────────────────────────────
+
+function TicketDetail({ ticket: initialTicket, onBack }) {
+  const [ticket, setTicket]   = useState(initialTicket);
+  const [newStatus, setNewStatus] = useState(initialTicket.status);
+  const [resolution, setResolution] = useState('');
+  const [saving, setSaving]   = useState(false);
+  const [error, setError]     = useState(null);
+  const [success, setSuccess] = useState(false);
+
+  const handleStatusChange = async () => {
+    if (newStatus === ticket.status) return;
+    setSaving(true);
+    setError(null);
+    setSuccess(false);
+    try {
+      const data = await pqrService.updateStatus(ticket.id, newStatus, resolution || undefined);
+      setTicket(data.ticket ?? data);
+      setSuccess(true);
+      setResolution('');
+    } catch (err) {
+      setError(err.response?.data?.message ?? 'Error al cambiar el estado.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="flex items-center gap-3 p-4 border-b border-gray-700">
+        <button onClick={onBack} className="p-1.5 hover:bg-gray-700 rounded-lg transition" aria-label="Volver">
+          <ChevronLeft size={20} className="text-gray-400" />
+        </button>
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-mono text-gray-500">{ticket.radicado}</p>
+          <h2 className="text-base font-bold truncate">{ticket.subject}</h2>
+        </div>
+        <StatusBadge status={ticket.status} />
+      </div>
+
+      <div className="flex-1 overflow-auto p-6 space-y-6">
+        {/* Metadata */}
+        <div className="grid grid-cols-2 gap-4 p-4 bg-gray-800 rounded-lg border border-gray-700 text-sm">
+          <div>
+            <p className="text-gray-500 text-xs uppercase font-semibold mb-1">Tipo</p>
+            <p className="text-white">{TYPE_LABELS[ticket.type] ?? ticket.type}</p>
+          </div>
+          <div>
+            <p className="text-gray-500 text-xs uppercase font-semibold mb-1">Creado</p>
+            <p className="text-white">{formatDate(ticket.createdAt)}</p>
+          </div>
+          <div>
+            <p className="text-gray-500 text-xs uppercase font-semibold mb-1">SLA</p>
+            <SlaSemaphore ticket={ticket} />
+          </div>
+          {ticket.resolvedAt && (
+            <div>
+              <p className="text-gray-500 text-xs uppercase font-semibold mb-1">Resuelto</p>
+              <p className="text-white">{formatDate(ticket.resolvedAt)}</p>
+            </div>
+          )}
+        </div>
+
+        {/* Description */}
+        <div>
+          <p className="text-sm font-semibold text-gray-400 mb-2">Descripción</p>
+          <p className="text-white text-sm leading-relaxed whitespace-pre-wrap">{ticket.description}</p>
+        </div>
+
+        {/* Resolution */}
+        {ticket.resolution && (
+          <div>
+            <p className="text-sm font-semibold text-gray-400 mb-2">Resolución</p>
+            <p className="text-white text-sm leading-relaxed whitespace-pre-wrap">{ticket.resolution}</p>
+          </div>
+        )}
+
+        {/* Change status */}
+        {ticket.status !== 'cerrado' && (
+          <div className="p-4 bg-gray-800 border border-gray-700 rounded-lg space-y-3">
+            <p className="text-sm font-semibold text-gray-300">Cambiar estado</p>
+
+            {error && (
+              <div className="flex items-center gap-2 text-red-400 text-sm">
+                <AlertCircle size={14} />
+                {error}
+              </div>
+            )}
+            {success && (
+              <p className="text-green-400 text-sm">Estado actualizado correctamente.</p>
+            )}
+
+            <select
+              value={newStatus}
+              onChange={(e) => { setNewStatus(e.target.value); setSuccess(false); }}
+              className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500 text-sm"
+            >
+              {STATUS_OPTIONS.map((s) => (
+                <option key={s} value={s}>{STATUS_META[s]?.label ?? s}</option>
+              ))}
+            </select>
+
+            {(newStatus === 'resuelto' || newStatus === 'cerrado') && (
+              <textarea
+                value={resolution}
+                onChange={(e) => setResolution(e.target.value)}
+                placeholder="Descripción de la resolución (opcional)"
+                rows={3}
+                className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 text-sm resize-none"
+              />
+            )}
+
+            <button
+              onClick={handleStatusChange}
+              disabled={saving || newStatus === ticket.status}
+              className="w-full py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg font-semibold text-sm transition flex items-center justify-center gap-2"
+            >
+              {saving && <Loader size={14} className="animate-spin" />}
+              {saving ? 'Guardando...' : 'Guardar cambio de estado'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main PQR component ───────────────────────────────────────────────────────
+
+export default function PQR() {
+  const [view, setView]     = useState('list'); // 'list' | 'new' | 'detail'
+  const [selected, setSelected] = useState(null);
+
+  const handleSelectTicket = (ticket) => {
+    setSelected(ticket);
+    setView('detail');
+  };
+
+  const handleTicketCreated = (ticket) => {
+    setSelected(ticket);
+    setView('detail');
+  };
+
+  return (
+    <div className="h-full flex flex-col bg-gray-900 text-white">
+      {/* Page header — always visible */}
+      {view === 'list' && (
+        <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-700">
+          <FileText size={22} className="text-blue-400 shrink-0" />
+          <div>
+            <h1 className="text-xl font-bold">PQR — Peticiones, Quejas y Reclamos</h1>
+            <p className="text-sm text-gray-400">Gestión de tickets de atención al cliente</p>
+          </div>
+        </div>
+      )}
+
+      <div className="flex-1 overflow-hidden">
+        {view === 'list' && (
+          <TicketList onSelect={handleSelectTicket} onNew={() => setView('new')} />
+        )}
+        {view === 'new' && (
+          <TicketForm onCreated={handleTicketCreated} onCancel={() => setView('list')} />
+        )}
+        {view === 'detail' && selected && (
+          <TicketDetail ticket={selected} onBack={() => setView('list')} />
+        )}
+      </div>
+    </div>
+  );
+}
