@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-07 (decimocuarta pasada) — **IA-01** (`embeddingHelper.js` + `knowledgeBaseService.js` con cosine similarity RAG — ya implementados). **FE-03** (`apiTokensService.js` + tab `api` en `Settings.jsx` — ya implementados). **FE-04** (`Analytics.jsx` + `useAnalytics.js` — ya implementados). **FIX**: `tab.team` agregado a `i18n.js` (ES/EN/PT). **223/223 tests. Sin bugs activos bloqueantes.**
+> **Última actualización:** 2026-06-07 (decimoquinta pasada) — **MEDIO-04** (ruta `/api/agent/status` vs `/api/agents` — verificado: sin inconsistencia; `assignmentRoutes.js` prefix `/api` + ruta `/agent/status` = endpoint correcto; `agentStatusService.js` frontend ya usa la ruta correcta; bug inexistente). **MEDIO-05** (`ws` memory disclosure — verificado: `ws@8.20.1` instalado backend + frontend; no aparece en `npm audit`; versión parcheada; bug inexistente). **223/223 tests. Sin bugs activos bloqueantes.**
 
 ---
 
