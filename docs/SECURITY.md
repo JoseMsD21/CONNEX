@@ -1,7 +1,7 @@
 # CONNEX — Security Model
 
-> **Version:** 1.5  
-> **Last updated:** 2026-06-03 — SEC-16 resuelto (messageQueue emite Socket.IO via emitToRoom/emitBroadcast). SEC-17 resuelto (joinConversation valida conversación antes de socket.join). SEC-18 resuelto (backend/data/ en .gitignore). CORS actualizado a RegExp para múltiples puertos localhost en dev. Security Debt solo contiene deuda documentada real (SEC-17-refresh). 69/70 tests.  
+> **Version:** 2.0  
+> **Last updated:** 2026-06-07 — Sección "Seguridad Multi-Tenant" agregada: cross-tenant isolation, API token auth, roles granulares, superadmin restrictions, observaciones de transición MT-01..MT-04. 223/223 tests. Sin vulnerabilidades activas.  
 > **Owner:** seguridad--connex  
 > **Ante cualquier duda entre conveniencia y seguridad: elige seguridad.**
 
@@ -19,6 +19,8 @@
 - [Sensitive Fields Policy](#sensitive-fields-policy)
 - [Logging Security](#logging-security)
 - [SQL Injection Prevention](#sql-injection-prevention)
+- [Multi-Tenant Security](#multi-tenant-security)
+- [API Token Authentication](#api-token-authentication)
 - [Security Debt](#security-debt)
 - [Pre-Deploy Security Checklist](#pre-deploy-security-checklist)
 
@@ -315,6 +317,110 @@ const result = await pool.request()
 ```
 
 El único lugar donde se usa interpolación directa en el código es en `CREATE DATABASE [${dbName}]` después de validar el nombre contra el regex `DB_NAME_PATTERN`.
+
+---
+
+---
+
+## Multi-Tenant Security
+
+> Implementado en Fase 5 Bloque 1 (MT-01..MT-10). Auditado 2026-06-07.
+
+### Cross-Tenant Isolation
+
+La regla fundamental: **un request autenticado NUNCA puede acceder a datos de un tenant al que el usuario no pertenece.**
+
+#### Middleware `resolveTenant.js`
+
+Ejecuta después de `auth.js`. Implementa dos modos controlados por `MULTI_TENANT_STRICT`:
+
+```
+MULTI_TENANT_STRICT=false (default durante transición MT-01..MT-04):
+  - Acepta tenantId='default' sin consultar DB
+  - request.tenantRole = JWT.tenantRole || 'owner' (permisivo durante transición)
+  - Mantiene todos los tests existentes en verde
+
+MULTI_TENANT_STRICT=true (activar en MT-08 con tests multi-tenant):
+  - Verifica tenant_members para TODOS los tenants, incluyendo 'default'
+  - Rechaza 403 si membresía no existe o isActive=false
+  - request.tenantRole = membership.role (no fallback)
+```
+
+**Invariante verificada (auditoría 2026-06-07):** No hay bypass posible en `resolveTenant.js`. El único caso permisivo es `tenantId='default'` en modo no-estricto, que es intencional durante la transición.
+
+**Observación de transición:** En modo no-estricto, `request.tenantRole` hace fallback a `'owner'` si el JWT fue emitido sin `tenantRole`. Esto es permisivo pero correcto durante MT-01..MT-04 cuando los JWTs legacy no incluyen `tenantRole`. Una vez MT-02 esté completo, todos los JWTs incluirán `tenantRole` y el fallback no se activará.
+
+#### Flujo de verificación por request
+
+```
+1. auth.js        → jwt.verify → request.user = { sub, email, role, tenantId, tenantRole }
+2. resolveTenant  → verifica membership → request.tenantId, request.tenantRole
+3. requireRole?   → verifica rol mínimo → 403 si no cumple
+4. controller     → usa request.tenantId (NUNCA request.user.tenantId directamente)
+5. service        → WHERE tenantId = @tenantId en todas las queries
+6. fallback       → .filter(item => item.tenantId === tenantId) en arrays in-memory
+```
+
+#### Socket.IO multi-tenant (MT-05 — pendiente)
+
+Actualmente `joinConversation` valida que la conversación existe pero NO verifica `tenantId`. Al activar MT-05:
+- Room naming cambia a `tenant:${tenantId}:conversation:${conversationId}`
+- Handler verifica `socket.tenantId === conversation.tenantId`
+- Un usuario de Tenant A no puede unirse a rooms de Tenant B
+
+#### Superadmin restrictions
+
+El rol `admin` en la tabla `users` (superadmin de plataforma) NO puede leer conversaciones, mensajes ni contactos de ningún tenant. Esta restricción se implementa en `resolveTenant.js` cuando `MULTI_TENANT_STRICT=true`: el superadmin debe tener una membresía explícita en `tenant_members` con rol apropiado para acceder a datos de un tenant.
+
+### API Token Authentication
+
+Los tokens de API (`api_tokens` tabla) permiten acceso sin JWT para integraciones externas.
+
+#### Middleware `authApiToken.js`
+
+```
+1. Extrae raw token del header: Authorization: Bearer <token>
+2. Carga todos los tokens activos y no expirados via apiTokensService.findAllActiveCandidates()
+3. Ejecuta bcrypt.compare serial contra cada candidato (evita timing oracle)
+4. En match: inyecta request.tenantId, request.tenantRole, request.apiRateLimit
+5. En no match: 401 "Token inválido o expirado"
+```
+
+**Propiedades de seguridad:**
+- `tokenHash` NUNCA sale de `authApiToken.js` y `apiTokensService.js`
+- El raw token se muestra UNA SOLA VEZ al crear (en el response de `POST /api/tokens`)
+- Iteración serial previene ataques de timing
+- `updateLastUsedAt` es fire-and-forget para no agregar latencia
+- Rate limit diferenciado por plan: free=100, starter=1000, pro=10000, enterprise=∞
+
+#### Campos sensibles de api_tokens
+
+| Campo | Regla |
+|-------|-------|
+| `tokenHash` | NUNCA en respuestas GET. Excluir de todos los SELECT. |
+| `rawToken` (solo en creación) | Devolver UNA sola vez en POST /api/tokens response |
+
+### Roles y permisos granulares
+
+Implementado en Bloque 2 (R-01, R-02 completados). Middleware `requireRole.js`:
+
+```js
+// Uso:
+preHandler: [auth, resolveTenant, requireRole(['admin', 'owner'])]
+
+// Protección:
+// - 403 si request.tenantRole es undefined (resolveTenant no ejecutó)
+// - 403 si rol no está en allowedRoles
+// - done() si el rol es permitido
+```
+
+Los 4 roles del tenant son: `owner > admin > agent > viewer`. La matriz completa de permisos está en `docs/ROLES_AND_PERMISSIONS.md`.
+
+---
+
+## API Token Authentication
+
+> Ver sección [Multi-Tenant Security → API Token Authentication](#api-token-authentication) arriba.
 
 ---
 

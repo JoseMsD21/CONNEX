@@ -440,12 +440,27 @@ CRM básico de contactos/clientes unificado por canal.
 | status | NVARCHAR(50) | — | `'lead'` | `lead` \| `customer` \| `churned` \| `blocked` |
 | channel | NVARCHAR(50) | NULL | — | Canal de origen: `whatsapp` \| `telegram` \| `web` |
 | channelUserId | NVARCHAR(200) | NULL | — | ID del contacto en el canal (teléfono E.164, chatId, etc.) |
+| lastName | NVARCHAR(200) | NULL | — | Apellido (CRM 360°) |
+| jobTitle | NVARCHAR(200) | NULL | — | Cargo o título profesional |
+| industry | NVARCHAR(100) | NULL | — | Industria o sector |
+| address | NVARCHAR(500) | NULL | — | Dirección física |
+| city | NVARCHAR(100) | NULL | — | Ciudad |
+| country | NVARCHAR(100) | NULL | `'Colombia'` | País |
+| leadScore | INT | NULL | — | Puntuación de calificación del lead (0–100) |
+| customerValue | INT | NULL | — | Valor estimado del cliente |
+| sourceChannel | NVARCHAR(50) | NULL | — | Canal por el que llegó el contacto originalmente |
+| primaryContactId | NVARCHAR(50) | NULL | — | FK lógica al contacto principal en caso de merge |
+| mergedAt | DATETIME2 | NULL | — | Fecha en que fue fusionado con otro contacto |
+| mergedBy | NVARCHAR(50) | NULL | — | userId que ejecutó el merge |
+| deletedAt | DATETIME2 | NULL | — | Soft-delete: si no es NULL el contacto está archivado |
 | createdAt | DATETIME2 | — | SYSUTCDATETIME() | Fecha de creación |
 | updatedAt | DATETIME2 | — | SYSUTCDATETIME() | Última actualización |
 
 **Constraints:**
 - `FK_Contacts_Tenants`: tenantId → tenants.id
 - `UQ_Contacts_ChannelIdentity`: UNIQUE INDEX filtrado en `(tenantId, channel, channelUserId) WHERE channel IS NOT NULL AND channelUserId IS NOT NULL` — evita duplicados por canal sin restringir registros sin canal
+- `IX_Contacts_Tenant_Status_Created`: INDEX en `(tenantId, status, createdAt) WHERE deletedAt IS NULL` — acelera búsquedas paginadas excluyendo contactos archivados
+- `IX_Conversations_Contact`: INDEX en `conversations(tenantId, primaryContactId, createdAt) WHERE primaryContactId IS NOT NULL` — acelera historial 360° de conversaciones por contacto
 
 ---
 
@@ -654,6 +669,182 @@ Artículos de conocimiento por tenant usados como contexto RAG en las respuestas
 
 ---
 
+### tags
+
+Etiquetas de colores creadas por tenant para clasificar conversaciones. Los valores se almacenan en `conversation_tags` (tabla N:M separada).
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | `'default'` | Tenant owner |
+| name | NVARCHAR(100) | NOT NULL | — | Nombre de la etiqueta (ej: `urgente`, `vip`) |
+| color | NVARCHAR(20) | NOT NULL | `'#6B7280'` | Hex color para renderizado en UI |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Última actualización |
+
+**Constraints:**
+- `FK_Tags_Tenants`: tenantId → tenants.id
+- `IX_Tags_Tenant`: INDEX en `(tenantId)`
+
+**Endpoints:** `GET /api/tags` · `POST /api/tags` · `PUT /api/tags/:id` · `DELETE /api/tags/:id`
+
+---
+
+### conversation_tags
+
+Relación N:M entre conversaciones y etiquetas. El índice UNIQUE previene duplicados de `(conversationId, tagId)` dentro del mismo tenant.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID |
+| conversationId | NVARCHAR(50) | NOT NULL, FK→conversations.id | — | Conversación etiquetada |
+| tagId | NVARCHAR(50) | NOT NULL, FK→tags.id | — | Etiqueta aplicada |
+| tenantId | NVARCHAR(50) | NOT NULL | `'default'` | Tenant owner (desnormalizado para queries rápidas) |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha en que se aplicó la etiqueta |
+
+**Constraints:**
+- `FK_ConvTags_Conversations`: conversationId → conversations.id
+- `FK_ConvTags_Tags`: tagId → tags.id
+- `UQ_ConvTags`: UNIQUE en `(conversationId, tagId)` — previene duplicados
+
+---
+
+### pqr_tickets
+
+Peticiones, Quejas y Reclamos — obligatorio para empresas de servicios en Colombia. El campo `radicado` es el número de referencia único legible enviado al cliente. `slaBreached` es un flag desnormalizado actualizado por un job de background cuando `slaDeadline` vence.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID |
+| radicado | NVARCHAR(30) | NOT NULL, UNIQUE | — | Número de radicado legible (ej: `PQR-20260601-001`) |
+| tenantId | NVARCHAR(50) | NOT NULL | `'default'` | Tenant owner |
+| contactId | NVARCHAR(50) | NULL | — | Contacto que generó el PQR (FK lógica a contacts.id) |
+| type | NVARCHAR(20) | NOT NULL | — | `'peticion'` \| `'queja'` \| `'reclamo'` |
+| subject | NVARCHAR(500) | NOT NULL | — | Asunto del PQR |
+| description | NVARCHAR(MAX) | NOT NULL | — | Descripción completa del caso |
+| status | NVARCHAR(30) | NOT NULL | `'recibido'` | `recibido` \| `en_proceso` \| `resuelto` \| `cerrado` |
+| priority | NVARCHAR(20) | NOT NULL | `'media'` | `baja` \| `media` \| `alta` \| `critica` |
+| channel | NVARCHAR(50) | NULL | — | Canal de origen: `whatsapp` \| `telegram` \| `web` |
+| assignedTo | NVARCHAR(50) | NULL | — | memberId del agente asignado |
+| resolvedAt | DATETIME2 | NULL | — | Fecha de resolución |
+| closedAt | DATETIME2 | NULL | — | Fecha de cierre |
+| slaDeadline | DATETIME2 | NOT NULL | — | Fecha límite SLA |
+| slaBreached | BIT | NOT NULL | `0` | `1` si el SLA fue incumplido |
+| resolution | NVARCHAR(MAX) | NULL | — | Texto de resolución / respuesta al cliente |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Última actualización |
+
+**Constraints:**
+- `IX_PqrTickets_Tenant_Status`: INDEX en `(tenantId, status, createdAt)`
+
+**Endpoints:** `GET /api/pqr` · `POST /api/pqr` · `GET /api/pqr/:id` · `PATCH /api/pqr/:id` · `DELETE /api/pqr/:id`
+
+---
+
+### agent_capacity
+
+Disponibilidad operacional por miembro del tenant (relación 1:1 con `tenant_members`). Separada de `tenant_members` para evitar actualizar la tabla de membresías con datos de alta frecuencia operacional. `currentStatus` es calculado automáticamente por el motor de asignación.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID |
+| memberId | NVARCHAR(50) | NOT NULL, FK→tenant_members.id | — | Miembro del tenant (1:1) |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
+| currentStatus | NVARCHAR(20) | NOT NULL | `'offline'` | `online` \| `busy` \| `offline` |
+| activeConversations | INT | NOT NULL | `0` | Conversaciones activas actualmente asignadas |
+| maxConcurrentConversations | INT | NULL | — | Límite individual; si NULL usa el default del tenant |
+| avgResponseTimeSeconds | INT | NULL | — | Promedio de tiempo de respuesta (calculado por el motor) |
+| lastAssignedAt | DATETIME2 | NULL | — | Timestamp de la última asignación recibida |
+| lastStatusChangeAt | DATETIME2 | NULL | SYSUTCDATETIME() | Último cambio de estado |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Última actualización |
+
+**Constraints:**
+- `FK_AgentCapacity_TenantMembers`: memberId → tenant_members.id
+- `FK_AgentCapacity_Tenants`: tenantId → tenants.id
+- `UQ_AgentCapacity_Member`: UNIQUE en `(memberId)` — garantiza 1:1 con tenant_members
+- `IX_AgentCapacity_Tenant_Status_Load`: INDEX en `(tenantId, currentStatus, activeConversations, lastAssignedAt)` — usado por el motor de asignación automática
+
+---
+
+### tenant_assignment_config
+
+Un registro por tenant que configura cómo se distribuyen las conversaciones a los agentes. Soporta modo manual y automático, configuración de overflow, mensajes fuera de horario y SLA. Se inserta un registro seed para el tenant `'default'` al inicializar la DB.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID |
+| tenantId | NVARCHAR(50) | NOT NULL, UNIQUE, FK→tenants.id | — | Tenant (1:1) |
+| assignmentMode | NVARCHAR(20) | NOT NULL | `'manual'` | `'manual'` \| `'automatic'` |
+| defaultMaxConcurrent | INT | NOT NULL | `10` | Conversaciones simultáneas máximas por agente (default del tenant) |
+| maxQueueSize | INT | NOT NULL | `50` | Máximo de conversaciones en cola de espera |
+| queueTimeoutMinutes | INT | NOT NULL | `60` | Minutos antes de marcar la cola como expirada |
+| overflowMessage | NVARCHAR(500) | NULL | — | Mensaje automático cuando la cola está llena |
+| afterHoursMessage | NVARCHAR(500) | NULL | — | Mensaje fuera de horario de atención |
+| queueTimeoutMessage | NVARCHAR(500) | NULL | — | Mensaje cuando una conversación expira en cola |
+| businessHours | NVARCHAR(MAX) | NULL | — | JSON con horario de atención por día de semana |
+| timezone | NVARCHAR(100) | NOT NULL | `'America/Bogota'` | Zona horaria para evaluar `businessHours` |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Última actualización |
+
+**Constraints:**
+- `FK_TenantAssignmentConfig_Tenants`: tenantId → tenants.id
+
+**Endpoints:** `GET /api/tenants/assignment-config` · `PATCH /api/tenants/assignment-config`
+
+---
+
+### contact_channels
+
+Identidades multi-canal de un contacto. Un mismo contacto puede tener identidades en WhatsApp, Telegram y web. El índice UNIQUE filtrado previene que la misma `(canal, channelUserId)` pertenezca a dos contactos distintos dentro del mismo tenant.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID |
+| contactId | NVARCHAR(50) | NOT NULL, FK→contacts.id | — | Contacto al que pertenece esta identidad |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
+| channel | NVARCHAR(50) | NOT NULL | — | `'whatsapp'` \| `'telegram'` \| `'web'` |
+| channelUserId | NVARCHAR(200) | NOT NULL | — | ID del usuario en el canal (E.164 para WhatsApp, chatId para Telegram) |
+| channelUserName | NVARCHAR(200) | NULL | — | Nombre o alias del usuario en el canal |
+| isPrimary | BIT | NOT NULL | `0` | `1` si es la identidad principal del contacto en ese canal |
+| isActive | BIT | NOT NULL | `1` | `0` si el canal fue desvinculado |
+| firstContactAt | DATETIME2 | NULL | — | Primera vez que se recibió un mensaje por este canal |
+| lastContactAt | DATETIME2 | NULL | — | Último mensaje recibido por este canal |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Última actualización |
+
+**Constraints:**
+- `FK_ContactChannels_Contacts`: contactId → contacts.id
+- `FK_ContactChannels_Tenants`: tenantId → tenants.id
+- `UQ_ContactChannels_TenantChannelUser`: UNIQUE INDEX filtrado en `(tenantId, channel, channelUserId) WHERE isActive = 1`
+- `IX_ContactChannels_Contact`: INDEX en `(contactId, isActive)`
+
+---
+
+### contact_custom_field_definitions
+
+Esquema de campos dinámicos del CRM por tenant. Los valores reales se guardan como JSON en `contacts.customFields`. Permite que cada empresa defina sus propios campos sin cambiar el schema.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY | — | UUID |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
+| fieldKey | NVARCHAR(100) | NOT NULL | — | Clave del campo en `contacts.customFields` (ej: `rut`, `segmento`) |
+| label | NVARCHAR(200) | NOT NULL | — | Etiqueta visible al agente en la UI |
+| fieldType | NVARCHAR(50) | NOT NULL | `'text'` | `'text'` \| `'number'` \| `'date'` \| `'select'` \| `'boolean'` |
+| options | NVARCHAR(MAX) | NULL | — | JSON array de opciones para `fieldType = 'select'` |
+| isRequired | BIT | NOT NULL | `0` | `1` si el campo es obligatorio al crear/editar un contacto |
+| displayOrder | INT | NOT NULL | `0` | Orden de aparición en la UI |
+| isActive | BIT | NOT NULL | `1` | `0` si el campo fue archivado (no se muestra en UI) |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Última actualización |
+
+**Constraints:**
+- `FK_ContactCustomFieldDefs_Tenants`: tenantId → tenants.id
+- `UQ_ContactCustomField_TenantKey`: UNIQUE en `(tenantId, fieldKey)` — evita claves duplicadas por tenant
+
+---
+
 ## Indexes
 
 | Índice | Tabla | Columnas | Propósito |
@@ -668,6 +859,15 @@ Artículos de conocimiento por tenant usados como contexto RAG en las respuestas
 | IX_AiInteractions_Conversation | ai_interactions | (conversationId) | Acelerar consultas de interacciones por conversación |
 | IX_Workflows_Tenant | workflows | (tenantId, isActive) | Acelerar carga de workflows activos del tenant (caché TTL 60s) |
 | IX_KnowledgeBase_Tenant | knowledge_base | (tenantId, isActive) | Acelerar búsquedas de artículos activos por tenant |
+| IX_Tags_Tenant | tags | (tenantId) | Acelerar listado de etiquetas por tenant |
+| UQ_ConvTags | conversation_tags | (conversationId, tagId) UNIQUE | Prevenir etiquetas duplicadas en una conversación |
+| IX_PqrTickets_Tenant_Status | pqr_tickets | (tenantId, status, createdAt) | Acelerar consultas de PQR filtradas por estado |
+| UQ_AgentCapacity_Member | agent_capacity | (memberId) UNIQUE | Garantiza relación 1:1 con tenant_members |
+| IX_AgentCapacity_Tenant_Status_Load | agent_capacity | (tenantId, currentStatus, activeConversations, lastAssignedAt) | Motor de asignación automática — elige al agente menos cargado |
+| UQ_ContactChannels_TenantChannelUser | contact_channels | (tenantId, channel, channelUserId) WHERE isActive=1 UNIQUE | Evita que el mismo canal+userId pertenezca a dos contactos distintos |
+| IX_ContactChannels_Contact | contact_channels | (contactId, isActive) | Acelerar carga de todos los canales de un contacto |
+| IX_Contacts_Tenant_Status_Created | contacts | (tenantId, status, createdAt) WHERE deletedAt IS NULL | Búsquedas paginadas de contactos activos |
+| IX_Conversations_Contact | conversations | (tenantId, primaryContactId, createdAt) WHERE primaryContactId IS NOT NULL | Historial 360° de conversaciones por contacto |
 
 ---
 
@@ -769,6 +969,4 @@ Tablas planeadas para fases futuras (no existen todavía en initDb.js):
 |-------|------|---------------------|
 | `billing_plans` | Fase 5 | id, name, price, maxAgents, maxConversations, features |
 
-> **Nota F4 (2026-06-04):** `tags`, `conversation_tags`, `pqr_tickets`, `contact_channels`, `contact_custom_field_definitions`, `agent_capacity` y `tenant_assignment_config` creadas en el sprint Fase 4.
-> **Nota F3-02 (2026-06-03):** `workflows`, `knowledge_base`, `ai_configs` y `ai_interactions` ya fueron creadas como parte del sprint de DB Fase 3.
-> **Nota Fase 2 (2026-06-01):** `roles`, `tenant_invitations` y `api_tokens` ya existen en initDb.js desde el sprint de DB preparatorio.
+> **Nota:** Todas las tablas de Fase 3 y Fase 4 (`tags`, `conversation_tags`, `pqr_tickets`, `contact_channels`, `contact_custom_field_definitions`, `agent_capacity`, `tenant_assignment_config`, `workflows`, `knowledge_base`, `ai_configs`, `ai_interactions`, `roles`, `tenant_invitations`, `api_tokens`) ya están implementadas en `initDb.js` y documentadas en la sección **Table Reference** de este archivo.

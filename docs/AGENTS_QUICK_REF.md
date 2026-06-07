@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-07 (decimotercera pasada) — **ALTO-03** (`PQR.jsx` `hover:bg-gray-750` — inexistente en codebase; línea 150 ya usa `hover:bg-gray-700`). **ALTO-04** (`mssql@9.x` CVE moderado en `@azure/identity <= 4.13.0` — deuda documentada; fix requiere `mssql@12.5.5` + Node.js >=18.19.0; riesgo real bajo — AV:L no explotable remotamente). **223/223 tests. Sin bugs activos bloqueantes.**
+> **Última actualización:** 2026-06-07 (decimocuarta pasada) — **IA-01** (`embeddingHelper.js` + `knowledgeBaseService.js` con cosine similarity RAG — ya implementados). **FE-03** (`apiTokensService.js` + tab `api` en `Settings.jsx` — ya implementados). **FE-04** (`Analytics.jsx` + `useAnalytics.js` — ya implementados). **FIX**: `tab.team` agregado a `i18n.js` (ES/EN/PT). **223/223 tests. Sin bugs activos bloqueantes.**
 
 ---
 
@@ -482,10 +482,13 @@ Room naming: `conversation:{conversationId}`
 | Reports frontend conectado | Completo (useReportsStats + res.data.data correcto) |
 | Analytics backend /api/analytics/* (AN-01) | Completo — Bloque 5 CERRADO — 4 endpoints, fallback in-memory, 11 tests |
 | Analytics frontend Analytics.jsx (AN-02) | Completo — Bloque 5 CERRADO — recharts, useAnalytics hook, sidebar TrendingUp |
+| IA-01 Embeddings vectoriales RAG semántico | Completo — OpenAI text-embedding-3-small (1536 dims), cosine similarity, fallback LIKE — backend/src/utils/embeddingHelper.js + knowledgeBaseService.js |
 | IA-03 Workflow actions assign/tag ejecutan acciones reales | Completo — 2026-06-07 — assignmentService + tagsService integrados, 4 tests nuevos |
 | IA-04 Decisión BullMQ | Completo — 2026-06-07 — docs/DECISION_BULLMQ_IA.md — recomendación: stay in-process |
 | FE-01 UI Tags en Inbox | Completo — 2026-06-07 — tagsService.js, chips en lista, selector en detalle |
 | FE-02 Estado agente en Header | Completo — 2026-06-07 — agentStatusService.js, AgentStatusDropdown en Header |
+| FE-03 Panel API tokens en Settings | Completo — apiTokensService.js, tab `api` en Settings.jsx (ApiTokensPanel + RawTokenModal), claves i18n ES/EN/PT |
+| FE-04 Dashboard analytics frontend | Completo — Analytics.jsx con recharts (BarChart, PieChart, LineChart), useAnalytics.js, 4 gráficos, skeleton, empty state, range selector |
 | FE-05 Panel PQR | Completo — 2026-06-07 — PQR.jsx, pqrService.js, ítem Sidebar, ruta Dashboard |
 | Notifications backend GET/PUT /api/notifications/prefs | Completo (tabla + routes + controller + service) |
 | Tests de integración (auth + chat + contacts + channels + notifications) | Completo — 70 casos con Node test runner nativo |

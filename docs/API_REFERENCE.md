@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 1.4  
-> **Last updated:** 2026-06-04 — Fase 3 CERRADA: agregados endpoints `/api/ai`, `/api/workflows`, `/api/knowledge-base`. Fase 4 CERRADA: documentados en API_REFERENCE los endpoints de tags, asignación automática, CRM 360°, PQR. Ver commits `c507027` y `9d84326` para detalles.  
+> **Version:** 1.5  
+> **Last updated:** 2026-06-07 — Fases 3 y 4 CERRADAS. Fase 5 activa: MT-02 completado (switch-tenant, tenantName en respuestas auth). Nuevas secciones: Tags (F4-4), PQR (F4-3), CRM 360° (F4-2), Asignación automática (F4-1), Analytics (AN-01), Users (PATCH /me), Agent status. Objeto User en Data Types actualizado con tenantId/tenantName/tenantRole.  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -19,11 +19,19 @@
 - [WhatsApp — /api/whatsapp](#whatsapp)
 - [Telegram — /api/telegram](#telegram)
 - [Reports — /api/reports](#reports)
+- [Analytics — /api/analytics](#analytics)
 - [Notifications — /api/notifications](#notifications)
 - [Channels — /api/channels](#channels)
 - [AI — /api/ai](#ai)
 - [Workflows — /api/workflows](#workflows)
 - [Knowledge Base — /api/knowledge-base](#knowledge-base)
+- [Tags — /api/tags](#tags)
+- [PQR — /api/pqr](#pqr)
+- [CRM 360° — /api/contacts (extensiones)](#crm-360)
+- [Asignación Automática — /api/tenants](#asignacion-automatica)
+- [Users — /api/users](#users)
+- [Agent Status — /api/agent](#agent-status)
+- [Tenant Members — /api/tenants](#tenant-members)
 - [Socket.IO Events](#socketio-events)
 - [Rate Limiting](#rate-limiting)
 
@@ -241,6 +249,38 @@ curl -X POST http://localhost:4000/api/auth/refresh \
 ```
 
 > **Nota para el frontend:** El interceptor de `api.js` llama a este endpoint automáticamente cuando recibe un 401 con `code: 'TOKEN_EXPIRED'`. El desarrollador no necesita llamarlo manualmente.
+
+---
+
+### POST /api/auth/switch-tenant
+
+Cambia el tenant activo del usuario autenticado sin hacer logout. El servidor emite nuevas cookies con el `tenantId` seleccionado en el JWT. **Requiere JWT.**
+
+**Request:**
+```json
+{ "tenantId": "uuid-del-tenant" }
+```
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": { "tenantId": "uuid-del-tenant", "tenantRole": "agent" }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "tenantId requerido" |
+| 403 | "No tienes acceso a este tenant" |
+
+```bash
+curl -X POST http://localhost:4000/api/auth/switch-tenant \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"tenantId":"otro-tenant-uuid"}'
+```
 
 ---
 
@@ -481,8 +521,9 @@ curl -X POST http://localhost:4000/api/chat/conversations/conv-uuid/messages \
 
 ### PUT /api/chat/conversations/:id/assign
 
-Asigna un agente a la conversación.  
-**Side effect:** Emite evento Socket.IO `agentAssigned` al room.
+Asigna un agente legacy (tabla `agents`) a la conversación.  
+**Side effect:** Emite evento Socket.IO `agentAssigned` al room.  
+> **Nota:** Este endpoint es legacy. Para asignar miembros del tenant usar `PATCH /assign` a continuación.
 
 **Request:**
 ```json
@@ -501,16 +542,69 @@ Asigna un agente a la conversación.
 }
 ```
 
-**Errores:**
-| Código | Mensaje |
-|--------|---------|
-| 404 | "Conversation not found" o "Agent not found" |
-
 ```bash
 curl -X PUT http://localhost:4000/api/chat/conversations/conv-uuid/assign \
   -H "Authorization: Bearer TU_JWT" \
   -H "Content-Type: application/json" \
   -d '{"agentId":"agent-uuid"}'
+```
+
+---
+
+### PATCH /api/chat/conversations/:id/assign
+
+Asigna un miembro del tenant a la conversación (reemplaza el PUT legacy).  
+**Side effect:** Emite evento Socket.IO `conversationAssigned` al room con `{ conversationId, memberId }`.
+
+**Request:**
+```json
+{ "memberId": "tenant-member-uuid" }
+```
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": { "id": "conv-uuid", "assignedToMember": "tenant-member-uuid" }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "memberId requerido" |
+| 404 | "Conversation not found" |
+
+```bash
+curl -X PATCH http://localhost:4000/api/chat/conversations/conv-uuid/assign \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"memberId":"member-uuid"}'
+```
+
+---
+
+### GET /api/chat/conversations/export
+
+Exporta conversaciones en formato CSV con BOM UTF-8 (compatible con Excel).
+
+**Query params opcionales:**
+| Param | Tipo | Descripción |
+|-------|------|-------------|
+| from | ISO 8601 | Fecha inicio (e.g. `2026-06-01`) |
+| to | ISO 8601 | Fecha fin |
+| channel | string | `whatsapp` \| `telegram` \| `web` \| ... |
+| status | string | `open` \| `resolved` \| `waiting` |
+
+**Response 200:**
+- Content-Type: `text/csv; charset=utf-8`
+- Content-Disposition: `attachment; filename="conversaciones-YYYY-MM-DD.csv"`
+- Columnas: `id,channel,status,participantName,participantId,assignedAgentName,messageCount,createdAt,updatedAt,lastMessage`
+
+```bash
+curl "http://localhost:4000/api/chat/conversations/export?channel=whatsapp&status=resolved" \
+  -H "Authorization: Bearer TU_JWT" \
+  --output conversaciones.csv
 ```
 
 ---
@@ -1498,6 +1592,630 @@ curl -s -X POST -b "connex_access=<token>" \
   -d '{"query":"devolución"}' \
   http://localhost:4000/api/knowledge-base/search
 ```
+
+---
+
+## Analytics
+
+**Prefijo:** `/api/analytics`  
+**Auth:** JWT requerido en todos los endpoints  
+**Descripción:** Métricas avanzadas de rendimiento y SLA por tenant. Todos los endpoints admiten el query param `?range=day|week|month|year` (default: `week`).
+
+---
+
+### GET /api/analytics/volume
+
+Volumen de conversaciones por día y desglose por canal.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "byDay": [ { "day": "2026-06-01", "count": 12 } ],
+    "byChannel": [ { "channel": "whatsapp", "count": 30, "percentage": 60 } ],
+    "total": 50,
+    "range": "week"
+  }
+}
+```
+
+```bash
+curl -s -b "connex_access=<token>" "http://localhost:4000/api/analytics/volume?range=month"
+```
+
+---
+
+### GET /api/analytics/response-time
+
+Tiempo promedio de primera respuesta: global y desglose por agente.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "avgMinutes": 4.5,
+    "byAgent": [ { "agentId": "uuid", "agentName": "Ana López", "avgMinutes": 3.2, "conversations": 15 } ],
+    "range": "week"
+  }
+}
+```
+
+```bash
+curl -s -b "connex_access=<token>" http://localhost:4000/api/analytics/response-time
+```
+
+---
+
+### GET /api/analytics/agent-perf
+
+Rendimiento por agente: asignadas, resueltas, pendientes y tasa de resolución.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "agents": [
+      {
+        "agentId": "uuid",
+        "agentName": "Ana López",
+        "assigned": 20,
+        "resolved": 18,
+        "pending": 2,
+        "resolutionRate": 90
+      }
+    ],
+    "range": "week"
+  }
+}
+```
+
+```bash
+curl -s -b "connex_access=<token>" http://localhost:4000/api/analytics/agent-perf
+```
+
+---
+
+### GET /api/analytics/messages
+
+Total de mensajes enviados y recibidos con desglose por canal.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "total": { "sent": 120, "received": 95, "grand": 215 },
+    "byChannel": [ { "channel": "whatsapp", "sent": 80, "received": 60 } ],
+    "range": "week"
+  }
+}
+```
+
+```bash
+curl -s -b "connex_access=<token>" http://localhost:4000/api/analytics/messages
+```
+
+---
+
+## Tags
+
+**Prefijo:** `/api/tags` y `/api/chat/conversations/:id/tags`  
+**Auth:** JWT requerido en todos los endpoints  
+**Descripción:** Etiquetas de color por tenant para categorizar conversaciones.
+
+---
+
+### GET /api/tags
+
+Lista todas las etiquetas del tenant.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": [ { "id": "uuid", "tenantId": "default", "name": "VIP", "color": "#F59E0B" } ]
+}
+```
+
+```bash
+curl -s -b "connex_access=<token>" http://localhost:4000/api/tags
+```
+
+---
+
+### POST /api/tags
+
+Crea una etiqueta nueva.
+
+**Request:** `{ "name": "Urgente", "color": "#EF4444" }`  
+`color` es opcional — default `#6B7280` (gris).
+
+**Response 201:** `{ "success": true, "data": { "id": "uuid", "name": "Urgente", "color": "#EF4444" } }`
+
+**Errores:** 400 si `name` está vacío.
+
+```bash
+curl -s -X POST -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"VIP","color":"#F59E0B"}' \
+  http://localhost:4000/api/tags
+```
+
+---
+
+### PUT /api/tags/:id
+
+Actualiza nombre y/o color de una etiqueta.
+
+**Request:** `{ "name": "Muy Urgente", "color": "#DC2626" }` (campos opcionales)  
+**Response 200:** Tag actualizado | **404:** "Tag no encontrado"
+
+---
+
+### DELETE /api/tags/:id
+
+Elimina la etiqueta y todas sus asociaciones con conversaciones.
+
+**Response 200:** `{ "success": true, "data": { "message": "Tag eliminado correctamente" } }`
+
+---
+
+### GET /api/tags/:id/conversations
+
+Lista las conversaciones asociadas a esta etiqueta.
+
+**Response 200:** `{ "success": true, "data": [ { ...conversation } ] }`
+
+---
+
+### GET /api/chat/conversations/:id/tags
+
+Lista las etiquetas de una conversación.
+
+**Response 200:** `{ "success": true, "data": [ { "id", "name", "color" } ] }`
+
+---
+
+### POST /api/chat/conversations/:id/tags
+
+Asocia una etiqueta a una conversación.
+
+**Request:** `{ "tagId": "tag-uuid" }`  
+**Response 201:** Asociación creada | **409:** ya existe | **404:** conversación o tag no existe
+
+```bash
+curl -s -X POST -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"tagId":"tag-uuid"}' \
+  http://localhost:4000/api/chat/conversations/conv-uuid/tags
+```
+
+---
+
+### DELETE /api/chat/conversations/:id/tags/:tagId
+
+Desasocia una etiqueta de una conversación.
+
+**Response 200:** `{ "success": true, "data": { "message": "Tag desasociado correctamente" } }`
+
+---
+
+## PQR
+
+**Prefijo:** `/api/pqr`  
+**Descripción:** Registro de Peticiones, Quejas y Reclamos según normativa colombiana. Radicado único por año/tenant/secuencia. SLA: petición 30 días, queja 15, reclamo 10 (días hábiles, sin fines de semana).
+
+---
+
+### POST /api/pqr
+
+Crea un ticket PQR. **Requiere JWT.**
+
+**Request:**
+```json
+{
+  "type": "queja",
+  "subject": "Producto defectuoso",
+  "description": "El producto llegó con embalaje roto y sin accesorios.",
+  "contactId": "contact-uuid",
+  "channel": "whatsapp"
+}
+```
+
+`type` válidos: `peticion` | `queja` | `reclamo`  
+`contactId` y `channel` son opcionales.
+
+**Response 201:**
+```json
+{
+  "success": true,
+  "data": {
+    "ticket": {
+      "id": "uuid",
+      "radicado": "PQR-2026-DEFA-00001",
+      "type": "queja",
+      "subject": "Producto defectuoso",
+      "status": "recibido",
+      "slaDeadline": "2026-06-28T00:00:00.000Z",
+      "slaBreached": false,
+      "createdAt": "2026-06-07T00:00:00.000Z"
+    }
+  }
+}
+```
+
+```bash
+curl -s -X POST -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"type":"queja","subject":"Producto defectuoso","description":"Descripción detallada"}' \
+  http://localhost:4000/api/pqr
+```
+
+---
+
+### GET /api/pqr
+
+Lista tickets del tenant con filtros opcionales. **Requiere JWT.**
+
+**Query params:** `?status=recibido|en_proceso|resuelto|cerrado&page=0&pageSize=20`
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "tickets": [ { "id", "radicado", "type", "subject", "status", "slaDeadline", "slaBreached" } ],
+    "total": 42,
+    "page": 0,
+    "pageSize": 20
+  }
+}
+```
+
+---
+
+### GET /api/pqr/:radicado *(público — sin auth)*
+
+Consulta el estado de un ticket por su radicado. Endpoint público para ciudadanos.
+
+```bash
+curl http://localhost:4000/api/pqr/PQR-2026-DEFA-00001
+```
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "ticket": {
+      "radicado": "PQR-2026-DEFA-00001",
+      "type": "queja",
+      "subject": "Producto defectuoso",
+      "status": "en_proceso",
+      "slaDeadline": "2026-06-28T00:00:00.000Z",
+      "slaBreached": false
+    }
+  }
+}
+```
+
+---
+
+### PATCH /api/pqr/:id/status
+
+Cambia el estado de un ticket. **Requiere JWT.**
+
+**Request:**
+```json
+{ "status": "resuelto", "resolution": "Se realizó devolución total del valor pagado." }
+```
+
+`status` válidos: `recibido` | `en_proceso` | `resuelto` | `cerrado`  
+`resolution` es obligatorio cuando `status = resuelto` o `status = cerrado`.
+
+**Response 200:** Ticket actualizado con `resolvedAt` o `closedAt` según corresponda.
+
+---
+
+## CRM 360°
+
+**Prefijo:** `/api/contacts/:id` (extensiones del CRM básico)  
+**Auth:** JWT requerido en todos los endpoints  
+**Descripción:** Vista unificada del contacto a través de todos los canales de comunicación.
+
+---
+
+### GET /api/contacts/:id/channels
+
+Lista los canales de comunicación registrados para el contacto.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": [
+    { "id": "uuid", "channel": "whatsapp", "channelUserId": "573001234567", "isPrimary": true, "isActive": true }
+  ]
+}
+```
+
+---
+
+### POST /api/contacts/:id/channels
+
+Vincula un canal adicional al contacto.
+
+**Request:** `{ "channel": "telegram", "channelUserId": "987654321", "channelUserName": "usuario_tg" }`  
+**Response 201:** Canal vinculado | **409:** canal/channelUserId ya existe para este tenant
+
+---
+
+### DELETE /api/contacts/:id/channels/:channelId
+
+Desvincula un canal del contacto (soft-delete `isActive=0`).
+
+---
+
+### GET /api/contacts/:id/conversations
+
+Historial paginado de conversaciones del contacto a través de todos sus canales.
+
+**Query params:** `?page=0&limit=20&status=open`
+
+**Response 200:** Lista paginada de conversaciones con `total`, `page`, `pageSize`.
+
+---
+
+### GET /api/contacts/:id/stats
+
+Métricas calculadas del contacto.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "stats": {
+      "totalConversations": 12,
+      "resolvedConversations": 10,
+      "channelBreakdown": [ { "channel": "whatsapp", "count": 8 } ],
+      "dominantChannel": "whatsapp",
+      "avgResponseTimeMinutes": 3.4
+    }
+  }
+}
+```
+
+---
+
+### GET /api/tenants/:id/contact-fields
+
+Lista las definiciones de campos personalizados del tenant.
+
+**Response 200:** `{ "success": true, "data": [ { "fieldKey", "label", "fieldType", "isRequired" } ] }`
+
+---
+
+### POST /api/tenants/:id/contact-fields
+
+Crea un campo personalizado para contactos del tenant.
+
+**Request:**
+```json
+{
+  "fieldKey": "nit_empresa",
+  "label": "NIT de la empresa",
+  "fieldType": "text",
+  "isRequired": false,
+  "displayOrder": 1
+}
+```
+
+`fieldType` válidos: `text` | `number` | `date` | `boolean` | `select`
+
+**Response 201:** Campo creado | **409:** `fieldKey` ya existe en este tenant
+
+---
+
+### PUT /api/tenants/:id/contact-fields/:fieldId
+
+Actualiza un campo personalizado existente.
+
+---
+
+## Asignación Automática
+
+**Prefijo:** `/api/tenants/:id/`  
+**Auth:** JWT requerido  
+**Descripción:** Motor least-loaded de asignación automática de conversaciones por carga de agente.
+
+---
+
+### GET /api/tenants/:id/assignment-config
+
+Devuelve la configuración de asignación del tenant.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "config": {
+      "assignmentMode": "manual",
+      "defaultMaxConcurrent": 5,
+      "maxQueueSize": 50,
+      "queueTimeoutMinutes": 30,
+      "overflowMessage": "Todos los agentes están ocupados. Te atenderemos pronto.",
+      "afterHoursMessage": null,
+      "businessHours": null,
+      "timezone": "America/Bogota"
+    }
+  }
+}
+```
+
+---
+
+### PUT /api/tenants/:id/assignment-config
+
+Actualiza la configuración de asignación. Todos los campos son opcionales (merge parcial).
+
+**Request:**
+```json
+{
+  "assignmentMode": "automatic",
+  "defaultMaxConcurrent": 8,
+  "overflowMessage": "Todos los agentes están en línea. Tiempo de espera estimado: 5 minutos."
+}
+```
+
+`assignmentMode`: `manual` | `automatic`
+
+---
+
+### GET /api/tenants/:id/agent-load
+
+Snapshot de la carga activa de todos los agentes del tenant.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "agents": [
+      {
+        "memberId": "uuid",
+        "currentStatus": "online",
+        "activeConversations": 3,
+        "maxConcurrentConversations": 5,
+        "loadPercentage": 60
+      }
+    ],
+    "queueSize": 2
+  }
+}
+```
+
+---
+
+## Users
+
+**Prefijo:** `/api/users`  
+**Auth:** JWT requerido
+
+---
+
+### PATCH /api/users/me
+
+Actualiza el perfil del usuario autenticado. Solo `name` y `email` son actualizables.
+
+**Request:**
+```json
+{ "name": "Nuevo Nombre", "email": "nuevo@email.com" }
+```
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": { "user": { "id": "uuid", "name": "Nuevo Nombre", "email": "nuevo@email.com" } }
+}
+```
+
+```bash
+curl -s -X PATCH -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Nuevo Nombre"}' \
+  http://localhost:4000/api/users/me
+```
+
+---
+
+## Agent Status
+
+**Prefijo:** `/api/agent`  
+**Auth:** JWT requerido
+
+---
+
+### PUT /api/agent/status
+
+El agente actualiza su propio estado de disponibilidad. Afecta la asignación automática de conversaciones.
+
+**Request:**
+```json
+{ "status": "away" }
+```
+
+`status` válidos: `online` | `away` | `offline`
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": { "status": "away", "updatedAt": "2026-06-07T10:00:00.000Z" }
+}
+```
+
+```bash
+curl -s -X PUT -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"status":"away"}' \
+  http://localhost:4000/api/agent/status
+```
+
+---
+
+## Tenant Members
+
+**Prefijo:** `/api/tenants/:id/`  
+**Auth:** JWT requerido  
+**Descripción:** CRUD de membresías del tenant. Roles disponibles: `owner` | `admin` | `agent` | `viewer`.
+
+---
+
+### GET /api/tenants/:tenantId/members
+
+Lista los miembros activos del tenant.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": [
+    { "id": "uuid", "userId": "user-uuid", "email": "user@email.com", "role": "agent", "joinedAt": "2026-06-01T00:00:00.000Z" }
+  ]
+}
+```
+
+---
+
+### POST /api/tenants/:tenantId/members
+
+Agrega un miembro al tenant.
+
+**Request:** `{ "userId": "user-uuid", "role": "agent" }`  
+**Response 201:** Membresía creada | **409:** El usuario ya es miembro de este tenant
+
+---
+
+### PATCH /api/tenants/:tenantId/members/:memberId/role
+
+Cambia el rol de un miembro.
+
+**Request:** `{ "role": "admin" }`  
+**Response 200:** Membresía actualizada
+
+---
+
+### DELETE /api/tenants/:tenantId/members/:memberId
+
+Elimina un miembro del tenant (soft-delete `isActive=0`).
+
+**Response 200:** `{ "success": true, "data": { "message": "Miembro eliminado correctamente" } }`
 
 ---
 

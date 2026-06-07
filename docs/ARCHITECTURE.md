@@ -1,8 +1,8 @@
 # CONNEX — System Architecture
 
-> **Version:** 2.5  
-> **Last updated:** 2026-06-04 — Auditoría Mesa de Trabajo: Fases 3 y 4 marcadas como CERRADAS. 159/159 tests. Fase 5 Empresarial/Multi-tenant es la fase activa.  
-> **Status:** Fases 1, 2, 3 y 4 CERRADAS — Fase 5 (Empresarial/Multi-tenant) ACTIVA  
+> **Version:** 2.6  
+> **Last updated:** 2026-06-07 — Fases 1–4 CERRADAS. Fase 5 activa: MT-01 (resolveTenant.js) y MT-02 (tenantId/tenantName en JWT + switch-tenant) completados. 223/223 tests. FE-01/FE-02/FE-05 (Tags, AgentStatus, PQR) completados. IA-03 (workflow assign/tag ejecutan acciones reales) completado. Analytics backend+frontend (AN-01/AN-02) completados.  
+> **Status:** Fases 1, 2, 3 y 4 CERRADAS — Fase 5 (Empresarial/Multi-tenant) ACTIVA (Bloques 1, 3, 4, 5 completados; Bloques 6 y 7 parciales)  
 > **Owner:** arquitecto--connex · product-owner--architect-superior--connex
 
 ---
@@ -37,7 +37,7 @@ CONNEX es una plataforma omnichannel de atención al cliente que unifica convers
 - **Escalabilidad incremental:** el código actual ya tiene ganchos para multi-tenant, pero no los expone hasta que sea necesario. Toda tabla tiene `tenantId`.
 - **Seguridad por defecto:** el servidor no arranca si falta `JWT_SECRET`. Las rutas privadas requieren declaración explícita de `preHandler: auth`.
 
-**Estado actual:** Fase 2 (Canales) — CERRADA y completa. Fase 1 también completamente cerrada. El flujo completo Login → Dashboard → Chat en tiempo real + WhatsApp + Telegram está operativo.
+**Estado actual:** Fase 5 (Empresarial/Multi-tenant) — ACTIVA. Fases 1–4 completamente cerradas. El flujo completo Login → Dashboard → Chat en tiempo real + WhatsApp + Telegram + IA + Workflows + CRM 360° + PQR + Analytics está operativo. Multi-tenant MT-01/MT-02 activos; MT-03..MT-10 pendientes.
 
 ---
 
@@ -64,20 +64,26 @@ CONNEX es una plataforma omnichannel de atención al cliente que unifica convers
 │                                                                         │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
 │  │                          Routes Layer                             │  │
-│  │  /api/auth  │  /api/chat  │  /api/contacts  │  /api/whatsapp     │  │
-│  │  /api/telegram  │  /api/reports  │  /api/notifications           │  │
-│  │  /api/channels  │  /api/health                                   │  │
+│  │  /api/auth (+ switch-tenant)  │  /api/chat  │  /api/contacts     │  │
+│  │  /api/whatsapp  │  /api/telegram  │  /api/reports                │  │
+│  │  /api/notifications  │  /api/channels  │  /api/analytics         │  │
+│  │  /api/ai  │  /api/workflows  │  /api/knowledge-base              │  │
+│  │  /api/tags  │  /api/pqr  │  /api/tenants  │  /api/agent          │  │
+│  │  /api/users  │  /api/health                                       │  │
 │  └──────────────────────────────────────────────────────────────────┘  │
 │                                                                         │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
 │  │                       Middleware Layer                            │  │
-│  │  auth.js (JWT verify)  │  errorHandler.js (centralized errors)   │  │
+│  │  auth.js (JWT verify)  │  resolveTenant.js (tenantId from JWT)   │  │
+│  │  requireRole.js (rol mínimo)  │  errorHandler.js (errores)       │  │
 │  └──────────────────────────────────────────────────────────────────┘  │
 │                                                                         │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
 │  │                      Controllers Layer                            │  │
 │  │  authController  │  chatController  │  contactsController        │  │
-│  │  whatsappController  │  telegramController                       │  │
+│  │  whatsappController  │  telegramController  │  aiController      │  │
+│  │  workflowsController  │  knowledgeBaseController  │  pqrController│  │
+│  │  analyticsController  │  reportsController  │  userController    │  │
 │  └──────────────────────────────────────────────────────────────────┘  │
 │                                                                         │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
@@ -193,33 +199,74 @@ Incoming HTTP Request
 backend/src/
 ├── index.js          — Bootstrap, plugins, routes, Socket.IO init
 ├── controllers/      — HTTP layer: extraer params, validar, llamar service
+│   ├── authController.js        — login, register, refresh, switchTenant
+│   ├── chatController.js        — conversations + messages + assign + export
+│   ├── contactsController.js    — CRM básico
+│   ├── whatsappController.js    — webhook + config + send
+│   ├── telegramController.js    — webhook + config + send
+│   ├── channelsController.js    — GET /api/channels/status
+│   ├── reportsController.js     — GET /api/reports/stats
+│   ├── analyticsController.js   — 4 endpoints analytics avanzado — Fase 5
+│   ├── notificationsController.js — GET/PUT /api/notifications/prefs
+│   ├── aiController.js          — GET/PUT /api/ai/config, GET /api/ai/usage — Fase 3
+│   ├── knowledgeBaseController.js — CRUD + search — Fase 3
+│   ├── workflowsController.js   — CRUD + toggle — Fase 3
+│   ├── userController.js        — PATCH /api/users/me
+│   ├── pqrController.js         — CRUD + estado público — Fase 4
+│   ├── assignmentController.js  — config asignación + agent-load — Fase 4
+│   ├── agentController.js       — PUT /api/agent/status — Fase 4
+│   └── crmContactsController.js — canales, historial 360°, stats, campos custom — Fase 4
 ├── services/         — Business logic: SQL o fallback in-memory
 ├── routes/           — Route declarations con preHandlers
 ├── middleware/
-│   ├── auth.js       — JWT verification → request.user
-│   └── errorHandler.js — Fastify setErrorHandler centralizado
+│   ├── auth.js          — JWT verification → request.user
+│   ├── resolveTenant.js — MT-04: tenantId del JWT → request.tenantId — Fase 5
+│   ├── requireRole.js   — MT-R02: rol mínimo requerido — Fase 5
+│   └── errorHandler.js  — Fastify setErrorHandler centralizado
 ├── db/
 │   ├── sqlServer.js  — Pool mssql, exports: { connect, mssql, config, isConfigured }
-│   ├── initDb.js     — Idempotent table creation (IF NOT EXISTS)
-│   └── seed.js       — Pre-populate in-memory users
+│   ├── initDb.js     — Idempotent table creation (IF NOT EXISTS) — 30+ tablas Fases 1–4
+│   ├── migrationRunner.js — Mecanismo de migraciones versionadas
+│   └── seed.js       — Pre-populate 7 usuarios de prueba
 └── utils/
-    ├── response.js      — sendSuccess(), sendError()
-    ├── webhookHelper.js — emitToRoom(), emitBroadcast() — Fase 2
-    ├── channelBase.js   — normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff() — Fase 2
-    └── webhookQueue.js  — enqueue(), getQueueDepth(), isProcessing() — Fase 2
+    ├── response.js         — sendSuccess(), sendError()
+    ├── webhookHelper.js    — emitToRoom(), emitBroadcast() — Fase 2
+    ├── channelBase.js      — normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff() — Fase 2
+    ├── channelConfigBase.js — fetchSafeConfig/getFullConfig/persistConfig/initializeConfigFromDb — Fase 2
+    ├── webhookQueue.js     — enqueue(), getQueueDepth(), isProcessing() — Fase 2
+    ├── aiPipeline.js       — runPipeline() workflows→KB→sentimiento→Claude — Fase 3
+    └── sentimentAnalyzer.js — analyze() via Claude API — Fase 3
 ```
 
 ### Registro de rutas en index.js
 
 ```js
-fastify.register(authRoutes,          { prefix: '/api/auth' });
-fastify.register(chatRoutes,          { prefix: '/api/chat' });
-fastify.register(contactsRoutes,      { prefix: '/api/contacts' });
+// Fase 1
+fastify.register(authRoutes,          { prefix: '/api/auth' });          // login, register, refresh, logout, change-password, switch-tenant
+fastify.register(chatRoutes,          { prefix: '/api/chat' });          // conversations + messages + assign + export
+fastify.register(contactsRoutes,      { prefix: '/api/contacts' });      // CRM básico
 fastify.register(whatsappRoutes,      { prefix: '/api/whatsapp' });
 fastify.register(telegramRoutes,      { prefix: '/api/telegram' });
 fastify.register(reportsRoutes,       { prefix: '/api/reports' });
 fastify.register(notificationsRoutes, { prefix: '/api/notifications' });
-fastify.register(channelsRoutes,      { prefix: '/api/channels' });   // Fase 2
+fastify.register(usersRoutes,         { prefix: '/api/users' });         // PATCH /api/users/me
+// Fase 2
+fastify.register(channelsRoutes,      { prefix: '/api/channels' });      // panel de estado canales
+// Fase 3
+fastify.register(aiRoutes,            { prefix: '/api/ai' });
+fastify.register(workflowsRoutes,     { prefix: '/api/workflows' });
+fastify.register(knowledgeBaseRoutes, { prefix: '/api/knowledge-base' });
+// Fase 4
+fastify.register(tagsRoutes,          { prefix: '/api/tags' });
+fastify.register(pqrRoutes,           { prefix: '/api/pqr' });
+fastify.register(assignmentRoutes,    { prefix: '/api/tenants' });       // config asignación + agent-load
+fastify.register(agentRoutes,         { prefix: '/api/agent' });         // PUT /api/agent/status
+fastify.register(crmContactsRoutes,   { prefix: '/api/contacts' });      // canales, historial 360°, stats, campos custom
+fastify.register(conversationTagsRoutes, { prefix: '/api/chat' });       // tags en conversaciones
+// Fase 5
+fastify.register(analyticsRoutes,     { prefix: '/api/analytics' });     // 4 endpoints analytics
+fastify.register(tenantMembersRoutes, { prefix: '/api/tenants' });       // CRUD miembros
+fastify.register(apiTokensRoutes,     { prefix: '/api/tenants' });       // CRUD API tokens (si aplica)
 fastify.get('/api/health', ...);
 ```
 
@@ -268,12 +315,20 @@ const doOperation = async (param) => {
 
 | Service | Variable | Datos pre-poblados |
 |---------|----------|--------------------|
-| authController.js | `inMemoryUsers[]` | 7 usuarios (por seed.js) |
+| authController.js | `inMemoryUsers[]`, `inMemoryTenants[]`, `inMemoryMemberships[]` | 7 usuarios por seed.js; tenant 'default' |
 | chatService.js | `conversations[]` | 1 conversación demo |
-| agentService.js | `agents[]` | Agentes demo |
-| contactsService.js | `contacts[]` | Vacío |
+| agentService.js | `agents[]` | 2 agentes demo con UUIDs estables |
+| contactsService.js | `contacts[]` | 3 contactos demo con UUIDs estables |
 | whatsappService.js | `channelConfig` | Objeto vacío |
 | telegramService.js | `channelConfig` | Objeto vacío |
+| notificationsService.js | `inMemoryPrefs[]` | Vacío |
+| reportsService.js | — | Datos estáticos de demo |
+| aiService.js | `DEFAULT_AI_CONFIG` | `isEnabled: false` |
+| knowledgeBaseService.js | `inMemoryArticles[]` | Vacío |
+| workflowsService.js | `inMemoryWorkflows[]` | Vacío |
+| tagsService.js | `inMemoryTags[]`, `inMemoryConvTags[]` | Vacío |
+| pqrService.js | `inMemoryTickets[]` | Vacío |
+| assignmentService.js | `inMemoryAgentCapacity[]`, `inMemoryAssignmentConfig[]` | Config 'default' con mode manual |
 
 ### Invariante crítica
 
@@ -368,8 +423,8 @@ setIsAuthenticated(false);
                    bcrypt.compare(password, hash)
         │
         ▼
-   jwt.sign({ sub, email, role }, JWT_SECRET, { expiresIn: '15m' })  ← access token
-   jwt.sign({ sub }, JWT_SECRET, { expiresIn: '7d' })                ← refresh token
+   jwt.sign({ sub, email, role, tenantId, tenantRole }, JWT_SECRET, { expiresIn: '15m' })  ← access token (MT-02)
+   jwt.sign({ sub }, JWT_SECRET, { expiresIn: '7d' })                                     ← refresh token
         │
         ▼
    Set-Cookie: connex_access=<access_token>;  HttpOnly; SameSite=Strict
@@ -384,7 +439,7 @@ setIsAuthenticated(false);
    ├── Lee request.cookies.connex_access (preferido)
    ├── Fallback: Authorization: Bearer <token> (para tests con curl)
    ├── jwt.verify(token, JWT_SECRET) → OK
-   │   request.user = { sub, email, role, iat, exp }
+   │   request.user = { sub, email, role, tenantId, tenantRole, iat, exp }
    └── jwt.verify() → FAIL → sendError(reply, 'Unauthorized', 401)
 
 3. Si connex_access expira (401 + code: TOKEN_EXPIRED):
@@ -418,6 +473,7 @@ POST /api/auth/register
 GET  /api/whatsapp/webhook   (verificación Meta)
 POST /api/whatsapp/webhook   (mensajes entrantes Meta)
 POST /api/telegram/webhook   (updates Telegram)
+GET  /api/pqr/:radicado      (consulta pública de ticket PQR por radicado — Fase 4)
 ```
 
 ### Rate limiting
@@ -632,19 +688,33 @@ tenants (1) ──────────────────────�
 
 ### Resumen de tablas
 
-| Tabla | Propósito | Filas estimadas |
-|-------|-----------|----------------|
-| tenants | Organizaciones/clientes del SaaS | Baja (una por empresa) |
-| users | Usuarios del sistema | Media (decenas por tenant) |
-| agents | Agentes de atención (legacy) | Media (decenas por tenant) |
-| tenant_members | Relación user↔tenant | Media |
-| conversations | Conversaciones con clientes | Alta (miles/mes) |
-| messages | Mensajes individuales | Muy alta (decenas de miles/mes) |
-| whatsapp_channels | Configuración de canal WA | Una por tenant |
-| telegram_channels | Configuración de canal TG | Una por tenant |
-| contacts | CRM de clientes | Alta (cientos/miles por tenant) |
-| notification_prefs | Preferencias de notificación por usuario | Una por usuario |
-| conversation_audit | Registro inmutable de cambios de estado | Alta (una fila por cambio) |
+| Tabla | Fase | Propósito | Filas estimadas |
+|-------|------|-----------|----------------|
+| tenants | 1 | Organizaciones/clientes del SaaS | Baja (una por empresa) |
+| users | 1 | Usuarios del sistema | Media (decenas por tenant) |
+| agents | 1 | Agentes de atención (legacy) | Media (decenas por tenant) |
+| tenant_members | 1 | Relación user↔tenant con rol | Media |
+| conversations | 1 | Conversaciones con clientes | Alta (miles/mes) |
+| messages | 1 | Mensajes individuales | Muy alta (decenas de miles/mes) |
+| whatsapp_channels | 1 | Configuración de canal WhatsApp | Una por tenant |
+| telegram_channels | 1 | Configuración de canal Telegram | Una por tenant |
+| contacts | 1+4 | CRM de clientes (13 columnas nuevas en Fase 4) | Alta (cientos/miles por tenant) |
+| notification_prefs | 1 | Preferencias de notificación por usuario | Una por usuario |
+| conversation_audit | 1 | Registro inmutable de cambios de estado | Alta (una fila por cambio) |
+| roles | 2 | Permisos granulares por tenant | Baja (4 roles sistema por tenant) |
+| tenant_invitations | 2 | Invitaciones por email para unirse al tenant | Media (una por invitación) |
+| api_tokens | 2 | Tokens M2M con hash bcrypt | Baja (pocos por tenant) |
+| ai_configs | 3 | Config IA por tenant (upsert — 1 fila por tenant) | Una por tenant |
+| ai_interactions | 3 | Log de cada llamada al LLM | Alta (una por mensaje IA) |
+| workflows | 3 | Automatizaciones "si X entonces Y" | Baja (máx 20 activos/tenant) |
+| knowledge_base | 3 | Artículos RAG por tenant | Media (decenas por tenant) |
+| tags | 4 | Etiquetas por tenant con color | Baja (decenas por tenant) |
+| conversation_tags | 4 | Asociación N:M conversaciones↔tags | Media |
+| pqr_tickets | 4 | PQR colombiano con radicado único y SLA | Media (cientos/mes) |
+| contact_channels | 4 | Canales adicionales por contacto | Media |
+| contact_custom_field_definitions | 4 | Campos custom por tenant | Baja |
+| agent_capacity | 4 | Carga activa del agente para asignación automática | Una por agente activo |
+| tenant_assignment_config | 4 | Config de asignación por tenant (upsert) | Una por tenant |
 
 ### Estrategia de indexación
 
@@ -680,40 +750,59 @@ CREATE INDEX IX_Messages_Tenant ON dbo.messages(tenantId, conversationId, create
 
 ## 11. Multi-Tenant Architecture
 
-### Estado actual (preparación)
+### Estado de implementación (Fase 5 — parcialmente completada)
 
-CONNEX ya tiene los fundamentos de multi-tenant sin haberlos activado completamente:
+| Tarea | Estado | Descripción |
+|-------|--------|-------------|
+| MT-01 | COMPLETO | `resolveTenant.js` creado; índices y columnas de límites en `initDb.js` |
+| MT-02 | COMPLETO | `tenantId`, `tenantName`, `tenantRole` en JWT payload; `POST /api/auth/switch-tenant` |
+| MT-03 | PENDIENTE | Parametrizar `tenantId` en services (chatService, contactsService, reportsService) |
+| MT-04 | PENDIENTE | Aplicar `[auth, resolveTenant]` como preHandler en todas las rutas privadas |
+| MT-05 | PENDIENTE | Inyectar `socket.tenantId` en `index.js`; filtrar rooms por tenant |
+| MT-06 | PENDIENTE | Endpoint `POST /api/tenants/:id/invitations` + email de invitación |
+| MT-07 | PENDIENTE | Frontend: `TenantSwitcher` (ya existe), panel miembros en Settings |
+| MT-08 | PENDIENTE | `multitenant.test.js` — tests de aislamiento cross-tenant |
+| MT-09 | PENDIENTE | Activar `MULTI_TENANT_STRICT=true` en producción |
+| MT-10 | PENDIENTE | Documentación final Fase 5 completa |
 
-1. **Tabla `tenants`** existe con `id='default'` pre-insertado
-2. **Columna `tenantId`** en todas las tablas de datos (conversations, messages, contacts, canales)
-3. **Tabla `tenant_members`** con FK a tenants y users
+### Fundamentos ya en producción
 
-### Diseño objetivo (Fase 5 — ver PENDING.md tareas MT-01 a MT-10)
+1. **Tabla `tenants`** — `id='default'` pre-insertado en `initDb.js`
+2. **Columna `tenantId`** — en todas las tablas de datos (30+ tablas)
+3. **Tabla `tenant_members`** — relación user↔tenant con rol por tenant
+4. **JWT payload** — incluye `{ sub, email, role, tenantId, tenantRole }` desde MT-02
+5. **`buildPublicUser`** — devuelve `tenantId`, `tenantName`, `tenantRole` al frontend
+6. **`POST /api/auth/switch-tenant`** — cambia tenant activo sin logout, emite nuevas cookies
+7. **`resolveTenant.js`** — middleware disponible; a aplicar en rutas en MT-04
+8. **`requireRole.js`** — middleware de rol mínimo; a aplicar en rutas en MT-04
+
+### Flujo actual (MULTI_TENANT_STRICT=false — modo no estricto)
 
 ```
-JWT payload futuro:
-{ sub: userId, email, role, tenantId }
-                              ↑ inyectado por middleware
+POST /api/auth/login
+  ├── SQL disponible? → JOIN tenant_members + tenants → membership + tenantName
+  └── Fallback? → membership con tenantId='default', tenantName='Default Tenant'
+        │
+        ▼ signAccessToken(user, membership)
+        { sub, email, role, tenantId, tenantRole }
+        │
+        ▼ buildPublicUser(user, membership)
+        { id, email, name, role, tenantId, tenantName, tenantRole }
+        ← devuelto en body y guardado en localStorage como connex_user
 
-Middleware multi-tenant (futuro):
-const tenantMiddleware = (request, reply, done) => {
-  request.tenantId = request.user.tenantId;
-  done();
-};
-
-Services actualizados:
-WHERE tenantId = @tenantId  ← en cada query
-
-Aislamiento:
-Tenant A solo ve SUS conversaciones, contactos, configuraciones
+POST /api/auth/switch-tenant { tenantId }
+  ├── Verifica membresía activa en tenant_members
+  ├── Emite nuevas cookies connex_access + connex_refresh
+  └── Devuelve { tenantId, tenantRole } para actualizar connex_user en localStorage
 ```
 
-### Impacto en código actual
+### Restricciones no negociables para MT-03..MT-10
 
-El código actual usa `tenantId = 'default'` como hardcoded en los INSERT. Cuando se active multi-tenant, solo hay que:
-1. Agregar `tenantId` al JWT payload en login
-2. Agregar middleware que inyecta `request.tenantId`
-3. Cambiar `'default'` por `request.tenantId` en los services
+- Un request autenticado NUNCA puede acceder a datos de un tenant al que el usuario no pertenece
+- Toda tabla nueva de Fase 5 requiere `tenantId NOT NULL`
+- El superadmin de plataforma (role='admin' en tabla users) NO puede leer conversaciones, mensajes ni contactos de ningún tenant
+- El fallback in-memory siempre filtra por `tenantId`
+- Leer `docs/ARCHITECTURE_MULTITENANT.md` antes de codificar cualquier tarea MT
 
 ---
 
@@ -823,13 +912,16 @@ El código actual usa `tenantId = 'default'` como hardcoded en los INSERT. Cuand
 
 | ID | Severidad | Área | Descripción | Impacto | Plan |
 |----|-----------|------|-------------|---------|------|
-| ~~TD-01~~ | ~~🔴 Alto~~ | ~~Seguridad~~ | ~~JWT_SECRET en historial de git~~ | **CERRADO** — credenciales rotadas. `.env` nunca commiteado. | — |
-| ~~TD-02~~ | ~~🟡 Medio~~ | ~~Auth~~ | ~~No hay refresh token~~ | **CERRADO** — access 15min + refresh 7d con cookies HttpOnly (SEC-08/SEC-14 resueltos) | — |
-| TD-03 | 🟡 Medio | DB | `trustServerCertificate: true` hardcodeado | Inseguro en producción | Leer de env var, `false` en producción |
-| TD-06 | 🟠 Bajo | Testing | No hay CI/CD configurado | Deploy manual propenso a errores | GitHub Actions básico en Fase 3 |
-| TD-07 | 🟠 Bajo | DB | No hay migrations versionadas (solo IF NOT EXISTS) | Difícil rastrear evolución del schema | Evaluar Flyway o Liquibase en Fase 3 |
-| TD-08 | 🟠 Bajo | Backend | Logger no estructurado | Logs de producción difíciles de indexar | Evaluar pino logger (ya incluido en Fastify) en Fase 3 |
-| TD-10 | 🟠 Bajo | Backend | No hay helmet/CSP headers | Sin protección básica de headers HTTP | Agregar @fastify/helmet en Fase 3 |
+| ~~TD-01~~ | ~~🔴 Alto~~ | ~~Seguridad~~ | ~~JWT_SECRET en historial de git~~ | **CERRADO** — credenciales rotadas | — |
+| ~~TD-02~~ | ~~🟡 Medio~~ | ~~Auth~~ | ~~No hay refresh token~~ | **CERRADO** — access 15min + refresh 7d HttpOnly | — |
+| ~~TD-03~~ | ~~🟡 Medio~~ | ~~DB~~ | ~~`trustServerCertificate: true` hardcodeado~~ | **CERRADO** — condicional `process.env.NODE_ENV !== 'production'` | — |
+| ~~TD-10~~ | ~~🟡 Medio~~ | ~~Backend~~ | ~~No hay helmet/CSP headers~~ | **CERRADO** — `@fastify/helmet@11` registrado; CSP en prod | — |
+| TD-06 | 🟠 Bajo | Testing | No hay CI/CD configurado | Deploy manual propenso a errores | GitHub Actions en Fase 5 (I-02) |
+| TD-07 | 🟠 Bajo | DB | `migrationRunner.js` existe pero no se usa en CI | Difícil rastrear migraciones en producción | Activar en pipeline CI/CD Fase 5 |
+| TD-08 | 🟠 Bajo | Backend | Logger no estructurado (console.warn/error) | Logs de producción difíciles de indexar | Evaluar pino logger en Fase 5 |
+| TD-11 | 🟠 Bajo | Auth | `refreshTokenStore` en memoria no sobrevive reinicios | Sin escalado horizontal | Migrar a Redis en Fase 5 (SEC-17-refresh) |
+| TD-12 | 🟠 Bajo | Multi-tenant | `tenantId='default'` hardcodeado en 6 services | Sin aislamiento real entre tenants | Parametrizar en MT-03/MT-04 |
+| TD-13 | 🟡 Medio | IA | Búsqueda KB es LIKE keyword, no embeddings semánticos | Precisión RAG limitada | Implementar embeddings Fase 5 con pgvector o similar |
 
 ---
 
@@ -870,25 +962,46 @@ El código actual usa `tenantId = 'default'` como hardcoded en los INSERT. Cuand
 | ngrok helper para desarrollo local con webhooks | ✅ |
 | Facebook Messenger / Instagram Direct | Pospuesto — Meta App Review puede tardar semanas |
 
-### Fase 3 — IA y Automatización
+### Fase 3 — IA y Automatización (CERRADA — 100% completa)
 
-- Integración Claude API / OpenAI para respuestas automáticas
-- Sistema RAG con base de conocimiento por empresa
-- Workflows visuales: "si X entonces Y"
-- Análisis de sentimiento para escalar a agente humano
+| Item | Estado |
+|------|--------|
+| Claude API integration (`aiService.js` + prompt caching) | ✅ |
+| Sistema RAG (`knowledgeBaseService.js` — CRUD + `searchRelevant()`) | ✅ |
+| Workflows visuales (`workflowsService.js` — CRUD + `evaluateWorkflows()` + caché 60s) | ✅ |
+| Análisis de sentimiento (`sentimentAnalyzer.js` via Claude API) | ✅ |
+| Pipeline IA (`aiPipeline.js` — workflows→KB→sentimiento→Claude→log→Socket.IO) | ✅ |
+| Tablas DB (`ai_configs`, `ai_interactions`, `workflows`, `knowledge_base`) | ✅ |
+| Frontend KnowledgeBase.jsx + Workflows.jsx + Settings Brain | ✅ |
+| Inbox badge IA + banner `conversationEscalated` | ✅ |
+| Workflow actions assign/tag ejecutan acciones reales (IA-03) | ✅ |
+| Tests (ai.test.js + workflows.test.js + knowledge_base.test.js) | ✅ |
 
-### Fase 4 — CRM Avanzado
+### Fase 4 — CRM Avanzado (CERRADA — 100% completa)
 
-- Contactos con historial 360° por canal
-- PQR colombiano automatizado
-- Etiquetas y segmentación
-- Exportación CSV/Excel
+| Item | Estado |
+|------|--------|
+| Tags y segmentación (`tags`, `conversation_tags`) | ✅ |
+| Asignación automática por carga de agente (`agent_capacity`, `tenant_assignment_config`) | ✅ |
+| CRM Contactos 360° multi-canal (`contact_channels`, `contact_custom_field_definitions`, 13 columnas nuevas en `contacts`) | ✅ |
+| PQR colombiano con radicado único y SLA (`pqr_tickets`) | ✅ |
+| Exportación CSV conversaciones (BOM UTF-8, filtros, filename español) | ✅ |
+| Frontend Tags en Inbox (FE-01) + AgentStatus en Header (FE-02) + Panel PQR (FE-05) | ✅ |
 
-### Fase 5 — Empresarial / SaaS
+### Fase 5 — Empresarial / Multi-tenant (ACTIVA)
 
-- Multi-tenant completo: cada empresa aislada
-- Roles y permisos granulares por tenant
-- API pública (REST + Swagger/OpenAPI)
-- Facturación y planes (Stripe)
-- Analytics avanzado + SLA + métricas de tiempo de respuesta
-- Mobile app (React Native o PWA)
+| Item | Estado |
+|------|--------|
+| MT-01: `resolveTenant.js` + índices DB + columnas límites en `tenants` | ✅ |
+| MT-02: `tenantId`/`tenantName`/`tenantRole` en JWT + `switch-tenant` | ✅ |
+| Analytics avanzado backend (AN-01) + frontend Analytics.jsx (AN-02) | ✅ |
+| API pública REST + Swagger/OpenAPI (`apiTokensRoutes.js`) | ✅ |
+| MT-03: Parametrizar tenantId en services (chatService, contactsService, reportsService) | Pendiente |
+| MT-04: Aplicar `[auth, resolveTenant]` como preHandler en todas las rutas | Pendiente |
+| MT-05: `socket.tenantId` en handshake + filtrar rooms por tenant | Pendiente |
+| MT-06: Panel gestión miembros + invitaciones por email | Pendiente |
+| MT-07: Frontend panel Settings miembros + API tokens | Pendiente |
+| MT-08: `multitenant.test.js` — tests de aislamiento cross-tenant | Pendiente |
+| MT-09: Activar `MULTI_TENANT_STRICT=true` en producción | Pendiente |
+| Facturación y planes (Stripe o similar) | Pendiente |
+| Mobile app (React Native o PWA) | Pendiente |

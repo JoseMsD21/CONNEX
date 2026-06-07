@@ -1,7 +1,27 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-07 (décima pasada) — **ALTO-03** (`PQR.jsx` `hover:bg-gray-750` — bug inexistente en codebase actual; la línea 150 ya usa `hover:bg-gray-700`; verificado con grep en todo el proyecto). **ALTO-04** (`mssql@9.x` — CVE GHSA-m5vv-6r4h-3vj9 moderado en `@azure/identity <= 4.13.0` confirmado; no hay versión estable fuera del rango vulnerable; override descartado; fix definitivo requiere `mssql@12.5.5` + Node.js >=18.19.0; deuda documentada con evaluación de riesgo real bajo; 223/223 tests sin regresiones). **223/223 tests. Sin bugs activos bloqueantes.**
+> Última actualización: 2026-06-07 (duodécima pasada) — **MEDIO-04** (inconsistencia `/api/agent` vs `/api/agents` — investigado y verificado: NO existe inconsistencia real; `PUT /api/agent/status` está en `assignmentRoutes.js` con prefix `/api`; `agentStatusService.js` del frontend usa exactamente esa ruta; bug inexistente en codebase actual). **MEDIO-05** (vulnerabilidad `ws` memory disclosure — investigado: `ws@8.20.1` instalado en backend y frontend; esta versión NO aparece en `npm audit` de ninguno de los dos entornos; vulnerabilidad ya resuelta por la versión actual; bug inexistente). **223/223 tests. Sin bugs activos bloqueantes.**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloques 1, 3, 4 y 5 CERRADOS · Bloque 6 parcial · Bloque 7 parcial)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## Verificación — Sesión 2026-06-07 (undécima pasada)
+
+| Tarea | Estado | Archivos |
+|-------|--------|---------|
+| IA-01 — embeddings vectoriales RAG semántico | **YA IMPLEMENTADO** (sesión anterior) | `backend/src/utils/embeddingHelper.js`, `backend/src/services/knowledgeBaseService.js` |
+| FE-03 — Panel API tokens en Settings | **YA IMPLEMENTADO** (sesión anterior) | `frontend/src/services/apiTokensService.js`, `frontend/src/components/Settings.jsx` (tab `api`, `ApiTokensPanel`, `RawTokenModal`), `frontend/src/data/i18n.js` |
+| FE-04 — Dashboard analytics frontend | **YA IMPLEMENTADO** (sesión anterior) | `frontend/src/components/Analytics.jsx`, `frontend/src/hooks/useAnalytics.js` |
+| FIX: `tab.team` ausente en i18n.js | **CORREGIDO** esta sesión | `frontend/src/data/i18n.js` — clave `tab.team` agregada en ES ("Equipo"), EN ("Team"), PT ("Equipe") |
+
+---
+
+## Investigación de Bugs — Sesión 2026-06-07 (duodécima pasada)
+
+| ID | Severidad | Componente | Descripción | Resultado |
+|----|-----------|-----------|-------------|-----------|
+| ~~MEDIO-04~~ | ~~MEDIO~~ | `backend/src/index.js` + `frontend/src/services/agentStatusService.js` | Posible discrepancia entre `/api/agent` (singular) y `/api/agents` (plural). | **BUG INEXISTENTE** en codebase actual. `agentStatusService.js` llama `PUT /api/agent/status`. Ese endpoint está en `assignmentRoutes.js` (línea 29–33) registrado con prefix `/api` en `index.js` (línea 102) → ruta final correcta `PUT /api/agent/status`. `agentRoutes.js` con prefix `/api/agents` solo define `GET /` (listar agentes del legacy system) — son rutas distintas con propósito diferente. Sin inconsistencia. Sin cambios necesarios. |
+| ~~MEDIO-05~~ | ~~MEDIO~~ | `ws` (WebSocket) — backend + frontend | Vulnerabilidad memory disclosure en librería `ws`. | **BUG INEXISTENTE** en codebase actual. `ws@8.20.1` está instalado en backend (vía `socket.io@4.8.3` y `openai@6.42.0`) y en frontend (vía `socket.io-client@4.8.3`). `npm audit` en ambos entornos NO reporta `ws` como vulnerable. La versión `8.20.1` tiene la memoria disclosure parcheada. El reporte original se refería a versiones `< 8.17.1` (GHSA-3h5q-q39x-f9x3). Sin overrides necesarios. Sin cambios en `package.json`. |
 
 ---
 
