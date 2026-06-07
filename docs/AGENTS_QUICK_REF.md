@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-07 (duodécima pasada) — **ALTO-01** (`fast-uri` CVEs resueltos vía overrides en package.json → `fast-uri@3.1.2`; Fastify 4 se mantiene), **ALTO-02** (`PQR.jsx` — `loadTickets` dead code eliminado; `useCallback` removido del import). **223/223 tests. Sin bugs activos.**
+> **Última actualización:** 2026-06-07 (decimotercera pasada) — **ALTO-03** (`PQR.jsx` `hover:bg-gray-750` — inexistente en codebase; línea 150 ya usa `hover:bg-gray-700`). **ALTO-04** (`mssql@9.x` CVE moderado en `@azure/identity <= 4.13.0` — deuda documentada; fix requiere `mssql@12.5.5` + Node.js >=18.19.0; riesgo real bajo — AV:L no explotable remotamente). **223/223 tests. Sin bugs activos bloqueantes.**
 
 ---
 
@@ -455,8 +455,9 @@ Room naming: `conversation:{conversationId}`
 | ~~BAJO-MEDIO~~ | ~~`backend/src/index.js`~~ | ~~SEC-17/SEC-13~~ **CONFIRMADO RESUELTO** 2026-06-03 — `joinConversation` llama `chatService.getConversationById` antes de `socket.join`; emite `error` si conversación no existe; 3 tests en `channels.test.js`. 55/55 tests. |
 | ~~BAJA~~ | ~~`backend/src/utils/devConfigStore.js`~~ | ~~SEC-15~~ **CONFIRMADO RESUELTO** 2026-06-03 — guard `IS_PRODUCTION` en `loadDevConfig`/`saveDevConfig`; `backend/data/` en `.gitignore`. |
 | DEUDA/BAJA | `backend/src/controllers/authController.js` | **SEC-17-refresh** — `refreshTokenStore` en memoria no sobrevive reinicios. Deuda conocida, documentada. `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento. Migración a Redis planificada para Fase 5. |
+| DEUDA/MODERADO | `backend/package.json` + `mssql@9.3.2` | **ALTO-04** — CVE GHSA-m5vv-6r4h-3vj9 en `@azure/identity <= 4.13.0` (Elevation of Privilege, AV:L — no explotable remotamente). Fix requiere `mssql@12.5.5` + Node.js >=18.19.0. Override descartado (no existe versión estable fuera del rango vulnerable). Pendiente confirmar entorno de producción antes de upgrade. Deuda documentada en `docs/PENDING.md`. |
 
-> Sin bugs activos. Fase 3 CERRADA 2026-06-04. Fase 4 CERRADA 2026-06-04. IA-03 CERRADO 2026-06-07 (assign/tag ahora ejecutan acciones reales). SEC-17-refresh es deuda documentada para Fase 5, no bug activo (ver `docs/PENDING.md`).
+> Sin bugs activos bloqueantes. Fase 3 CERRADA 2026-06-04. Fase 4 CERRADA 2026-06-04. IA-03 CERRADO 2026-06-07 (assign/tag ahora ejecutan acciones reales). SEC-17-refresh y ALTO-04 son deuda documentada — no bloquean desarrollo (ver `docs/PENDING.md`).
 
 ---
 

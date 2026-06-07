@@ -1,7 +1,62 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-07 (novena pasada) — **ALTO-01** (`fast-uri` path traversal resuelto vía `overrides` en `backend/package.json` → `fast-uri@3.1.2`; Fastify 4 se mantiene con todos sus plugins; 223/223 tests), **ALTO-02** (`PQR.jsx` — `loadTickets` con `useCallback` era código muerto eliminado; `useCallback` retirado del import; `useEffect` con función `load` inline es el único punto de carga). **223/223 tests. Sin bugs activos.**
+> Última actualización: 2026-06-07 (décima pasada) — **ALTO-03** (`PQR.jsx` `hover:bg-gray-750` — bug inexistente en codebase actual; la línea 150 ya usa `hover:bg-gray-700`; verificado con grep en todo el proyecto). **ALTO-04** (`mssql@9.x` — CVE GHSA-m5vv-6r4h-3vj9 moderado en `@azure/identity <= 4.13.0` confirmado; no hay versión estable fuera del rango vulnerable; override descartado; fix definitivo requiere `mssql@12.5.5` + Node.js >=18.19.0; deuda documentada con evaluación de riesgo real bajo; 223/223 tests sin regresiones). **223/223 tests. Sin bugs activos bloqueantes.**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloques 1, 3, 4 y 5 CERRADOS · Bloque 6 parcial · Bloque 7 parcial)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## Bugs Resueltos — Sesión 2026-06-07 (décima pasada)
+
+| ID | Severidad | Componente | Descripción | Fix |
+|----|-----------|-----------|-------------|-----|
+| ~~ALTO-03~~ | ~~ALTO~~ | `frontend/src/components/PQR.jsx` | Clase CSS `hover:bg-gray-750` reportada como inexistente en Tailwind CSS (solo existe `gray-700` y `gray-800`). Impacto visual: hover sin efecto. | Verificado con grep en todo el proyecto — la clase `hover:bg-gray-750` NO existe en ningún archivo del codebase. La línea 150 de `PQR.jsx` ya usa `hover:bg-gray-700` (clase Tailwind válida). Bug inexistente en la versión actual del código. Sin cambios necesarios. |
+| ALTO-04 | ALTO | `backend/package.json` + `mssql@9.3.2` | CVE moderado (`@azure/identity <= 4.13.0`, GHSA-m5vv-6r4h-3vj9): Elevation of Privilege via race condition en MSAL. Cadena: `mssql@9.x` → `tedious@15.x` → `@azure/identity <= 4.13.0`. No existe versión estable de `@azure/identity` fuera del rango vulnerable (la `latest` es `4.13.1` que también está marcada como afectada). Fix definitivo requiere `mssql@12.5.5` + Node.js >=18.19.0. Deuda documentada — sin solución via overrides. Evaluación completa abajo. | **Deuda documentada.** No hay acción de código disponible sin actualizar a `mssql@12.x` (breaking change). Ver evaluación completa abajo. 223/223 tests pasan. Fallback en memoria opera sin depender de `@azure/identity`. |
+
+---
+
+### ALTO-04 — Evaluación Completa: mssql@9.x → mssql@12.5.5
+
+**Fecha de evaluación:** 2026-06-07
+
+**CVEs confirmados via `npm audit`:**
+
+| Paquete | CVE | Severidad | Descripción | Rango afectado |
+|---------|-----|-----------|-------------|----------------|
+| `@azure/identity` | GHSA-m5vv-6r4h-3vj9 | Moderada (CVSS 5.5) | Azure Identity Libraries Elevation of Privilege via race condition (CWE-362). Vector: local (AV:L), requiere usuario con bajos privilegios. Exposición: confidencialidad alta, no integridad ni disponibilidad. | `<= 4.13.0` |
+| `@azure/msal-node` | (transitivo via uuid) | Moderada | Depende de `uuid < 11.1.1` que tiene buffer bounds check faltante. | `<= 5.1.4` |
+| `uuid` | GHSA-w5hq-g745-h8pq | Moderada (CVSS 7.5) | Missing buffer bounds check en v3/v5/v6 cuando se provee `buf`. | `< 11.1.1` |
+
+**Cadena de dependencias:**
+```
+mssql@9.3.2 → tedious@~15.x → @azure/identity@<=4.13.0 → @azure/msal-node@<=5.1.4 → uuid@<=11.1.0
+```
+
+**Fix recomendado por npm:** `mssql@12.5.5` (isSemVerMajor: true)
+
+**Evaluación de breaking changes mssql@9.x → mssql@12.5.5:**
+
+| Factor | Detalle | Impacto |
+|--------|---------|---------|
+| Node.js requerido | mssql@11.x requiere `>=18`, mssql@12.x requiere `>=18.19.0`. El proyecto declara `>=16.x` en engines. | BLOQUEANTE si se despliega en Node 16. En la máquina de desarrollo corre Node.js 22.16.0 — compatible. |
+| API core: `mssql.connect()` | Mantiene la misma firma en v10, v11, v12. Sin breaking change. | Seguro. |
+| API tipos: `mssql.NVarChar`, `mssql.Int`, `mssql.Bit`, `mssql.DateTime2`, `mssql.MAX` | Todos estos tipos mantienen la misma API en v12. 418 usos en el codebase. | Seguro. |
+| API pool: `.request().input().query()` | Sin cambios en v10–12. | Seguro. |
+| Dependencia `tedious` | v9→`tedious@15.x`, v12→`tedious@19.x`. La migración tedious@15→19 puede tener cambios en opciones de conexión. | Bajo (no se usan opciones avanzadas de tedious directamente — solo el config estándar en `sqlServer.js`). |
+| `@tediousjs/connection-string` | v9→`^0.5.0`, v12→`^1.0.0`. Solo se usa internamente. | Transparente. |
+
+**Decisión:** El upgrade directo a `mssql@12.5.5` es **técnicamente seguro** para la API que usa CONNEX (connect + request + input + query + tipos estándar), pero requiere ajustar la declaración de engines de `>=16.x` a `>=18.19.0` para ser honesta. Si existe algún entorno de Fase 5 con Node 16, el upgrade rompe el startup.
+
+**Solución disponible más simple:** Upgrade a `mssql@12.5.5` + ajustar `engines` en `package.json` a `>=18.19.0`.
+
+**Por qué no se aplica ahora:** Requiere confirmar que todos los entornos de despliegue corren Node.js >= 18.19.0. En desarrollo se usa Node.js 22.16.0 — compatible. Pendiente confirmación de entorno de producción antes de actualizar.
+
+**Solución via overrides descartada:** Se intentó `"overrides": { "@azure/identity": "^4.2.1" }` pero npm instaló `@azure/identity@4.13.1` que es la versión `latest` y sigue en el rango vulnerable según el advisory. No existe versión estable de `@azure/identity` fuera del rango afectado — las versiones `>4.13.0` son todas pre-release (betas). Override no viable.
+
+**Evaluación de riesgo real:** El CVE requiere acceso local con bajos privilegios (AV:L/PR:L). El impacto es sobre confidencialidad solamente (C:H/I:N/A:N). En un servidor backend sin acceso multi-usuario local, el riesgo efectivo es bajo. No es explotable remotamente.
+
+**Notas adicionales del `npm audit` completo:**
+- `fastify@4.x` también tiene 3 CVEs propios (1 alto: GHSA-jx2c-rxcm-jvmq body validation bypass; 2 moderados). Fix disponible solo en `fastify@5.x` — breaking change mayor. Documentado como deuda separada.
+- `uuid@9.x` directo del proyecto (no solo transitivo) está en el rango afectado. Fix requiere `uuid@14.x` (breaking change). Uso del proyecto: solo `uuidv4()` del módulo `uuid` — la función v4 no usa el parámetro `buf` afectado. Riesgo real: bajo.
 
 ---
 
