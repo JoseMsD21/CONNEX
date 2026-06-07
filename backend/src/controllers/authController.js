@@ -82,12 +82,15 @@ const signRefreshToken = (user) =>
 
 // MT-02: buildPublicUser now includes tenant context so the frontend can read
 // tenantId from authService.getUser() without decoding the HttpOnly JWT cookie.
+// tenantName is included so UI components (e.g. TenantSwitcher) can display
+// the human-readable name instead of the raw UUID.
 const buildPublicUser = (user, membership) => ({
   id: user.id,
   email: user.email,
   name: user.name,
   role: user.role,
   tenantId: membership?.tenantId || null,
+  tenantName: membership?.tenantName || null,
   tenantRole: membership?.role || null,
 });
 
@@ -234,14 +237,19 @@ const insertTenantInDb = async (pool, tenant) => {
 };
 
 // Looks up the first active membership for a user across all tenants.
+// JOINs dbo.tenants to include tenantName so UI components can show the
+// human-readable name (e.g. "Empresa ABC") instead of the raw UUID.
 const resolveFirstMembership = async (pool, userId) => {
   const result = await pool.request()
     .input('userId', db.mssql.NVarChar(50), userId)
     .query(`
-      SELECT TOP 1 id, tenantId, userId, role, isActive
-      FROM dbo.tenant_members
-      WHERE userId = @userId AND isActive = 1
-      ORDER BY joinedAt ASC
+      SELECT TOP 1
+        tm.id, tm.tenantId, tm.userId, tm.role, tm.isActive,
+        t.name AS tenantName
+      FROM dbo.tenant_members tm
+      INNER JOIN dbo.tenants t ON t.id = tm.tenantId
+      WHERE tm.userId = @userId AND tm.isActive = 1
+      ORDER BY tm.joinedAt ASC
     `);
   return result.recordset[0] || null;
 };
@@ -258,13 +266,25 @@ const issueSessionForUser = async (reply, user, membership, rememberMe = false) 
 
 // --- In-memory membership fallback helpers -----------------------------------
 
-const findInMemoryMembership = (userId) =>
-  inMemoryMemberships.find(m => m.userId === userId && m.isActive) || null;
+// Enriches a raw membership object with the tenant name from inMemoryTenants.
+// This mirrors the INNER JOIN done in resolveFirstMembership for SQL paths.
+const enrichMembershipWithTenantName = (membership) => {
+  if (!membership) return null;
+  const tenant = inMemoryTenants.find(t => t.id === membership.tenantId);
+  return { ...membership, tenantName: tenant?.name || null };
+};
 
-const findInMemoryMembershipByTenant = (tenantId, userId) =>
-  inMemoryMemberships.find(m =>
+const findInMemoryMembership = (userId) => {
+  const membership = inMemoryMemberships.find(m => m.userId === userId && m.isActive) || null;
+  return enrichMembershipWithTenantName(membership);
+};
+
+const findInMemoryMembershipByTenant = (tenantId, userId) => {
+  const membership = inMemoryMemberships.find(m =>
     m.tenantId === tenantId && m.userId === userId && m.isActive
   ) || null;
+  return enrichMembershipWithTenantName(membership);
+};
 
 // --- Controllers -------------------------------------------------------------
 
@@ -307,11 +327,12 @@ exports.register = async (request, reply) => {
     // In-memory fallback: all users belong to the 'default' tenant so that
     // MULTI_TENANT_STRICT=false (non-strict mode) accepts their JWT without a DB lookup.
     // When MSSQL is available, each register creates a real tenant with a UUID.
-    const membership = {
+    const rawMembership = {
       id: uuidv4(), tenantId: DEFAULT_TENANT_ID, userId: newUser.id, role: 'owner',
       isActive: true, joinedAt: new Date().toISOString(),
     };
-    inMemoryMemberships.push(membership);
+    inMemoryMemberships.push(rawMembership);
+    const membership = enrichMembershipWithTenantName(rawMembership);
 
     const payload = await issueSessionForUser(reply, newUser, membership);
     return sendSuccess(reply, payload, 201);
@@ -357,8 +378,9 @@ exports.login = async (request, reply) => {
     // In-memory fallback: use default membership if user has none registered.
     let membership = findInMemoryMembership(memUser.id);
     if (!membership) {
-      membership = { id: uuidv4(), tenantId: DEFAULT_TENANT_ID, userId: memUser.id, role: 'owner', isActive: true };
-      inMemoryMemberships.push(membership);
+      const rawMembership = { id: uuidv4(), tenantId: DEFAULT_TENANT_ID, userId: memUser.id, role: 'owner', isActive: true };
+      inMemoryMemberships.push(rawMembership);
+      membership = enrichMembershipWithTenantName(rawMembership);
     }
 
     const payload = await issueSessionForUser(reply, memUser, membership, rememberMe);
@@ -412,7 +434,9 @@ exports.refresh = async (request, reply) => {
       if (resolvedUser) {
         membership = findInMemoryMembership(resolvedUser.id);
         if (!membership) {
-          membership = { id: uuidv4(), tenantId: DEFAULT_TENANT_ID, userId: resolvedUser.id, role: 'owner', isActive: true };
+          membership = enrichMembershipWithTenantName({
+            id: uuidv4(), tenantId: DEFAULT_TENANT_ID, userId: resolvedUser.id, role: 'owner', isActive: true,
+          });
         }
       }
     }

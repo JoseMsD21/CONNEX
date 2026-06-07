@@ -27,6 +27,12 @@ export default function TenantSwitcher() {
 
   if (!user?.tenantId) return null;
 
+  // Use tenantName when available; fall back to a truncated UUID for legacy sessions
+  // that pre-date the tenantName field (stored in localStorage before this fix).
+  const displayName = user.tenantName || user.tenantId;
+  // Avatar initials: first two letters of the tenant name (or UUID prefix).
+  const avatarInitials = displayName.slice(0, 2).toUpperCase();
+
   const handleSwitch = async (targetTenantId) => {
     if (targetTenantId === user.tenantId || switching) return;
     setIsOpen(false);
@@ -64,7 +70,7 @@ export default function TenantSwitcher() {
         {switching
           ? <RefreshCw size={14} className="text-gray-400 animate-spin" />
           : <Building2 size={14} className="text-gray-400" />}
-        <span className="text-gray-200 text-xs font-medium truncate max-w-[100px]">{user.tenantId}</span>
+        <span className="text-gray-200 text-xs font-medium truncate max-w-[100px]">{displayName}</span>
         <span className="text-gray-500 text-xs capitalize">{user.tenantRole || 'agent'}</span>
         <ChevronDown size={12} className="text-gray-500" />
       </button>
@@ -79,10 +85,10 @@ export default function TenantSwitcher() {
             className="w-full flex items-center gap-3 px-4 py-3 text-left bg-blue-600/20 cursor-default"
           >
             <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
-              {user.tenantId.slice(0, 2).toUpperCase()}
+              {avatarInitials}
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-medium truncate text-blue-300">{user.tenantId}</p>
+              <p className="text-sm font-medium truncate text-blue-300">{displayName}</p>
               <p className="text-xs text-gray-500 capitalize">{user.tenantRole || 'agent'}</p>
             </div>
             <span className="ml-auto text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full shrink-0">Activo</span>
