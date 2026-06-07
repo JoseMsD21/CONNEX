@@ -1,8 +1,9 @@
-import React from 'react';
-import { Search, Bell, Menu } from 'lucide-react';
+import React, { useState } from 'react';
+import { Search, Bell, Menu, Circle } from 'lucide-react';
 import UserMenu from './ui/UserMenu';
 import TenantSwitcher from './TenantSwitcher';
 import authService from '../services/authService';
+import agentStatusService from '../services/agentStatusService';
 
 const VIEW_TITLES = {
   inbox: 'Bandeja de Entrada',
@@ -10,6 +11,71 @@ const VIEW_TITLES = {
   settings: 'Configuración',
   reports: 'Reportes',
 };
+
+// Agent availability status configuration
+const AGENT_STATUS_META = {
+  online:  { label: 'Disponible',     dotColor: 'bg-green-500',  textColor: 'text-green-400' },
+  away:    { label: 'Ausente',         dotColor: 'bg-yellow-500', textColor: 'text-yellow-400' },
+  offline: { label: 'No disponible',  dotColor: 'bg-red-500',    textColor: 'text-red-400' },
+};
+
+function AgentStatusDropdown() {
+  const [currentStatus, setCurrentStatus] = useState(agentStatusService.getStoredStatus);
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const handleSelect = async (status) => {
+    if (status === currentStatus) { setOpen(false); return; }
+    setSaving(true);
+    try {
+      await agentStatusService.updateStatus(status);
+      setCurrentStatus(status);
+    } catch {
+      // Status update is best-effort; UI still reflects the attempted change
+    } finally {
+      setSaving(false);
+      setOpen(false);
+    }
+  };
+
+  const meta = AGENT_STATUS_META[currentStatus] || AGENT_STATUS_META.online;
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((prev) => !prev)}
+        disabled={saving}
+        className="flex items-center gap-2 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg transition text-sm disabled:opacity-60"
+        aria-label="Estado del agente"
+      >
+        <Circle size={10} className={`${meta.dotColor} fill-current shrink-0`} />
+        <span className={`font-medium ${meta.textColor} hidden sm:inline`}>{meta.label}</span>
+      </button>
+
+      {open && (
+        <>
+          {/* Click-away overlay */}
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden="true" />
+          <div className="absolute right-0 top-full mt-1 w-44 bg-gray-800 border border-gray-700 rounded-lg shadow-xl z-40 overflow-hidden">
+            {Object.entries(AGENT_STATUS_META).map(([status, { label, dotColor, textColor }]) => (
+              <button
+                key={status}
+                onClick={() => handleSelect(status)}
+                className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-gray-700 transition ${
+                  status === currentStatus ? 'bg-gray-700/60' : ''
+                }`}
+              >
+                <Circle size={10} className={`${dotColor} fill-current shrink-0`} />
+                <span className={textColor}>{label}</span>
+                {status === currentStatus && <span className="ml-auto text-xs text-gray-500">activo</span>}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function Header({
   currentView,
@@ -39,6 +105,7 @@ export default function Header({
           <h1 className="text-2xl font-bold">{title}</h1>
         </div>
         <div className="flex items-center gap-2">
+          <AgentStatusDropdown />
           <button className="p-2 hover:bg-gray-700 rounded-lg transition" aria-label="Notificaciones">
             <Bell size={20} className="text-gray-400" />
           </button>

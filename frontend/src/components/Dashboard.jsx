@@ -4,6 +4,7 @@ import Contacts from './Contacts';
 import Settings from './Settings';
 import Reports from './Reports';
 import Analytics from './Analytics';
+import PQR from './PQR';
 import Header from './Header';
 import WhatsAppSetup from './WhatsAppSetup';
 import ChannelStatusPanel from './ChannelStatusPanel';
@@ -28,6 +29,8 @@ export default function Dashboard({ currentView = 'inbox', setCurrentView, onLog
         return <Reports />;
       case 'analytics':
         return <Analytics />;
+      case 'pqr':
+        return <PQR />;
       case 'whatsapp-setup':
         return <WhatsAppSetup onBack={() => setCurrentView?.('settings')} />;
       case 'knowledge-base':
