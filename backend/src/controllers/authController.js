@@ -28,7 +28,7 @@ const REMEMBER_ME_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const BCRYPT_ROUNDS = 10;
 const GENERIC_AUTH_ERROR = 'Credenciales inválidas';
 const MIN_PASSWORD_LENGTH = 6;
-const DEFAULT_TENANT_ID = 'default';
+const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 // In-memory refresh token store keyed by userId.
 // Acceptable for MVP: tokens are lost on server restart (users must re-login).
@@ -304,11 +304,23 @@ exports.register = async (request, reply) => {
         await insertUserInDb(pool, newUser);
 
         // MT-02: create a dedicated tenant and owner membership for each new user.
+        // Wrapped in try/catch with compensating DELETE to prevent an orphaned user row
+        // (a user with no tenant can never log in and cannot be recovered without manual DB surgery).
         const tenantName = name || email;
         const tenantId = uuidv4();
         const slug = generateTenantSlug(tenantName);
-        await insertTenantInDb(pool, { id: tenantId, name: tenantName, slug });
-        const membership = await tenantMembersService.addMember(tenantId, newUser.id, 'owner');
+        let membership;
+        try {
+          await insertTenantInDb(pool, { id: tenantId, name: tenantName, slug });
+          membership = await tenantMembersService.addMember(tenantId, newUser.id, 'owner');
+        } catch (tenantErr) {
+          try {
+            await pool.request()
+              .input('id', db.mssql.NVarChar(50), newUser.id)
+              .query('DELETE FROM dbo.users WHERE id = @id');
+          } catch (_cleanupErr) { /* best-effort — log omitted to avoid leaking user id */ }
+          throw tenantErr;
+        }
 
         const payload = await issueSessionForUser(reply, newUser, membership);
         return sendSuccess(reply, payload, 201);
@@ -337,7 +349,7 @@ exports.register = async (request, reply) => {
     const payload = await issueSessionForUser(reply, newUser, membership);
     return sendSuccess(reply, payload, 201);
   } catch (err) {
-    console.error('Register error:', err);
+    request.log.error({ err }, 'Register error');
     return sendError(reply, 'Error al registrar', 500);
   }
 };
@@ -386,7 +398,7 @@ exports.login = async (request, reply) => {
     const payload = await issueSessionForUser(reply, memUser, membership, rememberMe);
     return sendSuccess(reply, payload, 200);
   } catch (err) {
-    console.error('Login error:', err);
+    request.log.error({ err }, 'Login error');
     return sendError(reply, 'Error al autenticar', 500);
   }
 };
@@ -449,7 +461,7 @@ exports.refresh = async (request, reply) => {
     reply.setCookie('connex_access', accessToken, { ...COOKIE_OPTIONS_BASE, secure });
     return sendSuccess(reply, {}, 200);
   } catch (err) {
-    console.error('Refresh error:', err);
+    request.log.error({ err }, 'Refresh error');
     return sendError(reply, 'Error al renovar sesión', 500);
   }
 };
@@ -468,7 +480,7 @@ exports.logout = async (request, reply) => {
     clearAuthCookies(reply);
     return sendSuccess(reply, {}, 200);
   } catch (err) {
-    console.error('Logout error:', err);
+    request.log.error({ err }, 'Logout error');
     return sendError(reply, 'Error al cerrar sesión', 500);
   }
 };
@@ -511,7 +523,7 @@ exports.changePassword = async (request, reply) => {
     memUser.password = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
     return sendSuccess(reply, { message: 'Contraseña actualizada correctamente' }, 200);
   } catch (err) {
-    console.error('changePassword error:', err);
+    request.log.error({ err }, 'changePassword error');
     return sendError(reply, 'Error al cambiar contraseña', 500);
   }
 };
@@ -572,8 +584,21 @@ exports.switchTenant = async (request, reply) => {
     // Return tenant context so the frontend can update connex_user in localStorage.
     return sendSuccess(reply, { tenantId: membership.tenantId, tenantRole: membership.role }, 200);
   } catch (err) {
-    console.error('switchTenant error:', err);
+    request.log.error({ err }, 'switchTenant error');
     return sendError(reply, 'Error al cambiar de tenant', 500);
+  }
+};
+
+// MT-07: getTenants — returns all active tenants for the authenticated user.
+// Powers the TenantSwitcher dropdown in the frontend Header.
+exports.getTenants = async (request, reply) => {
+  try {
+    const userId = request.user?.sub;
+    const memberships = await tenantMembersService.getUserMemberships(userId);
+    return sendSuccess(reply, { tenants: memberships }, 200);
+  } catch (err) {
+    request.log.error({ err }, 'getTenants error');
+    return sendError(reply, 'Error al obtener tenants', 500);
   }
 };
 
