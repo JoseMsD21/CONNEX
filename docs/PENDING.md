@@ -1822,6 +1822,7 @@ AN-01 → AN-02 → AN-03 (después de MT-03)
 - **Dependencias:** BE-01, BE-02 y QA-01 completados.
 - **Archivos afectados:** Los mismos de BE-01 y BE-02.
 - **Estimación:** M (Medium — 2-3h)
+- **COMPLETADO:** 2026-06-11 — VEREDICTO: BLOQUEADO — 12 hallazgos (9 BLOQUEANTES + 3 ADVERTENCIAS) en 4 archivos: pqrService.js, tagsService.js, assignmentService.js, crmContactsService.js. Ningún controller lee tenantId de request.body ni de request.user directamente. Ver reporte completo en historial de conversación CR-01.
 
 ---
 
