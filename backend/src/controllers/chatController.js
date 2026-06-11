@@ -3,14 +3,16 @@ const agentService = require('../services/agentService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 
+const { DEFAULT_TENANT_ID } = require('../config/constants');
+
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
-const DEFAULT_TENANT_ID = 'default';
 
 // MT-04: request.tenantId is injected by resolveTenant middleware.
-// The fallback to request.user?.tenantId handles the Socket.IO sendMessage path
-// where resolveTenant does not run (Socket.IO handlers are not Fastify routes).
-const resolveTenantId = (request) => request.tenantId || request.user?.tenantId || DEFAULT_TENANT_ID;
+// Socket.IO sendMessage handlers in index.js call chatService directly (not this controller),
+// so this function is only called from HTTP routes where resolveTenant has already run.
+// Never fall back to request.user?.tenantId — that would bypass active-membership verification.
+const resolveTenantId = (request) => request.tenantId || DEFAULT_TENANT_ID;
 
 exports.getConversations = async (request, reply) => {
   try {
@@ -61,8 +63,9 @@ exports.postMessage = async (request, reply) => {
     const msg = await chatService.addMessage(id, { content, senderId }, tenantId);
     if (!msg) return sendError(reply, 'Conversación no encontrada', 404);
 
-    // Emit Socket.IO event so all clients in the room receive it in real time
-    emitToRoom(request.server, `conversation:${id}`, 'message', { conversationId: id, message: msg });
+    // Emit Socket.IO event so all clients in the tenant-scoped room receive it in real time.
+    // Room name MUST include tenantId — clients join tenant:{tenantId}:conversation:{id}.
+    emitToRoom(request.server, `tenant:${tenantId}:conversation:${id}`, 'message', { conversationId: id, message: msg });
 
     return sendSuccess(reply, msg, 201);
   } catch (error) {
@@ -84,7 +87,7 @@ exports.assignConversation = async (request, reply) => {
     if (!updatedConv) return sendError(reply, 'Conversation or agent not found', 404);
 
     // Notify room participants of the new assignment
-    emitToRoom(request.server, `conversation:${conversationId}`, 'agentAssigned', {
+    emitToRoom(request.server, `tenant:${tenantId}:conversation:${conversationId}`, 'agentAssigned', {
       conversationId,
       agentId,
       assignedAt: updatedConv.assignedAt,

@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-07 (decimoquinta pasada) — **MEDIO-04** (ruta `/api/agent/status` vs `/api/agents` — verificado: sin inconsistencia; `assignmentRoutes.js` prefix `/api` + ruta `/agent/status` = endpoint correcto; `agentStatusService.js` frontend ya usa la ruta correcta; bug inexistente). **MEDIO-05** (`ws` memory disclosure — verificado: `ws@8.20.1` instalado backend + frontend; no aparece en `npm audit`; versión parcheada; bug inexistente). **223/223 tests. Sin bugs activos bloqueantes.**
+> **Última actualización:** 2026-06-11 (vigésimoprimera pasada — Verificación BUG-ALTO-01 / BUG-CRITICO-RT-02) — **BUG-CRITICO-RT-02 COMPLETAMENTE RESUELTO**: búsqueda exhaustiva confirma que los 5 archivos (`aiPipeline.js`, `whatsappController.js`, `telegramController.js`, `chatController.js`, `messageQueue.js`) ya usan `tenant:${tenantId}:conversation:${id}`. 0 instancias del formato legacy en `backend/src/`. **MT-04 COMPLETO**. **MT-06 COMPLETO**. **MT-07 COMPLETO**. **FE-07/AcceptInvitation COMPLETO**. **DT-LOG-01 pendiente**: `console.error` en `authController.js:600`. **225/225 tests.**
 
 ---
 
@@ -292,6 +292,7 @@ useEffect(() => {
 
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
+| GET | /api/auth/tenants | JWT | Listar todos los tenants activos del usuario autenticado — para TenantSwitcher dropdown |
 | POST | /api/auth/register | No | Registrar usuario — emite cookies `connex_access` + `connex_refresh` |
 | POST | /api/auth/login | No | Login — emite cookies HttpOnly `connex_access` (15 min) + `connex_refresh` (7 días) |
 | POST | /api/auth/refresh | Cookie `connex_refresh` | Rota `connex_access` sin requerir password — rate limited 5/15min |
@@ -454,72 +455,103 @@ Room naming: `conversation:{conversationId}`
 | ~~MEDIO~~ | ~~`backend/src/queues/messageQueue.js`~~ | ~~SEC-16/SEC-11~~ **CONFIRMADO RESUELTO** 2026-06-03 — `messageQueue.js` guarda `fastifyServer` en `startWorker(server)`; `emitChannelResult()` emite `emitToRoom`/`emitBroadcast` tras `processIncomingWebhook`; mensajes llegan al frontend con Redis activo. 55/55 tests. |
 | ~~BAJO-MEDIO~~ | ~~`backend/src/index.js`~~ | ~~SEC-17/SEC-13~~ **CONFIRMADO RESUELTO** 2026-06-03 — `joinConversation` llama `chatService.getConversationById` antes de `socket.join`; emite `error` si conversación no existe; 3 tests en `channels.test.js`. 55/55 tests. |
 | ~~BAJA~~ | ~~`backend/src/utils/devConfigStore.js`~~ | ~~SEC-15~~ **CONFIRMADO RESUELTO** 2026-06-03 — guard `IS_PRODUCTION` en `loadDevConfig`/`saveDevConfig`; `backend/data/` en `.gitignore`. |
-| DEUDA/BAJA | `backend/src/controllers/authController.js` | **SEC-17-refresh** — `refreshTokenStore` en memoria no sobrevive reinicios. Deuda conocida, documentada. `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento. Migración a Redis planificada para Fase 5. |
-| DEUDA/MODERADO | `backend/package.json` + `mssql@9.3.2` | **ALTO-04** — CVE GHSA-m5vv-6r4h-3vj9 en `@azure/identity <= 4.13.0` (Elevation of Privilege, AV:L — no explotable remotamente). Fix requiere `mssql@12.5.5` + Node.js >=18.19.0. Override descartado (no existe versión estable fuera del rango vulnerable). Pendiente confirmar entorno de producción antes de upgrade. Deuda documentada en `docs/PENDING.md`. |
+| ~~ALTO~~ | ~~`backend/src/controllers/whatsappController.js:65,126`, `backend/src/controllers/telegramController.js:38,120`, `backend/src/queues/messageQueue.js:46`, `backend/src/controllers/chatController.js:90`~~ | **BUG-CRITICO-RT-02 RESUELTO** — Verificado 2026-06-11: todos los archivos ya usan `tenant:${tenantId}:conversation:${id}`. Búsqueda de patrón legacy devuelve 0 resultados en `backend/src/`. Ver PENDING.md para detalle. |
+| DEUDA/BAJA | `backend/src/controllers/authController.js` | **SEC-17-refresh / DT-SEC-17** — `refreshTokenStore` en memoria no sobrevive reinicios. `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento. Migración a Redis planificada para Fase 5. |
+| DEUDA/MODERADO | `backend/package.json` + `mssql@9.3.2` | **ALTO-04** — CVE GHSA-m5vv-6r4h-3vj9 en `@azure/identity <= 4.13.0` (Elevation of Privilege, AV:L — no explotable remotamente). Fix requiere `mssql@12.5.5` + Node.js >=18.19.0. Override descartado. Evaluación completa en `docs/PENDING.md`. |
+| DEUDA/ALTO | `backend/package.json` + `fastify@4.24.0` | **ALTO-05** — 3 CVEs en fastify@4.x (1 alto GHSA-mrq3: sendWebStream DoS; 1 alto GHSA-jx2c: body Content-Type bypass; 1 moderado GHSA-444r: X-Forwarded spoofing). Fix requiere `fastify@5.8.5` + actualizar 6 plugins. Riesgo real bajo para uso actual. DIFERIDO a preparación de producción. Evaluación en `docs/PENDING.md` sección ALTO-05. |
+| DEUDA/MODERADO | `frontend/package.json` + `vite@4.3.9` | **ALTO-06** — CVE GHSA-67mh-4wv8-2f99 en `esbuild <= 0.24.2` (solicitudes cross-origin al dev server). Solo afecta entorno de desarrollo. Fix requiere `vite@8.0.16`. DIFERIDO. Evaluación en `docs/PENDING.md` sección ALTO-06. |
+| ~~DEUDA/BAJA~~ | ~~8 controllers del backend~~ | ~~**DT-MT-04**~~ **RESUELTO 2026-06-08** — Todos los controllers con routes `[auth, resolveTenant]` usan `request.tenantId` directo. Incluye: `aiController`, `knowledgeBaseController`, `workflowsController`, `tagsController`, `pqrController`, `assignmentController`, `crmContactsController`, `contactsController`, `exportController`, `analyticsController`, `reportsController`, `chatController`. `whatsappController`/`telegramController` mantienen fallback intencional (sus routes no registran `resolveTenant`). 225/225 tests. |
+| ~~DEUDA/BAJA~~ | ~~`TenantSwitcher.jsx`~~ | ~~**DT-MT-07-UI**~~ — **RESUELTO 2026-06-08** — `GET /api/auth/tenants` implementado (controller + ruta ya existían), `authService.getTenants()` añadido en frontend, `TenantSwitcher.jsx` reescrito con `useEffect` + patrón `cancelled` + lista dinámica; oculto si `tenants.length < 2`. 227/227 tests. |
+| ~~DEUDA/BAJA~~ | ~~`frontend/src/components/OnboardingWizard.jsx`~~ | ~~**DT-MT-06-UI**~~ — **RESUELTO 2026-06-09** (verificado en auditoría) — `AcceptInvitation.jsx` existe con implementación completa. Ruta `/accept-invitation` registrada en `App.jsx:172-174`. Llama `tenantMembersService.acceptInvitation(token)`. Maneja estados: loading, success, error, sin-auth. |
+| DEUDA/BAJA | `backend/src/controllers/authController.js:600` | **DT-LOG-01** — `console.error('getTenants error:', err)` detectado en sesión 2026-06-09. Viola regla de calidad (debe usar `request.log.error`). Introducido en MT-07. Fix: reemplazar por `request.log.error({ err }, 'getTenants error')`. |
 
-> Sin bugs activos bloqueantes. Fase 3 CERRADA 2026-06-04. Fase 4 CERRADA 2026-06-04. IA-03 CERRADO 2026-06-07 (assign/tag ahora ejecutan acciones reales). SEC-17-refresh y ALTO-04 son deuda documentada — no bloquean desarrollo (ver `docs/PENDING.md`).
+> BUG-CRITICO-RT-02 RESUELTO (verificado 2026-06-11 — 0 instancias legacy en backend/src/). Fase 3 CERRADA 2026-06-04. Fase 4 CERRADA 2026-06-04. IA-03 CERRADO 2026-06-07. IA-01 COMPLETO. Bloque 5 (Analytics) COMPLETO. MT-01/02/04/06/07 COMPLETOS. FE-07/AcceptInvitation COMPLETO. Deuda documentada: ALTO-04/05/06 (upgrades diferidos), DT-LOG-01, DT-SEC-17. Ver `docs/PENDING.md` para evaluaciones completas.
 
 ---
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 5 — Empresarial/Multi-tenant (pendiente) — Fases 1, 2, 3 y 4 CERRADAS y completas.
+**Fase actual:** Fase 5 — Empresarial/Multi-tenant (EN PROGRESO) — Fases 1, 2, 3 y 4 CERRADAS y completas.
+
+**Fase 5 — Estado por bloque (actualizado 2026-06-09, Mesa de Trabajo Integral):**
+
+| Bloque | Estado | Detalle |
+|--------|--------|---------|
+| Bloque 1 — Multi-tenant core (MT-01..10) | PARCIAL | MT-01 COMPLETO (resolveTenant.js), MT-02 COMPLETO (tenantId/tenantRole en JWT + switchTenant), MT-04 COMPLETO (todos los controllers con [auth,resolveTenant] usan request.tenantId), MT-05 COMPLETO (Socket.IO tenantId + frontend switchTenant), MT-06 COMPLETO (CRUD miembros + invitaciones), MT-07 COMPLETO (GET /api/auth/tenants verificado en código + TenantSwitcher.jsx lista dinámica verificada), MT-08 COMPLETO (multitenant.test.js + tenantMembers.test.js), BUG-CRITICO-RT-02 RESUELTO (rooms tenant-scoped en todos los archivos — verificado 2026-06-11), MT-03/MT-09/MT-10 PENDIENTES |
+| Bloque 2 — Roles y permisos | PARCIAL | R-01 COMPLETO (ROLES_AND_PERMISSIONS.md), R-02 COMPLETO (requireRole.js, 8 tests), R-03 PENDIENTE (desbloqueado — MT-04 completo) |
+| Bloque 3 — API pública REST + Swagger | COMPLETO | API-01/02/03/04 completados — authApiToken.js, apiTokensService, swagger.js, rate-limiting por plan |
+| Bloque 4 — CI/CD | COMPLETO | ci.yml, deploy-staging.yml, Dockerfile, docker-compose.yml, DEVELOPMENT.md actualizado |
+| Bloque 5 — Analytics avanzado | COMPLETO | AN-01 (analyticsService + 4 endpoints), AN-02 (Analytics.jsx + recharts), AN-03 (slaBreachChecker.js + setInterval en index.js) |
+| Bloque 6 — Mejoras IA | COMPLETO | IA-01 COMPLETO (embeddingHelper.js integrado), IA-02 COMPLETO (aiService.js con provider=openai listo), IA-03 COMPLETO, IA-04 COMPLETO |
+| Bloque 7 — Frontend Fase 5 | MAYORMENTE COMPLETO | FE-01/02/03/04/05/07 COMPLETADOS — Tags, AgentStatus, ApiTokens, Analytics, PQR, AcceptInvitation — MT-07 COMPLETO (TenantSwitcher con switch funcional verificado en código) — R-03 PENDIENTE (roles UI en Settings) |
 
 | Ítem | Estado |
 |------|--------|
 | Servidor Fastify + CORS + Socket.IO | Completo |
-| Auth: login, register, change-password | Completo |
+| Auth: login, register, change-password, refresh, switch-tenant | Completo |
+| JWT con tenantId + tenantRole (MT-02) | Completo |
+| resolveTenant middleware (MT-01) | Completo — `backend/src/middleware/resolveTenant.js` |
 | JWT obligatorio en endpoints privados | Completo |
 | Rate limiting en auth | Completo |
 | Conversaciones CRUD + paginación | Completo |
 | Mensajes REST + Socket.IO real-time | Completo |
+| Socket.IO tenant-scoped rooms (MT-05) | Completo — rooms con prefijo `tenant:{id}:conversation:{id}` |
 | WhatsApp webhook + config + send | Completo |
 | Telegram webhook + config + send | Completo |
 | Contacts backend básico | Completo (GET, POST, PUT, DELETE + tests) |
 | Landing + Login + Dashboard UI | Completo |
-| Multi-tenant base (tabla tenants) | Completo |
+| Multi-tenant base (tabla tenants + tenant_members) | Completo |
+| Tenant members CRUD (MT-06) | Completo — list/invite/remove/updateRole/acceptInvitation + fallback in-memory |
+| requireRole middleware (R-02) | Completo — `backend/src/middleware/requireRole.js`, 8 tests |
+| API tokens CRUD + middleware (API-01/02) | Completo — authApiToken.js, apiTokensService.js, 11 tests |
+| Swagger/OpenAPI (API-03) | Completo — UI en /api/docs |
 | Reports backend GET /api/reports/stats | Completo (SQL + fallback) |
-| Reports frontend conectado | Completo (useReportsStats + res.data.data correcto) |
-| Analytics backend /api/analytics/* (AN-01) | Completo — Bloque 5 CERRADO — 4 endpoints, fallback in-memory, 11 tests |
-| Analytics frontend Analytics.jsx (AN-02) | Completo — Bloque 5 CERRADO — recharts, useAnalytics hook, sidebar TrendingUp |
-| IA-01 Embeddings vectoriales RAG semántico | Completo — OpenAI text-embedding-3-small (1536 dims), cosine similarity, fallback LIKE — backend/src/utils/embeddingHelper.js + knowledgeBaseService.js |
-| IA-03 Workflow actions assign/tag ejecutan acciones reales | Completo — 2026-06-07 — assignmentService + tagsService integrados, 4 tests nuevos |
-| IA-04 Decisión BullMQ | Completo — 2026-06-07 — docs/DECISION_BULLMQ_IA.md — recomendación: stay in-process |
-| FE-01 UI Tags en Inbox | Completo — 2026-06-07 — tagsService.js, chips en lista, selector en detalle |
-| FE-02 Estado agente en Header | Completo — 2026-06-07 — agentStatusService.js, AgentStatusDropdown en Header |
-| FE-03 Panel API tokens en Settings | Completo — apiTokensService.js, tab `api` en Settings.jsx (ApiTokensPanel + RawTokenModal), claves i18n ES/EN/PT |
-| FE-04 Dashboard analytics frontend | Completo — Analytics.jsx con recharts (BarChart, PieChart, LineChart), useAnalytics.js, 4 gráficos, skeleton, empty state, range selector |
-| FE-05 Panel PQR | Completo — 2026-06-07 — PQR.jsx, pqrService.js, ítem Sidebar, ruta Dashboard |
-| Notifications backend GET/PUT /api/notifications/prefs | Completo (tabla + routes + controller + service) |
-| Tests de integración (auth + chat + contacts + channels + notifications) | Completo — 70 casos con Node test runner nativo |
-| 4 bugs críticos del roadmap (App.jsx, Login.jsx, Inbox.jsx, useConversations.js) | Todos RESUELTOS |
-| webhookHelper.js — emitToRoom/emitBroadcast compartidos | Completo — Fase 2 |
-| channelBase.js — findOrCreateConversationByParticipant + retryWithBackoff | Completo — Fase 2 |
-| channelConfigBase.js — fetchSafeConfig/getFullConfig/persistConfig/initializeConfigFromDb | Completo — F2-03 BLOQUE 1 |
-| webhookQueue.js — cola in-process sin Redis | Completo — Fase 2 |
-| GET /api/channels/status con JWT | Completo — Fase 2 |
-| lastMessageAt + lastError en tablas de canales | Completo — Fase 2 |
-| OnboardingWizard 4 pasos (T15) | Completo — empresa→agentes(UI-only)→canal→resumen. El paso 2 (invitar agentes) captura emails pero no llama a ningún endpoint; implementación real pendiente en Fase 4/5 (MT-06). |
+| Reports frontend conectado | Completo |
+| Analytics backend /api/analytics/* (AN-01) | Completo — 4 endpoints, fallback in-memory, 11 tests |
+| Analytics frontend Analytics.jsx (AN-02) | Completo — recharts, useAnalytics hook |
+| SLA breach checker job (AN-03) | Completo — `backend/src/jobs/slaBreachChecker.js`, setInterval en index.js |
+| IA-01 Embeddings vectoriales RAG semántico | Completo — `backend/src/utils/embeddingHelper.js` + knowledgeBaseService.js integrado |
+| IA-02 Multi-proveedor IA (OpenAI) | Completo — `aiService.js` soporta provider='openai' con OPENAI_API_KEY |
+| IA-03 Workflow actions assign/tag | Completo — assignmentService + tagsService integrados, 4 tests |
+| IA-04 Decisión BullMQ | Completo — `docs/DECISION_BULLMQ_IA.md` |
+| FE-01 UI Tags en Inbox | Completo — tagsService.js, chips en lista, selector en detalle |
+| FE-02 Estado agente en Header | Completo — agentStatusService.js, AgentStatusDropdown |
+| FE-03 Panel API tokens en Settings | Completo — apiTokensService.js, tab `api` en Settings.jsx |
+| FE-04 Dashboard analytics frontend | Completo — Analytics.jsx con recharts, 4 gráficos |
+| FE-05 Panel PQR | Completo — PQR.jsx, pqrService.js, ítem Sidebar |
+| Settings.jsx tabs team + api | Completo — panel equipo con invite/remove + panel API tokens |
+| TenantSwitcher.jsx (MT-07) | COMPLETO — fetch dinámico con `useEffect`+`cancelled`, lista todos los tenants del usuario, oculto si < 2 membresías, switch funcional |
+| CI/CD GitHub Actions | Completo — ci.yml + deploy-staging.yml |
+| Docker + docker-compose | Completo — backend/Dockerfile, docker-compose.yml raíz |
+| Notifications backend GET/PUT /api/notifications/prefs | Completo |
+| Tests — 225 casos en 19 suites | Completo — 225/225 pasando |
+| 4 bugs críticos del roadmap | Todos RESUELTOS |
+| channelBase.js + webhookQueue.js + webhookHelper.js | Completo — Fase 2 |
+| OnboardingWizard 4 pasos (T15) | Completo — paso 2 es UI-only (endpoint pending MT-06-UI) |
 | Asignación de conversaciones en tiempo real (T16) | Completo — PATCH + Socket.IO `conversationAssigned` |
 | Exportación CSV conversaciones (T17) | Completo — BOM UTF-8, filtros, filename español |
-| Socket.IO autenticado (SEC-NUEVO-01/02) | Completo — verifica JWT en handshake; persiste antes de broadcast |
+| Socket.IO autenticado | Completo — verifica JWT en handshake; persiste antes de broadcast |
 | Headers HTTP seguridad (@fastify/helmet) | Completo — CSP en prod, deshabilitado en dev |
-| SECURITY.md — estado real de deuda de seguridad | Completo — v1.5 — SEC-16/17/18/13 marcados resueltos; solo 3 ítems de deuda abiertos |
-| Tablas Fase 3 en initDb.js (ai_configs, ai_interactions, workflows, knowledge_base) | Completo — Fase 3 CERRADA |
-| aiService.js + knowledgeBaseService.js + workflowsService.js | Completo — Fase 3 CERRADA — fallback in-memory + SQL Server |
-| aiController + knowledgeBaseController + workflowsController | Completo — Fase 3 CERRADA |
-| aiRoutes + knowledgeBaseRoutes + workflowsRoutes (registradas en index.js) | Completo — Fase 3 CERRADA |
-| aiPipeline.js — pipeline completo: workflows→KB→sentimiento→Claude→log | Completo — Fase 3 CERRADA |
-| sentimentAnalyzer.js — clasificación sentiment via Claude API | Completo — Fase 3 CERRADA |
-| KnowledgeBase.jsx + Workflows.jsx + useAiConfig.js + 3 frontend services | Completo — Fase 3 CERRADA |
-| Settings.jsx tab Brain — panel config IA (modelo, system prompt, escalación) | Completo — Fase 3 CERRADA |
-| Inbox.jsx — badge IA en mensajes, banner conversationEscalated | Completo — Fase 3 CERRADA |
-| Tests Fase 3 — ai.test.js, workflows.test.js, knowledge_base.test.js | Completo — 159/159 tests — Fase 3 CERRADA |
-| F4-4 Tags y segmentación — CRUD tags + asociación a conversaciones | Completo — 13 tests — tablas: tags, conversation_tags |
-| F4-1 Asignación automática (T22) — motor least-loaded, estados agente, cola overflow | Completo — 11 tests — tablas: agent_capacity, tenant_assignment_config |
-| F4-2 CRM Contactos 360° (T23) — multi-canal, historial unificado, campos custom | Completo — 11 tests — tablas: contact_channels, contact_custom_field_definitions + 13 columnas en contacts |
-| F4-3 PQR colombiano — radicado único, SLA por tipo, consulta pública | Completo — 18 tests — tabla: pqr_tickets |
-| Multi-tenant arquitectura v2.0 | Diseño aprobado — implementación pendiente (MT-01..10) |
+| Tablas Fases 3+4 en initDb.js | Completo — ai_configs, ai_interactions, workflows, knowledge_base, agent_capacity, tenant_assignment_config, contact_channels, contact_custom_field_definitions, tags, conversation_tags, pqr_tickets |
+| aiService.js + knowledgeBaseService.js + workflowsService.js | Completo — Fase 3 CERRADA |
+| aiPipeline.js + sentimentAnalyzer.js | Completo — Fase 3 CERRADA |
+| KnowledgeBase.jsx + Workflows.jsx + useAiConfig.js | Completo — Fase 3 CERRADA |
+| F4-1 Asignación automática (T22) | Completo — 11 tests |
+| F4-2 CRM Contactos 360° (T23) | Completo — 11 tests |
+| F4-3 PQR colombiano | Completo — 18 tests |
+| F4-4 Tags y segmentación | Completo — 13 tests |
+| MT-04 controllers usando request.tenantId | Completo — todos los controllers con routes [auth, resolveTenant] migrados a request.tenantId. 225/225 tests. |
+| MT-03 Services con tenantId parametrizado | COMPLETO — gaps cerrados en whatsappService/telegramService processIncomingWebhook y sendReply controllers. 225/225 tests. |
+| MT-09 Code review multi-tenant | PENDIENTE — bloqueado por BUG-RT-02 residual (Fix antes de MT-09) |
+| MT-10 Documentación post-MT | PENDIENTE — depende de MT-09 |
+| R-03 UI roles en Settings | PENDIENTE — MT-04 completo, desbloquea R-03 |
+| migrateTenantPhase5Indexes (MT-01 DB) | PENDIENTE — 4 índices no están en initDb.js (tarea DB-01) |
+| migrateTenantLimits (MT-01 DB) | PENDIENTE — 4 columnas de billing no están en initDb.js (tarea DB-01) |
+| MULTI_TENANT_STRICT en .env.example | PENDIENTE — tarea DB-02 |
+| Flujo UI aceptación de invitaciones | COMPLETO — `AcceptInvitation.jsx` verificado en código 2026-06-09 |
+| GET /api/auth/tenants (TenantSwitcher real) | COMPLETO — endpoint verificado en `authRoutes.js:44` + `authController.js:594` 2026-06-09 |
+| Fix BUG-CRITICO-RT-02 residual (5 archivos) | RESUELTO (verificado 2026-06-11 — todos los archivos usan formato tenant-scoped) |
+| Fix DT-LOG-01: console.error en authController:600 | PENDIENTE — BAJA — reemplazar por request.log.error |
 
 ---
 

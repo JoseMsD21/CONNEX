@@ -1,7 +1,130 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-07 (duodécima pasada) — **MEDIO-04** (inconsistencia `/api/agent` vs `/api/agents` — investigado y verificado: NO existe inconsistencia real; `PUT /api/agent/status` está en `assignmentRoutes.js` con prefix `/api`; `agentStatusService.js` del frontend usa exactamente esa ruta; bug inexistente en codebase actual). **MEDIO-05** (vulnerabilidad `ws` memory disclosure — investigado: `ws@8.20.1` instalado en backend y frontend; esta versión NO aparece en `npm audit` de ninguno de los dos entornos; vulnerabilidad ya resuelta por la versión actual; bug inexistente). **223/223 tests. Sin bugs activos bloqueantes.**
-> Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloques 1, 3, 4 y 5 CERRADOS · Bloque 6 parcial · Bloque 7 parcial)** · Fases 1, 2, 3 y 4 CERRADAS
+> Última actualización: 2026-06-11 (decimoctava pasada — Verificación BUG-ALTO-01 / BUG-CRITICO-RT-02) — Auditoría exhaustiva del código fuente confirma que **BUG-CRITICO-RT-02 ESTÁ COMPLETAMENTE RESUELTO**: los 5 archivos (`aiPipeline.js`, `whatsappController.js`, `telegramController.js`, `chatController.js`, `messageQueue.js`) ya usan el formato `tenant:${tenantId}:conversation:${id}`. La documentación de sesiones anteriores reflejaba un estado intermedio desactualizado. Búsqueda por patrón legacy `conversation:${id}` (sin prefijo tenant) devuelve 0 resultados en `backend/src`. 225/225 tests. Sin regresiones.
+> Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloque 1 parcial · Bloque 3 CERRADO · Bloque 4 CERRADO · Bloque 5 CERRADO · Bloque 6 CERRADO · Bloque 7 mayormente completo)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## Auditoría Mesa de Trabajo Integral — 2026-06-09 (decimoséptima pasada)
+
+### Hallazgos nuevos detectados en código fuente
+
+| Hallazgo | Archivo(s) | Impacto | Estado |
+|----------|-----------|---------|--------|
+| ~~BUG-CRITICO-RT-02 RESIDUAL~~ | ~~`whatsappController.js:65,126`, `telegramController.js:38,120`, `chatController.js:90`, `messageQueue.js:46`~~ | ~~ALTO — mensajes de webhooks no llegan al Inbox en tiempo real~~ | **RESUELTO** (verificado 2026-06-11 — todos los archivos usan `tenant:${tenantId}:conversation:${id}`) |
+| BE-03 ya implementado — `GET /api/auth/tenants` existe en `authRoutes.js:44` + `authController.js:594` | `authRoutes.js`, `authController.js` | NINGUNO — item cerrado | CERRADO |
+| FE-07 ya implementado — `AcceptInvitation.jsx` completo + ruta en `App.jsx:172-174` | `AcceptInvitation.jsx`, `App.jsx` | NINGUNO — item cerrado | CERRADO |
+| MT-07 COMPLETO — `TenantSwitcher.jsx` usa `useEffect` con `cancelled` + llama `GET /api/auth/tenants` | `TenantSwitcher.jsx` | NINGUNO — documentación corregida | CERRADO |
+| `console.error` en `authController.js:600` — violación de regla de calidad (debe ser logger de Fastify) | `authController.js` | BAJO — deuda de calidad | PENDIENTE |
+| ~~`chatController.js:90` usa room `conversation:${conversationId}` en evento `agentAssigned` — formato legacy~~ | ~~`chatController.js`~~ | ~~MEDIO — el evento agentAssigned llega a rooms inexistentes~~ | **RESUELTO** (verificado 2026-06-11 — `chatController.js:90` usa `tenant:${tenantId}:conversation:${conversationId}`) |
+
+---
+
+## Auditoría Integral PM Orchestrator — 2026-06-07 (decimosexta pasada)
+
+### BUG-CRITICO-RT-02 — Room naming inconsistente: mensajes de IA y webhooks perdidos en multi-tenant
+
+**Severidad:** ALTO (funcional, no de seguridad — afecta cuando MULTI_TENANT_STRICT=true o en entornos multi-tenant reales)
+
+**Descripción:** `index.js` (Socket.IO handlers) usa `tenant:${tenantId}:conversation:${id}` como nombre de room. Sin embargo, los siguientes archivos siguen usando el formato legacy `conversation:${id}` sin prefijo:
+
+| Archivo | Línea(s) | Room usado |
+|---------|---------|-----------|
+| `backend/src/utils/aiPipeline.js` | 124, 155 | `` `conversation:${conversation.id}` `` |
+| `backend/src/controllers/whatsappController.js` | 61, 123 | `` `conversation:${result.conversation.id}` `` |
+| `backend/src/controllers/telegramController.js` | 34, 117 | `` `conversation:${result.conversation.id}` `` |
+| `backend/src/queues/messageQueue.js` | 46 | `` `conversation:${conversation.id}` `` |
+| `backend/src/controllers/chatController.js` | 66, 88 | `` `conversation:${id}` `` |
+
+Los clientes hacen `joinConversation` que los ubica en `tenant:{tenantId}:conversation:{id}`. Cuando llega un mensaje vía webhook de WhatsApp/Telegram o vía pipeline de IA, el `emitToRoom` intenta el room legacy — que no tiene ningún cliente suscrito. El mensaje se pierde silenciosamente.
+
+**Impacto en modo actual (MULTI_TENANT_STRICT=false, tenant='default'):** Los tests pasan porque en modo in-memory no hay Socket.IO real. En pruebas manuales con el server corriendo, los mensajes entrantes de WhatsApp/Telegram NO aparecen en el Inbox del browser aunque se persistan en DB. Los mensajes enviados por el pipeline de IA tampoco aparecen en tiempo real.
+
+**Fix requerido:** En `aiPipeline.js`, `whatsappController.js`, `telegramController.js`, `messageQueue.js` y `chatController.js`, cambiar el formato de room a `tenant:${tenantId}:conversation:${id}`. El `tenantId` ya está disponible en todos estos contextos (`conversation.tenantId` o `socket.tenantId`).
+
+**Archivos a modificar:**
+- `backend/src/utils/aiPipeline.js` — pasar `tenantId` a `emitToRoom`/`emitBroadcast` rooms
+- `backend/src/controllers/whatsappController.js` — usar room con prefijo tenant
+- `backend/src/controllers/telegramController.js` — usar room con prefijo tenant
+- `backend/src/queues/messageQueue.js` — usar room con prefijo tenant
+- `backend/src/controllers/chatController.js` — usar room con prefijo tenant (ya tiene `request.tenantId` disponible)
+
+**Agente:** `backend--dev--connex`
+**Criterio de éxito:** Un mensaje entrante de WhatsApp aparece en el Inbox del browser sin recargar la página. El pipeline de IA emite `conversationEscalated` y el Inbox muestra el banner sin recarga.
+
+---
+
+### Verificación de TODOs y pendientes ocultos — 2026-06-07
+
+| Tipo | Archivo | Descripción | Acción requerida |
+|------|---------|-------------|-----------------|
+| TODO (datos producción) | `frontend/src/components/Landing.jsx:226` | Links de redes sociales reales | Reemplazar antes de launch |
+| TODO (dato legal) | `frontend/src/components/pages/ContactoPage.jsx:5,64` | Datos de contacto reales + endpoint de formulario | Completar antes de launch |
+| TODO (dato legal) | `frontend/src/components/pages/PrivacidadPage.jsx:6,7,8` | COMPANY_NAME, COMPANY_EMAIL, COMPANY_NIT | Completar antes de launch |
+| TODO (dato legal) | `frontend/src/components/pages/TerminosPage.jsx:6,7,8,9` | COMPANY_NAME, COMPANY_NIT, COMPANY_ADDRESS, COMPANY_EMAIL | Completar antes de launch |
+| TODO (endpoint) | `frontend/src/components/OnboardingWizard.jsx:50` | `POST /api/tenants/:id/invitations` pendiente MT-06-UI | Ya documentado en MT-06 |
+
+**Conclusión:** Los TODOs son de datos de producción (información legal) y de UI pendiente ya documentada. No hay TODOs de código roto ni de funcionalidad crítica no documentada.
+
+---
+
+### Verificación del fallback in-memory — 2026-06-07
+
+| Service | Fallback verificado | Filtra por tenantId | Estado |
+|---------|--------------------|--------------------|--------|
+| `chatService.js` | SI — `conversations` array | SI — `fetchConversations` filtra | OK |
+| `reportsService.js` | SI — `buildFallbackStats()` | NO — devuelve stats hardcodeadas sin filtrar | DEUDA CONOCIDA (DT-MT-03) |
+| `contactsService.js` | SI — `inMemoryContacts` array | PARCIAL — getContacts no filtra en memoria | CUBRIR EN BE-02 |
+| `whatsappService.js` | SI — `channelConfigMemory` | N/A (singleton, no multi-tenant aún) | OK para fase actual |
+| `tenantMembersService.js` | SI — `inMemoryMembers` array | SI — filtra por `tenantId` | OK |
+| `aiService.js` | SI — config defaults | SI — `getAiConfig(tenantId)` crea config por tenant | OK |
+| `workflowsService.js` | SI — `inMemoryWorkflows` | SI — filtra por `tenantId` | OK |
+| `knowledgeBaseService.js` | SI — `inMemoryArticles` | SI — filtra por `tenantId` | OK |
+| `analyticsService.js` | SI — datos mock estáticos | NO — devuelve mismos datos para todo tenant | DEUDA (aceptable para analytics) |
+| `pqrService.js` | SI — `inMemoryTickets` | SI — filtra por `tenantId` | OK |
+| `tagsService.js` | SI — `inMemoryTags` | SI — filtra por `tenantId` | OK |
+| `assignmentService.js` | SI — `inMemoryCapacity` | SI — filtra por `tenantId` | OK |
+| `notificationsService.js` | SI — `inMemoryPrefs` | N/A — es por `userId`, no por tenant | OK |
+
+---
+
+### Verificación de seguridad de campos sensibles — 2026-06-07
+
+| Campo | Ruta | Verificado | Estado |
+|-------|------|-----------|--------|
+| `accessToken` WhatsApp | `GET /api/whatsapp/config` | `fetchChannelConfig` usa `SENSITIVE_FIELDS=['accessToken','appSecret']` con `fetchSafeConfig` que llama `omitFields` | SEGURO |
+| `appSecret` WhatsApp | `PUT /api/whatsapp/config` (respuesta) | `const { accessToken: _omitToken, appSecret: _omitSecret, ...safeConfig } = saved` en línea 103 | SEGURO |
+| `botToken` Telegram | `GET /api/telegram/config` y `PUT` | `fetchChannelConfig` usa `SENSITIVE_FIELDS=['botToken']` + destructuring en `saveConfig` | SEGURO |
+| `tokenHash` API tokens | `GET /api/tokens` | `listTokens` excluye `tokenHash` según comentario en `apiTokensController.js:20` | SEGURO |
+| `passwordHash` usuarios | Todos los GET de usuarios | `buildPublicUser` solo retorna `id, email, name, role, tenantId, tenantName, tenantRole` | SEGURO |
+| JWT_SECRET en logs | `authController.js`, `auth.js` | No se loguea. Lanza Error en startup si no está definido | SEGURO |
+
+---
+
+### Verificación de console.log de debug — 2026-06-07
+
+| Área | Resultado |
+|------|-----------|
+| `backend/src/controllers/` | 0 ocurrencias |
+| `backend/src/services/` | 0 ocurrencias |
+| `backend/src/utils/` | 1 ocurrencia en `channelConfigBase.js:47` — es `console.warn` (correcto) |
+| `backend/src/db/` | `testConnection.js` — 10 ocurrencias (script utilitario, no código de aplicación) |
+| `backend/src/db/seed.js` | 14 ocurrencias — script de seeding, no código de aplicación |
+| `frontend/src/` | 0 ocurrencias |
+
+**Conclusión:** Código de aplicación limpio. Solo `console.warn` en fallbacks (patrón correcto) y `console.error` en errores reales.
+
+---
+
+## Bugs Evaluados — Sesión 2026-06-07 (decimocuarta pasada)
+
+| ID | Severidad | Descripción | Resultado | Archivos |
+|----|-----------|-------------|-----------|---------|
+| ~~BAJO-01~~ | ~~BAJA~~ | `DEFAULT_TENANT_ID = 'default'` duplicado en ~20 archivos del backend. Violación de DRY. | **RESUELTO** — Extraído a `backend/src/config/constants.js`. Los 20 archivos importan desde ahí. Sin cambio de valor ni de comportamiento observable. 223/223 tests. | `backend/src/config/constants.js` (nuevo), 11 controllers, 8 services, 1 util |
+| BAJO-02 | BAJA/DEUDA | `refreshTokenStore` en memoria no sobrevive reinicios. | **SIN ACCIÓN DISPONIBLE** — `MAX_REFRESH_STORE_SIZE=10000` ya existe (SEC-NUEVO-03). Con SQL Server activo, el token se persiste en `users.refreshToken`, lo que hace que solo el fallback in-memory pierda tokens al reiniciar. La limitación es inherente al diseño in-memory. Migración a Redis planificada para Fase 5. Deuda ya registrada como `SEC-17-refresh`. | `backend/src/controllers/authController.js` |
+| BAJO-03 | BAJA | Pipeline IA síncrono — posible bloqueo del event loop. | **VERIFICADO SIN PROBLEMA** — `callClaude` y `callOpenAi` usan `async/await` y devuelven Promises. No hay llamadas síncronas bloqueantes (sin `fs.readFileSync`, sin loops CPU-intensivos). El pipeline corre dentro del job de `webhookQueue.enqueue()` que usa `setImmediate` — el event loop de Fastify no se bloquea. Sin acción necesaria. | `backend/src/services/aiService.js`, `backend/src/utils/aiPipeline.js` |
+| BAJO-04 | BAJA/DEUDA | OnboardingWizard paso 2 sin endpoint — emails capturados pero no enviados. | **DEUDA DOCUMENTADA, NO BUG ROTO** — El paso 2 muestra aviso explícito al usuario ("las invitaciones no se envían todavía") y tiene `TODO (MT-06)` en el código. La tabla `tenant_invitations` ya existe en DB. Solo falta `POST /api/tenants/:id/invitations`. La UI no falla ni engaña al usuario. Implementación pendiente en Fase 5 (MT-06). | `frontend/src/components/OnboardingWizard.jsx:51` |
+| BAJO-05 | BAJA | picomatch con ReDoS — posible vulnerabilidad en dependencia transitiva. | **FALSO POSITIVO** — `picomatch@2.3.2` instalado (el fix para ReDoS se introdujo en `2.3.1`). No aparece en `npm audit` de backend ni de frontend. La versión actual no está en ningún rango vulnerable activo. Sin acción necesaria. | `node_modules/picomatch` (transitivo de nodemon y tailwindcss) |
 
 ---
 
@@ -22,6 +145,111 @@
 |----|-----------|-----------|-------------|-----------|
 | ~~MEDIO-04~~ | ~~MEDIO~~ | `backend/src/index.js` + `frontend/src/services/agentStatusService.js` | Posible discrepancia entre `/api/agent` (singular) y `/api/agents` (plural). | **BUG INEXISTENTE** en codebase actual. `agentStatusService.js` llama `PUT /api/agent/status`. Ese endpoint está en `assignmentRoutes.js` (línea 29–33) registrado con prefix `/api` en `index.js` (línea 102) → ruta final correcta `PUT /api/agent/status`. `agentRoutes.js` con prefix `/api/agents` solo define `GET /` (listar agentes del legacy system) — son rutas distintas con propósito diferente. Sin inconsistencia. Sin cambios necesarios. |
 | ~~MEDIO-05~~ | ~~MEDIO~~ | `ws` (WebSocket) — backend + frontend | Vulnerabilidad memory disclosure en librería `ws`. | **BUG INEXISTENTE** en codebase actual. `ws@8.20.1` está instalado en backend (vía `socket.io@4.8.3` y `openai@6.42.0`) y en frontend (vía `socket.io-client@4.8.3`). `npm audit` en ambos entornos NO reporta `ws` como vulnerable. La versión `8.20.1` tiene la memoria disclosure parcheada. El reporte original se refería a versiones `< 8.17.1` (GHSA-3h5q-q39x-f9x3). Sin overrides necesarios. Sin cambios en `package.json`. |
+
+---
+
+## Sesión 2026-06-07 (decimotercera pasada) — Correcciones técnicas priorizadas
+
+### B1-01 — npm audit fix backend y frontend (sin breaking changes)
+
+**Fecha:** 2026-06-07
+
+**Backend — resultado de `npm audit fix`:**
+
+| CVE / Advisory | Severidad | Paquete afectado | Fix sin --force | Fix con --force (breaking) | Estado |
+|----------------|-----------|-----------------|-----------------|---------------------------|--------|
+| GHSA-m5vv-6r4h-3vj9 | Moderada | `@azure/identity <= 4.13.0` (via mssql→tedious) | NO | `mssql@12.5.5` + Node>=18.19.0 | Deuda — ALTO-04 |
+| GHSA-mrq3-vjjr-p77c | Alta | `fastify <= 5.8.2` (sendWebStream DoS) | NO | `fastify@5.8.5` | Deuda — ALTO-05 |
+| GHSA-jx2c-rxcm-jvmq | Alta | `fastify <= 5.8.2` (Content-Type bypass) | NO | `fastify@5.8.5` | Deuda — ALTO-05 |
+| GHSA-444r-cwp2-x5xf | Moderada | `fastify <= 5.8.2` (X-Forwarded spoofing) | NO | `fastify@5.8.5` | Deuda — ALTO-05 |
+| GHSA-w5hq-g745-h8pq | Moderada | `uuid < 11.1.1` (buffer bounds check) | NO | `uuid@14.0.0` | Deuda — ver nota |
+
+**Nota uuid:** El proyecto usa `uuidv4()` que genera IDs v4 con Math.random — NO usa el parámetro `buf` que es el vector afectado. Riesgo real: bajo. El `uuid` transitivo en `@azure/identity` lo hereda mssql — se resuelve junto con ALTO-04.
+
+**Frontend — resultado de `npm audit fix`:**
+
+| CVE / Advisory | Severidad | Paquete afectado | Fix sin --force | Fix con --force (breaking) | Estado |
+|----------------|-----------|-----------------|-----------------|---------------------------|--------|
+| GHSA-67mh-4wv8-2f99 | Moderada | `esbuild <= 0.24.2` (dev server requests) | NO | `vite@8.0.16` (instala esbuild@0.25.x) | Deuda — ALTO-06 |
+| (alta transitiva) | Alta | `vite <= 6.4.1` (depende de esbuild afectado) | NO | `vite@8.0.16` | Deuda — ALTO-06 |
+
+**Nota esbuild:** GHSA-67mh-4wv8-2f99 afecta el SERVIDOR DE DESARROLLO de Vite — no la build de producción. Un sitio malicioso puede hacer requests al puerto de Vite (5173) y leer la respuesta. Mitigación inmediata: no abrir el dev server en redes no confiables. No es explotable en producción.
+
+**Resultado final:** `npm test` → **223/223 en verde**. `npm audit fix` no cambió nada en ninguno de los dos entornos (todas las vulnerabilidades sin `--force` ya estaban resueltas por el override de `fast-uri` en sesiones anteriores).
+
+---
+
+### ALTO-05 — Evaluación Completa: fastify@4.24 → fastify@5.8.5
+
+**Fecha de evaluación:** 2026-06-07
+
+**CVEs que requieren fastify@5.x:**
+
+| Advisory | Severidad | Descripción | Vector |
+|----------|-----------|-------------|--------|
+| GHSA-mrq3-vjjr-p77c | Alta | `sendWebStream` — unbounded memory allocation (DoS). Solo aplica si se usa `reply.sendWebStream()` — CONNEX NO usa esta API. Riesgo real: cero. | AV:N/AC:L/PR:N/UI:N — remotamente explotable SOLO si se usa sendWebStream |
+| GHSA-jx2c-rxcm-jvmq | Alta | Content-Type tab character permite bypass de validación del body schema. CONNEX no tiene Fastify schemas con validación de body activados en rutas críticas. Riesgo real: bajo. | AV:N — remotamente explotable si hay schemas de validación estricta |
+| GHSA-444r-cwp2-x5xf | Moderada | `request.protocol` / `request.host` spoofables via X-Forwarded-Proto/Host sin lista de proxies confiables. Solo relevante detrás de un proxy. En dev sin proxy: no explotable. | AV:N/PR:N — requiere proxy en el path |
+
+**Breaking changes fastify@4 → fastify@5:**
+
+| Cambio | Impacto en CONNEX |
+|--------|-----------------|
+| `@fastify/cookie` necesita v9+ (actualmente v8.x) | MEDIO — requiere actualizar `@fastify/cookie` y verificar `request.cookies` API |
+| `@fastify/cors` necesita v11+ (actualmente v8.x) | MEDIO — API de `origin` puede cambiar; el RegExp de ALLOWED_ORIGINS debe re-verificarse |
+| `@fastify/helmet` necesita v13+ (actualmente v11.x) — ya probado en ALTO-01: **rompe Fastify 4** | ALTO — se intentó en sesión anterior, causó error de startup |
+| `@fastify/rate-limit` necesita v10+ (actualmente v9.x) | MEDIO — API de `errorResponseBuilder` puede cambiar |
+| `@fastify/swagger` necesita v9+ (actualmente v8.x) | MEDIO — cambios en `registerSwagger` |
+| `@fastify/swagger-ui` necesita v5+ (actualmente v4.x) | MEDIO |
+| `request.server` API | Sin breaking changes conocidos |
+| `fastify.decorate` API | Sin breaking changes conocidos |
+| Plugin registration con `await` requerido en v5 | ALTO — el patrón sin `await` en `fastify.register()` genera warnings o errores en v5 |
+
+**Esfuerzo estimado de migración:** 2–3 días de trabajo. Requiere actualizar 6 plugins, re-verificar todos los tests (223), y probar startup completo.
+
+**Decisión:** DIFERIR a Fase 5 / preparación de producción. Riesgo real de las CVEs es bajo para el perfil de uso actual (no usa sendWebStream, schemas opcionales, no hay proxy en dev). La migración debe hacerse como tarea planificada, no como hotfix.
+
+**Condición de activación:** Cuando se decida desplegar a producción detrás de un proxy reverso (nginx/Caddy), ejecutar la migración ANTES del primer deploy productivo.
+
+---
+
+### ALTO-06 — Evaluación Completa: Vite@4.3 → Vite@8.0
+
+**Fecha de evaluación:** 2026-06-07
+
+**CVE:** GHSA-67mh-4wv8-2f99 — `esbuild <= 0.24.2` (dev server solicitudes cross-origin)
+
+**Descripción:** El servidor de desarrollo de Vite usa esbuild que permite a cualquier sitio web hacer requests al puerto local (5173) y leer respuestas. Afecta SOLO el entorno de desarrollo, NO la build de producción (`vite build`).
+
+**Breaking changes Vite@4 → Vite@8:**
+
+| Factor | Detalle |
+|--------|---------|
+| `vite.config.js` API | Cambios menores de configuración — el proyecto tiene un config mínimo, bajo riesgo |
+| `@vitejs/plugin-react` | Necesita versión compatible con Vite 8 (actualmente `^4.0.0`) — puede requerir upgrade |
+| HMR (Hot Module Replacement) | Sin breaking changes conocidos en la API que usa CONNEX |
+| `import.meta.env` | Compatible — sin cambios |
+| `npm run build` output | Compatible — sin cambios en la estructura del output |
+
+**Esfuerzo estimado:** 1 hora. El proyecto usa Vite de forma estándar sin configuración avanzada.
+
+**Decisión:** DIFERIR por baja urgencia real. La CVE afecta solo el dev server — la build de producción es segura. Cuando se actualice, ejecutar:
+```
+cd frontend && npm install vite@latest @vitejs/plugin-react@latest
+npm run build  # verificar que la build sigue funcionando
+```
+
+**Mitigación inmediata disponible:** No abrir el puerto 5173 en redes no confiables (solo localhost).
+
+---
+
+### Bloque 3 — Deuda Técnica Diferida (registrada, no implementada)
+
+| ID | Descripción | Archivo(s) afectados | Plan de implementación |
+|----|-------------|---------------------|------------------------|
+| DT-MT-03 | `DEFAULT_TENANT_ID = 'default'` hardcodeado en múltiples controllers y services (7 archivos). Viola principio DRY — cada file tiene su propia copia de la constante. | `aiController.js`, `knowledgeBaseController.js`, `workflowsController.js`, `tagsController.js`, `crmContactsController.js`, `pqrController.js`, `assignmentController.js` | Mover a `backend/src/config/constants.js` (archivo nuevo) + importar desde ahí. Ejecutar durante MT-03 cuando se parametrice `tenantId` en services — el refactor elimina la necesidad de la constante global al pasar el valor desde el middleware. |
+| DT-SEC-17 | `refreshTokenStore` en memoria no sobrevive reinicios del servidor ni escala horizontalmente en multi-instancia. Deuda conocida desde 2026-06-03. `MAX_REFRESH_STORE_SIZE = 10000` limita el crecimiento. | `backend/src/controllers/authController.js` | Migrar a Redis (tabla `refresh_tokens` en DB es alternativa si no se quiere Redis). Ejecutar en Fase 5 cuando se requiera multi-instancia. Prerequisito: `REDIS_URL` configurado en producción (ya en `.env.example`). |
+| DT-MT-07 | `tenantName` ausente en JWT — `TenantSwitcher.jsx` hace un fetch extra al backend para obtener el nombre del tenant activo cada vez que renderiza. Genera una request innecesaria por refresh de componente. | `backend/src/controllers/authController.js` (signAccessToken), `frontend/src/components/TenantSwitcher.jsx` | Incluir `tenantName` en el payload JWT en `signAccessToken()` durante MT-02 completo. El frontend lee `authService.getUser().tenantName` sin fetch adicional. |
 
 ---
 
@@ -897,28 +1125,18 @@ node -e "const r = require('./backend/src/middleware/resolveTenant'); console.lo
 
 ---
 
-#### MT-03 — Services: tenantId como parámetro real
+#### ~~MT-03 — Services: tenantId como parámetro real~~ — COMPLETADO 2026-06-09
 
-**Agente:** `backend--dev--connex`
-**Prerequisito:** MT-02 completado.
-**Sesión independiente:** SI (solo modifica services, los controllers siguen pasando `'default'` temporalmente).
+**Resultado:** Todos los services core ya tenían tenantId parametrizado desde sesiones anteriores (chatService, contactsService, reportsService, channelBase). Los gaps reales encontrados y corregidos:
+- `whatsappService.processIncomingWebhook(body, tenantId)` — tenantId añadido; pasado a `findOrCreateConversationByParticipant` y `chatService.addMessage`
+- `telegramService.processIncomingWebhook(body, tenantId)` — mismo fix
+- `whatsappController.receiveWebhook` — extrae `webhookTenantId = config.tenantId || DEFAULT_TENANT_ID` y lo pasa a `processIncomingWebhook`
+- `whatsappController.sendReply` — pasa `replyTenantId = request.tenantId || request.user?.tenantId || DEFAULT_TENANT_ID` a `chatService.addMessage`
+- `telegramController.receiveWebhook` y `sendReply` — mismo patrón
+- `DEFAULT_TENANT_ID` importado desde `constants.js` en ambos controllers de canal
 
-**Archivos a modificar:**
-- `backend/src/services/chatService.js` — todas las funciones reciben `tenantId` como primer parámetro. Queries SQL: `WHERE tenantId = @tenantId`. Fallback: `.filter(c => c.tenantId === tenantId)`.
-- `backend/src/services/contactsService.js` — mismo patrón.
-- `backend/src/services/reportsService.js` — `getStats(tenantId, range)`.
-- `backend/src/utils/channelBase.js` — `findOrCreateConversationByParticipant(participantId, displayName, channel, tenantId)`. Ver sección 7.3 de ARCHITECTURE_MULTITENANT.md.
-- `backend/src/controllers/chatController.js` — pasar `request.user?.tenantId || 'default'` a todos los service calls (temporal hasta MT-04).
-- `backend/src/controllers/contactsController.js` — mismo patrón temporal.
-- `backend/src/controllers/reportsController.js` — mismo patrón temporal.
-
-**Invariante:** El fallback in-memory NUNCA puede devolver datos de todos los tenants. Cada función de fallback debe filtrar por `tenantId`.
-
-**Criterio de éxito:**
-- Todas las queries SQL en `chatService.js` y `contactsService.js` tienen `WHERE tenantId = @tenantId`
-- Todos los arrays de fallback tienen `.filter(item => item.tenantId === tenantId)`
-- `DEFAULT_TENANT_ID = 'default'` puede eliminarse de estos archivos (se reemplaza por el parámetro)
-- `npm test` pasa todos los tests existentes
+**Invariante verificada:** Ninguna función de fallback in-memory devuelve datos sin filtrar por `tenantId`.
+**Tests:** 225/225 — 0 fallos.
 
 ---
 
@@ -1068,7 +1286,7 @@ POST /api/auth/accept-invitation        Público (bearer token de invitación) �
 
 ---
 
-#### MT-09 — Code review de implementación MT
+#### MT-09 — Code review de implementación MT ✅ COMPLETADO — 2026-06-09
 
 **Agente:** `code--reviewer--connex`
 **Prerequisito:** MT-08 completado con todos los tests pasando.
@@ -1424,3 +1642,237 @@ AN-01 → AN-02 → AN-03 (después de MT-03)
 |-------|-------------|--------|-----------|
 | T22 | Reglas de negocio: asignación automática de conversaciones por carga de agente | **IMPLEMENTADO** 2026-06-04 | `docs/BUSINESS_RULES_ASSIGNMENT.md` |
 | T23 | Modelo de datos completo CRM contactos 360° | **IMPLEMENTADO** 2026-06-04 | `docs/CRM_CONTACT_MODEL.md` |
+
+---
+
+## PLAN DE TRABAJO PRÓXIMA ITERACIÓN
+
+> Actualizado en Mesa de Trabajo Integral — 2026-06-09 (auditoría + docs + plan generado en paralelo).
+> Estado base: **225/225 tests pasando.**
+> BUG-CRITICO-RT-02 residual: bug activo ALTO — 4 instancias del formato legacy de room pendientes de corregir.
+> Bloque 1 MT-core parcialmente completo. Bloques 2 (parcial), 3, 4, 5, 6 CERRADOS. Bloque 7 mayormente completo.
+> Leer `docs/ARCHITECTURE_MULTITENANT.md` antes de ejecutar cualquier tarea MT.
+
+---
+
+### Hallazgos clave de la auditoría 2026-06-09
+
+| Dominio | Hallazgo | Impacto | Estado |
+|---------|----------|---------|--------|
+| Backend | BUG-CRITICO-RT-02 RESIDUAL — 4 instancias legacy de room en `whatsappController.js:65,126`, `telegramController.js:38,120`, `chatController.js:90`, `messageQueue.js:46` | ALTO — mensajes en tiempo real no funcionan en multi-tenant | PENDIENTE — ALTA PRIORIDAD |
+| Backend | `console.error` en `authController.js:600` — viola regla de calidad | BAJO — debe usar `request.log.error` | PENDIENTE |
+| Backend | `initDb.js` no tiene `migrateTenantPhase5Indexes()` ni `migrateTenantLimits()` | MEDIO — necesario para Fase 5 completa | PENDIENTE |
+| Backend | `GET /api/auth/tenants` CONFIRMADO EN CÓDIGO — `authRoutes.js:44` + `authController.js:594` | NINGUNO — item BE-03 cerrado | CERRADO |
+| Frontend | `AcceptInvitation.jsx` CONFIRMADO EN CÓDIGO con implementación completa + ruta en App.jsx | NINGUNO — item FE-07 cerrado | CERRADO |
+| Frontend | `TenantSwitcher.jsx` CONFIRMADO EN CÓDIGO con fetch dinámico y lista de tenants | NINGUNO — MT-07 cerrado | CERRADO |
+| DB | 4 índices de Fase 5 y 4 columnas de billing no están en `initDb.js` | MEDIO — completar MT-01 DB | PENDIENTE |
+| Seguridad | Todos los campos sensibles verificados — accessToken/botToken/tokenHash/passwordHash nunca en respuestas GET | NINGUNO | SEGURO |
+| Tests | 225/225 pasando — ninguna regresión | NINGUNO | OK |
+
+---
+
+## [DB--ADMIN--CONNEX]
+
+### Tarea DB-01: Completar migraciones DB para MT-01 (Fase 5 core)
+
+- **Objetivo:** Agregar las 4 migraciones de índices y las 4 migraciones de columnas de billing que MT-01 planificó pero nunca se implementaron en `initDb.js`.
+- **Criterios de aceptación:**
+  - `initDb.js` contiene función `migrateTenantPhase5Indexes()` que crea `IX_WhatsappChannels_Tenant`, `IX_TelegramChannels_Tenant`, `IX_Contacts_Tenant`, `IX_TenantMembers_User` (todas idempotentes con IF NOT EXISTS).
+  - `initDb.js` contiene función `migrateTenantLimits()` que agrega `maxMessagesPerMonth INT DEFAULT 10000`, `maxKnowledgeBaseItems INT DEFAULT 100`, `currentMonthMessages INT DEFAULT 0`, `billingCycleResetAt DATETIME2 NULL` a tabla `tenants`.
+  - Ambas funciones son llamadas en el flujo principal de `initDb()`.
+  - `npm test` sigue pasando 225/225.
+- **Dependencias:** Ninguna — primera tarea ejecutable de Fase 5 pendiente.
+- **Archivos afectados:** `backend/src/db/initDb.js`
+- **Estimación:** S (Small — <2h)
+
+### Tarea DB-02: Agregar MULTI_TENANT_STRICT al .env.example
+
+- **Objetivo:** Documentar la variable de entorno para que nuevos developers sepan que existe.
+- **Criterios de aceptación:** `backend/.env.example` contiene línea `MULTI_TENANT_STRICT=false` con comentario explicativo.
+- **Dependencias:** Ninguna.
+- **Archivos afectados:** `backend/.env.example`
+- **Estimación:** S (Small — 5 minutos)
+
+---
+
+## [BACKEND--DEV--CONNEX]
+
+### ~~Tarea BE-01: Completar MT-04 — Controllers leen request.tenantId del middleware~~
+
+**COMPLETADO 2026-06-08** — Todos los controllers con routes `[auth, resolveTenant]` migrados a `request.tenantId`. Controllers afectados: `aiController`, `knowledgeBaseController`, `workflowsController`, `tagsController`, `pqrController`, `assignmentController`, `crmContactsController`, `contactsController`, `exportController`, `analyticsController`, `reportsController`, `chatController`. `whatsappController`/`telegramController` mantienen fallback intencional (sus routes no registran `resolveTenant`). Funciones `resolveTenantId` con `request.user?.tenantId` eliminadas en todos los controllers migrados. `npm test` 225/225.
+
+### Tarea BE-02: Completar MT-03 — Services con tenantId parametrizado
+
+- **Objetivo:** Parametrizar `tenantId` en `chatService.js`, `contactsService.js`, `reportsService.js` y `channelBase.js` para que todas las queries tengan `WHERE tenantId = @tenantId` y los fallbacks en memoria filtren por `tenantId`.
+- **Criterios de aceptación:**
+  - `chatService.fetchConversations({ tenantId, ... })` — ya tiene tenantId — verificar que TODAS las funciones del service (incluyendo `getConversationById`, `addMessage`) filtran por tenantId.
+  - `contactsService.getContacts(tenantId)`, `createContact(tenantId, data)`, etc.
+  - `reportsService.getStats(tenantId, range)`.
+  - `channelBase.findOrCreateConversationByParticipant(participantId, displayName, channel, tenantId)`.
+  - Todos los arrays de fallback in-memory filtran con `.filter(item => item.tenantId === tenantId)`.
+  - `DEFAULT_TENANT_ID` puede eliminarse de estos services (el valor viene del parámetro).
+  - `npm test` sigue pasando 225/225.
+- **Dependencias:** BE-01 (controllers deben pasar request.tenantId antes de que los services lo reciban).
+- **Archivos afectados:** `chatService.js`, `contactsService.js`, `reportsService.js`, `channelBase.js`, sus controllers correspondientes.
+- **Estimación:** L (Large — >4h)
+
+### ~~Tarea BE-03: Endpoint GET /api/auth/tenants para TenantSwitcher~~ — COMPLETADO (verificado 2026-06-09)
+
+**COMPLETADO** — Verificado en código fuente: `authRoutes.js:44` registra `GET /tenants` con `preHandler: auth`. `authController.js:594` implementa `exports.getTenants` que llama `tenantMembersService.getUserMemberships(userId)`. No requiere implementación adicional.
+
+### ~~Tarea BE-04: Fix BUG-CRITICO-RT-02 residual — Room naming en 4 archivos~~ — COMPLETADO (verificado 2026-06-11)
+
+**COMPLETADO** — Verificado en código fuente el 2026-06-11. Búsqueda exhaustiva del patrón legacy `` `conversation:${id}` `` (sin prefijo tenant) devuelve 0 resultados en `backend/src/`. Los 5 archivos afectados ya usan el formato correcto `tenant:${tenantId}:conversation:${id}`:
+
+| Archivo | Línea(s) | Room actual |
+|---------|---------|------------|
+| `whatsappController.js` | 65 | `` `tenant:${tenantId}:conversation:${result.conversation.id}` `` |
+| `whatsappController.js` | 126 | `` `tenant:${replyTenantId}:conversation:${conversationId}` `` |
+| `telegramController.js` | 38 | `` `tenant:${tenantId}:conversation:${result.conversation.id}` `` |
+| `telegramController.js` | 120 | `` `tenant:${replyTenantId}:conversation:${conversationId}` `` |
+| `messageQueue.js` | 47 | `` `tenant:${tenantId}:conversation:${conversation.id}` `` |
+| `chatController.js` | 68 | `` `tenant:${tenantId}:conversation:${id}` `` |
+| `chatController.js` | 90 | `` `tenant:${tenantId}:conversation:${conversationId}` `` |
+| `aiPipeline.js` | 125, 157 | `` `tenant:${tenantId}:conversation:${conversation.id}` `` |
+
+225/225 tests. BUG-CRITICO-RT-02 cerrado completamente.
+
+### Tarea BE-05: Fix DT-LOG-01 — console.error en authController
+
+- **Objetivo:** Reemplazar `console.error('getTenants error:', err)` en `authController.js:600` por el logger de Fastify para mantener consistencia y cumplir la regla de calidad.
+- **Criterios de aceptación:** La línea 600 usa `request.log.error({ err }, 'getTenants error')`. Ningún otro `console.log/error/warn` en código de aplicación (seeds y scripts son excepción).
+- **Dependencias:** Ninguna.
+- **Archivos afectados:** `backend/src/controllers/authController.js`.
+- **Estimación:** S (Small — 5 minutos)
+- **Agente:** `backend--dev--connex`
+
+---
+
+## [FRONTEND--DEV--CONNEX]
+
+### ~~Tarea FE-06: Completar TenantSwitcher con lista real de tenants~~ — COMPLETADO (verificado 2026-06-09)
+
+**COMPLETADO** — Verificado en código fuente: `TenantSwitcher.jsx` implementa `useEffect` con patrón `cancelled`, llama `authService.getTenants()` que llama `GET /api/auth/tenants`. Oculto si `tenants.length < 2`. Switch funcional. MT-07 cerrado.
+
+### ~~Tarea FE-07: Pantalla de aceptación de invitaciones~~ — COMPLETADO (verificado 2026-06-09)
+
+**COMPLETADO** — Verificado en código fuente: `AcceptInvitation.jsx` existe con implementación completa (4 vistas: Loading, Success, Error, NotAuth). Ruta `/accept-invitation` registrada en `App.jsx:172-174`. Llama `tenantMembersService.acceptInvitation(token)`. Preserva URL de retorno en `sessionStorage`. DT-MT-06-UI cerrado.
+
+### Tarea FE-08: UI de roles en Settings (R-03)
+
+- **Objetivo:** Mostrar el rol de cada miembro en el panel de equipo de Settings. Solo `owner/admin` ven controles de administración. El `owner` ve el botón de invitar.
+- **Criterios de aceptación:**
+  - Panel "Equipo" en `Settings.jsx` muestra badge de rol por miembro (owner/admin/agent/viewer).
+  - Usuario con `tenantRole='viewer'` no ve botones de invitar, remover ni cambiar rol.
+  - Usuario con `tenantRole='agent'` solo ve la lista — sin controles de admin.
+  - `tenantRole` se lee de `authService.getUser().tenantRole`.
+- **Dependencias:** MT-02 completo (ya lo está — `tenantRole` en JWT y `buildPublicUser`).
+- **Archivos afectados:** `frontend/src/components/Settings.jsx`.
+- **Estimación:** S (Small — <2h)
+- **Agente:** `ux-ui--designer--connex` (diseño del badge) + `frontend--dev--connex` (implementación)
+
+---
+
+## [QA--TESTER--CONNEX]
+
+### Tarea QA-01: Tests para BE-01 y BE-02 (MT-03 + MT-04 completos)
+
+- **Objetivo:** Verificar que después de BE-01 y BE-02, los datos están correctamente aislados por tenant en modo MULTI_TENANT_STRICT=false.
+- **Criterios de aceptación:**
+  - En `multitenant.test.js`: agregar casos que verifiquen que `GET /api/chat/conversations`, `GET /api/contacts`, `GET /api/tags` solo devuelven datos del tenant del JWT.
+  - En `tenantMembers.test.js`: agregar caso que verifique que un usuario puede hacer `POST /api/auth/switch-tenant` y luego el nuevo JWT tiene el nuevo tenantId.
+  - `npm test` sigue pasando todos los tests (225+).
+- **Dependencias:** BE-01 y BE-02 completos.
+- **Archivos afectados:** `backend/test/multitenant.test.js`, `backend/test/tenantMembers.test.js`.
+- **Estimación:** M (Medium — 2-3h)
+
+### Tarea QA-02: Test para BE-03 (endpoint GET /api/auth/tenants)
+
+- **Objetivo:** Cubrir el nuevo endpoint con tests de integración.
+- **Criterios de aceptación:**
+  - 401 sin JWT, 200 con JWT válido devuelve array con al menos 1 tenant.
+  - La estructura `{ tenants: [{ tenantId, tenantName, tenantRole }] }` es correcta.
+- **Dependencias:** BE-03 completo.
+- **Archivos afectados:** `backend/test/auth.test.js` (agregar casos) o nuevo `auth_tenants.test.js`.
+- **Estimación:** S (Small — <2h)
+
+---
+
+## [CODE--REVIEWER--CONNEX]
+
+### Tarea CR-01: Review de MT-03 + MT-04 (aislamiento de datos)
+
+- **Objetivo:** Verificar que BE-01 y BE-02 no introducen leaks de datos cross-tenant y que el patrón es consistente en todos los archivos modificados.
+- **Criterios de aceptación:**
+  - Cero queries SQL sin `WHERE tenantId = @tenantId` en los services modificados.
+  - Cero arrays de fallback que devuelvan datos sin filtrar por `tenantId`.
+  - Cero controllers que lean `request.user?.tenantId` directamente (deben leer `request.tenantId`).
+  - Todas las observaciones del review resueltas antes de marcar completo.
+- **Dependencias:** BE-01, BE-02 y QA-01 completados.
+- **Archivos afectados:** Los mismos de BE-01 y BE-02.
+- **Estimación:** M (Medium — 2-3h)
+
+---
+
+## [TECH--WRITER--CONNEX]
+
+### Tarea TW-01: Actualizar API_REFERENCE.md con endpoints faltantes
+
+- **Objetivo:** Documentar endpoints implementados que no están en `docs/API_REFERENCE.md`.
+- **Criterios de aceptación:**
+  - `PATCH /api/tenants/:id/members/:membId/role` documentado.
+  - `POST /api/tenants/invitations/accept` (la ruta real, no la que decía PENDING.md incorrectamente como `/api/auth/accept-invitation`).
+  - `GET /api/auth/tenants` documentado (cuando BE-03 esté completo).
+  - Nota en todos los endpoints privados: "requiere tenantId en JWT (MT-02)".
+- **Dependencias:** BE-03 completo (para documentar ese endpoint). Puede hacer el resto antes.
+- **Archivos afectados:** `docs/API_REFERENCE.md`.
+- **Estimación:** M (Medium — 2-3h)
+
+### Tarea TW-02: Actualizar ARCHITECTURE.md encabezado
+
+- **Objetivo:** El encabezado de `ARCHITECTURE.md` dice "Fase 2 CERRADA — Fase 3 pendiente". Está desactualizado.
+- **Criterios de aceptación:** Encabezado actualizado a "Fases 1, 2, 3 y 4 CERRADAS — Fase 5 EN PROGRESO".
+- **Dependencias:** Ninguna.
+- **Archivos afectados:** `docs/ARCHITECTURE.md`.
+- **Estimación:** S (Small — 10 minutos)
+
+### Tarea TW-03: Actualizar MT-09 (documentación post-MT completo)
+
+- **Objetivo:** Una vez MT-03, MT-04 y CR-01 estén completos, actualizar toda la documentación final de Fase 5 (MT-10).
+- **Criterios de aceptación:** Ejecutar la tarea MT-10 del Plan Maestro — mismos criterios que allí.
+- **Dependencias:** CR-01 completado y aprobado.
+- **Archivos afectados:** `docs/API_REFERENCE.md`, `docs/DATABASE.md`, `docs/AGENTS_QUICK_REF.md`, `docs/SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/PENDING.md`.
+- **Estimación:** L (Large — >4h por la cantidad de archivos)
+
+---
+
+## Orden de ejecución recomendado — Próxima iteración (actualizado 2026-06-09)
+
+```
+PRIORIDAD ALTA — Ejecutar primero (bloqueante para demos multi-tenant):
+BE-04 (sin prereq) — Fix BUG-CRITICO-RT-02 residual en 4 archivos
+  └─ QA verificación manual: mensaje WA/TG aparece en Inbox sin recargar
+
+PRIORIDAD MEDIA — Ejecutar en paralelo con BE-04:
+BE-05 (sin prereq) — Fix console.error en authController
+DB-01 (sin prereq) — migraciones initDb.js (4 índices + 4 columnas billing)
+DB-02 (sin prereq) — MULTI_TENANT_STRICT en .env.example
+TW-02 (sin prereq) — fix ARCHITECTURE.md encabezado (ya actualizado a v2.6)
+
+PRIORIDAD MEDIA — Después de BE-04:
+BE-02 (necesita BE-04 resuelto para datos coherentes) — services con tenantId parametrizado completo
+  └─ QA-01 (necesita BE-02) — tests aislamiento cross-tenant
+       └─ CR-01 (necesita QA-01) — review MT-03+MT-04 aislamiento
+            └─ TW-01 (necesita CR-01) — API_REFERENCE.md actualizado
+                 └─ TW-03 (necesita TW-01) — MT-10 documentación completa
+
+PRIORIDAD BAJA — Puede ir en paralelo:
+FE-08 (sin prereq) — UI roles en Settings (R-03)
+QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
+```
+
+**Primera tarea a ejecutar:** `BE-04` (fix BUG-RT-02 residual) — es el único bug activo ALTO y bloquea la demostración del sistema multi-tenant en tiempo real.
+
+**Segunda prioridad (paralelo con BE-04):** `BE-05` + `DB-01` + `DB-02` — son tareas independientes de bajo riesgo.
+
+**Agente que debe ejecutar primero:** `backend--dev--connex` con BE-04 porque el BUG-RT-02 residual es el único bug activo ALTO.

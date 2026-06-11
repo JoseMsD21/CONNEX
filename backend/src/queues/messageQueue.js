@@ -43,7 +43,8 @@ const emitChannelResult = (result, channel) => {
   if (!conversation || !message) return;
 
   const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
-  const room = `conversation:${conversation.id}`;
+  const tenantId = conversation.tenantId || 'default';
+  const room = `tenant:${tenantId}:conversation:${conversation.id}`;
   const broadcastEvent = channel === 'telegram' ? 'newTelegramMessage' : 'newWhatsAppMessage';
 
   emitToRoom(fastifyServer, room, 'message', { conversationId: conversation.id, message });

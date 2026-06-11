@@ -4,6 +4,7 @@ const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 const messageQueue = require('../queues/messageQueue');
 const { runPipeline } = require('../utils/aiPipeline');
+const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 const TELEGRAM_SECRET_HEADER = 'x-telegram-bot-api-secret-token';
 
@@ -25,17 +26,18 @@ exports.receiveWebhook = async (request, reply) => {
   const body = request.body || {};
   const server = request.server;
   const logger = request.log;
+  // MT-03: use config.tenantId when available; MT-04 will resolve from secretToken lookup.
+  const webhookTenantId = config.tenantId || DEFAULT_TENANT_ID;
 
   // jobFn: used in in-memory mode — processes message, emits Socket.IO, then runs AI pipeline
   const jobFn = async () => {
     try {
-      const result = await telegramService.processIncomingWebhook(body);
+      const result = await telegramService.processIncomingWebhook(body, webhookTenantId);
       if (!result) return;
-      const room = `conversation:${result.conversation.id}`;
+      const tenantId = result.conversation.tenantId || webhookTenantId;
+      const room = `tenant:${tenantId}:conversation:${result.conversation.id}`;
       emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: result.message });
       emitBroadcast(server, 'newTelegramMessage', { conversation: result.conversation });
-      // F3-05/F3-07/F3-09: pass tenantId explicitly so the pipeline isolates data per tenant (Fase 5 prep)
-      const tenantId = result.conversation.tenantId || 'default';
       await runPipeline({ conversation: result.conversation, message: result.message, server, tenantId });
     } catch (err) {
       logger.error({ err }, 'telegram receiveWebhook job error');
@@ -113,8 +115,9 @@ exports.sendReply = async (request, reply) => {
     }
 
     await telegramService.sendTelegramMessage(chatId, content, config.botToken);
-    const savedMessage = await chatService.addMessage(conversationId, { senderId: 'agent', content });
-    emitToRoom(request.server, `conversation:${conversationId}`, 'message', {
+    const replyTenantId = request.tenantId || request.user?.tenantId || DEFAULT_TENANT_ID;
+    const savedMessage = await chatService.addMessage(conversationId, { senderId: 'agent', content }, replyTenantId);
+    emitToRoom(request.server, `tenant:${replyTenantId}:conversation:${conversationId}`, 'message', {
       conversationId,
       message: savedMessage,
     });
