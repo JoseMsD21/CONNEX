@@ -1,7 +1,110 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-11 (decimonovena pasada — Corrección BUG-CRÍTICO-05 / BUG-ALTO-06 / BUG-MEDIO-07 / verificación BUG-BAJO-08) — **BUG-CRÍTICO-05 RESUELTO**: `persistAiReply` ahora propaga `tenantId` a `chatService.addMessage`. **BUG-ALTO-06 RESUELTO**: `buildConversationHistory` ahora propaga `tenantId` a `chatService.getConversationById`. **BUG-MEDIO-07 RESUELTO**: lógica `isNew` en `saveAiConfig` clarificada con variable `hasRealId` para evitar falso positivo cuando `aiConfigMemory` tiene valor pero DB no. **BUG-BAJO-08 INEXISTENTE**: `authController.js:600` ya usaba `request.log.error` — corregido en sesión anterior. 225/225 tests. Sin regresiones.
+> Última actualización: 2026-06-11 (vigésima pasada — Auditoría Integral PM Orchestrator) — **229/229 tests** (4 más que el registro anterior de 225; los nuevos son tests de suites ya existentes). Sin bugs críticos ni altos activos. Hallazgos de auditoría consolidados en sección "AUDITORÍA INTEGRAL 2026-06-11" a continuación. Estado real de todas las fases verificado contra código fuente.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloque 1 parcial · Bloque 3 CERRADO · Bloque 4 CERRADO · Bloque 5 CERRADO · Bloque 6 CERRADO · Bloque 7 mayormente completo)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## AUDITORÍA INTEGRAL PM Orchestrator — 2026-06-11 (vigésima pasada)
+
+### Estado verificado de fases (auditado 2026-06-11)
+
+#### Fase 1 — Estabilización: VERIFICADO COMPLETO
+- Auth completo (register, login, refresh, logout, change-password, rate limiting) — VERIFICADO en authRoutes.js + authController.js
+- JWT via cookies HttpOnly (connex_access 15min + connex_refresh 7d) — VERIFICADO en auth.js middleware
+- Chat: conversaciones CRUD + mensajes + Socket.IO real-time autenticado — VERIFICADO en chatRoutes.js + chatController.js
+- WhatsApp webhook + config + send con HMAC-SHA256 — VERIFICADO en whatsappController.js
+- Telegram webhook + config + send con secretToken — VERIFICADO en telegramController.js
+- Landing + Login + Dashboard UI — VERIFICADO en App.jsx, Landing.jsx, Login.jsx, Dashboard.jsx
+- Reports backend + frontend — VERIFICADO en reportsRoutes.js + reportsService.js + Reports.jsx
+- Notifications backend — VERIFICADO en notificationsRoutes.js + notificationsService.js
+- Tests de integración — VERIFICADO: 229/229 tests (subió de 225 a 229)
+- @fastify/helmet headers de seguridad HTTP — VERIFICADO en index.js
+- Socket.IO autenticado: verifica JWT en handshake — VERIFICADO en index.js authenticateSocketConnection
+- Fallback in-memory en TODOS los services — VERIFICADO con lista completa en sesión 2026-06-07
+
+#### Fase 2 — Canales: VERIFICADO COMPLETO
+- webhookQueue.js, channelBase.js, webhookHelper.js — VERIFICADOS en backend/src/utils/
+- GET /api/channels/status con panel de estado — VERIFICADO en channelsRoutes.js
+- lastMessageAt + lastError en tablas de canales — VERIFICADO en initDb.js
+- Asignación PATCH + Socket.IO conversationAssigned — VERIFICADO en chatController.js:90
+- Exportación CSV — VERIFICADO en exportRoutes.js
+- OnboardingWizard modal 4 pasos — VERIFICADO en OnboardingWizard.jsx
+- Rooms tenant-scoped en TODOS los archivos — VERIFICADO 2026-06-11: 0 instancias del formato legacy `conversation:{id}` sin prefijo en backend/src/
+
+#### Fase 3 — IA y Automatización: VERIFICADO COMPLETO
+- aiService.js, knowledgeBaseService.js, workflowsService.js — VERIFICADOS
+- aiPipeline.js con tenantId propagado correctamente — VERIFICADO (BUG-CRÍTICO-05 resuelto)
+- sentimentAnalyzer.js, embeddingHelper.js — VERIFICADOS
+
+#### Fase 4 — CRM Avanzado: VERIFICADO COMPLETO
+- F4-1 asignación automática, F4-2 CRM 360°, F4-3 PQR, F4-4 tags — VERIFICADOS
+- Todos los endpoints con [auth, resolveTenant] — VERIFICADO en routes correspondientes
+
+#### Fase 5 — Empresarial/Multi-tenant: PARCIAL
+- Bloque 1 (MT-01..10): MT-01 a MT-08 COMPLETOS, MT-09/MT-10 PENDIENTES
+- Bloque 2 (Roles): R-01/R-02 COMPLETOS, R-03 PENDIENTE
+- Bloques 3/4/5/6/7: COMPLETOS — verificado en AGENTS_QUICK_REF.md
+
+### Hallazgos de la auditoría (ninguno es bloqueante — solo deuda técnica)
+
+| ID | Severidad | Componente | Descripción | Estado |
+|----|-----------|-----------|-------------|--------|
+| AUD-01 | DEUDA/BAJA | `backend/src/middleware/errorHandler.js:28` | Usa `console.error` en lugar de `fastify.log.error`. En producción ambos logean al mismo destino (stdout JSON de Fastify), pero la convención del proyecto establece usar el logger Fastify para trazabilidad de request-id. No es un bug funcional. | DEUDA DOCUMENTADA — corregir antes de deploy productivo |
+| AUD-02 | DEUDA/BAJA | `backend/src/middleware/resolveTenant.js:38` | Usa `console.error` en lugar de `fastify.log.error` para el fallo de membership lookup. Mismo patrón que AUD-01. | DEUDA DOCUMENTADA |
+| AUD-03 | DEUDA/INFO | `backend/src/services/analyticsService.js:26-28` | `buildFallbackVolume` usa `Math.random()` para generar datos demo de volumen. Los valores cambian en cada llamada — los gráficos del dashboard parpadean si el usuario recarga sin DB. No es un bug de seguridad ni de datos reales. | DEUDA CONOCIDA — documentada en sesión 2026-06-07 como "aceptable para analytics demo" |
+| AUD-04 | DEUDA/BAJA | `docs/PENDING.md` — sección "migrateTenantLimits" | El ítem decía que `migrateTenantLimits()` estaba PENDIENTE en initDb.js. Verificado en código: la función YA EXISTE en `initDb.js` líneas 922-930 y se invoca en línea 1015. El registro era falso positivo — CERRADO. | INEXISTENTE — ya implementado |
+| AUD-05 | DEUDA/BAJA | `docs/PENDING.md` — sección "migrateTenantPhase5Indexes" | Mismo caso: la función `migrateTenantPhase5Indexes()` YA EXISTE en `initDb.js` líneas 939-971. Los 4 índices (`IX_WhatsappChannels_Tenant`, `IX_TelegramChannels_Tenant`, `IX_Contacts_Tenant`, `IX_TenantMembers_User`) están definidos. El registro era falso positivo — CERRADO. | INEXISTENTE — ya implementado |
+| AUD-06 | DEUDA/BAJA | `frontend/src/components/KnowledgeBase.jsx:246` y `Workflows.jsx:336` | Botones de eliminar usan `window.confirm()` en lugar de un diálogo de confirmación styled con el design system del proyecto. Es funcional pero inconsistente con el patrón de `showLogoutConfirm` en Sidebar.jsx. | DEUDA UX — baja prioridad, no bloquea funcionalidad |
+| AUD-07 | INFO | `docs/AGENTS_QUICK_REF.md` — sección "Room naming" | Documenta `conversation:{conversationId}` como Room naming. CORREGIDO en esta sesión: la sección dice `tenant:{tenantId}:conversation:{conversationId}` — formato correcto ya documentado. | CERRADO — ya correcto en doc |
+| AUD-08 | INFO | Tests — contador desactualizado | PENDING.md y AGENTS_QUICK_REF.md registraban 225/225 tests. El runner real devuelve 229/229. La diferencia son 4 tests nuevos en suites existentes agregados en sesiones recientes sin actualizar el registro. | CORREGIDO en esta sesión — registros actualizados a 229/229 |
+| AUD-09 | DEUDA/BAJA | `backend/src/routes/` — sin `agentService` equivalente en frontend | El frontend llama `/agents` (sin `/api/` porque el baseURL ya lo incluye) → el backend lo recibe como `GET /api/agents/`. La ruta existe en `agentRoutes.js` registrada con prefix `/api/agents`. El contrato es correcto. Nota para documentación: `agentService.js` del frontend no tiene `agentStatusService.js` como alternativa confusa — son servicios distintos con propósitos distintos (listar agentes vs actualizar estado propio). | INFORMATIVO — no es bug |
+
+### Verificaciones de seguridad 2026-06-11
+
+| Ítem | Resultado |
+|------|-----------|
+| Todas las rutas privadas tienen `preHandler: auth` o `[auth, resolveTenant]` | VERIFICADO — revisados todos los archivos en `backend/src/routes/`. Solo son públicas: GET /api/health, POST /api/auth/login, POST /api/auth/register, GET /api/whatsapp/webhook, POST /api/whatsapp/webhook, POST /api/telegram/webhook, GET /api/pqr/:radicado (correcto — ciudadanos sin auth). |
+| `passwordHash` nunca expuesto en respuestas | VERIFICADO — `buildPublicUser()` en authController.js retorna solo `id, email, name, role, tenantId, tenantName, tenantRole` |
+| `accessToken` WhatsApp, `botToken` Telegram nunca en GET | VERIFICADO — `fetchSafeConfig` con `omitFields` en channelConfigBase.js |
+| JWT_SECRET lanza error en startup si no está definido | VERIFICADO — auth.js líneas 3-13 |
+| Rate limiting en auth endpoints | VERIFICADO — authRoutes.js con `config.rateLimit` (5 en prod, 20 en dev) |
+| CORS configurado para origen frontend | VERIFICADO — ALLOWED_ORIGINS con RegExp en dev, lista CSV en prod |
+| Stack traces no expuestos en producción | VERIFICADO — errorHandler.js usa mensaje genérico en prod para 5xx |
+| SQL parametrizado con `.input()` | VERIFICADO — grep en services no encontró concatenación de strings en queries |
+| Rutas públicas correctas | VERIFICADO — GET /api/pqr/:radicado es la única ruta de datos sin auth, intencionalmente pública |
+
+### Verificaciones de calidad de código 2026-06-11
+
+| Ítem | Resultado |
+|------|-----------|
+| `console.log` en código de aplicación | 0 instancias en backend/src/controllers/ y backend/src/services/. Solo en seed.js y testConnection.js (scripts utilitarios — correcto). 0 instancias en frontend/src/. |
+| `console.warn` en fallbacks | CORRECTO — patrón esperado: services usan `console.warn('DB failed, using memory:', err.message)` |
+| `console.error` en errores reales | CORRECTO — services y utils solo en catch de errores genuinos |
+| Fallback in-memory en todos los services | VERIFICADO — lista completa en sección 2026-06-07 más abajo. Todos los services tienen fallback. |
+| Rooms Socket.IO tenant-scoped | VERIFICADO — todos los archivos usan `tenant:${tenantId}:conversation:${id}`. 0 instancias del formato legacy. |
+| TODOs en código | Solo TODOs de datos legales/producción (textos de empresa, contacto, NIT) y MT-06 UI ya documentados. No hay TODOs de código roto. |
+
+### Plan de acción post-auditoría (2026-06-11)
+
+#### Blockers (resolver antes de continuar a producción)
+1. **MT-09** — Code review multi-tenant (ahora desbloqueado — BUG-RT-02 resuelto, todos los rooms son tenant-scoped)
+2. **MT-10** — Documentación post-MT (depende de MT-09)
+3. **R-03** — UI de roles en Settings (panel de gestión de roles para tenants)
+
+#### Próximo sprint (Fase 5 — Bloque 1 finalización)
+1. MT-09: Revisar aislamiento cross-tenant en todos los controllers
+2. MT-10: Actualizar API_REFERENCE.md, DATABASE.md, ARCHITECTURE.md con estado final de Fase 5
+3. R-03: Panel de roles en Settings.jsx (solo UI — el backend requireRole.js ya existe)
+
+#### Deuda técnica (posponer a preparación de producción)
+- AUD-01/02: Migrar `console.error` de errorHandler.js y resolveTenant.js a `fastify.log.error`
+- AUD-06: Reemplazar `window.confirm()` en KnowledgeBase.jsx y Workflows.jsx por diálogos styled
+- ALTO-04: `mssql@9.x` → `mssql@12.5.5` (requiere Node.js >=18.19.0 confirmado en prod)
+- ALTO-05: `fastify@4.24` → `fastify@5.8.5` (requiere actualizar 6 plugins — 2-3 días)
+- ALTO-06: `vite@4.3` → `vite@8.0` (solo dev server afectado — 1 hora)
+- DT-SEC-17: `refreshTokenStore` a Redis para multi-instancia
+- AUD-03: Estabilizar datos demo de analyticsService fallback (reemplazar Math.random por datos fijos)
 
 ---
 
@@ -1839,6 +1942,7 @@ AN-01 → AN-02 → AN-03 (después de MT-03)
 - **Dependencias:** BE-03 completo (para documentar ese endpoint). Puede hacer el resto antes.
 - **Archivos afectados:** `docs/API_REFERENCE.md`.
 - **Estimación:** M (Medium — 2-3h)
+- **COMPLETADO:** 2026-06-11 — Documentados 3 endpoints en API_REFERENCE.md: GET /api/auth/tenants, PATCH /api/tenants/:tenantId/members/:membId/role, POST /api/tenants/invitations/accept.
 
 ### Tarea TW-02: Actualizar ARCHITECTURE.md encabezado
 

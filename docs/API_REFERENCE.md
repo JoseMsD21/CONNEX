@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 1.5  
-> **Last updated:** 2026-06-07 — Fases 3 y 4 CERRADAS. Fase 5 activa: MT-02 completado (switch-tenant, tenantName en respuestas auth). Nuevas secciones: Tags (F4-4), PQR (F4-3), CRM 360° (F4-2), Asignación automática (F4-1), Analytics (AN-01), Users (PATCH /me), Agent status. Objeto User en Data Types actualizado con tenantId/tenantName/tenantRole.  
+> **Version:** 1.6  
+> **Last updated:** 2026-06-11 — TW-01: Documentados 3 endpoints Fase 5: GET /api/auth/tenants, PATCH /api/tenants/:tenantId/members/:membId/role (expandido con curl y errores), POST /api/tenants/invitations/accept. Corregido nombre de parámetro :membId en sección Tenant Members.  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -12,7 +12,7 @@
 
 - [Response Format](#response-format)
 - [Error Codes](#error-codes)
-- [Authentication — /api/auth](#authentication)
+- [Authentication — /api/auth](#authentication) *(incluye GET /tenants)*
 - [Health — /api/health](#health)
 - [Chat — /api/chat](#chat)
 - [Contacts — /api/contacts](#contacts)
@@ -31,7 +31,7 @@
 - [Asignación Automática — /api/tenants](#asignacion-automatica)
 - [Users — /api/users](#users)
 - [Agent Status — /api/agent](#agent-status)
-- [Tenant Members — /api/tenants](#tenant-members)
+- [Tenant Members — /api/tenants](#tenant-members) *(incluye PATCH role, POST invitations/accept)*
 - [Socket.IO Events](#socketio-events)
 - [Rate Limiting](#rate-limiting)
 
@@ -280,6 +280,45 @@ curl -X POST http://localhost:4000/api/auth/switch-tenant \
   -H "Authorization: Bearer TU_JWT" \
   -H "Content-Type: application/json" \
   -d '{"tenantId":"otro-tenant-uuid"}'
+```
+
+---
+
+### GET /api/auth/tenants
+
+Devuelve todos los tenants activos a los que pertenece el usuario autenticado. **Requiere JWT.**  
+Usado por `TenantSwitcher.jsx` para construir el dropdown de cambio de tenant.
+
+**Request:** Sin body.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "tenants": [
+      {
+        "id": "member-uuid",
+        "tenantId": "default",
+        "tenantName": "Default Tenant",
+        "role": "agent"
+      }
+    ]
+  }
+}
+```
+
+`id` es el UUID del registro de membresía en `tenant_members`. `tenantId` es el UUID del tenant.
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 401 | Sin cookie `connex_access` o JWT expirado/inválido |
+| 500 | "Error al obtener tenants" |
+
+```bash
+curl http://localhost:4000/api/auth/tenants \
+  -b "connex_access=TU_ACCESS_TOKEN"
 ```
 
 ---
@@ -2202,20 +2241,91 @@ Agrega un miembro al tenant.
 
 ---
 
-### PATCH /api/tenants/:tenantId/members/:memberId/role
+### PATCH /api/tenants/:tenantId/members/:membId/role
 
-Cambia el rol de un miembro.
+Cambia el rol de un miembro activo del tenant. **Requiere JWT** y que el tenant del JWT coincida con `:tenantId` (validado por `resolveTenant`).
 
-**Request:** `{ "role": "admin" }`  
-**Response 200:** Membresía actualizada
+> **Nota:** El parámetro en la URL es `:membId` (no `:memberId`) — corresponde al `id` del registro en `tenant_members`, no al `userId`.
+
+**Request:**
+```json
+{ "role": "admin" }
+```
+
+`role` válidos: `owner` | `admin` | `agent` | `viewer`
+
+**Response 200:**
+```json
+{ "success": true, "data": { "updated": true } }
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "role requerido" — body vacío o campo ausente |
+| 400 | "Invalid role: X. Valid roles: owner, admin, agent, viewer" |
+| 403 | "Acceso denegado al tenant" — el `tenantId` del JWT no coincide con el de la URL |
+
+```bash
+curl -X PATCH http://localhost:4000/api/tenants/default/members/MEMB-UUID/role \
+  -b "connex_access=TU_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"role":"admin"}'
+```
 
 ---
 
-### DELETE /api/tenants/:tenantId/members/:memberId
+### POST /api/tenants/invitations/accept
+
+Acepta una invitación para unirse a un tenant. **Requiere JWT** — el usuario debe estar autenticado; la invitación determina a qué tenant se une.  
+El token de invitación es un UUID de un solo uso generado por `POST /api/tenants/:tenantId/members/invite`. Expira a las 72 horas de creado.
+
+**Request:**
+```json
+{ "token": "uuid-del-token-de-invitacion" }
+```
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "membership": {
+      "id": "member-uuid",
+      "tenantId": "tenant-uuid",
+      "userId": "user-uuid",
+      "role": "agent",
+      "permissions": null,
+      "isActive": true,
+      "joinedAt": "2026-06-11T10:00:00.000Z",
+      "removedAt": null
+    }
+  }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "token requerido" — body vacío o campo ausente |
+| 401 | Sin cookie `connex_access` o JWT expirado/inválido |
+| 404 | "Invitación inválida, expirada o ya aceptada" |
+| 500 | "Error al aceptar invitación" |
+
+```bash
+curl -X POST http://localhost:4000/api/tenants/invitations/accept \
+  -b "connex_access=TU_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"token":"uuid-token-de-invitacion"}'
+```
+
+---
+
+### DELETE /api/tenants/:tenantId/members/:membId
 
 Elimina un miembro del tenant (soft-delete `isActive=0`).
 
-**Response 200:** `{ "success": true, "data": { "message": "Miembro eliminado correctamente" } }`
+**Response 200:** `{ "success": true, "data": { "removed": true } }`
 
 ---
 
