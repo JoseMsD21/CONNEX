@@ -222,3 +222,34 @@ test('POST /api/auth/change-password → 400 si faltan campos', async () => {
   });
   assert.equal(res.statusCode, 400);
 });
+
+// ─── Get Tenants (MT-07) ──────────────────────────────────────────────────────
+
+test('GET /api/auth/tenants → 200 con JWT válido, devuelve array de membresías', async () => {
+  // Seed a membership in tenantMembersService for the test user so getUserMemberships
+  // returns at least one entry. In production the login flow populates this via SQL JOIN.
+  // In-memory mode the two stores (authController and tenantMembersService) are independent.
+  const tenantMembersService = require('../src/services/tenantMembersService');
+  await tenantMembersService.addMember('default', 'test-user-001', 'owner');
+
+  const res = await app.inject({
+    method:  'GET',
+    url:     '/api/auth/tenants',
+    headers: { authorization: `Bearer ${authToken}` },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.ok(Array.isArray(body.tenants), 'tenants debe ser un array');
+  assert.ok(body.tenants.length >= 1, 'debe devolver al menos 1 membresía');
+  const first = body.tenants[0];
+  assert.ok(first.tenantId, 'cada membresía debe tener tenantId');
+  assert.ok(first.role, 'cada membresía debe tener role');
+});
+
+test('GET /api/auth/tenants → 401 sin JWT', async () => {
+  const res = await app.inject({
+    method: 'GET',
+    url:    '/api/auth/tenants',
+  });
+  assert.equal(res.statusCode, 401);
+});
