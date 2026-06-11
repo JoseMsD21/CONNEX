@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-11 (vigésimoprimera pasada — Verificación BUG-ALTO-01 / BUG-CRITICO-RT-02) — **BUG-CRITICO-RT-02 COMPLETAMENTE RESUELTO**: búsqueda exhaustiva confirma que los 5 archivos (`aiPipeline.js`, `whatsappController.js`, `telegramController.js`, `chatController.js`, `messageQueue.js`) ya usan `tenant:${tenantId}:conversation:${id}`. 0 instancias del formato legacy en `backend/src/`. **MT-04 COMPLETO**. **MT-06 COMPLETO**. **MT-07 COMPLETO**. **FE-07/AcceptInvitation COMPLETO**. **DT-LOG-01 pendiente**: `console.error` en `authController.js:600`. **225/225 tests.**
+> **Última actualización:** 2026-06-11 (vigésimosegunda pasada — Corrección BUG-CRÍTICO-05 / BUG-ALTO-06 / BUG-MEDIO-07) — **BUG-CRÍTICO-05 RESUELTO**: `persistAiReply` y `buildConversationHistory` en `aiPipeline.js` ahora propagan `tenantId` a `chatService`. **BUG-ALTO-06 RESUELTO**: historial de conversación IA ahora correcto para todos los tenants. **BUG-MEDIO-07 RESUELTO**: lógica `isNew` en `aiService.saveAiConfig` usa `hasRealId` para evitar falso positivo. **BUG-BAJO-08 INEXISTENTE**: `authController.js:600` ya usaba `request.log.error` (DT-LOG-01 cerrado). **225/225 tests.**
 
 ---
 
@@ -463,7 +463,10 @@ Room naming: `conversation:{conversationId}`
 | ~~DEUDA/BAJA~~ | ~~8 controllers del backend~~ | ~~**DT-MT-04**~~ **RESUELTO 2026-06-08** — Todos los controllers con routes `[auth, resolveTenant]` usan `request.tenantId` directo. Incluye: `aiController`, `knowledgeBaseController`, `workflowsController`, `tagsController`, `pqrController`, `assignmentController`, `crmContactsController`, `contactsController`, `exportController`, `analyticsController`, `reportsController`, `chatController`. `whatsappController`/`telegramController` mantienen fallback intencional (sus routes no registran `resolveTenant`). 225/225 tests. |
 | ~~DEUDA/BAJA~~ | ~~`TenantSwitcher.jsx`~~ | ~~**DT-MT-07-UI**~~ — **RESUELTO 2026-06-08** — `GET /api/auth/tenants` implementado (controller + ruta ya existían), `authService.getTenants()` añadido en frontend, `TenantSwitcher.jsx` reescrito con `useEffect` + patrón `cancelled` + lista dinámica; oculto si `tenants.length < 2`. 227/227 tests. |
 | ~~DEUDA/BAJA~~ | ~~`frontend/src/components/OnboardingWizard.jsx`~~ | ~~**DT-MT-06-UI**~~ — **RESUELTO 2026-06-09** (verificado en auditoría) — `AcceptInvitation.jsx` existe con implementación completa. Ruta `/accept-invitation` registrada en `App.jsx:172-174`. Llama `tenantMembersService.acceptInvitation(token)`. Maneja estados: loading, success, error, sin-auth. |
-| DEUDA/BAJA | `backend/src/controllers/authController.js:600` | **DT-LOG-01** — `console.error('getTenants error:', err)` detectado en sesión 2026-06-09. Viola regla de calidad (debe usar `request.log.error`). Introducido en MT-07. Fix: reemplazar por `request.log.error({ err }, 'getTenants error')`. |
+| ~~DEUDA/BAJA~~ | ~~`backend/src/controllers/authController.js:600`~~ | ~~**DT-LOG-01**~~ — **RESUELTO** (verificado 2026-06-11) — `authController.js:600` ya usa `request.log.error({ err }, 'getTenants error')`. Fix ya aplicado en sesión anterior. |
+| ~~CRÍTICO~~ | ~~`backend/src/utils/aiPipeline.js` líneas 69,76~~ | ~~**BUG-CRÍTICO-05**~~ — **RESUELTO 2026-06-11** — `persistAiReply` y `buildConversationHistory` ahora propagan `tenantId` a `chatService.addMessage` y `chatService.getConversationById`. 225/225 tests. |
+| ~~ALTO~~ | ~~`backend/src/utils/aiPipeline.js` línea 140~~ | ~~**BUG-ALTO-06**~~ — **RESUELTO 2026-06-11** — resuelto junto con BUG-CRÍTICO-05. Historial de conversación IA correcto para todos los tenants. |
+| ~~MEDIO~~ | ~~`backend/src/services/aiService.js` línea 252~~ | ~~**BUG-MEDIO-07**~~ — **RESUELTO 2026-06-11** — variable `hasRealId` clarifica la detección `isNew` en `saveAiConfig`. Evita false positive cuando DB falla y luego se restaura. |
 
 > BUG-CRITICO-RT-02 RESUELTO (verificado 2026-06-11 — 0 instancias legacy en backend/src/). Fase 3 CERRADA 2026-06-04. Fase 4 CERRADA 2026-06-04. IA-03 CERRADO 2026-06-07. IA-01 COMPLETO. Bloque 5 (Analytics) COMPLETO. MT-01/02/04/06/07 COMPLETOS. FE-07/AcceptInvitation COMPLETO. Deuda documentada: ALTO-04/05/06 (upgrades diferidos), DT-LOG-01, DT-SEC-17. Ver `docs/PENDING.md` para evaluaciones completas.
 
@@ -551,7 +554,7 @@ Room naming: `conversation:{conversationId}`
 | Flujo UI aceptación de invitaciones | COMPLETO — `AcceptInvitation.jsx` verificado en código 2026-06-09 |
 | GET /api/auth/tenants (TenantSwitcher real) | COMPLETO — endpoint verificado en `authRoutes.js:44` + `authController.js:594` 2026-06-09 |
 | Fix BUG-CRITICO-RT-02 residual (5 archivos) | RESUELTO (verificado 2026-06-11 — todos los archivos usan formato tenant-scoped) |
-| Fix DT-LOG-01: console.error en authController:600 | PENDIENTE — BAJA — reemplazar por request.log.error |
+| Fix DT-LOG-01: console.error en authController:600 | RESUELTO — verificado 2026-06-11 — ya usa request.log.error |
 
 ---
 

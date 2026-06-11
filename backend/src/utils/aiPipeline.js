@@ -21,8 +21,8 @@ const knowledgeBaseService = require('../services/knowledgeBaseService');
 const sentimentAnalyzer = require('./sentimentAnalyzer');
 const chatService = require('../services/chatService');
 const { emitToRoom, emitBroadcast } = require('./webhookHelper');
+const { DEFAULT_TENANT_ID } = require('../config/constants');
 
-const DEFAULT_TENANT_ID = 'default';
 const ESCALATION_CONFIDENCE_THRESHOLD = 0.7;
 const KB_MAX_CONTEXT_ARTICLES = 3;
 
@@ -47,7 +47,7 @@ const runPipeline = async ({ conversation, message, server, tenantId = DEFAULT_T
   // means the customer already got an answer; no need to call the AI.
   const workflowResult = await workflowsService.evaluateWorkflows(tenantId, normalizedMessage, conversation);
   if (workflowResult.executedReply) {
-    await handleWorkflowAutoReply(workflowResult, conversation, server);
+    await handleWorkflowAutoReply(workflowResult, conversation, server, tenantId);
     return;
   }
 
@@ -61,21 +61,21 @@ const runPipeline = async ({ conversation, message, server, tenantId = DEFAULT_T
   const shouldEscalate = detectEscalation(sentimentResult, message.content, config);
 
   if (shouldEscalate) {
-    await emitEscalationEvent(server, conversation, message.content, sentimentResult);
+    await emitEscalationEvent(server, conversation, message.content, sentimentResult, tenantId);
     return; // Let a human agent handle escalated conversations
   }
 
   // F3-05b: Generate AI reply
-  const history = await buildConversationHistory(conversation.id);
+  const history = await buildConversationHistory(conversation.id, tenantId);
   const startTime = Date.now();
   const aiResult = await aiService.generateReply(history, config.systemPrompt, config, kbContext);
 
   if (!aiResult.content) return;
 
   const latencyMs = Date.now() - startTime;
-  const aiMessage = await persistAiReply(conversation.id, aiResult.content);
+  const aiMessage = await persistAiReply(conversation.id, aiResult.content, tenantId);
 
-  emitAiMessage(server, conversation, aiMessage);
+  emitAiMessage(server, conversation, aiMessage, tenantId);
 
   await aiService.logInteraction({
     tenantId,
@@ -114,14 +114,15 @@ const detectEscalation = (sentimentResult, messageText, config) => {
   return config.escalationKeywords.some((kw) => lower.includes(kw.toLowerCase()));
 };
 
-const emitEscalationEvent = async (server, conversation, messageText, sentimentResult) => {
+const emitEscalationEvent = async (server, conversation, messageText, sentimentResult, tenantId) => {
   const reason = sentimentResult.sentiment === 'urgent'
     ? 'Mensaje urgente detectado por IA'
     : 'Palabra clave de escalado detectada';
 
   if (!server?.io) return;
 
-  emitToRoom(server, `conversation:${conversation.id}`, 'conversationEscalated', {
+  // Room name MUST include tenantId — clients join tenant:{tenantId}:conversation:{id}.
+  emitToRoom(server, `tenant:${tenantId}:conversation:${conversation.id}`, 'conversationEscalated', {
     conversationId: conversation.id,
     reason,
     sentiment: sentimentResult.sentiment,
@@ -134,37 +135,38 @@ const emitEscalationEvent = async (server, conversation, messageText, sentimentR
   });
 };
 
-const buildConversationHistory = async (conversationId) => {
+const buildConversationHistory = async (conversationId, tenantId) => {
   try {
-    const conv = await chatService.getConversationById(conversationId);
+    const conv = await chatService.getConversationById(conversationId, tenantId);
     return (conv?.messages || []).slice(-10); // Last 10 messages for context window
   } catch (_err) {
     return [];
   }
 };
 
-const persistAiReply = async (conversationId, content) => {
+const persistAiReply = async (conversationId, content, tenantId) => {
   return chatService.addMessage(conversationId, {
     senderId: 'ai',
     content,
-  });
+  }, tenantId);
 };
 
-const emitAiMessage = (server, conversation, aiMessage) => {
+const emitAiMessage = (server, conversation, aiMessage, tenantId) => {
   if (!server?.io || !aiMessage) return;
-  emitToRoom(server, `conversation:${conversation.id}`, 'message', {
+  // Room name MUST include tenantId — clients join tenant:{tenantId}:conversation:{id}.
+  emitToRoom(server, `tenant:${tenantId}:conversation:${conversation.id}`, 'message', {
     conversationId: conversation.id,
     message: aiMessage,
   });
 };
 
-const handleWorkflowAutoReply = async (workflowResult, conversation, server) => {
+const handleWorkflowAutoReply = async (workflowResult, conversation, server, tenantId) => {
   const matchedWorkflow = workflowResult.matchedWorkflows?.find((w) => w.actionType === 'auto_reply');
   if (!matchedWorkflow?.actionValue) return;
 
   try {
-    const savedMessage = await persistAiReply(conversation.id, matchedWorkflow.actionValue);
-    emitAiMessage(server, conversation, savedMessage);
+    const savedMessage = await persistAiReply(conversation.id, matchedWorkflow.actionValue, tenantId);
+    emitAiMessage(server, conversation, savedMessage, tenantId);
   } catch (_err) {
     // Non-critical — workflow reply failed, conversation continues without auto-reply
   }

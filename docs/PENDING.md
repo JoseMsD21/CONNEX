@@ -1,7 +1,18 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-11 (decimoctava pasada — Verificación BUG-ALTO-01 / BUG-CRITICO-RT-02) — Auditoría exhaustiva del código fuente confirma que **BUG-CRITICO-RT-02 ESTÁ COMPLETAMENTE RESUELTO**: los 5 archivos (`aiPipeline.js`, `whatsappController.js`, `telegramController.js`, `chatController.js`, `messageQueue.js`) ya usan el formato `tenant:${tenantId}:conversation:${id}`. La documentación de sesiones anteriores reflejaba un estado intermedio desactualizado. Búsqueda por patrón legacy `conversation:${id}` (sin prefijo tenant) devuelve 0 resultados en `backend/src`. 225/225 tests. Sin regresiones.
+> Última actualización: 2026-06-11 (decimonovena pasada — Corrección BUG-CRÍTICO-05 / BUG-ALTO-06 / BUG-MEDIO-07 / verificación BUG-BAJO-08) — **BUG-CRÍTICO-05 RESUELTO**: `persistAiReply` ahora propaga `tenantId` a `chatService.addMessage`. **BUG-ALTO-06 RESUELTO**: `buildConversationHistory` ahora propaga `tenantId` a `chatService.getConversationById`. **BUG-MEDIO-07 RESUELTO**: lógica `isNew` en `saveAiConfig` clarificada con variable `hasRealId` para evitar falso positivo cuando `aiConfigMemory` tiene valor pero DB no. **BUG-BAJO-08 INEXISTENTE**: `authController.js:600` ya usaba `request.log.error` — corregido en sesión anterior. 225/225 tests. Sin regresiones.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant (Bloque 1 parcial · Bloque 3 CERRADO · Bloque 4 CERRADO · Bloque 5 CERRADO · Bloque 6 CERRADO · Bloque 7 mayormente completo)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## Correcciones Bug — Sesión 2026-06-11 (decimonovena pasada)
+
+| ID | Severidad | Componente | Descripción | Estado |
+|----|-----------|-----------|-------------|--------|
+| ~~BUG-CRÍTICO-05~~ | ~~CRÍTICO~~ | `backend/src/utils/aiPipeline.js` líneas 69,76 | `persistAiReply` y `buildConversationHistory` llamaban a `chatService.addMessage` y `chatService.getConversationById` sin pasar `tenantId`, defaulteando siempre a `'default'`. Mensajes de IA persistidos con tenantId incorrecto en entornos multi-tenant. | **RESUELTO 2026-06-11** — `buildConversationHistory(conversationId, tenantId)` y `persistAiReply(conversationId, content, tenantId)` ahora reciben y propagan `tenantId`. También corregido en `handleWorkflowAutoReply`. 225/225 tests. |
+| ~~BUG-ALTO-06~~ | ~~ALTO~~ | `backend/src/utils/aiPipeline.js` línea 140 | `buildConversationHistory` forzaba `tenantId='default'` al no pasarlo a `getConversationById`. Para tenants no-default, devolvía null → historial vacío → IA respondía sin contexto. | **RESUELTO 2026-06-11** — como parte del fix de BUG-CRÍTICO-05: `tenantId` fluye desde `runPipeline` hasta `chatService.getConversationById`. 225/225 tests. |
+| ~~BUG-MEDIO-07~~ | ~~MEDIO~~ | `backend/src/services/aiService.js` línea 252 | `isNew = existing.id === DEFAULT_AI_CONFIG.id && !aiConfigMemory.has(tenantId)` — ante fallo de DB seguido de restauración, `aiConfigMemory` tenía valor (segundo operando `false`) pero DB estaba vacía; el UPDATE fallaba silenciosamente y se perdía la persistencia. La variable `isNew` quedaba `false` cuando debía ser `true`. | **RESUELTO 2026-06-11** — variable intermedia `hasRealId = existing.id !== DEFAULT_AI_CONFIG.id` clarifica la intención: solo se considera existente si el ID es un UUID real (no el sentinel `'ai-config-default'`). 225/225 tests. |
+| ~~BUG-BAJO-08~~ | ~~BAJO~~ | `backend/src/controllers/authController.js` línea 600 | `getTenants` usaba `console.error` en lugar de `request.log.error`. | **INEXISTENTE** — verificado en código: ya usa `request.log.error({ err }, 'getTenants error')`. Fix aplicado en sesión anterior (registrado en DT-LOG-01). Sin cambios necesarios. |
 
 ---
 
