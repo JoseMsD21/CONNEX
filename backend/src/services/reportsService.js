@@ -1,8 +1,9 @@
 const db = require('../db/sqlServer');
 
+const { DEFAULT_TENANT_ID } = require('../config/constants');
+
 const RANGE_TO_DAYS = { day: 1, week: 7, month: 30, year: 365 };
 const DEFAULT_RANGE_DAYS = 7;
-const DEFAULT_TENANT_ID = 'default';
 
 const STATIC_CHANNEL_FALLBACK = [
   { channel: 'WhatsApp', count: 6 },
@@ -29,7 +30,9 @@ const addPercentages = (byChannel) => {
   }));
 };
 
-const buildFallbackStats = (daysBack) => {
+// tenantId is accepted for interface parity with fetchStatsFromDb.
+// No per-tenant in-memory store exists yet — filtering will go here when one is added.
+const buildFallbackStats = (daysBack, _tenantId) => {
   const dayLabels = buildDayLabels(daysBack);
   return {
     totals: { conversations: 12, open: 5, resolved: 6, waiting: 1 },
@@ -103,6 +106,6 @@ module.exports = {
       }
     }
 
-    return buildFallbackStats(daysBack);
+    return buildFallbackStats(daysBack, tenantId);
   },
 };
