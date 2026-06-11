@@ -1,8 +1,8 @@
 # CONNEX — System Architecture
 
-> **Version:** 2.6  
-> **Last updated:** 2026-06-07 — Fases 1–4 CERRADAS. Fase 5 activa: MT-01 (resolveTenant.js) y MT-02 (tenantId/tenantName en JWT + switch-tenant) completados. 223/223 tests. FE-01/FE-02/FE-05 (Tags, AgentStatus, PQR) completados. IA-03 (workflow assign/tag ejecutan acciones reales) completado. Analytics backend+frontend (AN-01/AN-02) completados.  
-> **Status:** Fases 1, 2, 3 y 4 CERRADAS — Fase 5 (Empresarial/Multi-tenant) ACTIVA (Bloques 1, 3, 4, 5 completados; Bloques 6 y 7 parciales)  
+> **Version:** 2.8  
+> **Last updated:** 2026-06-11 — BUG-CRÍTICO-05 RESUELTO (`aiPipeline.js` propaga `tenantId` en `persistAiReply` y `buildConversationHistory`). BUG-ALTO-06 RESUELTO (historial IA correcto para todos los tenants). BUG-MEDIO-07 RESUELTO (`hasRealId` en `saveAiConfig` evita false positive). BUG-CRITICO-RT-02 COMPLETAMENTE RESUELTO (verificado 2026-06-11 — 0 instancias del formato legacy en backend/src/). `aiService.js` refactorizado: soporte multi-proveedor con `generateResponse` / `callClaude` / `callOpenAi` / `dispatchToProvider`. 225/225 tests.  
+> **Status:** Fases 1, 2, 3 y 4 CERRADAS — Fase 5 (Empresarial/Multi-tenant) ACTIVA (Bloques 3, 4, 5, 6 CERRADOS; Bloque 1 parcial — MT-09/10 pendientes; Bloque 7 mayormente completo)  
 > **Owner:** arquitecto--connex · product-owner--architect-superior--connex
 
 ---
@@ -966,7 +966,7 @@ POST /api/auth/switch-tenant { tenantId }
 
 | Item | Estado |
 |------|--------|
-| Claude API integration (`aiService.js` + prompt caching) | ✅ |
+| Claude API integration (`aiService.js` + prompt caching) + soporte multi-proveedor (`generateResponse` / `callClaude` / `callOpenAi` / `dispatchToProvider`) | ✅ |
 | Sistema RAG (`knowledgeBaseService.js` — CRUD + `searchRelevant()`) | ✅ |
 | Workflows visuales (`workflowsService.js` — CRUD + `evaluateWorkflows()` + caché 60s) | ✅ |
 | Análisis de sentimiento (`sentimentAnalyzer.js` via Claude API) | ✅ |

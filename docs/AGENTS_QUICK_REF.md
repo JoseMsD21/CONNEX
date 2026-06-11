@@ -422,7 +422,7 @@ useEffect(() => {
 | newTelegramMessage | server→todos | `{ conversation }` |
 | conversationEscalated | server→room + todos | `{ conversationId, reason, sentiment, confidence }` — emitido por aiPipeline cuando sentimiento urgente o keyword de escalado — Fase 3 |
 
-Room naming: `conversation:{conversationId}`
+Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes hacen `joinConversation` con este formato. El formato legacy `conversation:{id}` fue eliminado (verificado 2026-06-11).
 
 ---
 
@@ -468,7 +468,7 @@ Room naming: `conversation:{conversationId}`
 | ~~ALTO~~ | ~~`backend/src/utils/aiPipeline.js` línea 140~~ | ~~**BUG-ALTO-06**~~ — **RESUELTO 2026-06-11** — resuelto junto con BUG-CRÍTICO-05. Historial de conversación IA correcto para todos los tenants. |
 | ~~MEDIO~~ | ~~`backend/src/services/aiService.js` línea 252~~ | ~~**BUG-MEDIO-07**~~ — **RESUELTO 2026-06-11** — variable `hasRealId` clarifica la detección `isNew` en `saveAiConfig`. Evita false positive cuando DB falla y luego se restaura. |
 
-> BUG-CRITICO-RT-02 RESUELTO (verificado 2026-06-11 — 0 instancias legacy en backend/src/). Fase 3 CERRADA 2026-06-04. Fase 4 CERRADA 2026-06-04. IA-03 CERRADO 2026-06-07. IA-01 COMPLETO. Bloque 5 (Analytics) COMPLETO. MT-01/02/04/06/07 COMPLETOS. FE-07/AcceptInvitation COMPLETO. Deuda documentada: ALTO-04/05/06 (upgrades diferidos), DT-LOG-01, DT-SEC-17. Ver `docs/PENDING.md` para evaluaciones completas.
+> BUG-CRITICO-RT-02 RESUELTO (verificado 2026-06-11 — 0 instancias legacy en backend/src/). BUG-CRÍTICO-05/ALTO-06/MEDIO-07 RESUELTOS 2026-06-11 (`aiPipeline.js` + `aiService.js`). DT-LOG-01 CERRADO (verificado 2026-06-11). Fase 3 CERRADA 2026-06-04. Fase 4 CERRADA 2026-06-04. IA-01 COMPLETO. Bloque 5 (Analytics) COMPLETO. MT-01/02/04/06/07 COMPLETOS. FE-07/AcceptInvitation COMPLETO. Deuda documentada: ALTO-04/05/06 (upgrades diferidos), DT-SEC-17. Ver `docs/PENDING.md` para evaluaciones completas.
 
 ---
 
@@ -545,7 +545,7 @@ Room naming: `conversation:{conversationId}`
 | F4-4 Tags y segmentación | Completo — 13 tests |
 | MT-04 controllers usando request.tenantId | Completo — todos los controllers con routes [auth, resolveTenant] migrados a request.tenantId. 225/225 tests. |
 | MT-03 Services con tenantId parametrizado | COMPLETO — gaps cerrados en whatsappService/telegramService processIncomingWebhook y sendReply controllers. 225/225 tests. |
-| MT-09 Code review multi-tenant | PENDIENTE — bloqueado por BUG-RT-02 residual (Fix antes de MT-09) |
+| MT-09 Code review multi-tenant | PENDIENTE — BUG-CRITICO-RT-02 resuelto (2026-06-11), MT-09 desbloqueado |
 | MT-10 Documentación post-MT | PENDIENTE — depende de MT-09 |
 | R-03 UI roles en Settings | PENDIENTE — MT-04 completo, desbloquea R-03 |
 | migrateTenantPhase5Indexes (MT-01 DB) | PENDIENTE — 4 índices no están en initDb.js (tarea DB-01) |

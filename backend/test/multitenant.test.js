@@ -174,3 +174,153 @@ describe('Multi-tenant isolation (MT-08)', () => {
     assert.equal(res.statusCode, 401);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// QA-01: Cross-tenant service-level isolation
+//
+// Strategy: register user-b as an active member of 'tenant-b' in the shared
+// in-memory store so resolveTenant lets requests through. This lets us verify
+// that the isolation is enforced at the service layer (tenantId filter), not
+// only at the middleware layer (403 rejection).
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Cross-tenant data isolation (QA-01)', () => {
+  let app;
+  let authCookiesTenantA;
+  let tokenTenantB;
+
+  before(async () => {
+    app = await buildApp();
+
+    // Login as default-tenant user (tenantA)
+    const loginRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
+    });
+    authCookiesTenantA = loginRes.headers['set-cookie'];
+
+    if (!JWT_SECRET) return;
+
+    // Add user-b as an active agent of 'tenant-b' so resolveTenant allows requests.
+    // Modules are cached — this mutates the shared inMemoryMembers array.
+    const tenantMembersService = require('../src/services/tenantMembersService');
+    await tenantMembersService.addMember('tenant-b', 'user-b-001', 'agent');
+
+    tokenTenantB = jwt.sign(
+      { sub: 'user-b-001', email: 'b@tenantb.com', role: 'user', tenantId: 'tenant-b', tenantRole: 'agent' },
+      JWT_SECRET,
+      { expiresIn: '15m' }
+    );
+  });
+
+  after(async () => { await app.close(); });
+
+  // ─── 9. Conversations list — tenantB cannot see tenantA conversations ──────
+
+  test('Conversaciones: tenantB no recibe conversaciones de tenantA en el listado', async () => {
+    if (!JWT_SECRET) return;
+
+    // Create a conversation owned by tenantA (default)
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/chat/conversations',
+      headers: { cookie: authCookiesTenantA },
+      payload: { name: 'Conv QA01 aislamiento', participantId: 'p-qa01-conv', channel: 'web' },
+    });
+    assert.equal(createRes.statusCode, 201);
+    const tenantAConvId = createRes.json().id;
+    assert.ok(tenantAConvId, 'debe devolver id de conversación');
+
+    // tenantB agent lists their own conversations
+    const listRes = await app.inject({
+      method: 'GET',
+      url: '/api/chat/conversations',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+    });
+
+    assert.equal(listRes.statusCode, 200, 'tenantB con membership válido debe recibir 200');
+    const body = listRes.json();
+    assert.ok(Array.isArray(body.items), 'la respuesta debe tener items array');
+    const hasLeakedConv = body.items.some(c => c.tenantId === 'default' || c.id === tenantAConvId);
+    assert.equal(hasLeakedConv, false, 'conversaciones de tenantA no deben aparecer en el listado de tenantB');
+  });
+
+  // ─── 10. Messages — tenantB cannot access conversation owned by tenantA ────
+
+  test('Mensajes: acceso a conversación de otro tenant devuelve 404', async () => {
+    if (!JWT_SECRET) return;
+
+    // TODO: GET /api/chat/conversations/:id/messages no existe como ruta independiente.
+    // Los mensajes están embebidos en GET /api/chat/conversations/:id.
+    // Este test verifica el aislamiento a través del endpoint que los incluye.
+
+    // Create a conversation owned by tenantA
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/chat/conversations',
+      headers: { cookie: authCookiesTenantA },
+      payload: { name: 'Conv QA01 mensajes', participantId: 'p-qa01-msg', channel: 'web' },
+    });
+    assert.equal(createRes.statusCode, 201);
+    const tenantAConvId = createRes.json().id;
+
+    // tenantB tries to read that conversation (messages are embedded in the response)
+    const getRes = await app.inject({
+      method: 'GET',
+      url: `/api/chat/conversations/${tenantAConvId}`,
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+    });
+
+    assert.equal(getRes.statusCode, 404,
+      'un agente de tenantB no puede leer mensajes de una conversación de tenantA');
+  });
+
+  // ─── 11. Contacts — tenantB cannot see tenantA contacts ──────────────────
+
+  test('Contactos: tenantB no recibe contactos de tenantA en el listado', async () => {
+    if (!JWT_SECRET) return;
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/contacts',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+    });
+
+    assert.equal(res.statusCode, 200, 'tenantB con membership válido debe recibir 200');
+    const body = res.json();
+    assert.ok(Array.isArray(body.items), 'la respuesta debe tener items array');
+    const hasLeakedContact = body.items.some(c => c.tenantId === 'default');
+    assert.equal(hasLeakedContact, false,
+      'contactos de tenantA (default) no deben aparecer en el listado de tenantB');
+  });
+
+  // ─── 12. Tags — tenantB only sees their own tenant tags ──────────────────
+
+  test('Tags: tenantB solo ve etiquetas de su propio tenant', async () => {
+    if (!JWT_SECRET) return;
+
+    // Create a tag for tenantA so there is at least one tag in the shared store
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/tags',
+      headers: { cookie: authCookiesTenantA },
+      payload: { name: 'QA01-tag-tenantA', color: '#FF0000' },
+    });
+    assert.equal(createRes.statusCode, 201, 'debe poder crear tag para tenantA');
+
+    // tenantB lists their own tags
+    const listRes = await app.inject({
+      method: 'GET',
+      url: '/api/tags',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+    });
+
+    assert.equal(listRes.statusCode, 200, 'tenantB con membership válido debe recibir 200');
+    const body = listRes.json();
+    assert.ok(Array.isArray(body.tags), 'la respuesta debe tener array tags');
+    const hasLeakedTag = body.tags.some(t => t.tenantId === 'default');
+    assert.equal(hasLeakedTag, false,
+      'tags de tenantA (default) no deben aparecer en el listado de tenantB');
+  });
+});
