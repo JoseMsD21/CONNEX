@@ -12,7 +12,9 @@ const MAX_PAGE_SIZE = 100;
 // Socket.IO sendMessage handlers in index.js call chatService directly (not this controller),
 // so this function is only called from HTTP routes where resolveTenant has already run.
 // Never fall back to request.user?.tenantId — that would bypass active-membership verification.
-const resolveTenantId = (request) => request.tenantId || DEFAULT_TENANT_ID;
+// resolveTenant guarantees request.tenantId is set; the DEFAULT_TENANT_ID fallback here is
+// only a safety net during the MULTI_TENANT_STRICT=false transition window (MT-08).
+const resolveTenantId = (request) => request.tenantId ?? DEFAULT_TENANT_ID;
 
 exports.getConversations = async (request, reply) => {
   try {

@@ -115,7 +115,10 @@ exports.sendReply = async (request, reply) => {
     }
 
     await telegramService.sendTelegramMessage(chatId, content, config.botToken);
-    const replyTenantId = request.tenantId || request.user?.tenantId || DEFAULT_TENANT_ID;
+    // MT-04: request.tenantId is injected by resolveTenant middleware (added to /send route).
+    // Never fall back to request.user?.tenantId — that value may be stale if the user
+    // switched tenants after the JWT was issued.
+    const replyTenantId = request.tenantId;
     const savedMessage = await chatService.addMessage(conversationId, { senderId: 'agent', content }, replyTenantId);
     emitToRoom(request.server, `tenant:${replyTenantId}:conversation:${conversationId}`, 'message', {
       conversationId,

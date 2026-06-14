@@ -5,7 +5,8 @@ const {
   saveConfig,
   sendReply,
 } = require('../controllers/whatsappController');
-const auth = require('../middleware/auth');
+const auth          = require('../middleware/auth');
+const resolveTenant = require('../middleware/resolveTenant');
 
 module.exports = async (fastify) => {
   // Capture raw body as Buffer so HMAC-SHA256 signature can be verified in receiveWebhook
@@ -23,8 +24,10 @@ module.exports = async (fastify) => {
   fastify.get('/webhook', verifyWebhook);
   fastify.post('/webhook', receiveWebhook);
 
-  // Protected — only authenticated agents can read/write config and send replies
+  // Protected — only authenticated agents can read/write config and send replies.
+  // MT-04: /send requires resolveTenant so request.tenantId is set before the handler runs.
+  // getConfig and saveConfig read the global channel config (not tenant-scoped yet — MT-09).
   fastify.get('/config', { preHandler: auth }, getConfig);
   fastify.put('/config', { preHandler: auth }, saveConfig);
-  fastify.post('/send', { preHandler: auth }, sendReply);
+  fastify.post('/send', { preHandler: [auth, resolveTenant], schema: { body: { type: 'object' } } }, sendReply);
 };

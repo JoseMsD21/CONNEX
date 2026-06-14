@@ -4,14 +4,17 @@ const {
   saveConfig,
   sendReply,
 } = require('../controllers/telegramController');
-const auth = require('../middleware/auth');
+const auth          = require('../middleware/auth');
+const resolveTenant = require('../middleware/resolveTenant');
 
 module.exports = async (fastify) => {
   // Public — Telegram calls this endpoint to deliver message updates
   fastify.post('/webhook', receiveWebhook);
 
-  // Protected — only authenticated agents can read/write config and send replies
+  // Protected — only authenticated agents can read/write config and send replies.
+  // MT-04: /send requires resolveTenant so request.tenantId is set before the handler runs.
+  // getConfig and saveConfig read the global channel config (not tenant-scoped yet — MT-09).
   fastify.get('/config', { preHandler: auth }, getConfig);
   fastify.put('/config', { preHandler: auth }, saveConfig);
-  fastify.post('/send', { preHandler: auth }, sendReply);
+  fastify.post('/send', { preHandler: [auth, resolveTenant], schema: { body: { type: 'object' } } }, sendReply);
 };
