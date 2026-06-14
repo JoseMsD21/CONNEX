@@ -1,5 +1,15 @@
 const tenantMembersService = require('../services/tenantMembersService');
 const { sendSuccess, sendError } = require('../utils/response');
+const db = require('../db/sqlServer');
+
+// Default usage values for fallback in-memory mode (Free plan limits).
+const FREE_PLAN_USAGE_DEFAULTS = {
+  maxMessagesPerMonth: 10000,
+  currentMonthMessages: 0,
+  maxKnowledgeBaseItems: 100,
+  billingCycleResetAt: null,
+  plan: 'free',
+};
 
 // MT-06: reads tenantId from URL param (:tenantId) and validates it matches the
 // JWT tenant so a member of Tenant A cannot manage Tenant B's members.
@@ -74,6 +84,51 @@ exports.updateMemberRole = async (request, reply) => {
     if (err.message?.startsWith('Invalid role')) return sendError(reply, err.message, 400);
     request.log.error({ err }, 'updateMemberRole error');
     return sendError(reply, 'Error al actualizar rol', 500);
+  }
+};
+
+// Reads tenant billing usage. Only the tenant's own members can query this.
+// The tenantId in the URL must match the JWT tenant set by resolveTenant.
+exports.getTenantUsage = async (request, reply) => {
+  try {
+    const urlTenantId = request.params.id;
+    if (request.tenantId !== urlTenantId) {
+      return sendError(reply, 'Forbidden', 403);
+    }
+
+    if (!db.isConfigured) {
+      return sendSuccess(reply, { usage: FREE_PLAN_USAGE_DEFAULTS }, 200);
+    }
+
+    const pool = await db.connect();
+    const result = await pool.request()
+      .input('tenantId', db.mssql.NVarChar(50), urlTenantId)
+      .query(`
+        SELECT maxMessagesPerMonth, maxKnowledgeBaseItems,
+               currentMonthMessages, billingCycleResetAt, subscriptionPlan
+        FROM dbo.tenants
+        WHERE id = @tenantId
+      `);
+
+    if (!result.recordset.length) {
+      return sendError(reply, 'Tenant no encontrado', 404);
+    }
+
+    const row = result.recordset[0];
+    return sendSuccess(reply, {
+      usage: {
+        maxMessagesPerMonth:   row.maxMessagesPerMonth,
+        currentMonthMessages:  row.currentMonthMessages,
+        maxKnowledgeBaseItems: row.maxKnowledgeBaseItems,
+        billingCycleResetAt:   row.billingCycleResetAt
+          ? new Date(row.billingCycleResetAt).toISOString()
+          : null,
+        plan: row.subscriptionPlan || 'free',
+      },
+    }, 200);
+  } catch (err) {
+    request.log.error({ err }, 'getTenantUsage error');
+    return sendError(reply, 'Error al obtener uso del tenant', 500);
   }
 };
 

@@ -13,6 +13,10 @@ module.exports = async (fastify) => {
   fastify.delete('/:tenantId/members/:membId', { preHandler }, tenantMembersController.removeMember);
   fastify.patch('/:tenantId/members/:membId/role', { preHandler }, tenantMembersController.updateMemberRole);
 
+  // BILLING-02: tenant usage query. The controller validates URL :id matches
+  // the JWT tenantId to prevent cross-tenant data exposure.
+  fastify.get('/:id/usage', { preHandler }, tenantMembersController.getTenantUsage);
+
   // Accepting an invitation is authenticated (user must be logged in) but does
   // not require resolveTenant — the invitation token determines the target tenant.
   fastify.post('/invitations/accept', { preHandler: auth }, tenantMembersController.acceptInvitation);

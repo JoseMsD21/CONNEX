@@ -917,6 +917,27 @@ async function createConversationAuditTable(pool) {
   `);
 }
 
+// Phase 5 — Bloque 7: immutable audit log of billing events per tenant.
+// Append-only — no DELETE endpoint exists for this table.
+// messageCount stores a snapshot of the cycle counter at the moment of the event.
+async function createBillingEventsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'dbo.billing_events') AND type in (N'U'))
+    BEGIN
+      CREATE TABLE dbo.billing_events (
+        id           NVARCHAR(50)  NOT NULL PRIMARY KEY,
+        tenantId     NVARCHAR(50)  NOT NULL,
+        eventType    NVARCHAR(50)  NOT NULL,
+        messageCount INT           DEFAULT 0,
+        metadata     NVARCHAR(MAX) NULL,
+        createdAt    DATETIME2     DEFAULT GETUTCDATE(),
+        CONSTRAINT FK_BillingEvents_Tenant FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+      );
+      CREATE INDEX IX_BillingEvents_Tenant_Date ON dbo.billing_events(tenantId, createdAt);
+    END
+  `);
+}
+
 // Phase 5 — Multi-tenant: add billing-cycle limit columns to tenants table.
 // Each column is added idempotently; safe to run multiple times.
 async function migrateTenantLimits(pool) {
@@ -1012,6 +1033,7 @@ async function initDb() {
     await createTenantAssignmentConfigTable(pool);
 
     // Phase 5 — Multi-tenant core
+    await createBillingEventsTable(pool);
     await migrateTenantLimits(pool);
     await migrateTenantPhase5Indexes(pool);
 
