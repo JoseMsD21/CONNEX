@@ -1,7 +1,7 @@
 # CONNEX — Security Model
 
-> **Version:** 2.0  
-> **Last updated:** 2026-06-07 — Sección "Seguridad Multi-Tenant" agregada: cross-tenant isolation, API token auth, roles granulares, superadmin restrictions, observaciones de transición MT-01..MT-04. 223/223 tests. Sin vulnerabilidades activas.  
+> **Version:** 2.1  
+> **Last updated:** 2026-06-13 — Sección "Sistema de invitaciones" agregada en Multi-Tenant Security (MT-10). Fase 5 Bloque 1 COMPLETO. 229/229 tests. Sin vulnerabilidades activas.  
 > **Owner:** seguridad--connex  
 > **Ante cualquier duda entre conveniencia y seguridad: elige seguridad.**
 
@@ -415,6 +415,42 @@ preHandler: [auth, resolveTenant, requireRole(['admin', 'owner'])]
 ```
 
 Los 4 roles del tenant son: `owner > admin > agent > viewer`. La matriz completa de permisos está en `docs/ROLES_AND_PERMISSIONS.md`.
+
+### Sistema de invitaciones
+
+El flujo de invitación a un tenant opera en 3 pasos:
+
+```
+1. GENERAR (POST /api/tenants/:tenantId/members/invite)
+   Auth: JWT + resolveTenant requeridos
+   Body: { email, role }
+   → tenantMembersService.inviteMember() crea registro en tenant_invitations
+   → token = uuidv4() — UUID de un solo uso
+   → expiresAt = ahora + 72 horas (INVITATION_EXPIRY_HOURS)
+   → Respuesta: { invitationId, token, expiresAt }
+   ⚠ El token se devuelve UNA SOLA VEZ — el llamador debe enviarlo por email al invitado.
+
+2. ACEPTAR (POST /api/tenants/invitations/accept)
+   Auth: JWT requerido (el invitado debe estar autenticado)
+   Body: { token }
+   → tenantMembersService.acceptInvitation(token, userId)
+   → Busca en tenant_invitations WHERE token = @token AND acceptedAt IS NULL AND expiresAt > NOW()
+   → Si no existe o expiró: devuelve null → HTTP 404
+   → Si válido: marca acceptedAt = SYSUTCDATETIME() y crea membresía activa con el role del invite
+   → Respuesta: { membership: { id, tenantId, userId, role, isActive, joinedAt } }
+
+3. USAR (cualquier endpoint con [auth, resolveTenant])
+   → El invitado llama POST /api/auth/switch-tenant con el tenantId recibido
+   → JWT se reemite con tenantId + tenantRole del invite
+   → resolveTenant verifica la membresía activa en cada request subsecuente
+```
+
+**Propiedades de seguridad del sistema de invitaciones:**
+- El token es un UUID v4 — no predecible, no secuencial
+- Expiración de 72 horas — tokens stale no tienen efecto
+- Uso único — `acceptedAt` se sella al aceptar; un segundo intento con el mismo token devuelve 404
+- El invitado debe estar autenticado — no es un link de "signup via invitación", es solo membresía a tenant existente
+- El token nunca aparece en respuestas GET de invitaciones ni en logs
 
 ---
 
