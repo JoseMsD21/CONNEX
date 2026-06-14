@@ -114,13 +114,13 @@
 - R-03: RoleSelector + MemberRow con canChangeRole + handleRoleChange en Settings.jsx
 
 #### Deuda técnica (posponer a preparación de producción)
-- AUD-01/02: Migrar `console.error` de errorHandler.js y resolveTenant.js a `fastify.log.error`
-- AUD-06: Reemplazar `window.confirm()` en KnowledgeBase.jsx y Workflows.jsx por diálogos styled
+- ~~AUD-01/02: Migrar `console.error` de errorHandler.js y resolveTenant.js a `fastify.log.error`~~ **RESUELTO** — verificado 2026-06-13: errorHandler.js:29 y resolveTenant.js:38 ya usan `request.log.error`.
+- ~~AUD-06: Reemplazar `window.confirm()` en KnowledgeBase.jsx y Workflows.jsx por diálogos styled~~ **RESUELTO** — verificado 2026-06-13: ninguna instancia de `window.confirm` en components/.
+- ~~AUD-03: Estabilizar datos demo de analyticsService fallback (reemplazar Math.random por datos fijos)~~ **RESUELTO** — verificado 2026-06-13: analyticsService.js usa constantes fijas DEMO_WHATSAPP/TELEGRAM/WEB. 229/229 tests.
+- ~~ALTO-06: `vite@4.3` → `vite@8.0` (solo dev server afectado — 1 hora)~~ **RESUELTO 2026-06-14** — vite@8.0.16, @vitejs/plugin-react@6.0.2, `historyApiFallback` reemplazado por `appType: 'spa'`. `npm audit` → 0 vulnerabilidades. Commit bbdd895.
 - ALTO-04: `mssql@9.x` → `mssql@12.5.5` (requiere Node.js >=18.19.0 confirmado en prod)
 - ALTO-05: `fastify@4.24` → `fastify@5.8.5` (requiere actualizar 6 plugins — 2-3 días)
-- ALTO-06: `vite@4.3` → `vite@8.0` (solo dev server afectado — 1 hora)
 - DT-SEC-17: `refreshTokenStore` a Redis para multi-instancia
-- AUD-03: Estabilizar datos demo de analyticsService fallback (reemplazar Math.random por datos fijos)
 
 ---
 
@@ -300,8 +300,8 @@ Los clientes hacen `joinConversation` que los ubica en `tenant:{tenantId}:conver
 
 | CVE / Advisory | Severidad | Paquete afectado | Fix sin --force | Fix con --force (breaking) | Estado |
 |----------------|-----------|-----------------|-----------------|---------------------------|--------|
-| GHSA-67mh-4wv8-2f99 | Moderada | `esbuild <= 0.24.2` (dev server requests) | NO | `vite@8.0.16` (instala esbuild@0.25.x) | Deuda — ALTO-06 |
-| (alta transitiva) | Alta | `vite <= 6.4.1` (depende de esbuild afectado) | NO | `vite@8.0.16` | Deuda — ALTO-06 |
+| GHSA-67mh-4wv8-2f99 | Moderada | `esbuild <= 0.24.2` (dev server requests) | NO | `vite@8.0.16` (instala esbuild@0.25.x) | **RESUELTO 2026-06-14** — vite@8.0.16 instalado. Commit bbdd895. |
+| (alta transitiva) | Alta | `vite <= 6.4.1` (depende de esbuild afectado) | NO | `vite@8.0.16` | **RESUELTO 2026-06-14** — idem. `npm audit` → 0 vulnerabilidades. |
 
 **Nota esbuild:** GHSA-67mh-4wv8-2f99 afecta el SERVIDOR DE DESARROLLO de Vite — no la build de producción. Un sitio malicioso puede hacer requests al puerto de Vite (5173) y leer la respuesta. Mitigación inmediata: no abrir el dev server en redes no confiables. No es explotable en producción.
 
@@ -343,33 +343,17 @@ Los clientes hacen `joinConversation` que los ubica en `tenant:{tenantId}:conver
 
 ---
 
-### ALTO-06 — Evaluación Completa: Vite@4.3 → Vite@8.0
+### ~~ALTO-06~~ — RESUELTO 2026-06-14: Vite@4.3 → Vite@8.0
 
-**Fecha de evaluación:** 2026-06-07
+**Fecha de ejecución:** 2026-06-14 | **Commit:** bbdd895
 
-**CVE:** GHSA-67mh-4wv8-2f99 — `esbuild <= 0.24.2` (dev server solicitudes cross-origin)
-
-**Descripción:** El servidor de desarrollo de Vite usa esbuild que permite a cualquier sitio web hacer requests al puerto local (5173) y leer respuestas. Afecta SOLO el entorno de desarrollo, NO la build de producción (`vite build`).
-
-**Breaking changes Vite@4 → Vite@8:**
-
-| Factor | Detalle |
-|--------|---------|
-| `vite.config.js` API | Cambios menores de configuración — el proyecto tiene un config mínimo, bajo riesgo |
-| `@vitejs/plugin-react` | Necesita versión compatible con Vite 8 (actualmente `^4.0.0`) — puede requerir upgrade |
-| HMR (Hot Module Replacement) | Sin breaking changes conocidos en la API que usa CONNEX |
-| `import.meta.env` | Compatible — sin cambios |
-| `npm run build` output | Compatible — sin cambios en la estructura del output |
-
-**Esfuerzo estimado:** 1 hora. El proyecto usa Vite de forma estándar sin configuración avanzada.
-
-**Decisión:** DIFERIR por baja urgencia real. La CVE afecta solo el dev server — la build de producción es segura. Cuando se actualice, ejecutar:
-```
-cd frontend && npm install vite@latest @vitejs/plugin-react@latest
-npm run build  # verificar que la build sigue funcionando
-```
-
-**Mitigación inmediata disponible:** No abrir el puerto 5173 en redes no confiables (solo localhost).
+**Resultado:**
+- `vite` actualizado de `^4.3.9` → `^8.0.16`
+- `@vitejs/plugin-react` actualizado de `^4.0.0` → `^6.0.2`
+- `vite.config.js`: `historyApiFallback: true` (opción de webpack, ignorada por Vite) reemplazado por `appType: 'spa'` a nivel raíz (equivalente nativo de Vite para SPA routing)
+- `npm run build` exitoso — output en `dist/` en 1.69s
+- `npm audit` → **0 vulnerabilidades** — GHSA-67mh-4wv8-2f99 y GHSA-gv7w-rqvm-qjhr eliminados
+- 229/229 tests backend siguen pasando
 
 ---
 
@@ -1922,6 +1906,7 @@ AN-01 → AN-02 → AN-03 (después de MT-03)
 - **Dependencias:** BE-01 y BE-02 completos.
 - **Archivos afectados:** `backend/test/multitenant.test.js`, `backend/test/tenantMembers.test.js`.
 - **Estimación:** M (Medium — 2-3h)
+- **COMPLETADO:** 2026-06-13 — 4 tests de aislamiento cross-tenant en `describe('Cross-tenant data isolation (QA-01)')` dentro de `multitenant.test.js`. Estrategia: user-b registrado como miembro activo de tenant-b en el store in-memory, verificando aislamiento a nivel de servicio (no solo rechazo 403 en middleware). Cubre: listado de conversaciones, acceso a conversación individual (404), listado de contactos y listado de tags. Suite completa: 229/229 pass.
 
 ### Tarea QA-02: Test para BE-03 (endpoint GET /api/auth/tenants)
 
@@ -1932,6 +1917,7 @@ AN-01 → AN-02 → AN-03 (después de MT-03)
 - **Dependencias:** BE-03 completo.
 - **Archivos afectados:** `backend/test/auth.test.js` (agregar casos) o nuevo `auth_tenants.test.js`.
 - **Estimación:** S (Small — <2h)
+- **COMPLETADO:** 2026-06-13 — 2 tests agregados al final de `auth.test.js` (ok 15 y ok 16): GET /api/auth/tenants con JWT válido → 200 con `body.tenants` como array donde cada item tiene `tenantId` y `role`; GET /api/auth/tenants sin JWT → 401. Suite auth: 16/16 pass.
 
 ---
 

@@ -23,7 +23,7 @@ Plataforma omnichannel de atención al cliente. Los agentes humanos responden co
 | Rate limiting | @fastify/rate-limit | 9.x |
 | IDs | uuid v4 | 9.x |
 | Frontend | React | 18.2 |
-| Build | Vite | 4.3 |
+| Build | Vite | 8.0 |
 | CSS | Tailwind CSS | 3.3 |
 | Router | React Router | 6.14 |
 | HTTP client | axios | 1.4 |
@@ -459,7 +459,7 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | DEUDA/BAJA | `backend/src/controllers/authController.js` | **SEC-17-refresh / DT-SEC-17** — `refreshTokenStore` en memoria no sobrevive reinicios. `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento. Migración a Redis planificada para Fase 5. |
 | DEUDA/MODERADO | `backend/package.json` + `mssql@9.3.2` | **ALTO-04** — CVE GHSA-m5vv-6r4h-3vj9 en `@azure/identity <= 4.13.0` (Elevation of Privilege, AV:L — no explotable remotamente). Fix requiere `mssql@12.5.5` + Node.js >=18.19.0. Override descartado. Evaluación completa en `docs/PENDING.md`. |
 | DEUDA/ALTO | `backend/package.json` + `fastify@4.24.0` | **ALTO-05** — 3 CVEs en fastify@4.x (1 alto GHSA-mrq3: sendWebStream DoS; 1 alto GHSA-jx2c: body Content-Type bypass; 1 moderado GHSA-444r: X-Forwarded spoofing). Fix requiere `fastify@5.8.5` + actualizar 6 plugins. Riesgo real bajo para uso actual. DIFERIDO a preparación de producción. Evaluación en `docs/PENDING.md` sección ALTO-05. |
-| DEUDA/MODERADO | `frontend/package.json` + `vite@4.3.9` | **ALTO-06** — CVE GHSA-67mh-4wv8-2f99 en `esbuild <= 0.24.2` (solicitudes cross-origin al dev server). Solo afecta entorno de desarrollo. Fix requiere `vite@8.0.16`. DIFERIDO. Evaluación en `docs/PENDING.md` sección ALTO-06. |
+| ~~DEUDA/MODERADO~~ | ~~`frontend/package.json` + `vite@4.3.9`~~ | ~~**ALTO-06**~~ **RESUELTO 2026-06-14** — vite@8.0.16 + @vitejs/plugin-react@6.0.2 instalados. `npm audit` → 0 vulnerabilidades. `appType: 'spa'` reemplaza `historyApiFallback`. Build ok. Commit bbdd895. |
 | ~~DEUDA/BAJA~~ | ~~8 controllers del backend~~ | ~~**DT-MT-04**~~ **RESUELTO 2026-06-08** — Todos los controllers con routes `[auth, resolveTenant]` usan `request.tenantId` directo. Incluye: `aiController`, `knowledgeBaseController`, `workflowsController`, `tagsController`, `pqrController`, `assignmentController`, `crmContactsController`, `contactsController`, `exportController`, `analyticsController`, `reportsController`, `chatController`. `whatsappController`/`telegramController` mantienen fallback intencional (sus routes no registran `resolveTenant`). 225/225 tests. |
 | ~~DEUDA/BAJA~~ | ~~`TenantSwitcher.jsx`~~ | ~~**DT-MT-07-UI**~~ — **RESUELTO 2026-06-08** — `GET /api/auth/tenants` implementado (controller + ruta ya existían), `authService.getTenants()` añadido en frontend, `TenantSwitcher.jsx` reescrito con `useEffect` + patrón `cancelled` + lista dinámica; oculto si `tenants.length < 2`. 227/227 tests. |
 | ~~DEUDA/BAJA~~ | ~~`frontend/src/components/OnboardingWizard.jsx`~~ | ~~**DT-MT-06-UI**~~ — **RESUELTO 2026-06-09** (verificado en auditoría) — `AcceptInvitation.jsx` existe con implementación completa. Ruta `/accept-invitation` registrada en `App.jsx:172-174`. Llama `tenantMembersService.acceptInvitation(token)`. Maneja estados: loading, success, error, sin-auth. |
