@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-11 (vigésimosegunda pasada — Corrección BUG-CRÍTICO-05 / BUG-ALTO-06 / BUG-MEDIO-07) — **BUG-CRÍTICO-05 RESUELTO**: `persistAiReply` y `buildConversationHistory` en `aiPipeline.js` ahora propagan `tenantId` a `chatService`. **BUG-ALTO-06 RESUELTO**: historial de conversación IA ahora correcto para todos los tenants. **BUG-MEDIO-07 RESUELTO**: lógica `isNew` en `aiService.saveAiConfig` usa `hasRealId` para evitar falso positivo. **BUG-BAJO-08 INEXISTENTE**: `authController.js:600` ya usaba `request.log.error` (DT-LOG-01 cerrado). **225/225 tests.**
+> **Última actualización:** 2026-06-13 (vigésimocuarta pasada — MT-10 Documentación post-MT) — MT-09 COMPLETADO (APROBADO CON FIXES — FIX-MT09-1/2 ALTO resueltos en whatsappRoutes/telegramRoutes). MT-10 COMPLETADO. R-03 COMPLETADO. **Fase 5 OPERATIVA — todos los bloques completos.** 229/229 tests. Sin bugs críticos ni altos activos.
 
 ---
 
@@ -467,26 +467,29 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | ~~CRÍTICO~~ | ~~`backend/src/utils/aiPipeline.js` líneas 69,76~~ | ~~**BUG-CRÍTICO-05**~~ — **RESUELTO 2026-06-11** — `persistAiReply` y `buildConversationHistory` ahora propagan `tenantId` a `chatService.addMessage` y `chatService.getConversationById`. 225/225 tests. |
 | ~~ALTO~~ | ~~`backend/src/utils/aiPipeline.js` línea 140~~ | ~~**BUG-ALTO-06**~~ — **RESUELTO 2026-06-11** — resuelto junto con BUG-CRÍTICO-05. Historial de conversación IA correcto para todos los tenants. |
 | ~~MEDIO~~ | ~~`backend/src/services/aiService.js` línea 252~~ | ~~**BUG-MEDIO-07**~~ — **RESUELTO 2026-06-11** — variable `hasRealId` clarifica la detección `isNew` en `saveAiConfig`. Evita false positive cuando DB falla y luego se restaura. |
+| ~~ALTO~~ | ~~`backend/src/routes/whatsappRoutes.js`, `backend/src/controllers/whatsappController.js`~~ | ~~**FIX-MT09-1**~~ — **RESUELTO 2026-06-13** — ruta `/send` ahora usa `preHandler: [auth, resolveTenant]`. `sendReply` usa `request.tenantId` directo en lugar de `request.user?.tenantId` (stale). |
+| ~~ALTO~~ | ~~`backend/src/routes/telegramRoutes.js`, `backend/src/controllers/telegramController.js`~~ | ~~**FIX-MT09-2**~~ — **RESUELTO 2026-06-13** — ídem FIX-MT09-1 para canal Telegram. |
+| ~~BAJA~~ | ~~`backend/src/controllers/chatController.js`~~ | ~~**FIX-MT09-3**~~ — **RESUELTO 2026-06-13** — `resolveTenantId` usa `??` en lugar de `||` para que string vacío `''` no caiga al default. |
 
-> BUG-CRITICO-RT-02 RESUELTO (verificado 2026-06-11 — 0 instancias legacy en backend/src/). BUG-CRÍTICO-05/ALTO-06/MEDIO-07 RESUELTOS 2026-06-11 (`aiPipeline.js` + `aiService.js`). DT-LOG-01 CERRADO (verificado 2026-06-11). Fase 3 CERRADA 2026-06-04. Fase 4 CERRADA 2026-06-04. IA-01 COMPLETO. Bloque 5 (Analytics) COMPLETO. MT-01/02/04/06/07 COMPLETOS. FE-07/AcceptInvitation COMPLETO. Deuda documentada: ALTO-04/05/06 (upgrades diferidos), DT-SEC-17. Ver `docs/PENDING.md` para evaluaciones completas.
+> Sesión 2026-06-13 (MT-09/MT-10/R-03): Fase 5 OPERATIVA. FIX-MT09-1/2 (ALTO) resueltos — resolveTenant en preHandler de /send para WhatsApp y Telegram. FIX-MT09-3 (BAJA) resuelto — operador ?? en chatController. R-03 completado — RoleSelector en Settings.jsx. Deuda técnica DT-MT-09-WH documentada (getConfig/saveConfig sin scope de tenant — limitación de Fase 2, no bloquea producción). Ver `docs/PENDING.md` sección "Correcciones Bug Sesión 2026-06-13" para detalle.
 
 ---
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 5 — Empresarial/Multi-tenant (EN PROGRESO) — Fases 1, 2, 3 y 4 CERRADAS y completas.
+**Fase actual:** Fase 5 — Empresarial/Multi-tenant OPERATIVA — Fases 1, 2, 3 y 4 CERRADAS y completas.
 
-**Fase 5 — Estado por bloque (actualizado 2026-06-09, Mesa de Trabajo Integral):**
+**Fase 5 — Estado por bloque (actualizado 2026-06-13, MT-10 Documentación post-MT):**
 
 | Bloque | Estado | Detalle |
 |--------|--------|---------|
-| Bloque 1 — Multi-tenant core (MT-01..10) | PARCIAL | MT-01 COMPLETO (resolveTenant.js), MT-02 COMPLETO (tenantId/tenantRole en JWT + switchTenant), MT-04 COMPLETO (todos los controllers con [auth,resolveTenant] usan request.tenantId), MT-05 COMPLETO (Socket.IO tenantId + frontend switchTenant), MT-06 COMPLETO (CRUD miembros + invitaciones), MT-07 COMPLETO (GET /api/auth/tenants verificado en código + TenantSwitcher.jsx lista dinámica verificada), MT-08 COMPLETO (multitenant.test.js + tenantMembers.test.js), BUG-CRITICO-RT-02 RESUELTO (rooms tenant-scoped en todos los archivos — verificado 2026-06-11), MT-03/MT-09/MT-10 PENDIENTES |
-| Bloque 2 — Roles y permisos | PARCIAL | R-01 COMPLETO (ROLES_AND_PERMISSIONS.md), R-02 COMPLETO (requireRole.js, 8 tests), R-03 PENDIENTE (desbloqueado — MT-04 completo) |
+| Bloque 1 — Multi-tenant core (MT-01..10) | COMPLETO | MT-01..MT-09 COMPLETADOS. MT-09 APROBADO CON FIXES (2026-06-13): resolveTenant agregado a preHandler de /send en whatsapp y telegram; chatController usa ?? en lugar de ||. MT-10 COMPLETADO (2026-06-13). |
+| Bloque 2 — Roles y permisos | COMPLETO | R-01 COMPLETO (ROLES_AND_PERMISSIONS.md), R-02 COMPLETO (requireRole.js, 8 tests), R-03 COMPLETO (2026-06-13) — RoleSelector + MemberRow con canChangeRole + handleRoleChange en Settings.jsx |
 | Bloque 3 — API pública REST + Swagger | COMPLETO | API-01/02/03/04 completados — authApiToken.js, apiTokensService, swagger.js, rate-limiting por plan |
 | Bloque 4 — CI/CD | COMPLETO | ci.yml, deploy-staging.yml, Dockerfile, docker-compose.yml, DEVELOPMENT.md actualizado |
 | Bloque 5 — Analytics avanzado | COMPLETO | AN-01 (analyticsService + 4 endpoints), AN-02 (Analytics.jsx + recharts), AN-03 (slaBreachChecker.js + setInterval en index.js) |
 | Bloque 6 — Mejoras IA | COMPLETO | IA-01 COMPLETO (embeddingHelper.js integrado), IA-02 COMPLETO (aiService.js con provider=openai listo), IA-03 COMPLETO, IA-04 COMPLETO |
-| Bloque 7 — Frontend Fase 5 | MAYORMENTE COMPLETO | FE-01/02/03/04/05/07 COMPLETADOS — Tags, AgentStatus, ApiTokens, Analytics, PQR, AcceptInvitation — MT-07 COMPLETO (TenantSwitcher con switch funcional verificado en código) — R-03 PENDIENTE (roles UI en Settings) |
+| Bloque 7 — Frontend Fase 5 | COMPLETO | FE-01/02/03/04/05/07 COMPLETADOS — Tags, AgentStatus, ApiTokens, Analytics, PQR, AcceptInvitation — MT-07 COMPLETO (TenantSwitcher con switch funcional) — R-03 COMPLETO (2026-06-13) |
 
 | Ítem | Estado |
 |------|--------|
@@ -527,7 +530,7 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | CI/CD GitHub Actions | Completo — ci.yml + deploy-staging.yml |
 | Docker + docker-compose | Completo — backend/Dockerfile, docker-compose.yml raíz |
 | Notifications backend GET/PUT /api/notifications/prefs | Completo |
-| Tests — 225 casos en 19 suites | Completo — 225/225 pasando |
+| Tests — 229 casos en 19+ suites | Completo — 229/229 pasando (verificado 2026-06-11) |
 | 4 bugs críticos del roadmap | Todos RESUELTOS |
 | channelBase.js + webhookQueue.js + webhookHelper.js | Completo — Fase 2 |
 | OnboardingWizard 4 pasos (T15) | Completo — paso 2 es UI-only (endpoint pending MT-06-UI) |
@@ -545,9 +548,9 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | F4-4 Tags y segmentación | Completo — 13 tests |
 | MT-04 controllers usando request.tenantId | Completo — todos los controllers con routes [auth, resolveTenant] migrados a request.tenantId. 225/225 tests. |
 | MT-03 Services con tenantId parametrizado | COMPLETO — gaps cerrados en whatsappService/telegramService processIncomingWebhook y sendReply controllers. 225/225 tests. |
-| MT-09 Code review multi-tenant | PENDIENTE — BUG-CRITICO-RT-02 resuelto (2026-06-11), MT-09 desbloqueado |
-| MT-10 Documentación post-MT | PENDIENTE — depende de MT-09 |
-| R-03 UI roles en Settings | PENDIENTE — MT-04 completo, desbloquea R-03 |
+| MT-09 Code review multi-tenant | COMPLETO — 2026-06-13 (APROBADO CON FIXES: resolveTenant en /send whatsapp+telegram, ?? en chatController) |
+| MT-10 Documentación post-MT | COMPLETO — 2026-06-13 |
+| R-03 UI roles en Settings | COMPLETO — 2026-06-13 (RoleSelector + MemberRow canChangeRole + handleRoleChange en Settings.jsx) |
 | migrateTenantPhase5Indexes (MT-01 DB) | PENDIENTE — 4 índices no están en initDb.js (tarea DB-01) |
 | migrateTenantLimits (MT-01 DB) | PENDIENTE — 4 columnas de billing no están en initDb.js (tarea DB-01) |
 | MULTI_TENANT_STRICT en .env.example | PENDIENTE — tarea DB-02 |

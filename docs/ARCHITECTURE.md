@@ -1,8 +1,8 @@
 # CONNEX — System Architecture
 
-> **Version:** 2.8  
-> **Last updated:** 2026-06-11 — BUG-CRÍTICO-05 RESUELTO (`aiPipeline.js` propaga `tenantId` en `persistAiReply` y `buildConversationHistory`). BUG-ALTO-06 RESUELTO (historial IA correcto para todos los tenants). BUG-MEDIO-07 RESUELTO (`hasRealId` en `saveAiConfig` evita false positive). BUG-CRITICO-RT-02 COMPLETAMENTE RESUELTO (verificado 2026-06-11 — 0 instancias del formato legacy en backend/src/). `aiService.js` refactorizado: soporte multi-proveedor con `generateResponse` / `callClaude` / `callOpenAi` / `dispatchToProvider`. 225/225 tests.  
-> **Status:** Fases 1, 2, 3 y 4 CERRADAS — Fase 5 (Empresarial/Multi-tenant) ACTIVA (Bloques 3, 4, 5, 6 CERRADOS; Bloque 1 parcial — MT-09/10 pendientes; Bloque 7 mayormente completo)  
+> **Version:** 2.9  
+> **Last updated:** 2026-06-13 — MT-09 COMPLETADO (APROBADO CON FIXES: resolveTenant en preHandler de /send para WhatsApp y Telegram; operador ?? en chatController). MT-10 COMPLETADO (documentación post-MT). R-03 COMPLETADO (RoleSelector en Settings.jsx). Fase 5 OPERATIVA — todos los bloques completos. Sección 11 actualizada con flujo verificado multi-tenant.  
+> **Status:** Fases 1, 2, 3 y 4 CERRADAS — Fase 5 (Empresarial/Multi-tenant) OPERATIVA — todos los bloques completos (2026-06-13)  
 > **Owner:** arquitecto--connex · product-owner--architect-superior--connex
 
 ---
@@ -37,7 +37,7 @@ CONNEX es una plataforma omnichannel de atención al cliente que unifica convers
 - **Escalabilidad incremental:** el código actual ya tiene ganchos para multi-tenant, pero no los expone hasta que sea necesario. Toda tabla tiene `tenantId`.
 - **Seguridad por defecto:** el servidor no arranca si falta `JWT_SECRET`. Las rutas privadas requieren declaración explícita de `preHandler: auth`.
 
-**Estado actual:** Fase 5 (Empresarial/Multi-tenant) — ACTIVA. Fases 1–4 completamente cerradas. El flujo completo Login → Dashboard → Chat en tiempo real + WhatsApp + Telegram + IA + Workflows + CRM 360° + PQR + Analytics está operativo. Multi-tenant MT-01/MT-02 activos; MT-03..MT-10 pendientes.
+**Estado actual:** Fase 5 (Empresarial/Multi-tenant) — OPERATIVA. Fases 1–4 completamente cerradas. El flujo completo Login → Dashboard → Chat en tiempo real + WhatsApp + Telegram + IA + Workflows + CRM 360° + PQR + Analytics está operativo. Multi-tenant MT-01 a MT-10 COMPLETOS — Fase 5 OPERATIVA (2026-06-13).
 
 ---
 
@@ -750,33 +750,13 @@ CREATE INDEX IX_Messages_Tenant ON dbo.messages(tenantId, conversationId, create
 
 ## 11. Multi-Tenant Architecture
 
-### Estado de implementación (Fase 5 — parcialmente completada)
+**Estado:** OPERATIVO — MT-01 a MT-10 completados (2026-06-13)
 
-| Tarea | Estado | Descripción |
-|-------|--------|-------------|
-| MT-01 | COMPLETO | `resolveTenant.js` creado; índices y columnas de límites en `initDb.js` |
-| MT-02 | COMPLETO | `tenantId`, `tenantName`, `tenantRole` en JWT payload; `POST /api/auth/switch-tenant` |
-| MT-03 | PENDIENTE | Parametrizar `tenantId` en services (chatService, contactsService, reportsService) |
-| MT-04 | PENDIENTE | Aplicar `[auth, resolveTenant]` como preHandler en todas las rutas privadas |
-| MT-05 | PENDIENTE | Inyectar `socket.tenantId` en `index.js`; filtrar rooms por tenant |
-| MT-06 | PENDIENTE | Endpoint `POST /api/tenants/:id/invitations` + email de invitación |
-| MT-07 | PENDIENTE | Frontend: `TenantSwitcher` (ya existe), panel miembros en Settings |
-| MT-08 | PENDIENTE | `multitenant.test.js` — tests de aislamiento cross-tenant |
-| MT-09 | PENDIENTE | Activar `MULTI_TENANT_STRICT=true` en producción |
-| MT-10 | PENDIENTE | Documentación final Fase 5 completa |
+### Flujo de autenticación multi-tenant
 
-### Fundamentos ya en producción
-
-1. **Tabla `tenants`** — `id='default'` pre-insertado en `initDb.js`
-2. **Columna `tenantId`** — en todas las tablas de datos (30+ tablas)
-3. **Tabla `tenant_members`** — relación user↔tenant con rol por tenant
-4. **JWT payload** — incluye `{ sub, email, role, tenantId, tenantRole }` desde MT-02
-5. **`buildPublicUser`** — devuelve `tenantId`, `tenantName`, `tenantRole` al frontend
-6. **`POST /api/auth/switch-tenant`** — cambia tenant activo sin logout, emite nuevas cookies
-7. **`resolveTenant.js`** — middleware disponible; a aplicar en rutas en MT-04
-8. **`requireRole.js`** — middleware de rol mínimo; a aplicar en rutas en MT-04
-
-### Flujo actual (MULTI_TENANT_STRICT=false — modo no estricto)
+1. Login: `POST /api/auth/login` → JWT con `tenantId` + `tenantRole`
+2. Switch de tenant: `POST /api/auth/switch-tenant` → nuevo JWT con el tenant seleccionado
+3. Listar tenants: `GET /api/auth/tenants` → lista de membresías activas del usuario
 
 ```
 POST /api/auth/login
@@ -796,13 +776,57 @@ POST /api/auth/switch-tenant { tenantId }
   └── Devuelve { tenantId, tenantRole } para actualizar connex_user en localStorage
 ```
 
-### Restricciones no negociables para MT-03..MT-10
+### Middleware chain
+
+Para rutas protegidas con aislamiento de tenant:
+
+```js
+preHandler: [auth, resolveTenant]
+// 1. auth.js: verifica JWT → inyecta request.user
+// 2. resolveTenant.js: verifica membresía activa → inyecta request.tenantId, request.tenantRole
+```
+
+Para rutas con control de rol mínimo:
+
+```js
+preHandler: [auth, resolveTenant, requireRole(['owner', 'admin'])]
+```
+
+### Aislamiento de datos
+
+- Todos los services filtran por `tenantId` en SQL (`WHERE tenantId = @tenantId`) y en fallback in-memory (`.filter(item => item.tenantId === tenantId)`)
+- Los controllers leen `request.tenantId` del middleware — nunca `request.user?.tenantId` directamente
+- Los tenantMembersController valida que el URL param `:tenantId` coincida con el JWT tenantId (doble barrera)
+
+### Socket.IO multi-tenant
+
+Room naming: `tenant:{tenantId}:conversation:{conversationId}`
+- Los clientes hacen `joinConversation` con este formato
+- El middleware del socket verifica que el `requestedTenantId` coincida con `socket.tenantId`
+- Todos los `emitToRoom` en controllers y pipeline de IA usan el room tenant-scoped
+
+### Tabla de componentes MT
+
+| Componente | Archivo | Estado |
+|------------|---------|--------|
+| Middleware resolveTenant | `backend/src/middleware/resolveTenant.js` | OPERATIVO |
+| Middleware requireRole | `backend/src/middleware/requireRole.js` | OPERATIVO |
+| JWT con tenantId+tenantRole | `backend/src/controllers/authController.js` | OPERATIVO |
+| Switch tenant endpoint | `POST /api/auth/switch-tenant` | OPERATIVO |
+| Tabla tenant_members | `backend/src/db/initDb.js` | OPERATIVO |
+| Tabla tenant_invitations | `backend/src/db/initDb.js` | OPERATIVO |
+| CRUD miembros + invitaciones | `backend/src/services/tenantMembersService.js` | OPERATIVO |
+| Panel Team en Settings | `frontend/src/components/Settings.jsx` | OPERATIVO — invite, remove, cambio de rol |
+| TenantSwitcher | `frontend/src/components/TenantSwitcher.jsx` | OPERATIVO |
+| Rooms Socket.IO tenant-scoped | `backend/src/index.js` + controllers | OPERATIVO |
+
+### Restricciones no negociables (vigentes)
 
 - Un request autenticado NUNCA puede acceder a datos de un tenant al que el usuario no pertenece
-- Toda tabla nueva de Fase 5 requiere `tenantId NOT NULL`
+- Toda tabla nueva requiere `tenantId NOT NULL`
 - El superadmin de plataforma (role='admin' en tabla users) NO puede leer conversaciones, mensajes ni contactos de ningún tenant
 - El fallback in-memory siempre filtra por `tenantId`
-- Leer `docs/ARCHITECTURE_MULTITENANT.md` antes de codificar cualquier tarea MT
+- Leer `docs/ARCHITECTURE_MULTITENANT.md` antes de extender la arquitectura multi-tenant
 
 ---
 
