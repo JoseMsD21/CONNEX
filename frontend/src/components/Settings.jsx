@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Save, User, Lock, Bell, Zap,
   CheckCircle, XCircle, Loader, ExternalLink, Eye, EyeOff,
-  AlertTriangle, Brain, Users, UserPlus, Trash2,
+  AlertTriangle, Brain, Users, UserPlus, Trash2, ShieldOff, Key, Copy, Check,
 } from 'lucide-react';
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
@@ -10,6 +10,7 @@ import authService from '../services/authService';
 import notificationsService from '../services/notificationsService';
 import userProfileService from '../services/userProfileService';
 import tenantMembersService from '../services/tenantMembersService';
+import apiTokensService from '../services/apiTokensService';
 import { useSettings } from '../context/SettingsContext';
 import { TIMEZONE_GROUPS } from '../data/timezones';
 import { useAiConfig } from '../hooks/useAiConfig';
@@ -37,11 +38,43 @@ const TABS = [
   { id: 'integrations',  icon: Zap,   labelKey: 'tab.integrations' },
   { id: 'ai',            icon: Brain, labelKey: 'tab.ai' },
   { id: 'team',          icon: Users, labelKey: 'tab.team' },
+  { id: 'api',           icon: Key,   labelKey: 'tab.api' },
 ];
+
+// Tabs that require owner or admin to be visible (per ROLES_AND_PERMISSIONS.md §3.4, 3.5, 3.8)
+const ADMIN_ONLY_TABS = new Set(['integrations', 'ai', 'api']);
+
+// Tabs that require at least owner/admin to manage team members (§3.13)
+const TEAM_MANAGE_ROLES = new Set(['owner', 'admin']);
+
+/**
+ * Returns the current user's tenant role from the auth context.
+ * Falls back to 'viewer' (most restrictive) if tenantRole is unavailable —
+ * this is the safe default: show less rather than more.
+ */
+const getCurrentTenantRole = () => authService.getUser()?.tenantRole || 'viewer';
 
 // ---------------------------------------------------------------------------
 // Shared sub-components
 // ---------------------------------------------------------------------------
+
+/**
+ * Shown at the top of restricted sections when the user's role is read-only.
+ * Communicates clearly why controls are absent without breaking the layout.
+ */
+function ViewerReadOnlyBanner({ role }) {
+  const roleLabels = { viewer: 'Viewer', agent: 'Agent' };
+  const label = roleLabels[role] || role;
+  return (
+    <div className="flex items-center gap-3 p-4 mb-4 bg-yellow-900/20 border border-yellow-700/50 rounded-xl">
+      <ShieldOff size={18} className="text-yellow-500 shrink-0" />
+      <p className="text-yellow-300 text-sm">
+        Tu rol actual (<span className="font-semibold capitalize">{label}</span>) no tiene permisos
+        para administrar esta sección. Contacta al propietario del workspace.
+      </p>
+    </div>
+  );
+}
 
 function StatusBanner({ isConnected, primaryText, secondaryText, colorConnected, colorDisconnected }) {
   const connected = isConnected;
@@ -598,7 +631,45 @@ function InvitationTokenModal({ token, expiresAt, onClose }) {
   );
 }
 
-function MemberRow({ member, currentUserId, onRemove }) {
+function RoleSelector({ member, onRoleChange }) {
+  const [saving, setSaving] = useState(false);
+  const isOwner = member.role === 'owner';
+
+  const handleChange = async (e) => {
+    const newRole = e.target.value;
+    if (newRole === member.role) return;
+    setSaving(true);
+    try {
+      await onRoleChange(member.id, newRole);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (isOwner) {
+    // Owner role cannot be changed — show read-only badge instead of select
+    return <RoleBadge role={member.role} />;
+  }
+
+  return (
+    <div className="relative flex items-center">
+      {saving && <Loader size={12} className="animate-spin text-gray-400 absolute -left-5" />}
+      <select
+        value={member.role}
+        onChange={handleChange}
+        disabled={saving}
+        aria-label={`Rol de ${member.email}`}
+        className="px-2 py-1 bg-gray-700 border border-gray-600 rounded-lg text-white text-xs focus:outline-none focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {MEMBER_ROLES.map((r) => (
+          <option key={r} value={r} className="capitalize">{r}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function MemberRow({ member, currentUserId, onRemove, canRemove, canChangeRole, onRoleChange }) {
   return (
     <li className="flex items-center gap-3 p-3 bg-gray-700 rounded-lg">
       <div className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
@@ -611,8 +682,13 @@ function MemberRow({ member, currentUserId, onRemove }) {
         </p>
         {member.name && <p className="text-gray-400 text-xs truncate">{member.email}</p>}
       </div>
-      <RoleBadge role={member.role} />
-      {member.userId !== currentUserId && (
+      {/* Role control: dropdown for managers, badge for read-only roles */}
+      {canChangeRole
+        ? <RoleSelector member={member} onRoleChange={onRoleChange} />
+        : <RoleBadge role={member.role} />
+      }
+      {/* Remove button: only shown to owner/admin and only for other members (not self) */}
+      {canRemove && member.userId !== currentUserId && (
         <button
           onClick={onRemove}
           className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-900/20 rounded-lg transition"
@@ -628,6 +704,9 @@ function MemberRow({ member, currentUserId, onRemove }) {
 function TeamTab() {
   const user = authService.getUser();
   const tenantId = user?.tenantId;
+  // Read tenantRole to gate admin-only controls (invite, remove)
+  const tenantRole = user?.tenantRole || 'viewer';
+  const isTeamManager = TEAM_MANAGE_ROLES.has(tenantRole);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState(null);
@@ -687,6 +766,19 @@ function TeamTab() {
     }
   };
 
+  // Updates a member's role locally after a successful PATCH — no full reload needed
+  const handleRoleChange = async (membId, newRole) => {
+    setListError(null);
+    try {
+      await tenantMembersService.updateMemberRole(tenantId, membId, newRole);
+      setMembers((prev) =>
+        prev.map((m) => (m.id === membId ? { ...m, role: newRole } : m))
+      );
+    } catch (err) {
+      setListError(err?.response?.data?.message || 'No se pudo actualizar el rol.');
+    }
+  };
+
   if (!tenantId) return (
     <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
       <p className="text-gray-400 text-sm">No hay un tenant activo. Inicia sesión de nuevo.</p>
@@ -695,6 +787,9 @@ function TeamTab() {
 
   return (
     <>
+      {/* R-03: Inform read-only roles why controls are absent */}
+      {!isTeamManager && <ViewerReadOnlyBanner role={tenantRole} />}
+
       {invitationResult && (
         <InvitationTokenModal
           token={invitationResult.token}
@@ -718,37 +813,40 @@ function TeamTab() {
         </div>
       )}
 
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
-        <h2 className="text-xl font-bold text-white flex items-center gap-2">
-          <UserPlus size={20} className="text-blue-400" /> Invitar miembro
-        </h2>
-        <FeedbackAlert feedback={inviteFeedback} />
-        <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-3">
-          <input
-            type="email"
-            placeholder="correo@empresa.com"
-            value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            required
-            className="flex-1 px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
-          />
-          <select
-            value={inviteRole}
-            onChange={(e) => setInviteRole(e.target.value)}
-            className="px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500 text-sm"
-          >
-            {MEMBER_ROLES.map((r) => <option key={r} value={r} className="capitalize">{r}</option>)}
-          </select>
-          <button
-            type="submit"
-            disabled={inviting || !inviteEmail.trim()}
-            className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
-          >
-            {inviting ? <Loader size={15} className="animate-spin" /> : <UserPlus size={15} />}
-            {inviting ? 'Invitando...' : 'Invitar'}
-          </button>
-        </form>
-      </div>
+      {/* R-03: Invite panel — only owner/admin can invite new members (§3.13) */}
+      {isTeamManager && (
+        <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <UserPlus size={20} className="text-blue-400" /> Invitar miembro
+          </h2>
+          <FeedbackAlert feedback={inviteFeedback} />
+          <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-3">
+            <input
+              type="email"
+              placeholder="correo@empresa.com"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              required
+              className="flex-1 px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+            />
+            <select
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value)}
+              className="px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500 text-sm"
+            >
+              {MEMBER_ROLES.map((r) => <option key={r} value={r} className="capitalize">{r}</option>)}
+            </select>
+            <button
+              type="submit"
+              disabled={inviting || !inviteEmail.trim()}
+              className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
+            >
+              {inviting ? <Loader size={15} className="animate-spin" /> : <UserPlus size={15} />}
+              {inviting ? 'Invitando...' : 'Invitar'}
+            </button>
+          </form>
+        </div>
+      )}
 
       <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
         <h2 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
@@ -762,7 +860,15 @@ function TeamTab() {
         {!loading && members.length > 0 && (
           <ul className="space-y-2">
             {members.map((m) => (
-              <MemberRow key={m.id} member={m} currentUserId={user.id} onRemove={() => setPendingRemove(m)} />
+              <MemberRow
+                key={m.id}
+                member={m}
+                currentUserId={user.id}
+                canRemove={isTeamManager}
+                onRemove={() => setPendingRemove(m)}
+                canChangeRole={isTeamManager}
+                onRoleChange={handleRoleChange}
+              />
             ))}
           </ul>
         )}
@@ -772,9 +878,238 @@ function TeamTab() {
 }
 
 // ---------------------------------------------------------------------------
+// API Tokens Panel
+// ---------------------------------------------------------------------------
+
+const TOKEN_VISUAL_ID_LENGTH = 8;
+
+/** Shows the raw token once — user must copy and confirm before dismissal. */
+function RawTokenModal({ rawToken, onClose, t }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(rawToken);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (_err) {
+      // Clipboard API unavailable — user must copy manually
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+      <div className="bg-gray-800 border border-yellow-600 rounded-xl p-6 max-w-lg w-full shadow-2xl space-y-4">
+        <div className="flex items-center gap-2 text-yellow-400">
+          <Key size={20} />
+          <h3 className="font-bold text-lg">{t('api.rawToken.title')}</h3>
+        </div>
+        <p className="text-gray-400 text-sm">{t('api.rawToken.desc')}</p>
+        <div className="flex items-center gap-2 bg-gray-900 border border-gray-700 rounded-lg p-3">
+          <code className="flex-1 text-green-400 text-sm font-mono break-all">{rawToken}</code>
+          <button
+            onClick={handleCopy}
+            className="shrink-0 p-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-gray-300 transition"
+            title={t('api.copy')}
+          >
+            {copied ? <Check size={16} className="text-green-400" /> : <Copy size={16} />}
+          </button>
+        </div>
+        <div className="flex justify-end">
+          <button
+            onClick={onClose}
+            className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-semibold text-sm transition"
+          >
+            {t('api.close')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ApiTokensPanel() {
+  const { t } = useSettings();
+  const [tokens, setTokens] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
+  const [newTokenName, setNewTokenName] = useState('');
+  const [rawToken, setRawToken] = useState(null);
+  const [error, setError] = useState(null);
+  const [pendingRevoke, setPendingRevoke] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const data = await apiTokensService.listTokens();
+        if (!cancelled) setTokens(data || []);
+      } catch (err) {
+        if (!cancelled) setError(err?.response?.data?.message || 'Error al cargar tokens.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    const trimmedName = newTokenName.trim();
+    if (!trimmedName) return;
+    setCreating(true);
+    setError(null);
+    try {
+      const result = await apiTokensService.createToken(trimmedName);
+      setTokens((prev) => [result.token, ...prev]);
+      setRawToken(result.rawToken);
+      setNewTokenName('');
+    } catch (err) {
+      setError(err?.response?.data?.message || 'No se pudo crear el token.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleRevoke = async (id) => {
+    try {
+      await apiTokensService.revokeToken(id);
+      setTokens((prev) => prev.filter((tk) => tk.id !== id));
+    } catch (err) {
+      setError(err?.response?.data?.message || 'No se pudo revocar el token.');
+    } finally {
+      setPendingRevoke(null);
+    }
+  };
+
+  const formatDate = (iso) => {
+    if (!iso) return t('api.never');
+    return new Date(iso).toLocaleDateString();
+  };
+
+  return (
+    <div className="space-y-6">
+      {rawToken && (
+        <RawTokenModal rawToken={rawToken} onClose={() => setRawToken(null)} t={t} />
+      )}
+
+      {pendingRevoke && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-gray-800 border border-gray-700 rounded-xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+            <h3 className="text-white font-bold text-lg">Revocar token</h3>
+            <p className="text-gray-400 text-sm">{t('api.revokeConfirm')}</p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => handleRevoke(pendingRevoke)}
+                className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg text-sm font-medium transition"
+              >
+                {t('api.revoke')}
+              </button>
+              <button
+                onClick={() => setPendingRevoke(null)}
+                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-200 rounded-lg text-sm font-medium transition"
+              >
+                {t('action.cancel')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create token form */}
+      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
+        <div className="flex items-center gap-2 mb-1">
+          <Key size={20} className="text-blue-400" />
+          <h2 className="text-xl font-bold text-white">{t('api.title')}</h2>
+        </div>
+        <p className="text-gray-400 text-sm">{t('api.desc')}</p>
+        {error && <FeedbackAlert feedback={{ type: 'error', text: error }} />}
+        <form onSubmit={handleCreate} className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="text"
+            placeholder={t('api.name.placeholder')}
+            value={newTokenName}
+            onChange={(e) => setNewTokenName(e.target.value)}
+            required
+            className="flex-1 px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={creating || !newTokenName.trim()}
+            className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
+          >
+            {creating ? <Loader size={15} className="animate-spin" /> : <Key size={15} />}
+            {creating ? t('api.creating') : t('api.create')}
+          </button>
+        </form>
+      </div>
+
+      {/* Token list */}
+      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+        {loading ? (
+          <div className="flex items-center gap-2 text-gray-400 py-4">
+            <Loader size={16} className="animate-spin" /> Cargando...
+          </div>
+        ) : tokens.length === 0 ? (
+          <p className="text-gray-400 text-sm text-center py-8">{t('api.empty')}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-gray-400 border-b border-gray-700">
+                  <th className="text-left pb-3 pr-4">ID</th>
+                  <th className="text-left pb-3 px-4">Nombre</th>
+                  <th className="text-left pb-3 px-4">{t('api.created')}</th>
+                  <th className="text-left pb-3 px-4">{t('api.lastUsed')}</th>
+                  <th className="text-right pb-3 pl-4"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {tokens.map((token) => (
+                  <tr key={token.id} className="border-b border-gray-700/50 hover:bg-gray-700/30 transition">
+                    <td className="py-3 pr-4">
+                      <code className="text-xs text-gray-400 font-mono">
+                        {token.id.slice(0, TOKEN_VISUAL_ID_LENGTH)}
+                      </code>
+                    </td>
+                    <td className="py-3 px-4 text-white font-medium">{token.name}</td>
+                    <td className="py-3 px-4 text-gray-400">{formatDate(token.createdAt)}</td>
+                    <td className="py-3 px-4 text-gray-400">{formatDate(token.lastUsedAt)}</td>
+                    <td className="py-3 pl-4 text-right">
+                      <button
+                        onClick={() => setPendingRevoke(token.id)}
+                        className="flex items-center gap-1 ml-auto px-3 py-1.5 bg-red-900/30 hover:bg-red-900/60 border border-red-700/40 text-red-400 rounded-lg text-xs font-medium transition"
+                      >
+                        <Trash2 size={13} />
+                        {t('api.revoke')}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 
 export default function Settings() {
   const { settings, saveSettings, t } = useSettings();
+
+  // R-03: derive role once so all tab/content guards share the same value
+  const currentTenantRole = getCurrentTenantRole();
+  const isAdminOrOwner = TEAM_MANAGE_ROLES.has(currentTenantRole);
+
+  // R-03: filter tabs — agent and viewer cannot see channel config or AI config (§3.4, 3.5, 3.8)
+  const visibleTabs = TABS.filter(
+    (tab) => isAdminOrOwner || !ADMIN_ONLY_TABS.has(tab.id)
+  );
+
   const [activeTab, setActiveTab] = useState('general');
   const { config: aiConfig, usage: aiUsage, loading: aiLoading, saving: aiSaving, saved: aiSaved, error: aiError, saveConfig: saveAiConfig } = useAiConfig();
 
@@ -895,7 +1230,7 @@ export default function Settings() {
         {/* Tab navigation */}
         <div className="md:col-span-1">
           <div className="space-y-1 sticky top-20">
-            {TABS.map(({ id, labelKey, icon: Icon }) => (
+            {visibleTabs.map(({ id, labelKey, icon: Icon }) => (
               <button key={id} onClick={() => setActiveTab(id)}
                 className={`w-full flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-sm transition ${
                   activeTab === id ? 'bg-blue-600 text-white' : 'hover:bg-gray-700 text-gray-300'
@@ -1023,8 +1358,8 @@ export default function Settings() {
             </div>
           )}
 
-          {/* INTEGRATIONS */}
-          {activeTab === 'integrations' && (
+          {/* INTEGRATIONS — R-03: only owner/admin can configure channels (§3.4, 3.5) */}
+          {activeTab === 'integrations' && isAdminOrOwner && (
             <div className="space-y-6">
               <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
                 <div className="flex items-center gap-3 mb-1">
@@ -1054,8 +1389,8 @@ export default function Settings() {
             </div>
           )}
 
-          {/* AI */}
-          {activeTab === 'ai' && (
+          {/* AI — R-03: only owner/admin can access AI config (§3.8) */}
+          {activeTab === 'ai' && isAdminOrOwner && (
             <AiConfigPanel
               config={aiConfig}
               usage={aiUsage}
@@ -1069,6 +1404,9 @@ export default function Settings() {
 
           {/* TEAM */}
           {activeTab === 'team' && <TeamTab />}
+
+          {/* API TOKENS — R-03: only owner/admin can manage API tokens */}
+          {activeTab === 'api' && isAdminOrOwner && <ApiTokensPanel />}
 
         </div>
       </div>
