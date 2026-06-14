@@ -1428,24 +1428,19 @@ POST /api/auth/accept-invitation        Público (bearer token de invitación) �
   reportsService.js, analyticsService.js
 - chatController.js (primeras 100 líneas), contactsController.js (completo)
 
-**Veredicto final: NO LISTO para MULTI_TENANT_STRICT=true (3 bloqueantes)**
+**Veredicto final auditoría: NO LISTO (3 bloqueantes) → CORREGIDOS → ✅ APROBADO**
 
-**Bloqueantes encontrados:**
-1. `pqrService.js` línea 148-157 — `fetchTicketById(id)` sin `WHERE tenantId`. Llamado desde `updateTicketStatus` después de verificar tenantId en el UPDATE, pero también es función pública exportada. En DB mode no filtra por tenant.
-2. `tagsService.js` línea 124-145 — `getTagsForConversation(conversationId)` sin tenantId en la query SQL ni en el filtro in-memory. Un agente de tenant A puede leer tags de conversaciones de tenant B pasando su conversationId.
-3. `assignmentService.js` línea 401-403 — `onConversationResolved` hace `SELECT assignedToMember FROM dbo.conversations WHERE id = @id` sin `AND tenantId`. Permite inferir datos de conversaciones de otro tenant.
+**Bloqueantes encontrados y corregidos (commit 858685f — 2026-06-13):**
+1. `pqrService.js` — `fetchTicketById(id)` sin `WHERE tenantId`. **Fix:** firma cambiada a `fetchTicketById(id, tenantId)`, query SQL con `AND tenantId = @tenantId`, in-memory con `&& t.tenantId === tenantId`. Callers internos `createPqrTicket` y `updateTicketStatus` actualizados.
+2. `tagsService.js` — `getTagsForConversation(conversationId)` sin tenantId en SQL ni in-memory. **Fix:** firma cambiada a `getTagsForConversation(conversationId, tenantId)`, query SQL con `AND t.tenantId = @tenantId`, in-memory con `&& t.tenantId === tenantId`. Caller en `tagsController.getConversationTags` actualizado.
+3. `assignmentService.js` — `onConversationResolved` SELECT sin `AND tenantId`. **Fix:** agregado `.input('tenantId', ...)` y `AND tenantId = @tenantId` al SELECT.
+4. `tagsService.js` — `deleteTag` cascada sin verificar tenant. **Fix:** DELETE reemplazado por `DELETE ct FROM dbo.conversation_tags ct JOIN dbo.tags t ON ct.tagId = t.id WHERE ct.tagId = @tagId AND t.tenantId = @tenantId`.
 
-**Advertencias (no bloquean si SQL está ok, pero degradan el fallback in-memory):**
-- `assignmentService.js` línea 131-136: fallback memory para `getAssignmentConfig` devuelve `assignmentConfigMemory[0]` como default global cuando no hay entrada para el tenant — mezclando config entre tenants en modo memory.
-- `analyticsService.js` + `reportsService.js`: fallbacks in-memory no filtran por tenantId — devuelven datos de demostración genéricos, no datos mezclados reales, pero semánticamente incorrectos.
-- `tagsService.js` línea 100-102: `deleteTag` elimina de `conversation_tags` sin verificar tenantId del tagId antes de la cascada.
+**Advertencias pendientes (deuda técnica, no bloquean producción):**
+- `assignmentService.js`: fallback memory `getAssignmentConfig` devuelve `assignmentConfigMemory[0]` como default global — comportamiento incorrecto en modo memory con múltiples tenants, no leak real.
+- `analyticsService.js` + `reportsService.js`: fallbacks in-memory devuelven datos de demo genéricos sin filtrar por tenant — no hay leak de datos reales, solo semánticamente incorrecto.
 
-**Fixes requeridos antes de activar MULTI_TENANT_STRICT=true:**
-- `fetchTicketById`: agregar `AND tenantId = @tenantId` y recibir tenantId como parámetro.
-- `getTagsForConversation`: agregar parámetro tenantId y `JOIN dbo.tags t ON ct.tagId = t.id WHERE ct.conversationId = @conversationId AND t.tenantId = @tenantId`.
-- `onConversationResolved`: agregar `AND tenantId = @tenantId` a la query SELECT.
-
-**Estado:** COMPLETADO 2026-06-13 — APROBADO CON FIXES. Los 3 bloqueantes fueron corregidos en `whatsappRoutes.js`, `whatsappController.js`, `telegramRoutes.js`, `telegramController.js` y `chatController.js`. Ver sección "Correcciones Bug Sesión 2026-06-13" para detalle de cada fix. Deuda técnica documentada en DT-MT-09-WH (no bloquea producción).
+**Estado:** ✅ APROBADO — listo para `MULTI_TENANT_STRICT=true`. MT-10 desbloqueado.
 
 ---
 
