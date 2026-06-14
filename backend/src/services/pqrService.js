@@ -20,7 +20,8 @@ const SLA_DAYS_BY_TYPE = {
   reclamo:  10,
 };
 
-const DEFAULT_TENANT_ID = 'default';
+const { DEFAULT_TENANT_ID } = require('../config/constants');
+
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 
@@ -111,7 +112,7 @@ async function createPqrTicket(tenantId, { type, subject, description, contactId
             (@id, @radicado, @tenantId, @contactId, @type, @subject, @description, @channel, @slaDeadline)
         `);
 
-      return fetchTicketById(id);
+      return fetchTicketById(id, tenantId);
     } catch (err) {
       console.warn('DB createPqrTicket failed, falling back to memory:', err.message);
     }
@@ -133,27 +134,28 @@ async function createPqrTicket(tenantId, { type, subject, description, contactId
 }
 
 /**
- * Fetches a single PQR ticket by its internal id (DB branch).
+ * Fetches a single PQR ticket by its internal id, scoped to the tenant.
  */
-async function fetchTicketById(id) {
+async function fetchTicketById(id, tenantId) {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
       const res = await pool.request()
-        .input('id', db.mssql.NVarChar(50), id)
+        .input('id',       db.mssql.NVarChar(50), id)
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
         .query(`
           SELECT id, radicado, tenantId, contactId, type, subject, description,
                  status, priority, channel, assignedTo,
                  resolvedAt, closedAt, slaDeadline, slaBreached, resolution,
                  createdAt, updatedAt
-          FROM dbo.pqr_tickets WHERE id = @id
+          FROM dbo.pqr_tickets WHERE id = @id AND tenantId = @tenantId
         `);
       return res.recordset[0] ?? null;
     } catch (err) {
       console.warn('DB fetchTicketById failed, falling back to memory:', err.message);
     }
   }
-  return inMemoryPqrTickets.find(t => t.id === id) ?? null;
+  return inMemoryPqrTickets.find(t => t.id === id && t.tenantId === tenantId) ?? null;
 }
 
 /**
@@ -259,7 +261,7 @@ async function updateTicketStatus(ticketId, tenantId, { status, resolution }) {
           WHERE id = @id AND tenantId = @tenantId
         `);
       if ((res.rowsAffected[0] ?? 0) === 0) return null;
-      return fetchTicketById(ticketId);
+      return fetchTicketById(ticketId, tenantId);
     } catch (err) {
       console.warn('DB updateTicketStatus failed, falling back to memory:', err.message);
     }

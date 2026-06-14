@@ -1,11 +1,11 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
+const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-const DEFAULT_TENANT_ID = 'default';
 const ASSIGNABLE_ROLES = ['agent', 'admin', 'owner'];
 const ONLINE_STATUS = 'online';
 const BUSY_STATUS = 'busy';
@@ -397,10 +397,11 @@ async function onConversationResolved(conversationId, tenantId, server) {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      // Find which agent was assigned to this conversation
+      // Find which agent was assigned to this conversation — tenant-scoped to prevent cross-tenant reads
       const convRes = await pool.request()
-        .input('id', db.mssql.NVarChar(50), conversationId)
-        .query('SELECT assignedToMember FROM dbo.conversations WHERE id = @id');
+        .input('id',       db.mssql.NVarChar(50), conversationId)
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
+        .query('SELECT assignedToMember FROM dbo.conversations WHERE id = @id AND tenantId = @tenantId');
       const memberId = convRes.recordset[0]?.assignedToMember;
       if (memberId) await decrementAgentLoad(pool, memberId, tenantId, server);
       await drainWaitingQueue(pool, tenantId, server);

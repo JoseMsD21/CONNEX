@@ -96,10 +96,16 @@ async function deleteTag(tagId, tenantId) {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      // Remove associations first to maintain referential integrity
+      // Remove associations scoped to the tenant — JOIN prevents cross-tenant cascade
       await pool.request()
-        .input('tagId', db.mssql.NVarChar(50), tagId)
-        .query('DELETE FROM dbo.conversation_tags WHERE tagId = @tagId');
+        .input('tagId',    db.mssql.NVarChar(50), tagId)
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
+        .query(`
+          DELETE ct
+          FROM dbo.conversation_tags ct
+          JOIN dbo.tags t ON ct.tagId = t.id
+          WHERE ct.tagId = @tagId AND t.tenantId = @tenantId
+        `);
       const res = await pool.request()
         .input('id',       db.mssql.NVarChar(50), tagId)
         .input('tenantId', db.mssql.NVarChar(50), tenantId)
@@ -121,17 +127,18 @@ async function deleteTag(tagId, tenantId) {
 // Conversation ↔ Tag associations
 // ---------------------------------------------------------------------------
 
-async function getTagsForConversation(conversationId) {
+async function getTagsForConversation(conversationId, tenantId) {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
       const result = await pool.request()
         .input('conversationId', db.mssql.NVarChar(50), conversationId)
+        .input('tenantId',       db.mssql.NVarChar(50), tenantId)
         .query(`
           SELECT t.id, t.tenantId, t.name, t.color
           FROM dbo.conversation_tags ct
           JOIN dbo.tags t ON ct.tagId = t.id
-          WHERE ct.conversationId = @conversationId
+          WHERE ct.conversationId = @conversationId AND t.tenantId = @tenantId
           ORDER BY t.name ASC
         `);
       return result.recordset;
@@ -142,7 +149,7 @@ async function getTagsForConversation(conversationId) {
   const tagIds = inMemoryConversationTags
     .filter(ct => ct.conversationId === conversationId)
     .map(ct => ct.tagId);
-  return inMemoryTags.filter(t => tagIds.includes(t.id));
+  return inMemoryTags.filter(t => tagIds.includes(t.id) && t.tenantId === tenantId);
 }
 
 async function addTagToConversation(conversationId, tagId, tenantId) {

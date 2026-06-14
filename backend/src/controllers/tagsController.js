@@ -1,16 +1,10 @@
 const tagsService = require('../services/tagsService');
 const { sendSuccess, sendError } = require('../utils/response');
 
-const DEFAULT_TENANT_ID = 'default';
-
-// Extracts tenantId from JWT claims if present, otherwise uses the default tenant.
-// In a full multi-tenant setup this would come from the resolved tenant middleware.
-const resolveTenantId = (request) => request.user?.tenantId ?? DEFAULT_TENANT_ID;
-
 // GET /api/tags
 exports.getTags = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const tags = await tagsService.getTags(tenantId);
     sendSuccess(reply, { tags }, 200);
   } catch (err) {
@@ -22,7 +16,7 @@ exports.getTags = async (request, reply) => {
 // POST /api/tags
 exports.createTag = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { name, color } = request.body || {};
     if (!name) return sendError(reply, 'El campo name es obligatorio', 400);
     const tag = await tagsService.createTag(tenantId, { name, color });
@@ -36,7 +30,7 @@ exports.createTag = async (request, reply) => {
 // PUT /api/tags/:id
 exports.updateTag = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const { name, color } = request.body || {};
     const tag = await tagsService.updateTag(id, tenantId, { name, color });
@@ -51,7 +45,7 @@ exports.updateTag = async (request, reply) => {
 // DELETE /api/tags/:id
 exports.deleteTag = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const deleted = await tagsService.deleteTag(id, tenantId);
     if (!deleted) return sendError(reply, 'Etiqueta no encontrada', 404);
@@ -65,7 +59,7 @@ exports.deleteTag = async (request, reply) => {
 // GET /api/tags/:id/conversations
 exports.getConversationsByTag = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const { page = 0, pageSize = 20 } = request.query || {};
     const conversations = await tagsService.getConversationsByTag(id, tenantId, {
@@ -82,8 +76,9 @@ exports.getConversationsByTag = async (request, reply) => {
 // GET /api/chat/conversations/:id/tags
 exports.getConversationTags = async (request, reply) => {
   try {
+    const tenantId = request.tenantId;
     const { id } = request.params;
-    const tags = await tagsService.getTagsForConversation(id);
+    const tags = await tagsService.getTagsForConversation(id, tenantId);
     sendSuccess(reply, { tags }, 200);
   } catch (err) {
     request.log.error({ err }, 'getConversationTags error');
@@ -94,7 +89,7 @@ exports.getConversationTags = async (request, reply) => {
 // POST /api/chat/conversations/:id/tags
 exports.addTagToConversation = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const { tagId } = request.body || {};
     if (!tagId) return sendError(reply, 'El campo tagId es obligatorio', 400);
