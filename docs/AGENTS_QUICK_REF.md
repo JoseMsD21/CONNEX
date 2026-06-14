@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-13 (vigésimocuarta pasada — MT-10 Documentación post-MT) — MT-09 COMPLETADO (APROBADO CON FIXES — FIX-MT09-1/2 ALTO resueltos en whatsappRoutes/telegramRoutes). MT-10 COMPLETADO. R-03 COMPLETADO. **Fase 5 OPERATIVA — todos los bloques completos.** 229/229 tests. Sin bugs críticos ni altos activos.
+> **Última actualización:** 2026-06-14 (vigésimoquinta pasada — BILLING-01/02 + DB-01/02 cierre técnico) — BILLING-01 COMPLETADO (tabla billing_events + docs/BILLING.md). BILLING-02 COMPLETADO (checkUsageLimits middleware + GET /api/tenants/:id/usage). DB-01/DB-02 confirmados ya implementados. **Fase 5 COMPLETA — sin pendientes técnicos.** 229/229 tests. Sin bugs críticos ni altos activos.
 
 ---
 
@@ -551,9 +551,11 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | MT-09 Code review multi-tenant | COMPLETO — 2026-06-13 (APROBADO CON FIXES: resolveTenant en /send whatsapp+telegram, ?? en chatController) |
 | MT-10 Documentación post-MT | COMPLETO — 2026-06-13 |
 | R-03 UI roles en Settings | COMPLETO — 2026-06-13 (RoleSelector + MemberRow canChangeRole + handleRoleChange en Settings.jsx) |
-| migrateTenantPhase5Indexes (MT-01 DB) | PENDIENTE — 4 índices no están en initDb.js (tarea DB-01) |
-| migrateTenantLimits (MT-01 DB) | PENDIENTE — 4 columnas de billing no están en initDb.js (tarea DB-01) |
-| MULTI_TENANT_STRICT en .env.example | PENDIENTE — tarea DB-02 |
+| migrateTenantPhase5Indexes (MT-01 DB) | COMPLETO — 4 índices en `initDb.js` líneas 939-971 (ya existía) |
+| migrateTenantLimits (MT-01 DB) | COMPLETO — 4 columnas billing en `initDb.js` líneas 922-937 (ya existía) |
+| MULTI_TENANT_STRICT en .env.example | COMPLETO — línea 79 de `backend/.env.example` (ya existía) |
+| BILLING-01 — tabla billing_events | COMPLETO — 2026-06-14: `createBillingEventsTable()` en `initDb.js`, `docs/BILLING.md` creado |
+| BILLING-02 — middleware límites + endpoint usage | COMPLETO — 2026-06-14: `checkUsageLimits.js`, `GET /api/tenants/:id/usage`, preHandler en whatsapp+telegram `/send` |
 | Flujo UI aceptación de invitaciones | COMPLETO — `AcceptInvitation.jsx` verificado en código 2026-06-09 |
 | GET /api/auth/tenants (TenantSwitcher real) | COMPLETO — endpoint verificado en `authRoutes.js:44` + `authController.js:594` 2026-06-09 |
 | Fix BUG-CRITICO-RT-02 residual (5 archivos) | RESUELTO (verificado 2026-06-11 — todos los archivos usan formato tenant-scoped) |

@@ -1,7 +1,7 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-13 (vigésimoprimera pasada — MT-10 Documentación post-MT) — **229/229 tests**. Sin bugs críticos ni altos activos. MT-09 COMPLETADO (APROBADO CON FIXES — 2026-06-13). MT-10 COMPLETADO (2026-06-13). R-03 COMPLETADO (2026-06-13). Fase 5 OPERATIVA — todos los bloques completos.
-> Fase actual: **Fase 5 — Empresarial/Multi-tenant OPERATIVA (Bloque 1 COMPLETO · Bloque 2 COMPLETO · Bloque 3 CERRADO · Bloque 4 CERRADO · Bloque 5 CERRADO · Bloque 6 CERRADO · Bloque 7 COMPLETO)** · Fases 1, 2, 3 y 4 CERRADAS
+> Última actualización: 2026-06-14 (vigésimosegunda pasada — Billing + cierre técnico DB) — **229/229 tests**. Sin bugs críticos ni altos activos. BILLING-01 COMPLETADO (tabla billing_events + docs/BILLING.md). BILLING-02 COMPLETADO (checkUsageLimits + GET /api/tenants/:id/usage). DB-01/DB-02 confirmados ya implementados. **Fase 5 COMPLETA — sin pendientes técnicos.**
+> Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
 
@@ -990,7 +990,7 @@ F2 (necesita D3, F1 — ultima tarea) ---------+
 
 1. Índices de la arquitectura multi-tenant del documento `ARCHITECTURE_MULTITENANT.md` sección 3.2 NO están en `initDb.js`. Faltan: `IX_WhatsappChannels_Tenant`, `IX_TelegramChannels_Tenant`, `IX_Contacts_Tenant`, `IX_TenantMembers_User`. Tarea MT-01 los debe agregar.
 
-2. Columnas de límites del tenant (`maxMessagesPerMonth`, `maxKnowledgeBaseItems`, `currentMonthMessages`, `billingCycleResetAt`) descritas en `ARCHITECTURE_MULTITENANT.md` sección 3.2 NO están en `initDb.js`. Son necesarias para Fase 5 billing.
+2. ~~Columnas de límites del tenant (`maxMessagesPerMonth`, `maxKnowledgeBaseItems`, `currentMonthMessages`, `billingCycleResetAt`) no están en `initDb.js`.~~ **RESUELTO 2026-06-14** — `migrateTenantLimits()` ya las agrega idempotentemente. Tabla `billing_events` también creada (BILLING-01). Middleware `checkUsageLimits` y endpoint `GET /api/tenants/:id/usage` implementados (BILLING-02).
 
 3. `api_tokens` tabla YA EXISTE en `initDb.js` con el nombre correcto — nota en `PENDING.md` que decía "pendiente (renombrado a api_tokens — ya creado)" es correcta y el item puede marcarse como completo.
 
@@ -1786,7 +1786,7 @@ AN-01 → AN-02 → AN-03 (después de MT-03)
 | Backend | `GET /api/auth/tenants` CONFIRMADO EN CÓDIGO — `authRoutes.js:44` + `authController.js:594` | NINGUNO — item BE-03 cerrado | CERRADO |
 | Frontend | `AcceptInvitation.jsx` CONFIRMADO EN CÓDIGO con implementación completa + ruta en App.jsx | NINGUNO — item FE-07 cerrado | CERRADO |
 | Frontend | `TenantSwitcher.jsx` CONFIRMADO EN CÓDIGO con fetch dinámico y lista de tenants | NINGUNO — MT-07 cerrado | CERRADO |
-| DB | 4 índices de Fase 5 y 4 columnas de billing no están en `initDb.js` | MEDIO — completar MT-01 DB | PENDIENTE |
+| DB | 4 índices de Fase 5 y 4 columnas de billing | NINGUNO — `migrateTenantPhase5Indexes` + `migrateTenantLimits` ya en `initDb.js` (verificado 2026-06-14) | CERRADO |
 | Seguridad | Todos los campos sensibles verificados — accessToken/botToken/tokenHash/passwordHash nunca en respuestas GET | NINGUNO | SEGURO |
 | Tests | 225/225 pasando — ninguna regresión | NINGUNO | OK |
 
