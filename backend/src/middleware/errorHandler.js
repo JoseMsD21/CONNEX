@@ -24,8 +24,9 @@ const buildRateLimitResponse = (reply, errorMessage) => {
 const errorHandler = async (error, request, reply) => {
   const statusCode = error.statusCode || 500;
 
-  // Always log the full error server-side — never suppress operational errors.
-  console.error(`[${new Date().toISOString()}] Error:`, {
+  // Always log the full error server-side using the Fastify request logger so
+  // the request-id and structured JSON pipeline are preserved in production.
+  request.log.error({
     statusCode,
     message: error.message,
     path: request.url,

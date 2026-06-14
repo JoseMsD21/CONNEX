@@ -15,20 +15,31 @@ const SECONDS_PER_MINUTE = 60;
 // Fallback data — realistic demo figures shown when DB is unavailable
 // ---------------------------------------------------------------------------
 
+// Fixed demo values per day-slot (index 0 = oldest, repeating cycle of 7).
+// Using constants avoids Math.random() so the chart does not flicker between
+// renders when the DB is unavailable.
+const DEMO_WHATSAPP = [5, 8, 6, 9, 7, 4, 6];
+const DEMO_TELEGRAM = [2, 3, 2, 4, 3, 2, 3];
+const DEMO_WEB      = [1, 2, 1, 2, 2, 1, 2];
+
 const buildFallbackVolume = (daysBack) => {
   const channels = ['WhatsApp', 'Telegram', 'web'];
   const now = Date.now();
 
   const byDay = Array.from({ length: daysBack }, (_, i) => {
     const d = new Date(now - (daysBack - 1 - i) * 86400000);
+    const slot = i % DEMO_WHATSAPP.length;
+    const whatsapp = DEMO_WHATSAPP[slot];
+    const telegram = DEMO_TELEGRAM[slot];
+    const web      = DEMO_WEB[slot];
     return {
       day: d.toISOString().slice(0, 10),
-      whatsapp: Math.floor(Math.random() * 8) + 2,
-      telegram: Math.floor(Math.random() * 4) + 1,
-      web: Math.floor(Math.random() * 3) + 1,
-      total: 0,
+      whatsapp,
+      telegram,
+      web,
+      total: whatsapp + telegram + web,
     };
-  }).map((row) => ({ ...row, total: row.whatsapp + row.telegram + row.web }));
+  });
 
   const byChannel = channels.map((channel) => ({
     channel,

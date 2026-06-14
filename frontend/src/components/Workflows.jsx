@@ -9,7 +9,7 @@
  *   - Empty state with explanation and CTA
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Zap, Edit2, Trash2, Loader, X, ArrowRight } from 'lucide-react';
+import { Plus, Zap, Edit2, Trash2, Loader, X, ArrowRight, AlertTriangle } from 'lucide-react';
 import {
   getWorkflows,
   createWorkflow,
@@ -301,6 +301,39 @@ function WorkflowModal({ workflow, onClose, onSaved }) {
   );
 }
 
+// ─── Delete-confirmation modal ─────────────────────────────────────────────────
+
+function DeleteConfirmModal({ workflowName, onConfirm, onCancel }) {
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+      <div className="bg-gray-800 border border-gray-700 rounded-xl w-full max-w-sm shadow-xl p-6 space-y-4">
+        <div className="flex items-center gap-2 text-red-400">
+          <AlertTriangle size={18} />
+          <h2 className="text-white font-semibold text-base">Eliminar workflow</h2>
+        </div>
+        <p className="text-gray-300 text-sm">
+          ¿Estás seguro de eliminar <span className="text-white font-medium">"{workflowName}"</span>?
+          Esta acción no se puede deshacer.
+        </p>
+        <div className="flex gap-3 pt-1">
+          <button
+            onClick={onCancel}
+            className="flex-1 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm font-semibold transition"
+          >
+            Cancelar
+          </button>
+          <button
+            onClick={onConfirm}
+            className="flex-1 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg text-sm font-semibold transition"
+          >
+            Eliminar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function Workflows() {
@@ -308,6 +341,7 @@ export default function Workflows() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [modalWorkflow, setModalWorkflow] = useState(undefined); // undefined = closed, null = new
+  const [deleteConfirm, setDeleteConfirm] = useState({ show: false, workflow: null });
 
   // Load workflows with cancellation guard to prevent setState on unmounted component
   const loadWorkflows = useCallback(async (signal) => {
@@ -332,14 +366,23 @@ export default function Workflows() {
     return () => { signal.cancelled = true; };
   }, [loadWorkflows]);
 
-  const handleDelete = async (workflow) => {
-    if (!window.confirm(`¿Eliminar el workflow "${workflow.name}"?`)) return;
+  const handleDelete = (workflow) => {
+    setDeleteConfirm({ show: true, workflow });
+  };
+
+  const handleDeleteConfirmed = async () => {
+    const workflow = deleteConfirm.workflow;
+    setDeleteConfirm({ show: false, workflow: null });
     try {
       await deleteWorkflow(workflow.id);
       setWorkflows((prev) => prev.filter((w) => w.id !== workflow.id));
     } catch (_err) {
       setError('No se pudo eliminar el workflow.');
     }
+  };
+
+  const handleDeleteCancelled = () => {
+    setDeleteConfirm({ show: false, workflow: null });
   };
 
   const handleToggle = async (id) => {
@@ -412,12 +455,21 @@ export default function Workflows() {
         </div>
       )}
 
-      {/* Modal */}
+      {/* Workflow modal */}
       {modalWorkflow !== undefined && (
         <WorkflowModal
           workflow={modalWorkflow}
           onClose={() => setModalWorkflow(undefined)}
           onSaved={handleModalSaved}
+        />
+      )}
+
+      {/* Delete confirmation modal */}
+      {deleteConfirm.show && (
+        <DeleteConfirmModal
+          workflowName={deleteConfirm.workflow?.name}
+          onConfirm={handleDeleteConfirmed}
+          onCancel={handleDeleteCancelled}
         />
       )}
     </div>

@@ -8,7 +8,7 @@
  *   - Empty state using the shared EmptyStateWithCTA component
  */
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Plus, Search, Edit2, Trash2, BookOpen, Loader, X } from 'lucide-react';
+import { Plus, Search, Edit2, Trash2, BookOpen, Loader, X, AlertTriangle } from 'lucide-react';
 import {
   getArticles,
   createArticle,
@@ -182,6 +182,39 @@ function ArticleModal({ article, onClose, onSaved }) {
   );
 }
 
+// ─── Delete-confirmation modal ─────────────────────────────────────────────────
+
+function DeleteConfirmModal({ articleTitle, onConfirm, onCancel }) {
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+      <div className="bg-gray-800 border border-gray-700 rounded-xl w-full max-w-sm shadow-xl p-6 space-y-4">
+        <div className="flex items-center gap-2 text-red-400">
+          <AlertTriangle size={18} />
+          <h2 className="text-white font-semibold text-base">Eliminar artículo</h2>
+        </div>
+        <p className="text-gray-300 text-sm">
+          ¿Estás seguro de eliminar <span className="text-white font-medium">"{articleTitle}"</span>?
+          Esta acción no se puede deshacer.
+        </p>
+        <div className="flex gap-3 pt-1">
+          <button
+            onClick={onCancel}
+            className="flex-1 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm font-semibold transition"
+          >
+            Cancelar
+          </button>
+          <button
+            onClick={onConfirm}
+            className="flex-1 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg text-sm font-semibold transition"
+          >
+            Eliminar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function KnowledgeBase() {
@@ -191,6 +224,7 @@ export default function KnowledgeBase() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [modalArticle, setModalArticle] = useState(undefined); // undefined = closed, null = new
+  const [deleteConfirm, setDeleteConfirm] = useState({ show: false, article: null });
   const debounceRef = useRef(null);
 
   // Load articles with cancellation guard to prevent setState on unmounted component
@@ -242,14 +276,23 @@ export default function KnowledgeBase() {
     }, DEBOUNCE_MS);
   };
 
-  const handleDelete = async (article) => {
-    if (!window.confirm(`¿Eliminar el artículo "${article.title}"?`)) return;
+  const handleDelete = (article) => {
+    setDeleteConfirm({ show: true, article });
+  };
+
+  const handleDeleteConfirmed = async () => {
+    const article = deleteConfirm.article;
+    setDeleteConfirm({ show: false, article: null });
     try {
       await deleteArticle(article.id);
       setArticles((prev) => prev.filter((a) => a.id !== article.id));
     } catch (_err) {
       setError('No se pudo eliminar el artículo.');
     }
+  };
+
+  const handleDeleteCancelled = () => {
+    setDeleteConfirm({ show: false, article: null });
   };
 
   const handleModalSaved = () => {
@@ -327,12 +370,21 @@ export default function KnowledgeBase() {
         </div>
       )}
 
-      {/* Modal */}
+      {/* Article modal */}
       {modalArticle !== undefined && (
         <ArticleModal
           article={modalArticle}
           onClose={() => setModalArticle(undefined)}
           onSaved={handleModalSaved}
+        />
+      )}
+
+      {/* Delete confirmation modal */}
+      {deleteConfirm.show && (
+        <DeleteConfirmModal
+          articleTitle={deleteConfirm.article?.title}
+          onConfirm={handleDeleteConfirmed}
+          onCancel={handleDeleteCancelled}
         />
       )}
     </div>

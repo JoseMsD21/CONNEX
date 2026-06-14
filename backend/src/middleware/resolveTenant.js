@@ -35,7 +35,7 @@ const resolveTenant = async (request, reply) => {
   try {
     membership = await tenantMembersService.getMemberByUserId(tenantId, request.user.sub);
   } catch (err) {
-    console.error('resolveTenant: membership lookup failed:', err.message);
+    request.log.error({ message: err.message }, 'resolveTenant: membership lookup failed');
     return sendError(reply, 'Error al verificar acceso al tenant', 500);
   }
 
