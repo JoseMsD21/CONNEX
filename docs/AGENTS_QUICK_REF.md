@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-14 (vigésimoquinta pasada — BILLING-01/02 + DB-01/02 cierre técnico) — BILLING-01 COMPLETADO (tabla billing_events + docs/BILLING.md). BILLING-02 COMPLETADO (checkUsageLimits middleware + GET /api/tenants/:id/usage). DB-01/DB-02 confirmados ya implementados. **Fase 5 COMPLETA — sin pendientes técnicos.** 229/229 tests. Sin bugs críticos ni altos activos.
+> **Última actualización:** 2026-06-14 (vigésimoctava pasada — Auditoría Integral con 5 agentes especializados, lectura directa de código fuente) — 229/229 tests. **⚠ CRÍTICO NUEVO: SEC-CRIT-01 — contraseña DB hardcodeada en testConnection.js (en repositorio).** Altos nuevos: DB-ALTO-01 (acceptInvitation sin transacción), DB-ALTO-02 (createContactWithChannel sin transacción), FE-ALTO-01 (apiTokensService.js roto — panel API Tokens no funciona). Medios nuevos: BE-MEDIO-01 (assignmentController bypass sendSuccess), DB-MEDIO-03/04/05/06, FE-MEDIO-02, QA-MEDIO-01/02. Fecha última auditoría de código: 2026-06-14.
 
 ---
 
@@ -38,32 +38,46 @@ CONNEX/
 ├── backend/src/
 │   ├── index.js              ← servidor, plugins, Socket.IO, rutas
 │   ├── controllers/          ← HTTP handlers (no business logic)
-│   │   ├── authController.js         login, register, changePassword
-│   │   ├── chatController.js         conversations + messages
-│   │   ├── contactsController.js
-│   │   ├── whatsappController.js     usa webhookQueue + webhookHelper
-│   │   ├── telegramController.js     usa webhookQueue + webhookHelper
-│   │   ├── channelsController.js     GET /api/channels/status
-│   │   ├── reportsController.js      GET /api/reports/stats
-│   │   ├── analyticsController.js    GET /api/analytics/* — Bloque 5
-│   │   ├── notificationsController.js GET/PUT /api/notifications/prefs
+│   │   ├── agentController.js        PUT /api/agent/status — estado del agente
 │   │   ├── aiController.js           GET/PUT /api/ai/config, GET /api/ai/usage — Fase 3
+│   │   ├── analyticsController.js    GET /api/analytics/* — Bloque 5
+│   │   ├── apiTokensController.js    CRUD /api/tenants/:id/api-tokens — Fase 5
+│   │   ├── assignmentController.js   GET/PUT /api/tenants/:id/assignment-config + agent-load — Fase 4
+│   │   ├── authController.js         login, register, changePassword, refresh, switch-tenant
+│   │   ├── channelsController.js     GET /api/channels/status
+│   │   ├── chatController.js         conversations + messages
+│   │   ├── contactsController.js     CRUD /api/contacts + channels/conversations/stats — Fase 4
+│   │   ├── crmContactsController.js  CRUD campos custom /api/tenants/:id/contact-fields — Fase 4
+│   │   ├── exportController.js       GET /api/chat/conversations/export CSV
 │   │   ├── knowledgeBaseController.js CRUD + search /api/knowledge-base — Fase 3
-│   │   ├── workflowsController.js    CRUD + toggle /api/workflows — Fase 3
-│   │   └── userController.js         PATCH /api/users/me — perfil del usuario autenticado
+│   │   ├── notificationsController.js GET/PUT /api/notifications/prefs
+│   │   ├── pqrController.js          CRUD /api/pqr + consulta pública por radicado — Fase 4
+│   │   ├── reportsController.js      GET /api/reports/stats
+│   │   ├── tagsController.js         CRUD /api/tags + asociación a conversaciones — Fase 4
+│   │   ├── telegramController.js     usa webhookQueue + webhookHelper
+│   │   ├── tenantMembersController.js CRUD miembros + invitaciones /api/tenants — Fase 5
+│   │   ├── userController.js         PATCH /api/users/me — perfil del usuario autenticado
+│   │   ├── whatsappController.js     usa webhookQueue + webhookHelper
+│   │   └── workflowsController.js    CRUD + toggle /api/workflows — Fase 3
 │   ├── services/             ← business logic + dual DB/memory
-│   │   ├── chatService.js              todas las funciones aceptan tenantId (Fase 5)
 │   │   ├── agentService.js
-│   │   ├── contactsService.js          todas las funciones aceptan tenantId (Fase 5)
-│   │   ├── whatsappService.js        retry + lastMessageAt + lastError
-│   │   ├── telegramService.js        retry + lastMessageAt + lastError
-│   │   ├── channelStatusService.js   getChannelsStatus() — Fase 2
-│   │   ├── reportsService.js
-│   │   ├── analyticsService.js         volume/responseTime/agentPerf/messageMetrics — Bloque 5
-│   │   ├── notificationsService.js
-│   │   ├── tenantMembersService.js
 │   │   ├── aiService.js              Claude API + ai_configs + ai_interactions — Fase 3
+│   │   ├── analyticsService.js       volume/responseTime/agentPerf/messageMetrics — Bloque 5
+│   │   ├── apiTokensService.js       CRUD api_tokens + hash SHA-256 — Fase 5
+│   │   ├── assignmentService.js      asignación automática por carga de agente — Fase 4
+│   │   ├── channelStatusService.js   getChannelsStatus() — Fase 2
+│   │   ├── chatService.js            todas las funciones aceptan tenantId (Fase 5)
+│   │   ├── contactsService.js        todas las funciones aceptan tenantId (Fase 5)
+│   │   ├── crmContactsService.js     contact_channels + contact_custom_field_definitions — Fase 4
 │   │   ├── knowledgeBaseService.js   CRUD + search + searchRelevant() RAG — Fase 3
+│   │   ├── notificationsService.js
+│   │   ├── pqrService.js             CRUD pqr_tickets + radicado + SLA — Fase 4
+│   │   ├── reportsService.js
+│   │   ├── tagsService.js            CRUD tags + conversation_tags — Fase 4
+│   │   ├── telegramService.js        retry + lastMessageAt + lastError
+│   │   ├── tenantMembersService.js   list/invite/remove/updateRole/acceptInvitation — Fase 5
+│   │   ├── userService.js            perfil de usuario autenticado
+│   │   ├── whatsappService.js        retry + lastMessageAt + lastError
 │   │   └── workflowsService.js       CRUD + evaluateWorkflows() + cache TTL 60s — Fase 3
 │   ├── routes/               ← Fastify route declarations
 │   │   ├── authRoutes.js             /api/auth (rate-limited; incluye /switch-tenant)
@@ -80,22 +94,28 @@ CONNEX/
 │   │   ├── knowledgeBaseRoutes.js    /api/knowledge-base — Fase 3
 │   │   └── workflowsRoutes.js        /api/workflows — Fase 3
 │   ├── middleware/
-│   │   ├── auth.js               jwt.verify → request.user
-│   │   ├── resolveTenant.js      MT-04: verifica tenantId del JWT → request.tenantId (Fase 5)
-│   │   ├── requireRole.js        MT-R02: verifica tenantRole mínimo requerido (Fase 5)
-│   │   ├── errorHandler.js       Fastify setErrorHandler
-│   │   └── requireRole.js        requireRole(['owner','admin']) → preHandler factory — Bloque 2 R-02
+│   │   ├── auth.js               jwt.verify → request.user = { sub, email, role, tenantId, tenantRole }
+│   │   ├── resolveTenant.js      MT-04: verifica membresía del JWT → request.tenantId (Fase 5)
+│   │   ├── requireRole.js        requireRole(['owner','admin']) → preHandler factory (Fase 5 R-02)
+│   │   ├── authApiToken.js       autenticación por API token Bearer para clientes externos (Fase 5)
+│   │   ├── checkUsageLimits.js   verifica billing limits antes de enviar mensajes (Fase 5 BILLING-02)
+│   │   └── errorHandler.js       Fastify setErrorHandler centralizado
 │   ├── db/
 │   │   ├── sqlServer.js          { connect, mssql, isConfigured }
 │   │   ├── initDb.js             CREATE TABLE IF NOT EXISTS (tablas Fase 1-4 + migraciones)
 │   │   └── seed.js               7 usuarios de prueba
+│   ├── config/
+│   │   └── constants.js          DEFAULT_TENANT_ID y otras constantes globales
+│   ├── jobs/
+│   │   └── slaBreachChecker.js   setInterval — detecta PQR con SLA vencido y emite alerta (Fase 4)
 │   ├── utils/
 │   │   ├── response.js           sendSuccess(), sendError()
 │   │   ├── webhookHelper.js      emitToRoom(), emitBroadcast() — Fase 2
 │   │   ├── channelBase.js        normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff() — Fase 2
 │   │   ├── webhookQueue.js       enqueue(), getQueueDepth(), isProcessing() — Fase 2
 │   │   ├── aiPipeline.js         runPipeline() — orquesta workflows→KB→sentimiento→Claude — Fase 3
-│   │   └── sentimentAnalyzer.js  analyze() — clasificación sentiment via Claude — Fase 3
+│   │   ├── sentimentAnalyzer.js  analyze() — clasificación sentiment via Claude — Fase 3
+│   │   └── embeddingHelper.js    generateEmbedding() — embeddings para RAG semántico — Fase 3
 │   └── scripts/
 │       └── ngrok-setup.js        helper de desarrollo para tunnel público — Fase 2
 │
@@ -204,7 +224,7 @@ fastify.get('/privado', { preHandler: auth }, controller.method);
 
 ```js
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
-emitToRoom(request.server, `conversation:${id}`, 'message', data);
+emitToRoom(request.server, `tenant:${request.tenantId}:conversation:${id}`, 'message', data);
 emitBroadcast(request.server, 'newWhatsAppMessage', { conversation });
 ```
 
@@ -219,7 +239,7 @@ const server = request.server;
 webhookQueue.enqueue(async () => {
   const result = await channelService.processIncomingWebhook(body);
   if (!result) return;
-  emitToRoom(server, `conversation:${result.conversation.id}`, 'message', { ... });
+  emitToRoom(server, `tenant:${result.conversation.tenantId}:conversation:${result.conversation.id}`, 'message', { ... });
 });
 ```
 
@@ -470,8 +490,34 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | ~~ALTO~~ | ~~`backend/src/routes/whatsappRoutes.js`, `backend/src/controllers/whatsappController.js`~~ | ~~**FIX-MT09-1**~~ — **RESUELTO 2026-06-13** — ruta `/send` ahora usa `preHandler: [auth, resolveTenant]`. `sendReply` usa `request.tenantId` directo en lugar de `request.user?.tenantId` (stale). |
 | ~~ALTO~~ | ~~`backend/src/routes/telegramRoutes.js`, `backend/src/controllers/telegramController.js`~~ | ~~**FIX-MT09-2**~~ — **RESUELTO 2026-06-13** — ídem FIX-MT09-1 para canal Telegram. |
 | ~~BAJA~~ | ~~`backend/src/controllers/chatController.js`~~ | ~~**FIX-MT09-3**~~ — **RESUELTO 2026-06-13** — `resolveTenantId` usa `??` en lugar de `||` para que string vacío `''` no caiga al default. |
+| MEDIO/SEGURIDAD | `backend/src/db/initDb.js` — tabla `users`, columna `refreshToken` | **DB-MEDIO-01** — `refreshToken` se almacena en texto plano (`NVARCHAR(500) NULL`). Si la DB se compromete, todos los refresh tokens quedan expuestos. `api_tokens.tokenHash` sí se hashea con SHA-256 — aplicar el mismo patrón. Fix: hashear con SHA-256 en `authController.js` antes de persistir. Detectado auditoría 2026-06-14. |
+| MEDIO/PERFORMANCE | `backend/src/services/chatService.js` (~línea 326) | **DB-MEDIO-02** — N+1 en `fetchConversationsForExport`: subquery `SELECT COUNT(*) FROM dbo.messages WHERE conversationId = c.id` por cada fila de resultado. Bajo filtros amplios genera carga innecesaria. Fix: `LEFT JOIN` con `COUNT(*) GROUP BY`. Detectado auditoría 2026-06-14. |
+| MEDIO/UX | `frontend/src/components/Header.jsx` — objeto `VIEW_TITLES` | **FE-MEDIO-01** — Solo mapea 4 vistas (`inbox`, `contacts`, `settings`, `reports`). Las vistas `analytics`, `pqr`, `knowledge-base`, `automations` devuelven el fallback `'Bandeja de Entrada'`. Fix: agregar las 4 entradas faltantes (30 min). Detectado auditoría 2026-06-14. |
+| ALTO/QA | `backend/src/controllers/whatsappController.js`, `telegramController.js` | **QA-ALTO-01** — Sin tests que verifiquen que webhooks con firma INVÁLIDA devuelven 403. La función `isValidWhatsAppSignature` existe y es correcta, pero sin assertion de regresión. Fix: agregar casos en `channels.test.js` con firma incorrecta. Detectado auditoría 2026-06-14. |
+| ALTO/QA | `backend/src/index.js` — Socket.IO | **QA-ALTO-02** — Sin tests de eventos Socket.IO en tiempo real. `channels.test.js` documenta que `fastify.inject()` no puede probar Socket.IO. El broadcast de mensajes y `conversationEscalated` no tienen validación automatizada. Fix: suite con `socket.io-client` real en modo test. Detectado auditoría 2026-06-14. |
+| BAJO | `backend/src/db/sqlServer.js:38` | **BE-BAJO-01** — `encrypt: false` hardcodeado en configuración de SQL Server. `trustServerCertificate` sí respeta el entorno (`!== 'production'`) pero `encrypt` no. En producción la conexión a DB iría sin TLS. Fix: `encrypt: process.env.NODE_ENV === 'production'`. Detectado auditoría 2026-06-14. |
+| BAJO | `backend/src/db/initDb.js` | **DB-BAJO-01** — Índices faltantes: (a) no hay índice simple en `messages(conversationId)`; (b) `conversation_tags(tagId)` sin índice; (c) `users(email)` sin índice único explícito. Impacta performance en tablas con alto volumen. Detectado auditoría 2026-06-14. |
+| BAJA/UX | `frontend/src/components/Header.jsx` — Bell de notificaciones | **FE-BAJA-01** — Botón de notificaciones sin handler ni contador de no leídos. El endpoint `GET /api/notifications/prefs` existe pero no hay integración en el header. Detectado auditoría 2026-06-14. |
+| **CRÍTICO/SEGURIDAD** | `backend/src/db/testConnection.js:13,27,41` | **SEC-CRIT-01** — Contraseña `***REMOVED***` hardcodeada en 3 lugares. El archivo está en el repositorio sin estar en `.gitignore`. Cualquier persona con acceso al repo tiene la contraseña real de SQL Server. Fix: (1) agregar a `.gitignore`, (2) mover a `process.env.MSSQL_PASSWORD`, (3) rotar contraseña en SQL Server. Detectado auditoría 2026-06-14. |
+| **ALTO/DATOS** | `backend/src/services/tenantMembersService.js:235-254` | **DB-ALTO-01** — `acceptInvitation` hace UPDATE en `tenant_invitations` y luego INSERT en `tenant_members` sin transacción. Si el INSERT falla, la invitación queda quemada y el usuario nunca obtiene acceso. Fix: `pool.transaction()` envolviendo ambas operaciones. Detectado auditoría 2026-06-14. |
+| **ALTO/DATOS** | `backend/src/services/crmContactsService.js:125-168` | **DB-ALTO-02** — `createContactWithChannel` hace dos INSERTs secuenciales sin transacción. Si falla el INSERT en `contact_channels`, el contacto queda huérfano en `contacts`. Fix: transacción explícita o CTE con OUTPUT. Detectado auditoría 2026-06-14. |
+| **ALTO/FRONTEND** | `frontend/src/services/apiTokensService.js:17,28,37` | **FE-ALTO-01** — Las tres funciones hacen `res.data.data` pero el interceptor de `api.js` ya desenvuelve la respuesta. Resultado: panel "API Tokens" en Settings muestra lista vacía, crear token no muestra el raw token, revocar falla. Además `Settings.jsx:964-965` espera `result.token` que no existe. Fix: cambiar a `res.tokens`, `res.rawToken`, `res.tokenId`. Detectado auditoría 2026-06-14. |
+| MEDIO | `backend/src/controllers/assignmentController.js:39` | **BE-MEDIO-01** — `getTeamLoadSnapshot` usa `reply.status(200).send(snapshot)` directo, saltándose `sendSuccess()`. Rompe el contrato `{ success: true, data: ... }` que espera el frontend. Fix: `sendSuccess(reply, snapshot)`. Detectado auditoría 2026-06-14. |
+| MEDIO/PERFORMANCE | `backend/src/services/crmContactsService.js:27-87` | **DB-MEDIO-03** — `findOrCreateContactByChannel` ejecuta 3 queries en cascada por cada mensaje entrante. Fix: consolidar pasos 1 y 2 con UNION o LEFT JOIN. Detectado auditoría 2026-06-14. |
+| MEDIO/PERFORMANCE | `backend/src/services/crmContactsService.js:323-347` | **DB-MEDIO-04** — `getContactStats` carga hasta 500 conversaciones en memoria y calcula stats en JS. Si hay >500 conversaciones, stats truncados sin advertencia. Fix: mover a SQL con `COUNT`/`GROUP BY`. Detectado auditoría 2026-06-14. |
+| MEDIO/DB | `backend/src/db/initDb.js:972-975` | **DB-MEDIO-05** — `IX_Contacts_Tenant` es redundante con `IX_Contacts_Tenant_Status_Created`. Ambos cubren `(tenantId, status, createdAt)`. Overhead en INSERT/UPDATE de `contacts`. Fix: eliminar `IX_Contacts_Tenant`. Detectado auditoría 2026-06-14. |
+| MEDIO/DB | `backend/src/db/initDb.js` | **DB-MEDIO-06** — Falta índice `IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)`. El índice compuesto existente no es óptimo para búsquedas solo por `conversationId`. Detectado auditoría 2026-06-14. |
+| MEDIO/UX | `frontend/src/components/Analytics.jsx:412-413` | **FE-MEDIO-02** — `VolumeChart` y `ChannelPieChart` no muestran empty state cuando no hay datos. Muestran gráficas vacías sin indicación al usuario. Fix: condición `if (!data?.length) return <EmptyState />`. Detectado auditoría 2026-06-14. |
+| MEDIO/QA | `backend/src/middleware/checkUsageLimits.js` | **QA-MEDIO-01** — Middleware de billing con lógica compleja (lazy cycle reset, fail-open, audit events) sin ningún test. En modo in-memory el middleware se salta automáticamente, imposibilitando tests con el helper actual. Detectado auditoría 2026-06-14. |
+| MEDIO/QA | `backend/src/routes/` | **QA-MEDIO-02** — Endpoint `GET /api/tenants/:id/usage` documentado en BILLING-01/02 no existe en ningún archivo de rutas del backend. Verificar si debe crearse o si la documentación es incorrecta. Detectado auditoría 2026-06-14. |
+| BAJO/SEGURIDAD | `backend/src/services/telegramService.js:39` / `whatsappService.js:40` | **DB-BAJO-02** — `secretToken` (Telegram) y `verifyToken` (WhatsApp) no están en `SENSITIVE_FIELDS` de cada service. Estos tokens de webhook deben tratarse como sensibles. Verificar si `channelConfigBase.js` los filtra; si no, agregarlos. Detectado auditoría 2026-06-14. |
+| BAJO/DB | `backend/src/db/initDb.js:935` | **DB-BAJO-03** — `billing_events` usa `GETUTCDATE()` en lugar de `SYSUTCDATETIME()`. Inconsistencia de precisión con el resto del schema. Detectado auditoría 2026-06-14. |
+| BAJO/DB | `backend/src/db/initDb.js:936` | **DB-BAJO-04** — El `CREATE INDEX` de `billing_events` está dentro del bloque `IF NOT EXISTS` de la tabla. Si la tabla ya existe en un upgrade, el índice nunca se crea. Fix: extraer como sentencia `IF NOT EXISTS (SELECT FROM sys.indexes...)` independiente. Detectado auditoría 2026-06-14. |
+| BAJO | `backend/src/services/analyticsService.js:55-74` | **BE-BAJO-03** — `uuidv4()` inline en `buildFallbackResponseTime()` y `buildFallbackAgentPerf()` genera IDs distintos en cada request. Inestabilidad si el frontend usa `agentId` como key de React. Fix: usar constantes fijas. Detectado auditoría 2026-06-14. |
+| BAJO | `backend/src/services/userService.js:97-100` | **BE-BAJO-04** — Fallback de `updateProfile` crea perfil vacío para `userId` inexistente en lugar de retornar null/error. Comportamiento inconsistente con el path de DB. Fix: agregar guard antes del merge. Detectado auditoría 2026-06-14. |
+| BAJO/QA | `backend/test/` — 7 archivos | **QA-DEUDA-01** — La lógica de extracción de cookie (`extractCookieValue`) está duplicada en 7 archivos de test con 3 implementaciones diferentes. Fix: exportar desde `test/helpers/buildApp.js`. Detectado auditoría 2026-06-14. |
 
-> Sesión 2026-06-13 (MT-09/MT-10/R-03): Fase 5 OPERATIVA. FIX-MT09-1/2 (ALTO) resueltos — resolveTenant en preHandler de /send para WhatsApp y Telegram. FIX-MT09-3 (BAJA) resuelto — operador ?? en chatController. R-03 completado — RoleSelector en Settings.jsx. Deuda técnica DT-MT-09-WH documentada (getConfig/saveConfig sin scope de tenant — limitación de Fase 2, no bloquea producción). Ver `docs/PENDING.md` sección "Correcciones Bug Sesión 2026-06-13" para detalle.
+> Auditoría integral 2026-06-14 (vigésimoctava pasada): 5 agentes especializados con lectura directa de código fuente. 229/229 tests. **1 bug CRÍTICO nuevo (SEC-CRIT-01 — contraseña hardcodeada), 3 bugs ALTOS nuevos (DB-ALTO-01, DB-ALTO-02, FE-ALTO-01)**. Ver detalle completo en `docs/PENDING.md` sección "AUDITORÍA INTEGRAL — 2026-06-14 (vigésimoquinta pasada)".
 
 ---
 

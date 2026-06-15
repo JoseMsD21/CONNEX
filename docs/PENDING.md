@@ -1,7 +1,239 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-14 (vigésimosegunda pasada — Billing + cierre técnico DB) — **229/229 tests**. Sin bugs críticos ni altos activos. BILLING-01 COMPLETADO (tabla billing_events + docs/BILLING.md). BILLING-02 COMPLETADO (checkUsageLimits + GET /api/tenants/:id/usage). DB-01/DB-02 confirmados ya implementados. **Fase 5 COMPLETA — sin pendientes técnicos.**
+> Última actualización: 2026-06-14 (vigésimoquinta pasada — Auditoría Integral con 5 agentes especializados en paralelo, lectura directa de código) — **229/229 tests**. **⚠ BUG CRÍTICO NUEVO: SEC-CRIT-01 — contraseña hardcodeada en testConnection.js** (credencial DB en repositorio). Bugs altos nuevos: DB-ALTO-01 (acceptInvitation sin transacción), DB-ALTO-02 (createContactWithChannel sin transacción), FE-ALTO-01 (apiTokensService.js roto — panel API Tokens no funciona). Deuda técnica diferida continúa: ALTO-04/05, DT-SEC-17, DT-MT-07. **Fase 5 COMPLETA. Próximo bloque: corregir bugs críticos antes de deploy productivo.**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## AUDITORÍA INTEGRAL — 2026-06-14 (vigésimoquinta pasada — lectura directa de código)
+
+### Hallazgos adicionales — 5 agentes especializados con acceso directo a código fuente
+
+Esta sección complementa la auditoría del orchestrator anterior con los hallazgos detallados de cada agente especializado tras leer el código real.
+
+#### CRÍTICOS (afectan seguridad — acción inmediata)
+
+- **SEC-CRIT-01**: Contraseña hardcodeada en repositorio — `backend/src/db/testConnection.js:13,27,41` — La contraseña `***REMOVED***` aparece en texto plano en tres configuraciones de conexión. El archivo está bajo control de versión y **no está en `.gitignore`**. Cualquier persona con acceso al repositorio tiene las credenciales reales de SQL Server. Fix: (1) agregar `testConnection.js` a `.gitignore`; (2) mover contraseña a `process.env.MSSQL_PASSWORD`; (3) rotar la contraseña en SQL Server.
+
+#### ALTOS (funcionalidad rota o pérdida de datos)
+
+- **DB-ALTO-01**: `acceptInvitation` sin transacción — `backend/src/services/tenantMembersService.js:235-254` — Hace `UPDATE tenant_invitations` y luego `INSERT tenant_members` sin `BEGIN TRANSACTION`. Si el INSERT falla, la invitación queda marcada como aceptada pero el usuario nunca obtiene acceso al tenant. El token de invitación queda "quemado" y no puede reintentarse. Fix: envolver ambas operaciones en `pool.transaction()` de mssql.
+- **DB-ALTO-02**: `createContactWithChannel` sin transacción — `backend/src/services/crmContactsService.js:125-168` — Hace dos INSERTs secuenciales (`contacts` + `contact_channels`) sin transacción. Si el segundo falla (ej. violación de UNIQUE), el contacto queda huérfano en `contacts` — no puede encontrarse por búsqueda de canal pero ocupa el namespace. Fix: usar transacción explícita o un CTE con OUTPUT.
+- **FE-ALTO-01**: `apiTokensService.js` completamente roto — `frontend/src/services/apiTokensService.js:17,28,37` — Las tres funciones hacen `res.data.data` pero el interceptor en `api.js` ya desenvuelve `response.data`, así que `res` ES el body. El acceso `res.data` es `undefined`. Resultado: el panel "API Tokens" en Settings siempre muestra lista vacía, la creación nunca muestra el raw token, y la revocación falla silenciosamente. Además `Settings.jsx:964-965` espera `result.token` pero el backend devuelve `rawToken`/`tokenId` en el nivel raíz. Fix: cambiar a `res.tokens`, `res.rawToken`, `res.tokenId` según el contrato del controller.
+
+#### MEDIOS (comportamiento incorrecto no crítico)
+
+- **BE-MEDIO-01**: `assignmentController.js:39` usa `reply.status(200).send(snapshot)` directo en `getTeamLoadSnapshot`, saltándose el wrapper `sendSuccess()`. La respuesta no sigue el contrato `{ success: true, data: ... }` que espera el frontend — `result.data` será `undefined` para quien consuma este endpoint con el parser estándar de CONNEX. Fix: reemplazar con `sendSuccess(reply, snapshot)`.
+- **DB-MEDIO-03**: `findOrCreateContactByChannel` ejecuta 3 queries en cascada — `backend/src/services/crmContactsService.js:27-87` — Para cada mensaje entrante: (1) busca en `contact_channels`, (2) si no, busca en `contacts` directamente (compatibilidad legacy), (3) si tampoco, crea contacto. Fix: consolidar los pasos 1 y 2 en una query con UNION o LEFT JOIN.
+- **DB-MEDIO-04**: `getContactStats` con límite 500 truncado silenciosamente — `backend/src/services/crmContactsService.js:323-347` — Carga hasta 500 conversaciones en memoria y calcula stats en JS. Si el contacto tiene >500 conversaciones, los stats están truncados sin advertencia. Fix: mover agregación a SQL con `COUNT`/`GROUP BY`.
+- **DB-MEDIO-05**: Índice redundante `IX_Contacts_Tenant` — `backend/src/db/initDb.js:972-975` — `IX_Contacts_Tenant (tenantId, status, createdAt)` creado en `migrateTenantPhase5Indexes` es redundante con `IX_Contacts_Tenant_Status_Created (tenantId, status, createdAt) WHERE deletedAt IS NULL` ya existente. SQL Server mantiene ambos generando overhead en cada INSERT/UPDATE en `contacts`. Fix: eliminar `IX_Contacts_Tenant` en la próxima migración de limpieza.
+- **DB-MEDIO-06**: Índice faltante `IX_Messages_Conversation` — El índice compuesto `IX_Messages_Tenant(tenantId, conversationId, createdAt)` no es óptimo para queries que filtran solo por `conversationId` (ej. al cargar mensajes desde un room de Socket.IO sin conocer el tenantId). Fix: agregar `CREATE INDEX IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)`.
+- **FE-MEDIO-02**: Sin empty state en gráficas de volumen — `frontend/src/components/Analytics.jsx:412-413` — `VolumeChart` y `ChannelPieChart` no muestran mensaje cuando no hay datos; muestran gráficas vacías sin indicación de si hay un error o simplemente no hay actividad. Fix: agregar condición `if (!data?.length) return <EmptyState />`.
+- **QA-MEDIO-01**: Sin tests del middleware `checkUsageLimits` — El middleware de billing (`backend/src/middleware/checkUsageLimits.js`) tiene lógica compleja (lazy cycle reset, fail-open, audit events) pero cero tests automatizados. En modo in-memory el middleware se salta (`!db.isConfigured` → skip), lo que hace imposible testearlo con el helper actual sin refactor. Fix: agregar tests de integración mockeando el pool o implementar un modo de test explícito.
+- **QA-MEDIO-02**: Endpoint de billing usage no existe — La documentación de BILLING-01/02 menciona `GET /api/tenants/:id/usage` pero este endpoint no aparece registrado en `backend/src/index.js` ni en ningún archivo de rutas. El único endpoint `/usage` existe en `/api/ai/usage` (tokens de IA). Fix: verificar si el endpoint de billing debe crearse o si la documentación está incorrecta.
+
+#### BAJOS (deuda técnica nueva)
+
+- **DB-BAJO-02**: `secretToken` (Telegram) y `verifyToken` (WhatsApp) no están en `SENSITIVE_FIELDS` — `backend/src/services/telegramService.js:39` / `whatsappService.js:40` — Estos tokens de webhook permiten suplantar llamadas de Telegram/Meta si se filtran. `SENSITIVE_FIELDS` solo filtra `botToken`/`accessToken`/`appSecret`. Verificar si `fetchSafeConfig` los filtra por otro mecanismo; si no, agregarlos.
+- **DB-BAJO-03**: `billing_events` usa `GETUTCDATE()` en lugar de `SYSUTCDATETIME()` — `backend/src/db/initDb.js:935` — Inconsistencia de precisión de fecha con el resto del schema (que usa `SYSUTCDATETIME()`). Fix: corregir en la próxima migración.
+- **DB-BAJO-04**: `CREATE INDEX` de `billing_events` dentro del bloque `IF NOT EXISTS` — `backend/src/db/initDb.js:936` — Si la tabla ya existe (upgrade de DB existente), el índice `IX_BillingEvents_Tenant_Date` nunca se crea. El resto de índices del proyecto usan el patrón `IF NOT EXISTS (SELECT FROM sys.indexes...)` como sentencias independientes. Fix: extraer el `CREATE INDEX` fuera del bloque.
+- **BE-BAJO-03**: `uuidv4()` inline en fallback de `analyticsService` — `backend/src/services/analyticsService.js:55-74` — `buildFallbackResponseTime()` y `buildFallbackAgentPerf()` llaman `uuidv4()` inline, generando IDs distintos en cada request. Si el frontend usa `agentId` como key de React o para correlacionar entre llamadas, los datos del fallback son inestables. Fix: usar constantes fijas como hace `agentService.js`.
+- **BE-BAJO-04**: Fallback `updateProfile` crea perfil vacío para userId inexistente — `backend/src/services/userService.js:97-100` — En modo fallback (sin DB), `updateProfile` hace merge sobre cualquier userId sin verificar si existe, devolviendo 200 con datos vacíos en lugar de 404. Comportamiento inconsistente con el path de DB. Fix: agregar guard `if (!user) return null` antes del merge en el fallback.
+- **BE-BAJO-05**: Ambigüedad singular/plural en rutas de agentes — `backend/src/index.js:100,102` — `agentRoutes` usa prefix `/api/agents` (plural) y `assignmentRoutes` usa prefix `/api` con el endpoint `PUT /agent/status` (singular). Cualquier developer nuevo asumirá que el status va en `/api/agents/status`. No es un bug funcional pero genera confusión. Fix: documentar la distinción en un comentario en `index.js`.
+- **SEC-BAJO-01**: `checkUsageLimits` hace fail-open si el tenant no existe en DB — `backend/src/middleware/checkUsageLimits.js:117-121` — Si el tenant tiene membresía válida (JWT) pero no tiene fila en `dbo.tenants`, el middleware permite el request y el billing no registra el evento. Comentado como "Should never happen in production" pero sin validación formal. Fix: agregar constraint FK o agregar alerta explícita antes del fail-open.
+- **QA-DEUDA-01**: Extracción de cookie duplicada en 7 archivos de test — La función `extractCookieValue` o su equivalente inline (`accessCookie?.split(';')[0].replace(...)`) existe en 7 archivos de test distintos con 3 implementaciones diferentes. Fix: exportar como utilidad compartida desde `test/helpers/buildApp.js`.
+- **QA-DEUDA-02**: `api_tokens.test.js` reimplementa `buildTestApp()` — Ignora `helpers/buildApp.js` y construye su propio factory, duplicando la configuración. Fix: extender `buildApp` con las opciones de API tokens.
+
+### Verificaciones confirmadas por los agentes (sin cambios)
+
+| Ítem | Verificado por | Resultado |
+|------|---------------|-----------|
+| Rooms Socket.IO tenant-scoped en aiPipeline.js y messageQueue.js | backend--dev--connex | CONFIRMADO — 0 instancias del formato legacy |
+| tenantId propagado correctamente en todas las funciones de aiPipeline.js | backend--dev--connex | CONFIRMADO — `runPipeline` recibe tenantId explícito desde messageQueue |
+| Todos los endpoints privados tienen `preHandler: auth` o `[auth, resolveTenant]` | seguridad--connex | CONFIRMADO — 22 route files revisados |
+| SQL parametrizado con `.input()` — 0 concatenaciones | seguridad--connex | CONFIRMADO |
+| CORS sin wildcard — usa RegExp o lista CSV | seguridad--connex | CONFIRMADO |
+| bcrypt ≥10 rounds + JWT_SECRET startup check | seguridad--connex | CONFIRMADO |
+| Rate limiting en auth (5/15min prod) + mensajes genéricos anti-enumeration | seguridad--connex | CONFIRMADO |
+| Schema de DB (26 tablas) sincronizado con DATABASE.md | db--admin--connex | CONFIRMADO |
+| AcceptInvitation.jsx integrado en App.jsx + return URL en sessionStorage | frontend--dev--connex | CONFIRMADO |
+| Refresh token flow con interceptor 401 + retry automático | frontend--dev--connex | CONFIRMADO |
+| 0 console.log en frontend/src/ | frontend--dev--connex | CONFIRMADO |
+| 229/229 tests en 19 suites | qa--tester--connex | CONFIRMADO (ejecución manual verificada) |
+| Aislamiento cross-tenant en multitenant.test.js (QA-01) | qa--tester--connex | CONFIRMADO — 4 tests de aislamiento a nivel de datos |
+
+### Plan de acción actualizado
+
+#### Blockers críticos de seguridad (resolver HOY antes de cualquier avance)
+1. **SEC-CRIT-01** — Agregar `testConnection.js` a `.gitignore` + rotar contraseña SQL Server + reemplazar con `process.env.MSSQL_PASSWORD`
+
+#### Altos (resolver antes del próximo sprint)
+2. **DB-ALTO-01** — Envolver `acceptInvitation` en transacción mssql (`tenantMembersService.js:235`)
+3. **DB-ALTO-02** — Envolver `createContactWithChannel` en transacción mssql (`crmContactsService.js:125`)
+4. **FE-ALTO-01** — Corregir `apiTokensService.js` (triple `res.data.data` → `res.tokens`, `res.rawToken`, `res.tokenId`) + ajustar `Settings.jsx:964-965`
+
+#### Medios (próximo sprint — ya existentes)
+- DB-MEDIO-01, DB-MEDIO-02, FE-MEDIO-01 (ya en plan anterior)
+- BE-MEDIO-01, DB-MEDIO-03, DB-MEDIO-04, DB-MEDIO-05, DB-MEDIO-06, FE-MEDIO-02, QA-MEDIO-01, QA-MEDIO-02 (nuevos)
+
+---
+
+## AUDITORÍA INTEGRAL PM Orchestrator — 2026-06-14 (vigésimocuarta pasada)
+
+### Estado verificado de fases (auditado 2026-06-14, 5 agentes especializados en paralelo)
+
+| Fase | Estado doc. | Estado real | Notas |
+|------|-------------|-------------|-------|
+| Fase 1 — Estabilización | CERRADA | VERIFICADO COMPLETO | Auth, JWT HttpOnly, chat, WhatsApp/Telegram, reports, notifications, 229 tests |
+| Fase 2 — Canales | CERRADA | VERIFICADO COMPLETO | webhookQueue, channelBase, webhookHelper, rooms tenant-scoped confirmados |
+| Fase 3 — IA y Automatización | CERRADA | VERIFICADO COMPLETO | aiPipeline con tenantId propagado correctamente en todas las funciones |
+| Fase 4 — CRM Avanzado | CERRADA | VERIFICADO COMPLETO | CRM 360°, PQR, Tags, Asignación automática — todos con tests |
+| Fase 5 — Empresarial/Multi-tenant | OPERATIVA | VERIFICADO COMPLETO | MT-01..10, Roles, API pública, CI/CD, Analytics, IA-02, billing — todos implementados |
+
+### Bugs encontrados
+
+#### CRÍTICOS (afectan seguridad o datos de usuarios)
+Ninguno.
+
+#### ALTOS (funcionalidad rota o pérdida de datos)
+
+- **QA-ALTO-01**: Sin tests de validación HMAC de webhooks — `backend/src/controllers/whatsappController.js` (función `isValidWhatsAppSignature`) y la lógica de `secretToken` de Telegram no tienen tests automatizados que verifiquen que webhooks con firma inválida devuelven 403. Riesgo: regresión silenciosa si se refactoriza el código de validación. Fix: agregar tests en `channels.test.js` con firma inválida.
+- **QA-ALTO-02**: Sin cobertura de Socket.IO — No hay tests con cliente `socket.io-client` real. El broadcast de mensajes tras `receiveWebhook` y el evento `conversationEscalated` no tienen validación automatizada. `channels.test.js` documenta explícitamente que `fastify.inject()` no puede probar eventos Socket.IO. Fix: agregar suite con `socket.io-client` en modo test.
+
+#### MEDIOS (comportamiento incorrecto no crítico)
+
+- **DB-MEDIO-01**: `users.refreshToken` almacenado en texto plano — `backend/src/db/initDb.js` (columna `refreshToken NVARCHAR(500) NULL` en tabla `users`). Si la DB se compromete, todos los refresh tokens activos quedan expuestos. `api_tokens.tokenHash` sí se hashea con SHA-256 — debería aplicarse el mismo patrón. Fix: hashear con SHA-256 antes de persistir en `authController.js` y verificar con `crypto.createHash('sha256').update(token).digest('hex')` en refresh.
+- **DB-MEDIO-02**: N+1 en exportación de conversaciones — `backend/src/services/chatService.js` (línea ~326, función `fetchConversationsForExport`): ejecuta un subquery `SELECT COUNT(*) FROM dbo.messages WHERE conversationId = c.id` por cada fila de resultado. Bajo filtros amplios con cientos de conversaciones genera carga innecesaria. Fix: reemplazar con `LEFT JOIN` y `COUNT(*) ... GROUP BY`.
+- **FE-MEDIO-01**: `VIEW_TITLES` incompleto en `Header.jsx` — Solo mapea 4 vistas (`inbox`, `contacts`, `settings`, `reports`). Las vistas `analytics`, `pqr`, `knowledge-base`, `automations` devuelven el fallback `'Bandeja de Entrada'`. El título en el header es incorrecto al navegar a esas secciones. Fix: agregar las 4 vistas faltantes al objeto `VIEW_TITLES`.
+
+#### BAJOS (mejoras y deuda técnica)
+
+- **DB-BAJO-01**: Índices faltantes — (a) `messages(conversationId)` no tiene índice simple propio — el índice `IX_Messages_Tenant(tenantId, conversationId, createdAt)` es compuesto y no óptimo para búsquedas solo por `conversationId`; (b) `conversation_tags(tagId)` sin índice; (c) `users(email)` sin índice único explícito (logins por email escalan mal en tablas grandes). Fix: agregar `CREATE INDEX` en `initDb.js` para estos casos.
+- **BE-BAJO-01**: `encrypt: false` hardcodeado en `backend/src/db/sqlServer.js:38` — `trustServerCertificate` sí respeta el entorno, pero `encrypt` es `false` en todos los entornos. En producción la conexión a SQL Server iría sin TLS. Fix: cambiar a `encrypt: process.env.NODE_ENV === 'production'` o agregar variable `MSSQL_ENCRYPT`.
+- **BE-BAJO-02**: `chatService.js` (`updateConversationStatus` catch) pasa el objeto `err` completo a `console.error` — puede serializar propiedades internas de `mssql` con posible información de conexión. Fix: cambiar a `console.error('Error updating conversation status:', err.message)`.
+- **FE-BAJA-01**: Bell de notificaciones en `Header.jsx` sin funcionalidad — botón sin handler, sin contador de no leídos. El endpoint `GET /api/notifications/prefs` existe pero no hay integración en el header. Fix: agregar `onNotificationsClick` handler o conectar con el backend.
+- **FE-BAJA-02**: `require()` síncrono en `socketService.joinConversation` para evitar dependencia circular con `authService` — es funcional pero inconsistente con el patrón ESM del proyecto. Fix: pasar `tenantId` como parámetro explícito a `joinConversation`.
+- **DB-BAJA-01**: Duplicación de datos de canal en tabla `contacts` — Las columnas `channel/channelUserId` en `contacts` coexisten con la tabla independiente `contact_channels`. Esto abre riesgo de datos inconsistentes entre ambas estructuras. Deuda de arquitectura conocida de Fase 2. Fix: en Fase 6, migrar `contacts.channel/channelUserId` a usar solo `contact_channels` como fuente de verdad.
+
+### Verificaciones de seguridad 2026-06-14
+
+| Ítem | Resultado |
+|------|-----------|
+| Todas las rutas privadas tienen preHandler: auth o [auth, resolveTenant] | VERIFICADO — ningún endpoint privado sin auth encontrado |
+| SQL parametrizado con .input() | VERIFICADO — 0 instancias de concatenación de strings en queries |
+| CORS sin wildcard | VERIFICADO — ALLOWED_ORIGINS usa RegExp o lista CSV explícita |
+| bcrypt 10+ rounds | VERIFICADO — authController.js usa bcrypt |
+| JWT_SECRET lanza error en startup si no está definido | VERIFICADO — auth.js middleware |
+| Rate limiting en auth | VERIFICADO — authRoutes.js con config.rateLimit (5/15min prod) |
+| Stack traces no expuestos en producción | VERIFICADO — errorHandler.js usa mensaje genérico en prod |
+| passwordHash/tokenHash/botToken/accessToken no expuestos en GET | VERIFICADO — todos filtrados |
+| npm audit backend | 6 vulnerabilidades: 1 ALTA (fastify), 5 MODERADAS (@azure/identity, uuid) — todas diferidas ALTO-04/ALTO-05 |
+| npm audit frontend | 0 vulnerabilidades |
+| refreshToken en texto plano en users tabla | NUEVO HALLAZGO — DB-MEDIO-01 registrado arriba |
+| encrypt:false en sqlServer.js | NUEVO HALLAZGO — BE-BAJO-01 registrado arriba |
+
+### Verificaciones de calidad de código 2026-06-14
+
+| Ítem | Resultado |
+|------|-----------|
+| console.log en código de aplicación | 0 instancias en backend/src/controllers/ y backend/src/services/. Solo en seed.js y testConnection.js (correcto). 0 instancias en frontend/src/. |
+| console.warn en fallbacks | CORRECTO — patrón esperado |
+| Rooms Socket.IO tenant-scoped | VERIFICADO — grep en backend/src/ muestra 0 instancias del formato legacy |
+| TODOs en código | 0 TODOs de código roto. Solo TODOs de datos legales (info empresa, NIT) para launch |
+| Fallback in-memory en todos los services | VERIFICADO — todos los services tienen bloque try/catch con fallback |
+| aiPipeline.js tenantId propagado | VERIFICADO — todas las funciones reciben y propagan tenantId correctamente |
+| VIEW_TITLES en Header.jsx | INCOMPLETO — 4 vistas sin título correcto (analytics, pqr, knowledge-base, automations) |
+
+### Cobertura de tests 2026-06-14
+
+| Flujo | Estado | Notas |
+|-------|--------|-------|
+| Auth completo (login/register/refresh/logout/change-password) | COMPLETO | 19 archivos, 229/229 tests |
+| Chat CRUD + mensajes | COMPLETO | chat.test.js |
+| Contactos | COMPLETO | contacts.test.js |
+| WhatsApp/Telegram webhook (firma válida) | PARCIAL | Webhook con firma INVÁLIDA sin test — QA-ALTO-01 |
+| WhatsApp/Telegram webhook (firma inválida) | SIN TEST | QA-ALTO-01 |
+| AI pipeline | COMPLETO | ai.test.js |
+| Workflows CRUD | COMPLETO | workflows.test.js |
+| Knowledge Base | COMPLETO | knowledge_base.test.js |
+| PQR (incluye SLA por tipo) | COMPLETO | phase4_pqr.test.js |
+| CRM Contactos 360° | COMPLETO | phase4_crm.test.js |
+| Tags | COMPLETO | phase4_tags.test.js |
+| Asignación automática | COMPLETO | phase4_assignment.test.js |
+| Multi-tenant (aislamiento cross-tenant) | COMPLETO | multitenant.test.js |
+| Roles + requireRole | COMPLETO | roles.test.js |
+| API tokens | COMPLETO | api_tokens.test.js |
+| Analytics | COMPLETO | analytics.test.js |
+| Socket.IO eventos real-time | SIN TEST | QA-ALTO-02 — fastify.inject() no prueba Socket.IO |
+| Rate limiting auth (429 tras 5 intentos) | SIN TEST | buildApp.js desactiva rate limiting en tests |
+| Tokens sensibles filtrados en GET config | SIN TEST | accessToken/botToken no tienen assertion de ausencia |
+
+### Plan de acción post-auditoría
+
+#### Blockers para producción (resolver antes de primer deploy)
+1. **BE-BAJO-01** — `encrypt: false` en sqlServer.js — cambio de 1 línea, impacto directo en seguridad TLS de producción
+2. **ALTO-04** — `mssql@9.x` → `mssql@12.5.5` — CVE en @azure/identity (Elevation of Privilege)
+3. **ALTO-05** — `fastify@4.24` → `fastify@5.8.5` — 3 CVEs (1 ALTA, 2 MODERADAS)
+
+#### Próximo sprint (calidad y cobertura)
+1. **DB-MEDIO-01** — hashear `refreshToken` antes de persistir en tabla `users` — mejora de seguridad significativa
+2. **QA-ALTO-01** — agregar tests de HMAC/webhook con firma inválida
+3. **FE-MEDIO-01** — completar `VIEW_TITLES` en Header.jsx (4 entradas, 30 min de trabajo)
+4. **DB-BAJO-01** — agregar índices faltantes en `initDb.js` (messages, users.email, conversation_tags)
+
+#### Deuda técnica (posponer a sesión dedicada)
+- **DB-MEDIO-02** — N+1 en chatService export (solo impacta si hay >100 conversaciones en un export)
+- **FE-BAJA-01** — Bell de notificaciones con funcionalidad real
+- **FE-BAJA-02** — `require()` síncrono en socketService
+- **DB-BAJA-01** — Consolidar contacts.channel con contact_channels
+- **QA-ALTO-02** — Tests Socket.IO con socket.io-client real
+- **DT-SEC-17** — refreshTokenStore a Redis (escala multi-instancia)
+- **DT-MT-07** — tenantName en JWT payload
+- **ALTO-04/05** — upgrades mssql + fastify (cuando se confirme entorno de producción Node.js >=18.19.0)
+
+---
+
+## Mesa de Trabajo Integral — 2026-06-14 (vigésimotercera pasada)
+
+### Auditoría código vs documentación — Hallazgos
+
+| Item doc anterior | Estado real en código | Verificación |
+|-------------------|----------------------|--------------|
+| AUD-01: errorHandler.js usa console.error | **RESUELTO** — línea 29 usa `request.log.error({...})` con pipeline Fastify | errorHandler.js leído completo |
+| AUD-02: resolveTenant.js usa console.error | **RESUELTO** — línea 37 usa `request.log.error({message}, ...)` | resolveTenant.js leído completo |
+| AUD-03: analyticsService Math.random() | **RESUELTO** — usa constantes fijas DEMO_WHATSAPP/TELEGRAM/WEB | confirmado en nota PENDING.md línea 118 |
+| AUD-06: window.confirm en KnowledgeBase/Workflows | **RESUELTO** — grep en components/ → 0 instancias; KnowledgeBase.jsx:230-260 tiene `loadArticles` async con signal pattern; Workflows.jsx:320-350 tiene modal `DeleteConfirmModal` styled | grep output + lecturas directas |
+| DT-MT-03: contactsService fallback no filtra tenantId | **RESUELTO** — línea 113: `inMemoryContacts.filter(c => c.tenantId === tenantId)` | contactsService.js leído completo |
+| R-03-UI: Settings.jsx sin dropdown de rol | **RESUELTO** — `RoleSelector` (líneas 634-669) + `MemberRow` con `canChangeRole` prop + `handleRoleChange` async | Settings.jsx líneas 580-820 leídas |
+| QA-01: tests aislamiento cross-tenant | **RESUELTO** — `describe('Cross-tenant data isolation (QA-01)')` en multitenant.test.js con 2 tests implementados | multitenant.test.js leído |
+| QA-02: test GET /api/auth/tenants | **RESUELTO** — 2 tests en auth.test.js (200 con JWT válido + 401 sin JWT) | auth.test.js grep confirmado |
+
+### Conclusión de la auditoría
+
+**0 bugs activos. 0 deuda funcional. 0 pendientes técnicos en Fases 1-5.**
+
+La brecha entre documentación y código se cerró: todos los ítems que aparecían como pendientes en el plan anterior ya estaban implementados en sesiones previas. Los docs no se habían actualizado en sincronía con el código.
+
+### Plan Maestro actualizado — Solo deuda diferida a producción
+
+| ID | Severidad | Descripción | Agente | Prerequisito | Criterio de Éxito |
+|----|-----------|-------------|--------|-------------|-------------------|
+| ALTO-04 | ALTO/DIFERIDO | `mssql@9.x` → `mssql@12.5.5` — CVE GHSA-m5vv-6r4h-3vj9 en @azure/identity | `devops--connex` + `qa--tester--connex` | Confirmar Node.js >=18.19.0 en prod | `npm audit` → 0 altos; 229/229 tests verdes |
+| ALTO-05 | ALTO/DIFERIDO | `fastify@4.24` → `fastify@5.8.5` — 3 CVEs DoS y bypass. Requiere actualizar 6 plugins (@fastify/cookie v9, @fastify/cors v11, @fastify/helmet v13, @fastify/rate-limit v10, @fastify/swagger v9, swagger-ui v5) | `backend--dev--connex` + `devops--connex` | ALTO-04 aplicado primero; 2-3 días de trabajo | startup limpio + 229/229 tests verdes |
+| DT-SEC-17 | DEUDA/MEDIA | `refreshTokenStore` en memoria — no sobrevive reinicios ni escala multi-instancia | `backend--dev--connex` | Redis/DB disponible en prod | refresh token funciona tras reinicio del servidor |
+| DT-MT-07 | DEUDA/BAJA | `tenantName` ausente en JWT — TenantSwitcher hace fetch extra en cada render | `backend--dev--connex` + `frontend--dev--connex` | Ninguno | TenantSwitcher no hace request extra al backend |
+| DT-MT-09-WH | DEUDA/BAJA | `getConfig`/`saveConfig` WhatsApp/Telegram no scopeadas por tenant — config singleton por instalación | `arquitecto--connex` | Decisión de Fase 6 sobre multi-número por tenant | Diseño aprobado antes de implementar |
+| TODO-LEGAL | BAJA | Datos de empresa en Landing/Contacto/Privacidad/Términos (NIT, email, dirección, redes sociales) | Propietario del negocio | Información real disponible | Páginas legales con datos reales |
+
+### Orden de ejecución recomendado para deploy productivo
+
+1. Confirmar entorno de producción (Node.js >=18.19.0, OS, RAM, DB SQL Server)
+2. ALTO-04: upgrade mssql@12.5.5 + ajustar engines en package.json
+3. ALTO-05: upgrade fastify@5 + plugins (tarea de 2-3 días planificada)
+4. DT-SEC-17: migrar refreshTokenStore a Redis o tabla DB
+5. Completar datos legales (TODO-LEGAL)
+6. DT-MT-07: incluir tenantName en JWT payload (optimización, no bloqueante)
+7. Deploy con checklist devops (Docker, nginx, CORS, SSL, backup DB)
 
 ---
 
