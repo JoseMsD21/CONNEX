@@ -962,7 +962,17 @@ function ApiTokensPanel() {
     setError(null);
     try {
       const result = await apiTokensService.createToken(trimmedName);
-      setTokens((prev) => [result.token, ...prev]);
+      // Build a display record from the creation response — backend only returns
+      // rawToken/tokenId/name/expiresAt/createdAt (not the full token object).
+      const newTokenEntry = {
+        id:         result.tokenId,
+        name:       result.name,
+        expiresAt:  result.expiresAt || null,
+        createdAt:  result.createdAt,
+        lastUsedAt: null,
+        isActive:   true,
+      };
+      setTokens((prev) => [newTokenEntry, ...prev]);
       setRawToken(result.rawToken);
       setNewTokenName('');
     } catch (err) {
