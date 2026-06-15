@@ -1,16 +1,28 @@
 // Diagnostic script to test SQL Server connection options
+// Run with: node backend/src/db/testConnection.js
+// Requires MSSQL_USER and MSSQL_PASSWORD to be set in backend/.env
+require('dotenv').config();
 const mssql = require('mssql');
 
+const DB_USER = process.env.MSSQL_USER || 'connex_user';
+const DB_PASSWORD = process.env.MSSQL_PASSWORD;
+
+if (!DB_PASSWORD) {
+  console.error('ERROR: MSSQL_PASSWORD is not defined in environment variables.');
+  console.error('Create backend/.env based on backend/.env.example and set MSSQL_PASSWORD.');
+  process.exit(1);
+}
+
 async function testConnections() {
-  console.log('🔍 Testing SQL Server connection options...\n');
+  console.log('Testing SQL Server connection options...\n');
 
   // Option 1: Named instance with instance name
   const configs = [
     {
       name: 'Named instance (SQLEXPRESS)',
       config: {
-        user: 'connex_user',
-        password: '***REMOVED***',
+        user: DB_USER,
+        password: DB_PASSWORD,
         server: 'localhost',
         database: 'master',
         options: {
@@ -23,8 +35,8 @@ async function testConnections() {
     {
       name: 'TCP port 1433',
       config: {
-        user: 'connex_user',
-        password: '***REMOVED***',
+        user: DB_USER,
+        password: DB_PASSWORD,
         server: 'localhost',
         port: 1433,
         database: 'master',
@@ -37,9 +49,9 @@ async function testConnections() {
     {
       name: 'With computer name',
       config: {
-        user: 'connex_user',
-        password: '***REMOVED***',
-        server: 'JoseMsD21',
+        user: DB_USER,
+        password: DB_PASSWORD,
+        server: process.env.MSSQL_SERVER || 'localhost',
         database: 'master',
         options: {
           encrypt: false,

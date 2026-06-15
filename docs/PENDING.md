@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-14 (vigésimoquinta pasada — Auditoría Integral con 5 agentes especializados en paralelo, lectura directa de código) — **229/229 tests**. **⚠ BUG CRÍTICO NUEVO: SEC-CRIT-01 — contraseña hardcodeada en testConnection.js** (credencial DB en repositorio). Bugs altos nuevos: DB-ALTO-01 (acceptInvitation sin transacción), DB-ALTO-02 (createContactWithChannel sin transacción), FE-ALTO-01 (apiTokensService.js roto — panel API Tokens no funciona). Deuda técnica diferida continúa: ALTO-04/05, DT-SEC-17, DT-MT-07. **Fase 5 COMPLETA. Próximo bloque: corregir bugs críticos antes de deploy productivo.**
+> Última actualización: 2026-06-14 (vigésimoséptima pasada — DB-ALTO-01, DB-ALTO-02 y FE-ALTO-01 RESUELTOS: acceptInvitation y createContactWithChannel envueltos en transacciones SQL Server; apiTokensService.js del frontend corregido con acceso correcto a res.tokens/res.rawToken; Settings.jsx línea 965 usa tokenId como id del entry nuevo) — **229/229 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17, DT-MT-07. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -13,13 +13,13 @@ Esta sección complementa la auditoría del orchestrator anterior con los hallaz
 
 #### CRÍTICOS (afectan seguridad — acción inmediata)
 
-- **SEC-CRIT-01**: Contraseña hardcodeada en repositorio — `backend/src/db/testConnection.js:13,27,41` — La contraseña `***REMOVED***` aparece en texto plano en tres configuraciones de conexión. El archivo está bajo control de versión y **no está en `.gitignore`**. Cualquier persona con acceso al repositorio tiene las credenciales reales de SQL Server. Fix: (1) agregar `testConnection.js` a `.gitignore`; (2) mover contraseña a `process.env.MSSQL_PASSWORD`; (3) rotar la contraseña en SQL Server.
+- ~~**SEC-CRIT-01**~~: **RESUELTO 2026-06-14** — Contraseña hardcodeada en repositorio — `backend/src/db/testConnection.js`. La contraseña `***REMOVED***` fue reemplazada por `process.env.MSSQL_PASSWORD` (con guard de startup que hace `process.exit(1)` si la variable no está definida). El script ahora hace `require('dotenv').config()` y lee `MSSQL_USER` y `MSSQL_PASSWORD` de variables de entorno. **ACCION MANUAL PENDIENTE**: La contraseña estuvo expuesta en el commit `103d271` desde el 2026-02-22. Aunque el repositorio sea privado, debe rotarse la contraseña `***REMOVED***` del usuario `connex_user` en SQL Server SQLEXPRESS local antes de cualquier deploy o exposición del repositorio.
 
 #### ALTOS (funcionalidad rota o pérdida de datos)
 
-- **DB-ALTO-01**: `acceptInvitation` sin transacción — `backend/src/services/tenantMembersService.js:235-254` — Hace `UPDATE tenant_invitations` y luego `INSERT tenant_members` sin `BEGIN TRANSACTION`. Si el INSERT falla, la invitación queda marcada como aceptada pero el usuario nunca obtiene acceso al tenant. El token de invitación queda "quemado" y no puede reintentarse. Fix: envolver ambas operaciones en `pool.transaction()` de mssql.
-- **DB-ALTO-02**: `createContactWithChannel` sin transacción — `backend/src/services/crmContactsService.js:125-168` — Hace dos INSERTs secuenciales (`contacts` + `contact_channels`) sin transacción. Si el segundo falla (ej. violación de UNIQUE), el contacto queda huérfano en `contacts` — no puede encontrarse por búsqueda de canal pero ocupa el namespace. Fix: usar transacción explícita o un CTE con OUTPUT.
-- **FE-ALTO-01**: `apiTokensService.js` completamente roto — `frontend/src/services/apiTokensService.js:17,28,37` — Las tres funciones hacen `res.data.data` pero el interceptor en `api.js` ya desenvuelve `response.data`, así que `res` ES el body. El acceso `res.data` es `undefined`. Resultado: el panel "API Tokens" en Settings siempre muestra lista vacía, la creación nunca muestra el raw token, y la revocación falla silenciosamente. Además `Settings.jsx:964-965` espera `result.token` pero el backend devuelve `rawToken`/`tokenId` en el nivel raíz. Fix: cambiar a `res.tokens`, `res.rawToken`, `res.tokenId` según el contrato del controller.
+- ~~**DB-ALTO-01**~~: **RESUELTO 2026-06-14** — `acceptInvitation` en `tenantMembersService.js` ahora usa `pool.transaction()`. SELECT de invitación, UPDATE de `acceptedAt` e INSERT en `tenant_members` corren en el mismo scope de transacción. Rollback automático ante cualquier fallo. Fallback en memoria usa `buildMemberRecord` (helper DRY extraído). 229/229 tests.
+- ~~**DB-ALTO-02**~~: **RESUELTO 2026-06-14** — `createContactWithChannel` en `crmContactsService.js` ahora usa `pool.transaction()`. El INSERT en `contacts` y el INSERT en `contact_channels` corren en el mismo scope. Si el segundo falla (ej. violación de UNIQUE), el contacto no queda huérfano — rollback automático. El SELECT de verificación final corre fuera de la transacción (ya committed). 229/229 tests.
+- ~~**FE-ALTO-01**~~: **RESUELTO 2026-06-14** — `apiTokensService.js` corregido: `listTokens` retorna `res.tokens`, `createToken` retorna `res` completo (rawToken/tokenId en raíz), `revokeToken` no necesita valor de retorno. `Settings.jsx:965` corregido: construye `newTokenEntry` con `tokenId` como `id` y campos disponibles del resultado. Panel API Tokens ahora lista, crea y revoca correctamente.
 
 #### MEDIOS (comportamiento incorrecto no crítico)
 
@@ -65,12 +65,12 @@ Esta sección complementa la auditoría del orchestrator anterior con los hallaz
 ### Plan de acción actualizado
 
 #### Blockers críticos de seguridad (resolver HOY antes de cualquier avance)
-1. **SEC-CRIT-01** — Agregar `testConnection.js` a `.gitignore` + rotar contraseña SQL Server + reemplazar con `process.env.MSSQL_PASSWORD`
+1. ~~**SEC-CRIT-01**~~ — **RESUELTO 2026-06-14** — Contraseña reemplazada con `process.env.MSSQL_PASSWORD` en testConnection.js. **Accion manual restante**: rotar contraseña `***REMOVED***` del usuario `connex_user` en SQL Server (estuvo en historial git commit 103d271 desde 2026-02-22).
 
 #### Altos (resolver antes del próximo sprint)
-2. **DB-ALTO-01** — Envolver `acceptInvitation` en transacción mssql (`tenantMembersService.js:235`)
-3. **DB-ALTO-02** — Envolver `createContactWithChannel` en transacción mssql (`crmContactsService.js:125`)
-4. **FE-ALTO-01** — Corregir `apiTokensService.js` (triple `res.data.data` → `res.tokens`, `res.rawToken`, `res.tokenId`) + ajustar `Settings.jsx:964-965`
+2. ~~**DB-ALTO-01**~~ **RESUELTO 2026-06-14** — `acceptInvitation` con transacción mssql (`tenantMembersService.js`)
+3. ~~**DB-ALTO-02**~~ **RESUELTO 2026-06-14** — `createContactWithChannel` con transacción mssql (`crmContactsService.js`)
+4. ~~**FE-ALTO-01**~~ **RESUELTO 2026-06-14** — `apiTokensService.js` corregido: `res.tokens`, `res.rawToken`, `result.tokenId`; `Settings.jsx:965` reconstruye entry correcto
 
 #### Medios (próximo sprint — ya existentes)
 - DB-MEDIO-01, DB-MEDIO-02, FE-MEDIO-01 (ya en plan anterior)
