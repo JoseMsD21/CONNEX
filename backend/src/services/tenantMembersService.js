@@ -1,9 +1,12 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
+const { DEFAULT_TENANT_ID } = require('../config/constants');
 
-const DEFAULT_TENANT_ID = 'default';
 const INVITATION_EXPIRY_HOURS = 72; // invitations expire after 3 days
 const VALID_ROLES = ['owner', 'admin', 'agent', 'viewer'];
+
+// Fallback tenant catalog for in-memory mode — avoids importing from authController (circular dep).
+const FALLBACK_TENANTS = [{ id: 'default', name: 'Default Tenant' }];
 
 const inMemoryMembers = [];
 const inMemoryInvitations = [];
@@ -61,8 +64,9 @@ const insertInvitationInDb = async (pool, invitation) => {
     `);
 };
 
-const fetchInvitationByTokenFromDb = async (pool, token) => {
-  const result = await pool.request()
+// The requestSource parameter accepts either a pool or a transaction — both expose .request().
+const fetchInvitationByTokenFromDb = async (requestSource, token) => {
+  const result = await requestSource.request()
     .input('token', db.mssql.NVarChar(200), token)
     .query(`
       SELECT id, tenantId, email, role, token, invitedBy, acceptedAt, expiresAt
@@ -77,6 +81,25 @@ const markInvitationAcceptedInDb = async (pool, invitationId) => {
     .input('id', db.mssql.NVarChar(50), invitationId)
     .query('UPDATE dbo.tenant_invitations SET acceptedAt = SYSUTCDATETIME() WHERE id = @id');
 };
+
+// Inserts a tenant_member record using an existing transaction object.
+// Avoids opening a second connection when called inside acceptInvitation's transaction.
+const insertMemberInTransaction = async (transaction, member) => {
+  await transaction.request()
+    .input('id',       db.mssql.NVarChar(50), member.id)
+    .input('tenantId', db.mssql.NVarChar(50), member.tenantId)
+    .input('userId',   db.mssql.NVarChar(50), member.userId)
+    .input('role',     db.mssql.NVarChar(50), member.role)
+    .query('INSERT INTO dbo.tenant_members (id, tenantId, userId, role) VALUES (@id, @tenantId, @userId, @role)');
+};
+
+// Builds a new member record object with generated ID and timestamps.
+// Extracted to avoid duplication between the DB and memory paths.
+const buildMemberRecord = (tenantId, userId, role) => ({
+  id: uuidv4(), tenantId, userId, role,
+  permissions: null, isActive: true,
+  joinedAt: new Date().toISOString(), removedAt: null,
+});
 
 // --- Service object ----------------------------------------------------
 
@@ -119,11 +142,7 @@ const tenantMembersService = {
   },
 
   async addMember(tenantId, userId, role = 'agent') {
-    const member = {
-      id: uuidv4(), tenantId, userId, role,
-      permissions: null, isActive: true,
-      joinedAt: new Date().toISOString(), removedAt: null,
-    };
+    const member = buildMemberRecord(tenantId, userId, role);
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -200,27 +219,72 @@ const tenantMembersService = {
     return invitation;
   },
 
-  // MT-06: acceptInvitation — validates the token and creates a membership for the user.
-  async acceptInvitation(token, userId) {
-    let invitation = null;
+  // MT-07: getUserMemberships — returns all active tenants for a given user.
+  // Used by GET /api/auth/tenants to populate the TenantSwitcher dropdown.
+  async getUserMemberships(userId) {
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
-        invitation = await fetchInvitationByTokenFromDb(pool, token);
-        if (!invitation) return null;
-        await markInvitationAcceptedInDb(pool, invitation.id);
+        const result = await pool.request()
+          .input('userId', db.mssql.NVarChar(50), userId)
+          .query(`
+            SELECT tm.id, tm.tenantId, tm.role, t.name AS tenantName
+            FROM dbo.tenant_members tm
+            INNER JOIN dbo.tenants t ON t.id = tm.tenantId
+            WHERE tm.userId = @userId AND tm.isActive = 1
+            ORDER BY tm.joinedAt ASC
+          `);
+        return result.recordset;
       } catch (err) {
-        console.warn('DB acceptInvitation failed, using in-memory:', err.message);
+        console.warn('DB getUserMemberships failed, using in-memory:', err.message);
       }
     }
-    if (!invitation) {
-      invitation = inMemoryInvitations.find(
-        inv => inv.token === token && !inv.acceptedAt && new Date(inv.expiresAt) > new Date()
-      );
-      if (!invitation) return null;
-      invitation.acceptedAt = new Date().toISOString();
+    return inMemoryMembers
+      .filter(m => m.userId === userId && m.isActive)
+      .map(m => {
+        const tenant = FALLBACK_TENANTS.find(t => t.id === m.tenantId);
+        return { id: m.id, tenantId: m.tenantId, tenantName: tenant?.name || m.tenantId, role: m.role };
+      });
+  },
+
+  // MT-06: acceptInvitation — validates the token and creates a membership for the user.
+  // DB path: both operations (mark invitation accepted + insert member) run inside a
+  // single SQL Server transaction. If the INSERT fails, the UPDATE is rolled back,
+  // preventing the "burned token with no access" inconsistency (DB-ALTO-01).
+  async acceptInvitation(token, userId) {
+    if (db.isConfigured) {
+      const pool = await db.connect();
+      const transaction = pool.transaction();
+      try {
+        await transaction.begin();
+
+        const invitation = await fetchInvitationByTokenFromDb(transaction, token);
+        if (!invitation) {
+          await transaction.rollback();
+          return null;
+        }
+
+        const member = buildMemberRecord(invitation.tenantId, userId, invitation.role);
+        await markInvitationAcceptedInDb(transaction, invitation.id);
+        await insertMemberInTransaction(transaction, member);
+
+        await transaction.commit();
+        return member;
+      } catch (err) {
+        try { await transaction.rollback(); } catch (_rollbackErr) { /* already rolled back */ }
+        console.warn('DB acceptInvitation transaction failed, using in-memory:', err.message);
+      }
     }
-    return this.addMember(invitation.tenantId, userId, invitation.role);
+
+    // Memory fallback: no real transactions — validate + update + insert sequentially.
+    const invitation = inMemoryInvitations.find(
+      inv => inv.token === token && !inv.acceptedAt && new Date(inv.expiresAt) > new Date()
+    );
+    if (!invitation) return null;
+    invitation.acceptedAt = new Date().toISOString();
+    const member = buildMemberRecord(invitation.tenantId, userId, invitation.role);
+    inMemoryMembers.push(member);
+    return member;
   },
 };
 
