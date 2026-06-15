@@ -5,8 +5,8 @@
  */
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
+const { DEFAULT_TENANT_ID } = require('../config/constants');
 
-const DEFAULT_TENANT_ID = 'default';
 const MAX_HISTORY_PAGE_SIZE = 50;
 
 // ---------------------------------------------------------------------------
@@ -28,61 +28,54 @@ async function findOrCreateContactByChannel(tenantId, channel, channelUserId, di
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      // 1. Check contact_channels table
-      const chanRes = await pool.request()
+      // Single query: find contact via contact_channels OR legacy contacts.channel column.
+      // Avoids the N+1 of two sequential queries per incoming message (DB-MEDIO-03).
+      const lookupRes = await pool.request()
         .input('tenantId',      db.mssql.NVarChar(50),  tenantId)
         .input('channel',       db.mssql.NVarChar(50),  channel)
         .input('channelUserId', db.mssql.NVarChar(200), channelUserId)
         .query(`
-          SELECT cc.contactId, cc.id AS channelRecordId
+          SELECT c.id, c.tenantId, c.name, c.email, c.phone, c.whatsappPhone,
+                 c.telegramId, c.webIdentifier, c.company, c.notes, c.tags,
+                 c.customFields, c.lastInteractionAt, c.status, c.channel,
+                 c.channelUserId, c.sourceChannel, c.lastName, c.jobTitle,
+                 c.industry, c.address, c.city, c.country, c.leadScore,
+                 c.customerValue, c.primaryContactId, c.mergedAt, c.mergedBy,
+                 c.deletedAt, c.createdAt, c.updatedAt,
+                 cc.id AS channelRecordId, 'channel_table' AS matchSource
           FROM dbo.contact_channels cc
+          JOIN dbo.contacts c ON c.id = cc.contactId
           WHERE cc.tenantId = @tenantId
             AND cc.channel = @channel
             AND cc.channelUserId = @channelUserId
             AND cc.isActive = 1
+          UNION
+          SELECT c.id, c.tenantId, c.name, c.email, c.phone, c.whatsappPhone,
+                 c.telegramId, c.webIdentifier, c.company, c.notes, c.tags,
+                 c.customFields, c.lastInteractionAt, c.status, c.channel,
+                 c.channelUserId, c.sourceChannel, c.lastName, c.jobTitle,
+                 c.industry, c.address, c.city, c.country, c.leadScore,
+                 c.customerValue, c.primaryContactId, c.mergedAt, c.mergedBy,
+                 c.deletedAt, c.createdAt, c.updatedAt,
+                 NULL AS channelRecordId, 'legacy_column' AS matchSource
+          FROM dbo.contacts c
+          WHERE c.tenantId = @tenantId
+            AND c.channel = @channel
+            AND c.channelUserId = @channelUserId
         `);
-      if (chanRes.recordset.length > 0) {
-        const cRes = await pool.request()
-          .input('id', db.mssql.NVarChar(50), chanRes.recordset[0].contactId)
-          .query(`
-          SELECT id, tenantId, name, email, phone, whatsappPhone, telegramId,
-                 webIdentifier, company, notes, tags, customFields, lastInteractionAt,
-                 status, channel, channelUserId, sourceChannel, lastName, jobTitle,
-                 industry, address, city, country, leadScore, customerValue,
-                 primaryContactId, mergedAt, mergedBy, deletedAt, createdAt, updatedAt
-          FROM dbo.contacts WHERE id = @id
-        `);
-        return cRes.recordset[0];
+
+      if (lookupRes.recordset.length > 0) {
+        const row = lookupRes.recordset[0];
+        // If found via legacy column, migrate to contact_channels for future lookups
+        if (row.matchSource === 'legacy_column') {
+          await migrateContactToChannels(pool, row.id, tenantId, channel, channelUserId);
+        }
+        // Return contact row without internal lookup metadata
+        const { channelRecordId: _cr, matchSource: _ms, ...contact } = row;
+        return contact;
       }
 
-      // 2. Backward compat: check contacts.channel column directly
-      const legacyRes = await pool.request()
-        .input('tenantId',      db.mssql.NVarChar(50),  tenantId)
-        .input('channel',       db.mssql.NVarChar(50),  channel)
-        .input('channelUserId', db.mssql.NVarChar(200), channelUserId)
-        .query(`
-          SELECT id FROM dbo.contacts
-          WHERE tenantId = @tenantId
-            AND channel = @channel
-            AND channelUserId = @channelUserId
-        `);
-      if (legacyRes.recordset.length > 0) {
-        const contactId = legacyRes.recordset[0].id;
-        await migrateContactToChannels(pool, contactId, tenantId, channel, channelUserId);
-        const cRes = await pool.request()
-          .input('id', db.mssql.NVarChar(50), contactId)
-          .query(`
-          SELECT id, tenantId, name, email, phone, whatsappPhone, telegramId,
-                 webIdentifier, company, notes, tags, customFields, lastInteractionAt,
-                 status, channel, channelUserId, sourceChannel, lastName, jobTitle,
-                 industry, address, city, country, leadScore, customerValue,
-                 primaryContactId, mergedAt, mergedBy, deletedAt, createdAt, updatedAt
-          FROM dbo.contacts WHERE id = @id
-        `);
-        return cRes.recordset[0];
-      }
-
-      // 3. Create new contact + channel record
+      // Not found in either source — create new contact + channel record
       return await createContactWithChannel(pool, tenantId, channel, channelUserId, displayName);
     } catch (err) {
       console.warn('DB findOrCreateContactByChannel failed, falling back to memory:', err.message);
@@ -122,48 +115,62 @@ async function migrateContactToChannels(pool, contactId, tenantId, channel, chan
     `);
 }
 
+// Inserts contact + channel record inside a SQL Server transaction.
+// If the channel INSERT fails, the contact INSERT is rolled back,
+// preventing orphan contacts in dbo.contacts (DB-ALTO-02).
 async function createContactWithChannel(pool, tenantId, channel, channelUserId, displayName) {
   const contactId = uuidv4();
   const channelId = uuidv4();
   const now = new Date();
 
-  await pool.request()
-    .input('id',            db.mssql.NVarChar(50),  contactId)
-    .input('tenantId',      db.mssql.NVarChar(50),  tenantId)
-    .input('name',          db.mssql.NVarChar(200), displayName || 'Contacto')
-    .input('channel',       db.mssql.NVarChar(50),  channel)
-    .input('channelUserId', db.mssql.NVarChar(200), channelUserId)
-    .input('sourceChannel', db.mssql.NVarChar(50),  channel)
-    .query(`
-      INSERT INTO dbo.contacts(id, tenantId, name, channel, channelUserId, sourceChannel, status)
-      VALUES (@id, @tenantId, @name, @channel, @channelUserId, @sourceChannel, 'lead')
-    `);
+  const transaction = pool.transaction();
+  try {
+    await transaction.begin();
 
-  await pool.request()
-    .input('id',            db.mssql.NVarChar(50),  channelId)
-    .input('contactId',     db.mssql.NVarChar(50),  contactId)
-    .input('tenantId',      db.mssql.NVarChar(50),  tenantId)
-    .input('channel',       db.mssql.NVarChar(50),  channel)
-    .input('channelUserId', db.mssql.NVarChar(200), channelUserId)
-    .input('channelUserName',db.mssql.NVarChar(200),displayName ?? null)
-    .input('isPrimary',     db.mssql.Bit,           1)
-    .input('now',           db.mssql.DateTime2,     now)
-    .query(`
-      INSERT INTO dbo.contact_channels
-        (id, contactId, tenantId, channel, channelUserId, channelUserName, isPrimary, firstContactAt, lastContactAt)
-      VALUES (@id, @contactId, @tenantId, @channel, @channelUserId, @channelUserName, @isPrimary, @now, @now)
-    `);
+    await transaction.request()
+      .input('id',            db.mssql.NVarChar(50),  contactId)
+      .input('tenantId',      db.mssql.NVarChar(50),  tenantId)
+      .input('name',          db.mssql.NVarChar(200), displayName || 'Contacto')
+      .input('channel',       db.mssql.NVarChar(50),  channel)
+      .input('channelUserId', db.mssql.NVarChar(200), channelUserId)
+      .input('sourceChannel', db.mssql.NVarChar(50),  channel)
+      .query(`
+        INSERT INTO dbo.contacts(id, tenantId, name, channel, channelUserId, sourceChannel, status)
+        VALUES (@id, @tenantId, @name, @channel, @channelUserId, @sourceChannel, 'lead')
+      `);
 
+    await transaction.request()
+      .input('id',             db.mssql.NVarChar(50),  channelId)
+      .input('contactId',      db.mssql.NVarChar(50),  contactId)
+      .input('tenantId',       db.mssql.NVarChar(50),  tenantId)
+      .input('channel',        db.mssql.NVarChar(50),  channel)
+      .input('channelUserId',  db.mssql.NVarChar(200), channelUserId)
+      .input('channelUserName',db.mssql.NVarChar(200), displayName ?? null)
+      .input('isPrimary',      db.mssql.Bit,           1)
+      .input('now',            db.mssql.DateTime2,     now)
+      .query(`
+        INSERT INTO dbo.contact_channels
+          (id, contactId, tenantId, channel, channelUserId, channelUserName, isPrimary, firstContactAt, lastContactAt)
+        VALUES (@id, @contactId, @tenantId, @channel, @channelUserId, @channelUserName, @isPrimary, @now, @now)
+      `);
+
+    await transaction.commit();
+  } catch (err) {
+    try { await transaction.rollback(); } catch (_rollbackErr) { /* already rolled back */ }
+    throw err; // re-throw so findOrCreateContactByChannel falls back to memory
+  }
+
+  // SELECT runs outside the transaction (already committed) using the pool directly.
   const res = await pool.request()
     .input('id', db.mssql.NVarChar(50), contactId)
     .query(`
-          SELECT id, tenantId, name, email, phone, whatsappPhone, telegramId,
-                 webIdentifier, company, notes, tags, customFields, lastInteractionAt,
-                 status, channel, channelUserId, sourceChannel, lastName, jobTitle,
-                 industry, address, city, country, leadScore, customerValue,
-                 primaryContactId, mergedAt, mergedBy, deletedAt, createdAt, updatedAt
-          FROM dbo.contacts WHERE id = @id
-        `);
+      SELECT id, tenantId, name, email, phone, whatsappPhone, telegramId,
+             webIdentifier, company, notes, tags, customFields, lastInteractionAt,
+             status, channel, channelUserId, sourceChannel, lastName, jobTitle,
+             industry, address, city, country, leadScore, customerValue,
+             primaryContactId, mergedAt, mergedBy, deletedAt, createdAt, updatedAt
+      FROM dbo.contacts WHERE id = @id
+    `);
   return res.recordset[0];
 }
 
@@ -319,30 +326,78 @@ async function getContactConversations(contactId, tenantId, { page = 0, limit = 
 
 /**
  * Returns computed 360° stats for a contact.
+ * Aggregation runs in SQL to avoid the 500-row JS limit (DB-MEDIO-04).
  */
 async function getContactStats(contactId, tenantId) {
-  const conversations = await getContactConversations(contactId, tenantId, { limit: 500 });
-  const byChannel = { whatsapp: 0, telegram: 0, web: 0 };
-  let dominantChannel = null;
-  let maxCount = 0;
-
-  for (const conv of conversations) {
-    if (conv.channel in byChannel) byChannel[conv.channel]++;
-    if ((byChannel[conv.channel] ?? 0) > maxCount) {
-      maxCount = byChannel[conv.channel];
-      dominantChannel = conv.channel;
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      return await fetchContactStatsFromDb(pool, contactId, tenantId);
+    } catch (err) {
+      console.warn('DB getContactStats failed, falling back to memory:', err.message);
     }
   }
+  return buildFallbackContactStats(contactId, tenantId);
+}
+
+async function fetchContactStatsFromDb(pool, contactId, tenantId) {
+  const aggRes = await pool.request()
+    .input('contactId', db.mssql.NVarChar(50), contactId)
+    .input('tenantId',  db.mssql.NVarChar(50), tenantId)
+    .query(`
+      SELECT
+        COUNT(*)                                                             AS totalConversations,
+        SUM(CASE WHEN status = 'open'     THEN 1 ELSE 0 END)               AS openConversations,
+        SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END)               AS resolvedConversations,
+        MIN(createdAt)                                                       AS firstInteraction,
+        MAX(createdAt)                                                       AS lastInteraction,
+        SUM(CASE WHEN channel = 'whatsapp' THEN 1 ELSE 0 END)              AS whatsappCount,
+        SUM(CASE WHEN channel = 'telegram' THEN 1 ELSE 0 END)              AS telegramCount,
+        SUM(CASE WHEN channel = 'web'      THEN 1 ELSE 0 END)              AS webCount
+      FROM dbo.conversations
+      WHERE primaryContactId = @contactId AND tenantId = @tenantId
+    `);
+
+  const row = aggRes.recordset[0];
+  const byChannel = {
+    whatsapp: row.whatsappCount ?? 0,
+    telegram: row.telegramCount ?? 0,
+    web:      row.webCount      ?? 0,
+  };
+  const dominantChannel = resolveDominantChannel(byChannel);
 
   return {
-    totalConversations: conversations.length,
-    openConversations: conversations.filter(c => c.status === 'open').length,
-    resolvedConversations: conversations.filter(c => c.status === 'resolved').length,
-    firstInteraction: conversations.length > 0
-      ? conversations[conversations.length - 1].createdAt : null,
-    lastInteraction: conversations.length > 0 ? conversations[0].createdAt : null,
-    channelBreakdown: byChannel,
+    totalConversations:   row.totalConversations   ?? 0,
+    openConversations:    row.openConversations     ?? 0,
+    resolvedConversations:row.resolvedConversations ?? 0,
+    firstInteraction:     row.firstInteraction      ?? null,
+    lastInteraction:      row.lastInteraction       ?? null,
+    channelBreakdown:     byChannel,
     dominantChannel,
+  };
+}
+
+function resolveDominantChannel(byChannel) {
+  let dominant = null;
+  let maxCount = 0;
+  for (const [ch, count] of Object.entries(byChannel)) {
+    if (count > maxCount) { maxCount = count; dominant = ch; }
+  }
+  return dominant;
+}
+
+async function buildFallbackContactStats(contactId, tenantId) {
+  // Memory fallback: conversations are not stored in-memory per contact,
+  // so return zero-valued stats rather than loading all rows in JS.
+  const byChannel = { whatsapp: 0, telegram: 0, web: 0 };
+  return {
+    totalConversations: 0,
+    openConversations: 0,
+    resolvedConversations: 0,
+    firstInteraction: null,
+    lastInteraction: null,
+    channelBreakdown: byChannel,
+    dominantChannel: null,
   };
 }
 
