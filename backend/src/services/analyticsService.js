@@ -4,12 +4,18 @@
 // even when SQL Server is not available.
 
 const db = require('../db/sqlServer');
-const { v4: uuidv4 } = require('uuid');
 
 const RANGE_TO_DAYS = { day: 1, week: 7, month: 30, year: 365 };
 const DEFAULT_RANGE_DAYS = 7;
 const MINUTES_PER_HOUR = 60;
 const SECONDS_PER_MINUTE = 60;
+
+// BE-BAJO-03: Fixed demo agent IDs replace inline uuidv4() calls.
+// Stable IDs prevent React key churn when the frontend re-renders
+// fallback data (e.g. on route change while DB is unavailable).
+const DEMO_AGENT_ANA_ID    = '00000000-0000-0000-0000-000000000001';
+const DEMO_AGENT_CARLOS_ID = '00000000-0000-0000-0000-000000000002';
+const DEMO_AGENT_MARIA_ID  = '00000000-0000-0000-0000-000000000003';
 
 // ---------------------------------------------------------------------------
 // Fallback data — realistic demo figures shown when DB is unavailable
@@ -52,26 +58,26 @@ const buildFallbackVolume = (daysBack) => {
 const buildFallbackResponseTime = () => ({
   overallAvgMinutes: 8.4,
   byAgent: [
-    { agentName: 'Ana García', agentId: uuidv4(), avgMinutes: 5.2, conversationsHandled: 23 },
-    { agentName: 'Carlos López', agentId: uuidv4(), avgMinutes: 9.7, conversationsHandled: 18 },
-    { agentName: 'María Torres', agentId: uuidv4(), avgMinutes: 11.3, conversationsHandled: 14 },
+    { agentName: 'Ana García',    agentId: DEMO_AGENT_ANA_ID,    avgMinutes: 5.2,  conversationsHandled: 23 },
+    { agentName: 'Carlos López',  agentId: DEMO_AGENT_CARLOS_ID, avgMinutes: 9.7,  conversationsHandled: 18 },
+    { agentName: 'María Torres',  agentId: DEMO_AGENT_MARIA_ID,  avgMinutes: 11.3, conversationsHandled: 14 },
   ],
 });
 
 const buildFallbackAgentPerf = () => ({
   agents: [
     {
-      agentName: 'Ana García', agentId: uuidv4(),
+      agentName: 'Ana García', agentId: DEMO_AGENT_ANA_ID,
       assigned: 28, resolved: 23, pending: 5,
       resolutionRate: 82,
     },
     {
-      agentName: 'Carlos López', agentId: uuidv4(),
+      agentName: 'Carlos López', agentId: DEMO_AGENT_CARLOS_ID,
       assigned: 21, resolved: 18, pending: 3,
       resolutionRate: 86,
     },
     {
-      agentName: 'María Torres', agentId: uuidv4(),
+      agentName: 'María Torres', agentId: DEMO_AGENT_MARIA_ID,
       assigned: 17, resolved: 14, pending: 3,
       resolutionRate: 82,
     },
