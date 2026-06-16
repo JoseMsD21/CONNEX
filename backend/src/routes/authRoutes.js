@@ -38,4 +38,8 @@ module.exports = async function authRoutes(fastify, options) {
     preHandler: auth,
     schema: { body: { type: 'object' } },
   }, authController.switchTenant);
+
+  // MT-07: GET /tenants — returns all active tenant memberships for the authenticated user.
+  // Used by TenantSwitcher.jsx to build the dropdown list.
+  fastify.get('/tenants', { preHandler: auth }, authController.getTenants);
 };

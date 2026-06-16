@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const { sendSuccess, sendError } = require('../utils/response');
 const db = require('../db/sqlServer');
@@ -130,10 +131,16 @@ const updatePasswordInDb = async (pool, userId, passwordHash) => {
     .query('UPDATE dbo.users SET passwordHash = @passwordHash WHERE id = @id');
 };
 
+// Hashes a refresh token with SHA-256 before storing it.
+// Mirrors the pattern used for api_tokens.tokenHash — never persist raw tokens.
+const hashRefreshToken = (token) =>
+  crypto.createHash('sha256').update(token).digest('hex');
+
 const saveRefreshTokenInDb = async (pool, userId, token) => {
+  const tokenHash = hashRefreshToken(token);
   await pool.request()
     .input('id', db.mssql.NVarChar(50), userId)
-    .input('token', db.mssql.NVarChar(500), token)
+    .input('token', db.mssql.NVarChar(500), tokenHash)
     .query('UPDATE dbo.users SET refreshToken = @token WHERE id = @id');
 };
 
@@ -175,17 +182,21 @@ const persistRefreshToken = async (userId, token) => {
   refreshTokenStore.set(userId, token);
 };
 
+// Returns { value, source } so the caller can apply the correct comparison strategy.
+// source='db'     → value is a SHA-256 hash; caller must hash the incoming token before comparing.
+// source='memory' → value is the raw token; caller compares directly (no hashing).
 const resolveStoredRefreshToken = async (userId) => {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
       const dbToken = await loadRefreshTokenFromDb(pool, userId);
-      if (dbToken) return dbToken;
+      if (dbToken) return { value: dbToken, source: 'db' };
     } catch (err) {
       console.warn('Failed to load refresh token from DB, checking memory store:', err.message);
     }
   }
-  return refreshTokenStore.get(userId) || null;
+  const memToken = refreshTokenStore.get(userId) || null;
+  return memToken ? { value: memToken, source: 'memory' } : null;
 };
 
 const revokeRefreshToken = async (userId) => {
@@ -415,8 +426,12 @@ exports.refresh = async (request, reply) => {
       return sendError(reply, 'Invalid refresh token', 401);
     }
 
-    const storedToken = await resolveStoredRefreshToken(decoded.sub);
-    if (!storedToken || storedToken !== refreshToken) {
+    const stored = await resolveStoredRefreshToken(decoded.sub);
+    const tokenMatches = stored &&
+      (stored.source === 'db'
+        ? stored.value === hashRefreshToken(refreshToken)
+        : stored.value === refreshToken);
+    if (!tokenMatches) {
       return sendError(reply, 'Invalid refresh token', 401);
     }
 
