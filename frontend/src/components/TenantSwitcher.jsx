@@ -4,13 +4,66 @@ import authService from '../services/authService';
 
 const SWITCH_ERROR_DISPLAY_MS = 4000;
 
+// Builds avatar initials from a display name or UUID prefix.
+const buildInitials = (name) => name.slice(0, 2).toUpperCase();
+
+// Renders one tenant row in the dropdown list.
+function TenantRow({ tenant, isActive, onSwitch }) {
+  const initials = buildInitials(tenant.tenantName || tenant.tenantId);
+  if (isActive) {
+    return (
+      <button disabled className="w-full flex items-center gap-3 px-4 py-3 text-left bg-blue-600/20 cursor-default">
+        <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
+          {initials}
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm font-medium truncate text-blue-300">{tenant.tenantName || tenant.tenantId}</p>
+          <p className="text-xs text-gray-500 capitalize">{tenant.role}</p>
+        </div>
+        <span className="ml-auto text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full shrink-0">Activo</span>
+      </button>
+    );
+  }
+  return (
+    <button
+      onClick={() => onSwitch(tenant.tenantId)}
+      className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-700 transition"
+    >
+      <div className="w-8 h-8 rounded-lg bg-gray-600 flex items-center justify-center text-gray-300 text-xs font-bold shrink-0">
+        {initials}
+      </div>
+      <div className="min-w-0">
+        <p className="text-sm font-medium truncate text-gray-200">{tenant.tenantName || tenant.tenantId}</p>
+        <p className="text-xs text-gray-500 capitalize">{tenant.role}</p>
+      </div>
+    </button>
+  );
+}
+
 export default function TenantSwitcher() {
   const [isOpen, setIsOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState(null);
+  const [tenants, setTenants] = useState([]);
   const menuRef = useRef(null);
   const user = authService.getUser();
 
+  // Load all active memberships for the current user on mount.
+  useEffect(() => {
+    let cancelled = false;
+    const loadTenants = async () => {
+      try {
+        const result = await authService.getTenants();
+        if (!cancelled) setTenants(result);
+      } catch (_err) {
+        // Silently ignore — component simply won't appear if fetch fails
+      }
+    };
+    loadTenants();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Close dropdown on outside click.
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) setIsOpen(false);
@@ -19,19 +72,17 @@ export default function TenantSwitcher() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Auto-clear switch errors after a timeout.
   useEffect(() => {
     if (!error) return;
     const timer = setTimeout(() => setError(null), SWITCH_ERROR_DISPLAY_MS);
     return () => clearTimeout(timer);
   }, [error]);
 
-  if (!user?.tenantId) return null;
+  // Don't render until user context and at least 2 memberships are available.
+  if (!user?.tenantId || tenants.length < 2) return null;
 
-  // Use tenantName when available; fall back to a truncated UUID for legacy sessions
-  // that pre-date the tenantName field (stored in localStorage before this fix).
   const displayName = user.tenantName || user.tenantId;
-  // Avatar initials: first two letters of the tenant name (or UUID prefix).
-  const avatarInitials = displayName.slice(0, 2).toUpperCase();
 
   const handleSwitch = async (targetTenantId) => {
     if (targetTenantId === user.tenantId || switching) return;
@@ -78,26 +129,16 @@ export default function TenantSwitcher() {
       {isOpen && (
         <div className="absolute right-0 top-full mt-2 w-64 bg-gray-800 border border-gray-700 rounded-lg shadow-xl z-50 overflow-hidden">
           <div className="px-4 py-2.5 border-b border-gray-700">
-            <p className="text-xs text-gray-400 font-semibold uppercase tracking-wide">Tenant activo</p>
+            <p className="text-xs text-gray-400 font-semibold uppercase tracking-wide">Cambiar tenant</p>
           </div>
-          <button
-            disabled
-            className="w-full flex items-center gap-3 px-4 py-3 text-left bg-blue-600/20 cursor-default"
-          >
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
-              {avatarInitials}
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-medium truncate text-blue-300">{displayName}</p>
-              <p className="text-xs text-gray-500 capitalize">{user.tenantRole || 'agent'}</p>
-            </div>
-            <span className="ml-auto text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full shrink-0">Activo</span>
-          </button>
-          <div className="px-4 py-2 border-t border-gray-700">
-            <p className="text-xs text-gray-500">
-              Para agregar tenants, contacta al administrador de tu cuenta.
-            </p>
-          </div>
+          {tenants.map((tenant) => (
+            <TenantRow
+              key={tenant.tenantId}
+              tenant={tenant}
+              isActive={tenant.tenantId === user.tenantId}
+              onSwitch={handleSwitch}
+            />
+          ))}
         </div>
       )}
     </div>

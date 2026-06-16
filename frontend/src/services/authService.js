@@ -69,6 +69,13 @@ const authService = {
     }
     return data; // { tenantId, tenantRole }
   },
+
+  // MT-07: getTenants — returns all active tenant memberships for the authenticated user.
+  // Powers the TenantSwitcher dropdown. Returns array of { id, tenantId, tenantName, role }.
+  async getTenants() {
+    const data = await apiClient.get('/auth/tenants');
+    return data.tenants || [];
+  },
 };
 
 export default authService;

@@ -16,6 +16,7 @@ import BlogPage from './components/pages/BlogPage';
 import ContactoPage from './components/pages/ContactoPage';
 import TerminosPage from './components/pages/TerminosPage';
 import PrivacidadPage from './components/pages/PrivacidadPage';
+import AcceptInvitation from './components/AcceptInvitation';
 import authService from './services/authService';
 
 const ONBOARDING_KEY = 'connex_onboarding_completed';
@@ -118,7 +119,14 @@ function AppRoutes() {
 
   const handleLoginSuccess = () => {
     setIsAuthenticated(true);
-    navigate('/');
+    // Honor a return URL stored by AcceptInvitation when the user was redirected to login.
+    const returnTo = sessionStorage.getItem('connex_return_to');
+    if (returnTo) {
+      sessionStorage.removeItem('connex_return_to');
+      navigate(returnTo);
+    } else {
+      navigate('/');
+    }
   };
 
   const handleLogout = async () => {
@@ -145,6 +153,7 @@ function AppRoutes() {
       '/contacto': 'Contacto — CONNEX',
       '/terminos': 'Términos y Condiciones — CONNEX',
       '/privacidad': 'Política de Privacidad — CONNEX',
+      '/accept-invitation': 'Aceptar Invitación — CONNEX',
     };
     document.title = titleMap[location.pathname] || 'CONNEX';
   }, [location.pathname]);
@@ -156,6 +165,12 @@ function AppRoutes() {
         <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
       </div>
     );
+  }
+
+  // Invitation acceptance is a standalone page available in both auth states.
+  // Must be intercepted before AuthenticatedLayout to avoid the dashboard wrapping it.
+  if (location.pathname === '/accept-invitation') {
+    return <AcceptInvitation isAuthenticated={isAuthenticated} />;
   }
 
   // Authenticated dashboard has its own layout, outside the routes below
