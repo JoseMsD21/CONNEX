@@ -2,8 +2,9 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const { loadDevConfig, saveDevConfig } = require('../utils/devConfigStore');
 
+const { DEFAULT_TENANT_ID } = require('../config/constants');
+
 const DEFAULT_STATUS = 'open';
-const DEFAULT_TENANT_ID = 'default';
 const DEV_STORE_KEY = 'conversations';
 
 // Stable UUIDs for the demo conversation seeded in development mode.
@@ -312,18 +313,26 @@ module.exports = {
         const pool = await db.connect();
         const req = pool.request();
         req.input('tenantId', db.mssql.NVarChar(50), tenantId);
-        let where = 'WHERE tenantId = @tenantId';
+        // All filter predicates use the 'c' alias required by the LEFT JOIN below.
+        let where = 'WHERE c.tenantId = @tenantId';
 
-        if (from) { req.input('from', db.mssql.DateTime2, new Date(from)); where += ' AND createdAt >= @from'; }
-        if (to)   { req.input('to',   db.mssql.DateTime2, new Date(to));   where += ' AND createdAt <= @to'; }
-        if (channel) { req.input('channel', db.mssql.NVarChar(50), channel); where += ' AND channel = @channel'; }
-        if (status)  { req.input('status',  db.mssql.NVarChar(20), status);  where += ' AND status = @status'; }
+        if (from) { req.input('from', db.mssql.DateTime2, new Date(from)); where += ' AND c.createdAt >= @from'; }
+        if (to)   { req.input('to',   db.mssql.DateTime2, new Date(to));   where += ' AND c.createdAt <= @to'; }
+        if (channel) { req.input('channel', db.mssql.NVarChar(50), channel); where += ' AND c.channel = @channel'; }
+        if (status)  { req.input('status',  db.mssql.NVarChar(20), status);  where += ' AND c.status = @status'; }
 
+        // LEFT JOIN + GROUP BY replaces the correlated subquery to avoid an N+1
+        // scan: one pass over dbo.messages instead of one per conversation row.
         const res = await req.query(
-          `SELECT id, channel, name, participantId, status, assignedToMember,
-                  lastMessage, createdAt, updatedAt,
-                  (SELECT COUNT(*) FROM dbo.messages WHERE conversationId = c.id) AS messageCount
-           FROM dbo.conversations c ${where} ORDER BY c.createdAt DESC`
+          `SELECT c.id, c.channel, c.name, c.participantId, c.status, c.assignedToMember,
+                  c.lastMessage, c.createdAt, c.updatedAt,
+                  COUNT(m.id) AS messageCount
+           FROM dbo.conversations c
+           LEFT JOIN dbo.messages m ON m.conversationId = c.id
+           ${where}
+           GROUP BY c.id, c.channel, c.name, c.participantId, c.status, c.assignedToMember,
+                    c.lastMessage, c.createdAt, c.updatedAt
+           ORDER BY c.createdAt DESC`
         );
         return res.recordset;
       } catch (err) {
@@ -381,7 +390,7 @@ module.exports = {
           .query('UPDATE dbo.conversations SET status = @status WHERE id = @conversationId AND tenantId = @tenantId');
         return { success: true };
       } catch (err) {
-        console.error('Error updating conversation status:', err);
+        console.error('Error updating conversation status:', err.message);
         return { success: false, error: err.message };
       }
     }
