@@ -9,7 +9,7 @@
     "seed": "node src/db/seed.js",
     "db:init": "node src/db/initDb.js",
     "db:migrate": "node src/db/migrationRunner.js",
-    "test": "node --test test/auth.test.js test/chat.test.js test/contacts.test.js test/channels.test.js test/integration.test.js test/notifications.test.js test/ai.test.js test/workflows.test.js test/knowledge_base.test.js test/phase4_tags.test.js test/phase4_assignment.test.js test/phase4_pqr.test.js test/phase4_crm.test.js test/users.test.js test/roles.test.js test/tenantMembers.test.js test/multitenant.test.js test/api_tokens.test.js test/analytics.test.js"
+    "test": "node --test test/auth.test.js test/chat.test.js test/contacts.test.js test/channels.test.js test/integration.test.js test/notifications.test.js test/ai.test.js test/workflows.test.js test/knowledge_base.test.js test/phase4_tags.test.js test/phase4_assignment.test.js test/phase4_pqr.test.js test/phase4_crm.test.js test/users.test.js test/roles.test.js test/tenantMembers.test.js test/multitenant.test.js test/api_tokens.test.js test/analytics.test.js test/billing.test.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
