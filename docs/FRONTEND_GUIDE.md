@@ -1,7 +1,7 @@
 # CONNEX — Frontend Developer Guide
 
-> **Version:** 1.3  
-> **Last updated:** 2026-06-02 — Auditoría de documentación: descripción de authService.js corregida (ya no menciona connex_token — solo guarda connex_user en localStorage); modelo de cookies HttpOnly confirmado.  
+> **Version:** 1.6  
+> **Last updated:** 2026-06-14 — Directory structure actualizada con todos los componentes y servicios de Fase 3-5 (Analytics, KnowledgeBase, Workflows, PQR, Settings tabs completos, TenantSwitcher, AcceptInvitation, OnboardingWizard; servicios ai, knowledgeBase, workflows, tags, agentStatus, pqr, apiTokens; hooks useAiConfig, useAnalytics).  
 > **Stack:** React 18 + Vite + Tailwind CSS + React Router 6 + axios + Socket.IO
 
 ---
@@ -55,27 +55,31 @@ Backend API
 
 ```
 frontend/src/
-├── App.jsx                      — Router principal + isAuthenticated state
-│                                  Si hay token en localStorage → Dashboard
-│                                  Si no → React Router con Landing
+├── App.jsx                      — Router principal + isAuthenticated state (lee connex_user de localStorage)
+│                                  showLanding resuelto. Rutas: /inbox, /contacts, /reports, /knowledge-base,
+│                                  /automations, /analytics, /pqr, /settings, /accept-invitation
 ├── index.jsx                    — Punto de entrada, monta App en #root
 ├── index.css                    — Tailwind base + estilos globales
 │
 ├── components/
 │   ├── Landing.jsx              — Página pública principal con hero y CTA
-│   ├── Login.jsx                — Form login/register → POST /api/auth/*
-│   ├── Dashboard.jsx            — Contenedor autenticado: Sidebar + Header + vista
-│   ├── Inbox.jsx                — Lista de conversaciones + chat; fallback a mockConversations.js si backend vacío
-│   ├── Contacts.jsx             — Gestión de contactos (contactsService funcional)
-│   ├── Reports.jsx              — Métricas y reportes conectados a /api/reports/stats
-│   ├── Settings.jsx             — Configuración en tabs:
-│   │                              - General (nombre, idioma, timezone)
-│   │                              - Seguridad (cambiar contraseña)
-│   │                              - Integraciones (WhatsApp + Telegram)
-│   ├── Sidebar.jsx              — Navegación lateral + logout
-│   ├── Header.jsx               — Barra superior del dashboard
-│   ├── WhatsAppSetup.jsx        — Componente de setup inicial de WhatsApp
-│   └── pages/                   — Páginas públicas accesibles desde Landing
+│   ├── Login.jsx                — Form login/register → POST /api/auth/*, guarda connex_user en localStorage
+│   ├── Dashboard.jsx            — Contenedor autenticado: Sidebar + Header + vista activa
+│   ├── Inbox.jsx                — Conversaciones + chat real-time + badge IA + banner conversationEscalated + Tags
+│   ├── Contacts.jsx             — Gestión de contactos (contactsService funcional, 12 tests)
+│   ├── Reports.jsx              — Métricas conectadas a /api/reports/stats (useReportsStats hook)
+│   ├── Analytics.jsx            — Dashboard analytics avanzado con recharts (4 gráficos) — Bloque 5
+│   ├── KnowledgeBase.jsx        — CRUD artículos + búsqueda debounced — Fase 3
+│   ├── Workflows.jsx            — CRUD automatizaciones + toggle on/off — Fase 3
+│   ├── PQR.jsx                  — Lista + formulario + detalle de tickets PQR — Fase 4
+│   ├── Settings.jsx             — tabs: General, Seguridad, Integraciones, Brain (IA config), Equipo, API Tokens
+│   ├── Sidebar.jsx              — Navegación + logout + items: BookOpen (KB), Zap (Automations), FileText (PQR)
+│   ├── Header.jsx               — Barra superior + AgentStatusDropdown + TenantSwitcher
+│   ├── TenantSwitcher.jsx       — Dropdown de cambio de tenant (oculto si < 2 membresías) — Fase 5
+│   ├── AcceptInvitation.jsx     — Página de aceptación de invitaciones por token — Fase 5
+│   ├── OnboardingWizard.jsx     — Modal 4 pasos para setup inicial del tenant — Fase 2
+│   ├── EmptyStateWithCTA.jsx    — Componente reutilizable de estado vacío con CTA
+│   └── pages/                   — Páginas públicas del landing
 │       ├── CaracteristicasPage.jsx
 │       ├── PreciosPage.jsx
 │       ├── SeguridadPage.jsx
@@ -88,32 +92,37 @@ frontend/src/
 │
 ├── hooks/
 │   ├── useReportsStats.js       — Llama a /api/reports/stats; maneja loading/error
+│   ├── useAiConfig.js           — Carga y guarda config IA + usage — Fase 3
+│   ├── useAnalytics.js          — Carga datos de /api/analytics/* — Bloque 5
 │   └── useToast.jsx             — Sistema de notificaciones toast (ToastProvider)
-│   NOTE: useConversations.js fue ELIMINADO (2026-06-01) — era código muerto
 │
 ├── services/
-│   ├── api.js                   — axios instance + interceptor JWT automático
-│   │                              baseURL: VITE_API_URL
-│   ├── authService.js           — login(), register(), changePassword()
+│   ├── api.js                   — axios instance + interceptor JWT automático (TOKEN_EXPIRED → refresh silencioso)
+│   │                              baseURL: VITE_API_URL; withCredentials: true
+│   ├── authService.js           — login(), register(), logout(), refresh(), changePassword(), getTenants(), switchTenant()
 │   │                              Guarda solo connex_user (objeto no sensible) en localStorage — el JWT vive en cookie HttpOnly
-│   ├── chatService.js           — getConversations(), getConversation(),
-│   │                              sendMessage(), createConversation(),
+│   ├── chatService.js           — getConversations(), getConversation(), sendMessage(), createConversation(),
 │   │                              assignAgent(), updateStatus()
-│   ├── contactsService.js       — getContacts(), getContact(), createContact(),
-│   │                              updateContact(), deleteContact()
-│   ├── socketService.js         — connect(), disconnect(),
-│   │                              joinConversation(), leaveConversation(),
-│   │                              onMessage(), sendMessage()
+│   ├── contactsService.js       — getContacts(), getContact(), createContact(), updateContact(), deleteContact()
+│   ├── socketService.js         — connect(), disconnect(), joinConversation(), leaveConversation(),
+│   │                              onMessage(), sendMessage() + cleanup off() para evitar memory leaks
 │   ├── whatsappService.js       — getConfig(), saveConfig(), sendReply()
 │   ├── telegramService.js       — getConfig(), saveConfig(), getInfo(), sendReply()
-│   └── reportsService.js        — getStats(range) → res.data.data
+│   ├── reportsService.js        — getStats(range) → res.data.data
+│   ├── aiService.js             — getAiConfig(), updateAiConfig(), getAiUsage() — Fase 3
+│   ├── knowledgeBaseService.js  — CRUD + search artículos — Fase 3
+│   ├── workflowsService.js      — CRUD + toggle workflows — Fase 3
+│   ├── tagsService.js           — getTags(), getConversationTags(), addTag(), removeTag() — Fase 4
+│   ├── agentStatusService.js    — updateStatus(status), getStoredStatus() — Fase 5 FE-02
+│   ├── pqrService.js            — listTickets(), createTicket(), getTicket(), updateStatus() — Fase 4
+│   └── apiTokensService.js      — listTokens(), createToken(), revokeToken() — Fase 5 FE-03
 │
 ├── context/
-│   └── SettingsContext.jsx      — Idioma, timezone, tema (en-memoria, no persiste)
+│   └── SettingsContext.jsx      — Idioma, timezone, tema (persiste en localStorage connex_user_prefs)
 │
 └── data/
     ├── mockConversations.js     — Datos demo para Inbox cuando el backend está vacío
-    ├── i18n.js                  — Traducciones ES/EN para la UI
+    ├── i18n.js                  — Traducciones ES/EN/PT para la UI (3 idiomas)
     ├── plans.js                 — Definición de planes de precios (Landing)
     └── timezones.js             — Lista de zonas horarias para Settings
 ```
@@ -151,6 +160,7 @@ npm run preview    # Previsualizar el build de producción
 ```
 / (Landing.jsx)
   ├── /login               → Login.jsx (login + registro)
+  ├── /accept-invitation   → AcceptInvitation.jsx (token en query param)
   ├── /caracteristicas     → CaracteristicasPage.jsx
   ├── /precios             → PreciosPage.jsx
   ├── /seguridad           → SeguridadPage.jsx
@@ -161,10 +171,14 @@ npm run preview    # Previsualizar el build de producción
   └── /privacidad          → PrivacidadPage.jsx
 
 [Autenticado] → Dashboard (fuera del Router, renderizado en App.jsx)
-  ├── inbox      → Inbox.jsx
-  ├── contacts   → Contacts.jsx
-  ├── reports    → Reports.jsx
-  └── settings   → Settings.jsx
+  ├── /inbox              → Inbox.jsx
+  ├── /contacts           → Contacts.jsx
+  ├── /reports            → Reports.jsx
+  ├── /knowledge-base     → KnowledgeBase.jsx
+  ├── /automations        → Workflows.jsx
+  ├── /analytics          → Analytics.jsx
+  ├── /pqr                → PQR.jsx
+  └── /settings           → Settings.jsx
 ```
 
 **El Dashboard no usa React Router** — es controlado por `activeView` state en `Dashboard.jsx`. Para navegar entre secciones del dashboard, el Sidebar llama `setActiveView('inbox')`.

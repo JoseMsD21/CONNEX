@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-15 (trigésimoprimera pasada — 9 bugs MEDIOS RESUELTOS: BE-MEDIO-01 sendSuccess en assignmentController; DB-MEDIO-03 UNION query en findOrCreateContactByChannel; DB-MEDIO-04 SQL aggregation en getContactStats; DB-MEDIO-05 DROP IX_Contacts_Tenant redundante; DB-MEDIO-06 IX_Messages_Conversation; FE-MEDIO-02 ChartEmptyState en VolumeChart+ChannelPieChart; QA-MEDIO-01 billing.test.js 8 tests; QA-MEDIO-02 GET /api/tenants/:id/usage verificado en tenantMembersRoutes) — **245/245 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17, DT-MT-07. Bugs medios pendientes: DB-MEDIO-01/02, FE-MEDIO-01. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
+> Última actualización: 2026-06-15 (trigésimosegunda pasada — 6 bugs resueltos confirmados en código: DB-MEDIO-01 refreshToken SHA-256 en authController; DB-MEDIO-02 N+1 a LEFT JOIN en fetchConversationsForExport; FE-MEDIO-01 VIEW_TITLES completo con 5 vistas faltantes; BE-BAJO-01 encrypt dinámico por NODE_ENV; BE-BAJO-02 console.error solo err.message; QA-ALTO-01 6 tests HMAC/secretToken firma inválida en channels.test.js) — **243/243 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17. Sin bugs de severidad MEDIA o superior activos. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -240,20 +240,20 @@ Ninguno.
 
 #### ALTOS (funcionalidad rota o pérdida de datos)
 
-- **QA-ALTO-01**: Sin tests de validación HMAC de webhooks — `backend/src/controllers/whatsappController.js` (función `isValidWhatsAppSignature`) y la lógica de `secretToken` de Telegram no tienen tests automatizados que verifiquen que webhooks con firma inválida devuelven 403. Riesgo: regresión silenciosa si se refactoriza el código de validación. Fix: agregar tests en `channels.test.js` con firma inválida.
+- ~~**QA-ALTO-01**~~: **RESUELTO 2026-06-15** — `channels.test.js` tiene nuevo bloque `describe('Webhook signature validation (QA-ALTO-01)')` con 6 tests: WhatsApp firma inválida sin appSecret (200-skip mode documentado), WhatsApp firma inválida con appSecret (403), WhatsApp firma HMAC-SHA256 válida (200), Telegram sin header sin secretToken configurado (403 — secure default), Telegram token incorrecto (403), Telegram token correcto (200). 243/243 tests.
 - **QA-ALTO-02**: Sin cobertura de Socket.IO — No hay tests con cliente `socket.io-client` real. El broadcast de mensajes tras `receiveWebhook` y el evento `conversationEscalated` no tienen validación automatizada. `channels.test.js` documenta explícitamente que `fastify.inject()` no puede probar eventos Socket.IO. Fix: agregar suite con `socket.io-client` en modo test.
 
 #### MEDIOS (comportamiento incorrecto no crítico)
 
-- **DB-MEDIO-01**: `users.refreshToken` almacenado en texto plano — `backend/src/db/initDb.js` (columna `refreshToken NVARCHAR(500) NULL` en tabla `users`). Si la DB se compromete, todos los refresh tokens activos quedan expuestos. `api_tokens.tokenHash` sí se hashea con SHA-256 — debería aplicarse el mismo patrón. Fix: hashear con SHA-256 antes de persistir en `authController.js` y verificar con `crypto.createHash('sha256').update(token).digest('hex')` en refresh.
-- **DB-MEDIO-02**: N+1 en exportación de conversaciones — `backend/src/services/chatService.js` (línea ~326, función `fetchConversationsForExport`): ejecuta un subquery `SELECT COUNT(*) FROM dbo.messages WHERE conversationId = c.id` por cada fila de resultado. Bajo filtros amplios con cientos de conversaciones genera carga innecesaria. Fix: reemplazar con `LEFT JOIN` y `COUNT(*) ... GROUP BY`.
-- **FE-MEDIO-01**: `VIEW_TITLES` incompleto en `Header.jsx` — Solo mapea 4 vistas (`inbox`, `contacts`, `settings`, `reports`). Las vistas `analytics`, `pqr`, `knowledge-base`, `automations` devuelven el fallback `'Bandeja de Entrada'`. El título en el header es incorrecto al navegar a esas secciones. Fix: agregar las 4 vistas faltantes al objeto `VIEW_TITLES`.
+- ~~**DB-MEDIO-01**~~: **RESUELTO 2026-06-15** — `authController.js` agrega `hashRefreshToken()` con SHA-256. `saveRefreshTokenInDb` guarda el hash; `resolveStoredRefreshToken` retorna `{ value, source }`; en `refresh()` la comparación hashea el token de la cookie cuando `source='db'`. Fallback en memoria sin cambios.
+- ~~**DB-MEDIO-02**~~: **RESUELTO 2026-06-15** — `fetchConversationsForExport` en `chatService.js` reemplaza subquery correlacionado por `LEFT JOIN dbo.messages m ON m.conversationId = c.id` con `COUNT(m.id) AS messageCount` y `GROUP BY`. Predicados WHERE actualizados con alias `c.` para ser compatibles con el JOIN. Una sola pasada en lugar de N+1 scans.
+- ~~**FE-MEDIO-01**~~: **RESUELTO 2026-06-15** — `VIEW_TITLES` en `Header.jsx` completado con 5 vistas faltantes: `analytics` ('Analytics'), `pqr` ('PQR'), `'knowledge-base'` ('Base de Conocimiento'), `automations` ('Automatizaciones'), `'whatsapp-setup'` ('Configuración de WhatsApp').
 
 #### BAJOS (mejoras y deuda técnica)
 
 - **DB-BAJO-01**: Índices faltantes — (a) `messages(conversationId)` no tiene índice simple propio — el índice `IX_Messages_Tenant(tenantId, conversationId, createdAt)` es compuesto y no óptimo para búsquedas solo por `conversationId`; (b) `conversation_tags(tagId)` sin índice; (c) `users(email)` sin índice único explícito (logins por email escalan mal en tablas grandes). Fix: agregar `CREATE INDEX` en `initDb.js` para estos casos.
-- **BE-BAJO-01**: `encrypt: false` hardcodeado en `backend/src/db/sqlServer.js:38` — `trustServerCertificate` sí respeta el entorno, pero `encrypt` es `false` en todos los entornos. En producción la conexión a SQL Server iría sin TLS. Fix: cambiar a `encrypt: process.env.NODE_ENV === 'production'` o agregar variable `MSSQL_ENCRYPT`.
-- **BE-BAJO-02**: `chatService.js` (`updateConversationStatus` catch) pasa el objeto `err` completo a `console.error` — puede serializar propiedades internas de `mssql` con posible información de conexión. Fix: cambiar a `console.error('Error updating conversation status:', err.message)`.
+- ~~**BE-BAJO-01**~~: **RESUELTO 2026-06-15** — `sqlServer.js:38` cambia `encrypt: false` a `encrypt: process.env.NODE_ENV === 'production'`. TLS activo en producción, desactivado en desarrollo. Consistente con `trustServerCertificate`.
+- ~~**BE-BAJO-02**~~: **RESUELTO 2026-06-15** — `chatService.js` `updateConversationStatus` catch usa `console.error('...', err.message)`. El objeto `err` de mssql ya no se serializa completo en los logs.
 - **FE-BAJA-01**: Bell de notificaciones en `Header.jsx` sin funcionalidad — botón sin handler, sin contador de no leídos. El endpoint `GET /api/notifications/prefs` existe pero no hay integración en el header. Fix: agregar `onNotificationsClick` handler o conectar con el backend.
 - **FE-BAJA-02**: `require()` síncrono en `socketService.joinConversation` para evitar dependencia circular con `authService` — es funcional pero inconsistente con el patrón ESM del proyecto. Fix: pasar `tenantId` como parámetro explícito a `joinConversation`.
 - **DB-BAJA-01**: Duplicación de datos de canal en tabla `contacts` — Las columnas `channel/channelUserId` en `contacts` coexisten con la tabla independiente `contact_channels`. Esto abre riesgo de datos inconsistentes entre ambas estructuras. Deuda de arquitectura conocida de Fase 2. Fix: en Fase 6, migrar `contacts.channel/channelUserId` a usar solo `contact_channels` como fuente de verdad.
@@ -294,8 +294,8 @@ Ninguno.
 | Auth completo (login/register/refresh/logout/change-password) | COMPLETO | 19 archivos, 229/229 tests |
 | Chat CRUD + mensajes | COMPLETO | chat.test.js |
 | Contactos | COMPLETO | contacts.test.js |
-| WhatsApp/Telegram webhook (firma válida) | PARCIAL | Webhook con firma INVÁLIDA sin test — QA-ALTO-01 |
-| WhatsApp/Telegram webhook (firma inválida) | SIN TEST | QA-ALTO-01 |
+| WhatsApp/Telegram webhook (firma válida) | COMPLETO | channels.test.js — firma válida + firma inválida cubiertos |
+| WhatsApp/Telegram webhook (firma inválida) | COMPLETO | QA-ALTO-01 RESUELTO 2026-06-15 — 6 tests en channels.test.js |
 | AI pipeline | COMPLETO | ai.test.js |
 | Workflows CRUD | COMPLETO | workflows.test.js |
 | Knowledge Base | COMPLETO | knowledge_base.test.js |
@@ -314,18 +314,18 @@ Ninguno.
 ### Plan de acción post-auditoría
 
 #### Blockers para producción (resolver antes de primer deploy)
-1. **BE-BAJO-01** — `encrypt: false` en sqlServer.js — cambio de 1 línea, impacto directo en seguridad TLS de producción
+1. ~~**BE-BAJO-01**~~ **RESUELTO 2026-06-15** — `encrypt` dinámico por `NODE_ENV` en sqlServer.js
 2. **ALTO-04** — `mssql@9.x` → `mssql@12.5.5` — CVE en @azure/identity (Elevation of Privilege)
 3. **ALTO-05** — `fastify@4.24` → `fastify@5.8.5` — 3 CVEs (1 ALTA, 2 MODERADAS)
 
 #### Próximo sprint (calidad y cobertura)
-1. **DB-MEDIO-01** — hashear `refreshToken` antes de persistir en tabla `users` — mejora de seguridad significativa
-2. **QA-ALTO-01** — agregar tests de HMAC/webhook con firma inválida
-3. **FE-MEDIO-01** — completar `VIEW_TITLES` en Header.jsx (4 entradas, 30 min de trabajo)
-4. **DB-BAJO-01** — agregar índices faltantes en `initDb.js` (messages, users.email, conversation_tags)
+1. ~~**DB-MEDIO-01**~~ **RESUELTO 2026-06-15** — refreshToken hasheado con SHA-256 en authController.js
+2. ~~**QA-ALTO-01**~~ **RESUELTO 2026-06-15** — 6 tests de firma HMAC/secretToken en channels.test.js
+3. ~~**FE-MEDIO-01**~~ **RESUELTO 2026-06-15** — VIEW_TITLES completo con 5 vistas en Header.jsx
+4. **DB-BAJO-01** — agregar índices faltantes en `initDb.js` (conversation_tags(tagId), users(email) único)
 
 #### Deuda técnica (posponer a sesión dedicada)
-- **DB-MEDIO-02** — N+1 en chatService export (solo impacta si hay >100 conversaciones en un export)
+- ~~**DB-MEDIO-02**~~ **RESUELTO 2026-06-15** — LEFT JOIN reemplaza subquery N+1 en fetchConversationsForExport
 - **FE-BAJA-01** — Bell de notificaciones con funcionalidad real
 - **FE-BAJA-02** — `require()` síncrono en socketService
 - **DB-BAJA-01** — Consolidar contacts.channel con contact_channels

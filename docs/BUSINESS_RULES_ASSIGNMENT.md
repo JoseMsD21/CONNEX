@@ -2,7 +2,7 @@
 
 > **Version:** 1.0
 > **Fecha:** 2026-06-01
-> **Estado:** ESPECIFICADO — pendiente de implementación
+> **Estado:** IMPLEMENTADO Y COMPLETO — F4-1 Asignación Automática completada. assignmentService.js operativo con 11 tests.
 > **Owner:** product-owner--architect-superior--connex
 > **Tarea:** T22
 >

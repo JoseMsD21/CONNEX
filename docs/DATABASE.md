@@ -1,7 +1,7 @@
 # CONNEX — Database Reference
 
-> **Version:** 1.6  
-> **Last updated:** 2026-06-04 — Fase 4 CRM Avanzado: 7 tablas nuevas creadas en initDb.js (`tags`, `conversation_tags`, `pqr_tickets`, `contact_channels`, `contact_custom_field_definitions`, `agent_capacity`, `tenant_assignment_config`). 13 columnas nuevas en `contacts`. Movidas de Planned Tables a Table Reference.  
+> **Version:** 1.8  
+> **Last updated:** 2026-06-14 — Fase 5 Billing: tabla `billing_events` agregada. Columnas de billing en `tenants` (maxMessagesPerMonth, maxKnowledgeBaseItems, currentMonthMessages, billingCycleResetAt). Tablas de Fase 3-4 ya en referencia activa. In-Memory fallback IDs corregidos (UUIDs v4). Todas las fases 1-5 COMPLETAS.  
 > **Engine:** SQL Server (mssql 9.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
@@ -32,6 +32,7 @@
   - [ai_interactions](#ai_interactions)
   - [workflows](#workflows)
   - [knowledge_base](#knowledge_base)
+  - [billing_events](#billing_events)
 - [Indexes](#indexes)
 - [SQL Type Conventions](#sql-type-conventions)
 - [Migration Strategy](#migration-strategy)
@@ -77,8 +78,8 @@ Cada service tiene su propio array de fallback. Los datos son transitorios (se p
 | reportsService.js | — | datos estáticos de demo |
 
 **Prefijos de IDs en memoria:**
-- Conversaciones: `conv-{uuid}`
-- Mensajes: `m-{uuid}`
+- Conversaciones: UUID v4 puro (DEMO_CONVERSATION_ID constante estable)
+- Mensajes: UUID v4 puro (generado con uuidv4())
 
 ---
 
@@ -260,6 +261,16 @@ Tabla raíz del modelo multi-tenant. Cada empresa/organización es un tenant.
 | deletedAt | DATETIME2 | NULL | — | Soft delete timestamp |
 
 **Dato inicial:** El script `initDb.js` inserta automáticamente `id='default'` si no existe.
+
+**Columnas de billing (Fase 5 — agregadas por `migrateTenantLimits()` en `initDb.js`):**
+
+| Columna | Tipo | Default | Descripción |
+|---------|------|---------|-------------|
+| maxMessagesPerMonth | INT | 10000 | Límite mensual de mensajes por plan |
+| maxKnowledgeBaseItems | INT | 100 | Límite de artículos KB por plan |
+| currentMonthMessages | INT | 0 | Contador acumulado del ciclo activo |
+| billingCycleResetAt | DATETIME2 | NULL | Fecha UTC del próximo reset del contador |
+| subscriptionPlan | NVARCHAR(50) | 'free' | Plan activo: free / pro / enterprise |
 
 ---
 
@@ -958,6 +969,22 @@ Los siguientes campos **nunca** se devuelven en respuestas de la API:
 | whatsapp_channels | appSecret | Secret para verificar firma HMAC |
 | telegram_channels | botToken | Token del bot con control total |
 | api_tokens | tokenHash | Hash bcrypt del token de API — misma política que passwordHash |
+
+---
+
+### billing_events
+
+| Columna | Tipo | Requerido | Descripción |
+|---------|------|-----------|-------------|
+| id | NVARCHAR(50) PK | SÍ | UUID v4 |
+| tenantId | NVARCHAR(50) FK→tenants | SÍ | Tenant propietario |
+| eventType | NVARCHAR(50) | SÍ | message_sent / cycle_reset / limit_reached / plan_changed |
+| messageCount | INT DEFAULT 0 | No | Snapshot del contador al momento del evento |
+| metadata | NVARCHAR(MAX) | No | JSON libre con contexto adicional |
+| createdAt | DATETIME2 DEFAULT GETUTCDATE() | No | Timestamp UTC (inmutable — tabla append-only) |
+
+**Índice:** `IX_BillingEvents_Tenant_Date (tenantId, createdAt)`  
+**Nota:** Tabla de auditoría inmutable. No se eliminan registros. Ver `docs/BILLING.md` para detalle del modelo de facturación.
 
 ---
 

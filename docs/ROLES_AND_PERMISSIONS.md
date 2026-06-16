@@ -2,7 +2,7 @@
 
 > **Versión:** 1.0 — 2026-06-04
 > **Autor:** product-owner--architect-superior--connex
-> **Estado:** APROBADO — base para implementación de `requireRole.js` (R-02)
+> **Estado:** IMPLEMENTADO Y COMPLETO — requireRole.js (R-02) y UI de roles en Settings (R-03) completados. 8 tests de roles.
 > **Prerequisito para:** R-02 (middleware), R-03 (UI de roles en Settings)
 
 ---

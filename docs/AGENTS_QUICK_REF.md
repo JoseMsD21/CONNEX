@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-15 (trigésimoprimera pasada — 9 bugs MEDIOS resueltos: BE-MEDIO-01, DB-MEDIO-03/04/05/06, FE-MEDIO-02, QA-MEDIO-01/02) — **245/245 tests**. **Bugs altos activos: ninguno. Bugs bajos activos: BE-BAJO-01.** Medios pendientes: DB-MEDIO-01/02, FE-MEDIO-01. Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server (SEC-CRIT-01 ya resuelto en código). Fecha última auditoría de código: 2026-06-14.
+> **Última actualización:** 2026-06-15 (trigésimosegunda pasada — 6 bugs resueltos: DB-MEDIO-01 refreshToken SHA-256, DB-MEDIO-02 N+1 export, FE-MEDIO-01 VIEW_TITLES, BE-BAJO-01 encrypt dinámico, BE-BAJO-02 console.error, QA-ALTO-01 6 tests firma inválida) — **243/243 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-04/05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-15.
 
 ---
 

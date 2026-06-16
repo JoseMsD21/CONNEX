@@ -2,7 +2,7 @@
 
 > **Version:** 1.0
 > **Fecha:** 2026-06-01
-> **Estado:** ESPECIFICADO — pendiente de implementación
+> **Estado:** IMPLEMENTADO Y COMPLETO — F4-2 CRM Contactos 360° completado. crmContactsService.js y contact_channels, contact_custom_field_definitions operativos con 11 tests.
 > **Owner:** product-owner--architect-superior--connex
 > **Tarea:** T23
 >

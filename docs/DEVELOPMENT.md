@@ -1,7 +1,7 @@
 # CONNEX — Development Setup Guide
 
-> **Version:** 1.3  
-> **Last updated:** 2026-06-02 — Auditoría de documentación: sección Running Tests actualizada con los 4 archivos de test (channels.test.js añadido) y 52 casos totales.  
+> **Version:** 1.5  
+> **Last updated:** 2026-06-14 — Tests actualizados a 229/229 (19+ suites). Node.js mínimo actualizado a 18.x. Docker disponible para producción (ver docs/DEPLOYMENT.md).  
 > **Tiempo estimado de setup:** 10 minutos (sin SQL Server), 20 minutos (con SQL Server)
 
 ---
@@ -24,7 +24,7 @@
 
 | Herramienta | Versión mínima | Verificar |
 |-------------|----------------|-----------|
-| Node.js | 16.x | `node --version` |
+| Node.js | 18.x (recomendado 22.x) | `node --version` |
 | npm | 8.x | `npm --version` |
 | Git | cualquiera | `git --version` |
 | SQL Server | 2019+ (opcional) | Solo si quieres persistencia real |
@@ -145,6 +145,11 @@ npm run seed
 | `MSSQL_PASSWORD` | string | — | No | Contraseña SQL Server |
 | `MSSQL_PORT` | number | `1433` | No | Puerto SQL Server |
 | `MSSQL_TRUST_CERT` | boolean | `true` | No | `false` en producción |
+| `ANTHROPIC_API_KEY` | string | — | No | Claude API para IA. Sin esto: modo demo (Fase 3) |
+| `OPENAI_API_KEY` | string | — | No | Solo si un tenant usa provider='openai' (Fase 3) |
+| `AI_DEFAULT_MODEL` | string | `claude-sonnet-4-6` | No | Modelo Claude. Opciones: claude-haiku-4-5 / claude-sonnet-4-6 |
+| `REDIS_URL` | string | — | No | BullMQ. Sin esto: cola in-process |
+| `MULTI_TENANT_STRICT` | boolean | `false` | No | `true` en multi-tenant real (Fase 5) |
 
 ### Frontend (`frontend/.env`)
 
@@ -207,12 +212,7 @@ Los tests corren en modo fallback in-memory — no requieren SQL Server.
 cd backend
 npm test
 
-# Corre en orden (59 casos en total):
-# - test/auth.test.js      → register, login, change-password, refresh, logout
-# - test/chat.test.js      → conversations, messages, assign, status, export CSV
-# - test/contacts.test.js  → CRUD de contactos (12 casos)
-# - test/channels.test.js  → channelStatusService, webhookQueue, retryWithBackoff (Fase 2)
-# - test/integration.test.js → flujo completo register → login → chat → refresh → logout
+# Corre todas las suites (229 casos en total — 19+ archivos de test en backend/test/)
 ```
 
 **Helper compartido:** `test/helpers/buildApp.js` — inicializa la app Fastify sin el servidor HTTP para tests.
