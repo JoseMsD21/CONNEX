@@ -114,9 +114,14 @@ function checkUsageLimits(eventType) {
       return;
     }
 
-    // Tenant row not found: allow and warn. Should never happen in production.
+    // Tenant row not found: allow through but log via the Fastify request pipeline
+    // so the tenantId appears in structured logs with the request-id for tracing.
+    // SEC-BAJO-01: console.warn bypasses Fastify's logger — swapped to request.log.warn
+    // so this anomaly is observable in production log aggregators (e.g. Datadog, Loki).
+    // This should never happen when the FK constraint on tenant_members.tenantId is
+    // enforced, but a JWT with a stale tenantId could trigger it after a tenant deletion.
     if (!usageRow) {
-      console.warn(`checkUsageLimits: tenant ${tenantId} not found — allowing request through`);
+      request.log.warn({ tenantId }, 'checkUsageLimits: tenant row not found in dbo.tenants — allowing request through (investigate stale JWT or missing tenant)');
       return;
     }
 
