@@ -8,11 +8,14 @@ const {
   persistConfig,
   initializeConfigFromDb,
 } = require('../utils/channelConfigBase');
+const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 const TELEGRAM_API_HOST = 'api.telegram.org';
 const DEV_STORE_KEY = 'telegram';
 const CHANNEL_NAME = 'telegram';
-const SENSITIVE_FIELDS = ['botToken'];
+// secretToken validates incoming webhook calls from Telegram — must never be
+// exposed in API responses to prevent webhook spoofing by a third party.
+const SENSITIVE_FIELDS = ['botToken', 'secretToken'];
 
 // In-memory config fallback when SQL Server is not available
 let channelConfigMemory = {
@@ -191,12 +194,15 @@ const updateLastMessageAt = async () => {
   }
 };
 
-const processIncomingWebhook = async (updateBody) => {
+// MT-03: tenantId added so conversations and messages are created in the correct tenant.
+// In single-tenant mode (MULTI_TENANT_STRICT=false) the caller passes DEFAULT_TENANT_ID.
+// MT-04 will resolve tenantId from secretToken for true multi-tenant webhook routing.
+const processIncomingWebhook = async (updateBody, tenantId = DEFAULT_TENANT_ID) => {
   const payload = extractWebhookPayload(updateBody);
   if (!payload) return null;
   const { chatId, text, contactName } = payload;
-  const conversation = await findOrCreateConversationByParticipant(chatId, contactName, 'telegram');
-  const message = await chatService.addMessage(conversation.id, { senderId: chatId, content: text });
+  const conversation = await findOrCreateConversationByParticipant(chatId, contactName, 'telegram', tenantId);
+  const message = await chatService.addMessage(conversation.id, { senderId: chatId, content: text }, tenantId);
   await updateLastMessageAt();
   return { conversation, message };
 };

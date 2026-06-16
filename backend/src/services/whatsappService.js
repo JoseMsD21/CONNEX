@@ -8,11 +8,14 @@ const {
   persistConfig,
   initializeConfigFromDb,
 } = require('../utils/channelConfigBase');
+const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 const WHATSAPP_API_VERSION = 'v18.0';
 const DEV_STORE_KEY = 'whatsapp';
 const CHANNEL_NAME = 'whatsapp';
-const SENSITIVE_FIELDS = ['accessToken', 'appSecret'];
+// verifyToken validates incoming GET requests from Meta during webhook setup —
+// must never be exposed in API responses to prevent webhook spoofing.
+const SENSITIVE_FIELDS = ['accessToken', 'appSecret', 'verifyToken'];
 
 // In-memory config fallback when SQL Server is not available
 let channelConfigMemory = {
@@ -189,12 +192,15 @@ const updateLastMessageAt = async () => {
   }
 };
 
-const processIncomingWebhook = async (webhookBody) => {
+// MT-03: tenantId added so conversations and messages are created in the correct tenant.
+// In single-tenant mode (MULTI_TENANT_STRICT=false) the caller passes DEFAULT_TENANT_ID.
+// MT-04 will resolve tenantId from phoneNumberId for true multi-tenant webhook routing.
+const processIncomingWebhook = async (webhookBody, tenantId = DEFAULT_TENANT_ID) => {
   const payload = extractWebhookPayload(webhookBody);
   if (!payload) return null;
   const { fromPhone, textContent, contactName } = payload;
-  const conversation = await findOrCreateConversationByParticipant(fromPhone, contactName, 'whatsapp');
-  const message = await chatService.addMessage(conversation.id, { senderId: fromPhone, content: textContent });
+  const conversation = await findOrCreateConversationByParticipant(fromPhone, contactName, 'whatsapp', tenantId);
+  const message = await chatService.addMessage(conversation.id, { senderId: fromPhone, content: textContent }, tenantId);
   await updateLastMessageAt();
   return { conversation, message };
 };
