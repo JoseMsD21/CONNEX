@@ -10,6 +10,11 @@ const VIEW_TITLES = {
   contacts: 'Contactos',
   settings: 'Configuración',
   reports: 'Reportes',
+  analytics: 'Analytics',
+  pqr: 'PQR',
+  'knowledge-base': 'Base de Conocimiento',
+  automations: 'Automatizaciones',
+  'whatsapp-setup': 'Configuración de WhatsApp',
 };
 
 // Agent availability status configuration
