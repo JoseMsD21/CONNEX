@@ -6,6 +6,7 @@
  * No SQL Server required.
  */
 
+const crypto = require('crypto');
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const { buildApp, TEST_USER_EMAIL, TEST_USER_PASSWORD, extractCookieValue } = require('./helpers/buildApp');
@@ -207,5 +208,227 @@ describe('retryWithBackoff', () => {
 
     assert.equal(callCount, 1,  'solo debe llamarse 1 vez si el primer intento tiene éxito');
     assert.equal(result,   42,  'debe retornar el valor correcto');
+  });
+});
+
+// ─── QA-ALTO-01: Webhook signature validation ────────────────────────────────
+//
+// WhatsApp uses HMAC-SHA256 (x-hub-signature-256 header).
+// Telegram uses a plain secret token (X-Telegram-Bot-Api-Secret-Token header).
+//
+// IMPORTANT — in-memory mode behaviour:
+//   WhatsApp:  appSecret defaults to '' (empty string, falsy). The controller
+//              skips HMAC verification when appSecret is not configured and logs
+//              a warning instead. This allows testing without a Meta App Secret.
+//              Signature rejection (403) only fires when appSecret IS configured.
+//   Telegram:  secretToken defaults to '' (empty string). The controller ALWAYS
+//              rejects when secretToken is falsy — any incoming request returns
+//              403 until a valid secretToken is set. This is the secure default.
+
+describe('Webhook signature validation (QA-ALTO-01)', () => {
+  // ── WhatsApp ──────────────────────────────────────────────────────────────
+
+  test('POST /api/whatsapp/webhook — invalid HMAC signature returns 200 when appSecret not configured (skip mode)', async () => {
+    // In-memory mode: appSecret = '' → controller skips HMAC check and warns.
+    // Signature is intentionally wrong; the endpoint still processes the body.
+    // This documents the expected behaviour during development/ngrok testing.
+    const rawBody = JSON.stringify({ object: 'whatsapp_business_account' });
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/whatsapp/webhook',
+      headers: {
+        'content-type':         'application/json',
+        'x-hub-signature-256':  'sha256=invalidsignature000000000000000000000000',
+      },
+      payload: rawBody,
+    });
+    // 200 is expected: no appSecret configured → verification skipped
+    assert.equal(res.statusCode, 200, 'debe retornar 200 en modo testing sin appSecret configurado');
+  });
+
+  test('POST /api/whatsapp/webhook — invalid HMAC signature returns 403 when appSecret is configured', async () => {
+    // Temporarily set appSecret in the in-memory store so the controller enforces HMAC.
+    // After the test, restore the original empty value to avoid polluting other tests.
+    const whatsappService = require('../src/services/whatsappService');
+    const TEST_APP_SECRET = 'test-app-secret-qa-alto-01';
+
+    // Save current config and inject a real appSecret
+    await whatsappService.persistChannelConfig({
+      phoneNumberId:     'test-phone-id',
+      businessAccountId: 'test-biz-id',
+      accessToken:       'test-access-token',
+      verifyToken:       'test-verify-token',
+      appSecret:         TEST_APP_SECRET,
+    });
+
+    const rawBody = JSON.stringify({ object: 'whatsapp_business_account' });
+
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/whatsapp/webhook',
+      headers: {
+        'content-type':         'application/json',
+        'x-hub-signature-256':  'sha256=invalidsignature000000000000000000000000',
+      },
+      payload: rawBody,
+    });
+
+    // Restore empty appSecret so subsequent tests stay in skip mode
+    await whatsappService.persistChannelConfig({
+      phoneNumberId:     '',
+      businessAccountId: '',
+      accessToken:       '',
+      verifyToken:       '',
+      appSecret:         '',
+    });
+
+    assert.equal(res.statusCode, 403, 'debe retornar 403 cuando la firma HMAC no coincide con appSecret configurado');
+    const body = JSON.parse(res.body);
+    assert.equal(body.error, 'Invalid signature', 'debe incluir mensaje de error "Invalid signature"');
+  });
+
+  test('POST /api/whatsapp/webhook — valid HMAC signature returns 200 when appSecret is configured', async () => {
+    const whatsappService = require('../src/services/whatsappService');
+    const TEST_APP_SECRET = 'test-app-secret-qa-alto-01-valid';
+
+    await whatsappService.persistChannelConfig({
+      phoneNumberId:     'test-phone-id',
+      businessAccountId: 'test-biz-id',
+      accessToken:       'test-access-token',
+      verifyToken:       'test-verify-token',
+      appSecret:         TEST_APP_SECRET,
+    });
+
+    const rawBody = JSON.stringify({ object: 'whatsapp_business_account' });
+    // Compute the correct HMAC-SHA256 signature the same way the controller does
+    const validSignature = 'sha256=' + crypto
+      .createHmac('sha256', TEST_APP_SECRET)
+      .update(Buffer.from(rawBody))
+      .digest('hex');
+
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/whatsapp/webhook',
+      headers: {
+        'content-type':         'application/json',
+        'x-hub-signature-256':  validSignature,
+      },
+      payload: rawBody,
+    });
+
+    // Restore empty appSecret
+    await whatsappService.persistChannelConfig({
+      phoneNumberId:     '',
+      businessAccountId: '',
+      accessToken:       '',
+      verifyToken:       '',
+      appSecret:         '',
+    });
+
+    assert.equal(res.statusCode, 200, 'debe retornar 200 cuando la firma HMAC es válida');
+  });
+
+  // ── Telegram ──────────────────────────────────────────────────────────────
+
+  test('POST /api/telegram/webhook — missing secret token returns 403 when secretToken not configured', async () => {
+    // In-memory mode: secretToken = '' → !config.secretToken is true → always 403.
+    // This is the SECURE default: Telegram blocks ALL requests until a secretToken is set.
+    // This is the opposite behaviour to WhatsApp (which skips validation when unconfigured).
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/telegram/webhook',
+      headers: { 'content-type': 'application/json' },
+      payload: { message: { text: 'hola' } },
+    });
+    assert.equal(res.statusCode, 403, 'debe retornar 403 cuando no hay secretToken configurado (secure default)');
+    const body = JSON.parse(res.body);
+    assert.equal(body.error, 'Forbidden', 'debe incluir mensaje de error "Forbidden"');
+  });
+
+  test('POST /api/telegram/webhook — invalid secret token returns 403 when secretToken is configured', async () => {
+    const telegramService = require('../src/services/telegramService');
+    const TEST_SECRET_TOKEN = 'test-secret-token-qa-alto-01';
+
+    // persistChannelConfig merges with channelConfigMemory via buildUpdatedConfig.
+    // We pass a synthetic botToken since DB is disabled — the service only stores in memory.
+    // Silence console.warn from channelConfigBase (dev file store not available in test env).
+    const originalWarn = console.warn;
+    console.warn = () => {};
+    await telegramService.persistChannelConfig({
+      botToken:    'test-bot-token',
+      botUsername: 'test_bot',
+      webhookUrl:  '',
+      secretToken: TEST_SECRET_TOKEN,
+    });
+    console.warn = originalWarn;
+
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/telegram/webhook',
+      headers: {
+        'content-type':                    'application/json',
+        'x-telegram-bot-api-secret-token': 'wrong-secret-token',
+      },
+      payload: { message: { text: 'hola' } },
+    });
+
+    // Restore empty secretToken
+    console.warn = () => {};
+    await telegramService.persistChannelConfig({
+      botToken:    '',
+      botUsername: '',
+      webhookUrl:  '',
+      secretToken: '',
+    });
+    console.warn = originalWarn;
+
+    assert.equal(res.statusCode, 403, 'debe retornar 403 cuando el secretToken no coincide');
+    const body = JSON.parse(res.body);
+    assert.equal(body.error, 'Forbidden', 'debe incluir mensaje de error "Forbidden"');
+  });
+
+  test('POST /api/telegram/webhook — valid secret token returns 200 when secretToken is configured', async () => {
+    const telegramService = require('../src/services/telegramService');
+    const TEST_SECRET_TOKEN = 'test-secret-token-qa-alto-01-valid';
+
+    const originalWarn = console.warn;
+    console.warn = () => {};
+    await telegramService.persistChannelConfig({
+      botToken:    'test-bot-token',
+      botUsername: 'test_bot',
+      webhookUrl:  '',
+      secretToken: TEST_SECRET_TOKEN,
+    });
+    console.warn = originalWarn;
+
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/telegram/webhook',
+      headers: {
+        'content-type':                    'application/json',
+        'x-telegram-bot-api-secret-token': TEST_SECRET_TOKEN,
+      },
+      payload: {
+        message: {
+          chat: { id: 123456789 },
+          from: { id: 987, first_name: 'QA', last_name: 'Tester', username: 'qatester' },
+          text: 'hola desde QA',
+        },
+      },
+    });
+
+    // Restore empty secretToken
+    console.warn = () => {};
+    await telegramService.persistChannelConfig({
+      botToken:    '',
+      botUsername: '',
+      webhookUrl:  '',
+      secretToken: '',
+    });
+    console.warn = originalWarn;
+
+    assert.equal(res.statusCode, 200, 'debe retornar 200 cuando el secretToken coincide');
+    const body = JSON.parse(res.body);
+    assert.equal(body.status, 'ok', 'debe incluir status "ok"');
   });
 });

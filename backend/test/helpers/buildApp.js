@@ -25,6 +25,8 @@ async function buildApp() {
   const contactsRoutes         = require('../../src/routes/contactsRoutes');
   const crmContactsRoutes      = require('../../src/routes/crmContactsRoutes');
   const channelsRoutes         = require('../../src/routes/channelsRoutes');
+  const whatsappRoutes         = require('../../src/routes/whatsappRoutes');
+  const telegramRoutes         = require('../../src/routes/telegramRoutes');
   const notificationsRoutes    = require('../../src/routes/notificationsRoutes');
   const tagsRoutes             = require('../../src/routes/tagsRoutes');
   const conversationTagsRoutes = require('../../src/routes/conversationTagsRoutes');
@@ -48,6 +50,8 @@ async function buildApp() {
   app.register(contactsRoutes,         { prefix: '/api/contacts' });
   app.register(crmContactsRoutes,      { prefix: '/api/contacts' });
   app.register(channelsRoutes,         { prefix: '/api/channels' });
+  app.register(whatsappRoutes,         { prefix: '/api/whatsapp' });
+  app.register(telegramRoutes,         { prefix: '/api/telegram' });
   app.register(notificationsRoutes,    { prefix: '/api/notifications' });
   app.register(tagsRoutes,             { prefix: '/api/tags' });
   app.register(assignmentRoutes,       { prefix: '/api' });
