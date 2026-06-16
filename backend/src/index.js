@@ -53,6 +53,8 @@ registerSwagger(fastify).catch((err) => {
 });
 
 const messageQueue = require('./queues/messageQueue');
+// Phase 5 — Bloque 5: SLA breach checker job (AN-03)
+const slaBreachChecker = require('./jobs/slaBreachChecker');
 
 // Routes
 const chatRoutes = require('./routes/chatRoutes');
@@ -95,6 +97,11 @@ fastify.register(telegramRoutes,        { prefix: '/api/telegram' });
 fastify.register(reportsRoutes,         { prefix: '/api/reports' });
 fastify.register(notificationsRoutes,   { prefix: '/api/notifications' });
 fastify.register(channelsRoutes,        { prefix: '/api/channels' });
+// BE-BAJO-05: Two separate agent-related route groups use intentionally different prefixes.
+// /api/agents (plural) — agentRoutes: GET /api/agents lists agents in the legacy system table.
+// /api/agent  (singular) — assignmentRoutes: PUT /api/agent/status updates the *own* status
+//   of the currently authenticated agent ("myself"). Singular signals self-referential action.
+//   A developer looking for /api/agents/status will not find it there — it lives here.
 fastify.register(agentRoutes,           { prefix: '/api/agents' });
 fastify.register(tagsRoutes,            { prefix: '/api/tags' });
 fastify.register(assignmentRoutes,      { prefix: '/api' });
@@ -300,6 +307,14 @@ const start = async () => {
       fastify.log.info('Channel configs restored into memory');
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'Channel config restore failed — channels will show as disconnected until reconfigured');
+    }
+
+    // AN-03: start SLA breach checker — runs immediately then every hour.
+    // Marks pqr_tickets with slaDeadline < NOW() and status not in ('resuelto','cerrado') as slaBreached=1.
+    try {
+      slaBreachChecker.startSlaBreachChecker(fastify);
+    } catch (err) {
+      fastify.log.warn({ err: err.message }, 'SLA breach checker failed to start');
     }
   } catch (err) {
     fastify.log.error(err);
