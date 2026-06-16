@@ -11,7 +11,7 @@
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { buildApp } = require('./helpers/buildApp');
+const { buildApp, extractCookieValue, normalizeCookieHeaders } = require('./helpers/buildApp');
 
 // ─── Shared state across sequential steps ───────────────────────────────────
 
@@ -26,28 +26,6 @@ let flowAccessToken  = null;
 let flowRefreshToken = null;
 let flowConversationId = null;
 let flowMessageId      = null;
-
-// ─── Cookie helpers (same pattern as auth.test.js) ──────────────────────────
-
-/**
- * Normalizes Set-Cookie headers to an array regardless of whether Fastify
- * returns a single string or an array (depends on how many cookies are set).
- */
-function normalizeCookieHeaders(setCookieHeaders) {
-  if (!setCookieHeaders) return [];
-  return Array.isArray(setCookieHeaders) ? setCookieHeaders : [setCookieHeaders];
-}
-
-/**
- * Extracts the value of a named cookie from Set-Cookie headers.
- * Returns null if the cookie is not present.
- */
-function extractCookieValue(setCookieHeaders, cookieName) {
-  const cookies = normalizeCookieHeaders(setCookieHeaders);
-  const match   = cookies.find(c => c.startsWith(`${cookieName}=`));
-  if (!match) return null;
-  return match.split(';')[0].replace(`${cookieName}=`, '');
-}
 
 // ─── Setup / Teardown ────────────────────────────────────────────────────────
 

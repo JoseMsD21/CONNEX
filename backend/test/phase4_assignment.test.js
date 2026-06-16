@@ -4,7 +4,7 @@
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { buildApp } = require('./helpers/buildApp');
+const { buildApp, extractCookieValue } = require('./helpers/buildApp');
 const assignmentService = require('../src/services/assignmentService');
 
 let app;
@@ -16,11 +16,7 @@ before(async () => {
     method: 'POST', url: '/api/auth/login',
     payload: { email: 'testuser@connex.test', password: 'TestPass123!' },
   });
-  const cookies = loginRes.headers['set-cookie'];
-  const accessCookie = Array.isArray(cookies)
-    ? cookies.find(c => c.startsWith('connex_access='))
-    : null;
-  authToken = accessCookie?.split(';')[0].replace('connex_access=', '');
+  authToken = extractCookieValue(loginRes.headers['set-cookie'], 'connex_access');
 });
 
 after(async () => { await app.close(); });
@@ -71,14 +67,16 @@ test('PUT /api/tenants/:id/assignment-config → 200 restaura a manual', async (
 
 // ─── Agent load snapshot ───────────────────────────────────────────────────
 
-test('GET /api/tenants/:id/agent-load → 200 retorna array (vacío sin agentes)', async () => {
+test('GET /api/tenants/:id/agent-load → 200 retorna { success, agents } (BE-MEDIO-01)', async () => {
   const res = await app.inject({
     method: 'GET', url: '/api/tenants/default/agent-load',
     headers: { authorization: `Bearer ${authToken}` },
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
-  assert.ok(Array.isArray(body), 'debe retornar array');
+  // After BE-MEDIO-01 fix: response wraps array in { success: true, agents: [...] }
+  assert.equal(body.success, true,      'success debe ser true');
+  assert.ok(Array.isArray(body.agents), 'agents debe ser array');
 });
 
 // ─── Agent status ──────────────────────────────────────────────────────────

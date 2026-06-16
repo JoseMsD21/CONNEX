@@ -4,7 +4,7 @@
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { buildApp } = require('./helpers/buildApp');
+const { buildApp, extractCookieValue } = require('./helpers/buildApp');
 
 let app;
 let authToken;
@@ -18,11 +18,7 @@ before(async () => {
     payload: { email: 'testuser@connex.test', password: 'TestPass123!' },
   });
   // Login sets HttpOnly cookies — extract token from Set-Cookie to use as Bearer fallback in tests
-  const cookies = loginRes.headers['set-cookie'];
-  const accessCookie = Array.isArray(cookies)
-    ? cookies.find(c => c.startsWith('connex_access='))
-    : null;
-  authToken = accessCookie?.split(';')[0].replace('connex_access=', '');
+  authToken = extractCookieValue(loginRes.headers['set-cookie'], 'connex_access');
 });
 
 after(async () => { await app.close(); });

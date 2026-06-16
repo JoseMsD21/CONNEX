@@ -81,4 +81,39 @@ async function buildApp() {
   return app;
 }
 
-module.exports = { buildApp, TEST_USER_EMAIL, TEST_USER_PASSWORD };
+/**
+ * Normalizes Set-Cookie headers to an array regardless of whether Fastify
+ * returns a single string or an array (depends on how many cookies are set).
+ *
+ * @param {string|string[]|undefined} setCookieHeaders
+ * @returns {string[]}
+ */
+function normalizeCookieHeaders(setCookieHeaders) {
+  if (!setCookieHeaders) return [];
+  return Array.isArray(setCookieHeaders) ? setCookieHeaders : [setCookieHeaders];
+}
+
+/**
+ * Extracts the value of a named cookie from the Set-Cookie response headers.
+ *
+ * Fastify may return Set-Cookie as a single string or as an array depending on
+ * how many cookies are set in the response. This helper normalises both shapes.
+ *
+ * @param {string|string[]|undefined} setCookieHeaders - Value of res.headers['set-cookie']
+ * @param {string} cookieName - Cookie name to look up (e.g. 'connex_access')
+ * @returns {string|null} Cookie value without attributes, or null if not found
+ */
+function extractCookieValue(setCookieHeaders, cookieName) {
+  const cookies = normalizeCookieHeaders(setCookieHeaders);
+  const match = cookies.find(c => c.startsWith(`${cookieName}=`));
+  if (!match) return null;
+  return match.split(';')[0].replace(`${cookieName}=`, '');
+}
+
+module.exports = {
+  buildApp,
+  TEST_USER_EMAIL,
+  TEST_USER_PASSWORD,
+  normalizeCookieHeaders,
+  extractCookieValue,
+};

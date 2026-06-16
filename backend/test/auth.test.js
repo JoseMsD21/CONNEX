@@ -4,7 +4,7 @@
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { buildApp, TEST_USER_EMAIL, TEST_USER_PASSWORD } = require('./helpers/buildApp');
+const { buildApp, TEST_USER_EMAIL, TEST_USER_PASSWORD, extractCookieValue, normalizeCookieHeaders } = require('./helpers/buildApp');
 
 let app;
 // authToken extracted from Set-Cookie so tests can use Authorization: Bearer fallback
@@ -13,26 +13,6 @@ let authToken;
 // Unique suffix prevents 409 if the email was previously inserted into a real DB
 const RUN_ID    = Date.now();
 const NEW_EMAIL = `nuevo${RUN_ID}@connex.test`;
-
-/**
- * Normalizes Set-Cookie headers to an array regardless of whether Fastify
- * returns a single string or an array (depends on how many cookies are set).
- */
-function normalizeCookieHeaders(setCookieHeaders) {
-  if (!setCookieHeaders) return [];
-  return Array.isArray(setCookieHeaders) ? setCookieHeaders : [setCookieHeaders];
-}
-
-/**
- * Extracts the value of a named cookie from Set-Cookie headers.
- * Returns null if the cookie is not present.
- */
-function extractCookieValue(setCookieHeaders, cookieName) {
-  const cookies = normalizeCookieHeaders(setCookieHeaders);
-  const match = cookies.find(c => c.startsWith(`${cookieName}=`));
-  if (!match) return null;
-  return match.split(';')[0].replace(`${cookieName}=`, '');
-}
 
 before(async () => {
   app = await buildApp();
