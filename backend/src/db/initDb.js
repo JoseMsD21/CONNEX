@@ -921,6 +921,8 @@ async function createConversationAuditTable(pool) {
 // Append-only — no DELETE endpoint exists for this table.
 // messageCount stores a snapshot of the cycle counter at the moment of the event.
 async function createBillingEventsTable(pool) {
+  // DB-BAJO-03: Use SYSUTCDATETIME() (100ns precision) for consistency with all
+  // other tables in this schema — GETUTCDATE() only has 1-3ms precision.
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'dbo.billing_events') AND type in (N'U'))
     BEGIN
@@ -930,11 +932,17 @@ async function createBillingEventsTable(pool) {
         eventType    NVARCHAR(50)  NOT NULL,
         messageCount INT           DEFAULT 0,
         metadata     NVARCHAR(MAX) NULL,
-        createdAt    DATETIME2     DEFAULT GETUTCDATE(),
+        createdAt    DATETIME2     DEFAULT SYSUTCDATETIME(),
         CONSTRAINT FK_BillingEvents_Tenant FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
-      );
-      CREATE INDEX IX_BillingEvents_Tenant_Date ON dbo.billing_events(tenantId, createdAt);
+      )
     END
+  `);
+  // DB-BAJO-04: Index created as an independent statement so it is applied even
+  // when the table already exists (upgrade scenario where the IF NOT EXISTS block
+  // above is skipped). Mirrors the pattern used by all other indexes in this file.
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.billing_events') AND name = 'IX_BillingEvents_Tenant_Date')
+      CREATE INDEX IX_BillingEvents_Tenant_Date ON dbo.billing_events(tenantId, createdAt)
   `);
 }
 
@@ -957,6 +965,13 @@ async function migrateTenantLimits(pool) {
 
 // Phase 5 — Multi-tenant: performance indexes for channel and member lookups.
 // All indexes are created idempotently using IF NOT EXISTS guards.
+//
+// DB-MEDIO-05: IX_Contacts_Tenant (tenantId, status, createdAt) is redundant with
+// IX_Contacts_Tenant_Status_Created (same columns, filtered WHERE deletedAt IS NULL).
+// Removed to eliminate duplicate write overhead on every INSERT/UPDATE of contacts.
+//
+// DB-MEDIO-06: Added IX_Messages_Conversation for queries that filter only by
+// conversationId (e.g. Socket.IO room message load without tenantId context).
 async function migrateTenantPhase5Indexes(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_WhatsappChannels_Tenant'
@@ -968,15 +983,23 @@ async function migrateTenantPhase5Indexes(pool) {
                   AND object_id = OBJECT_ID('dbo.telegram_channels'))
       CREATE INDEX IX_TelegramChannels_Tenant ON dbo.telegram_channels(tenantId)
   `);
+  // Drop redundant IX_Contacts_Tenant — covered by IX_Contacts_Tenant_Status_Created.
+  // The DROP is safe to run multiple times; the IF EXISTS guard prevents errors.
   await pool.request().query(`
-    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Contacts_Tenant'
-                  AND object_id = OBJECT_ID('dbo.contacts'))
-      CREATE INDEX IX_Contacts_Tenant ON dbo.contacts(tenantId, status, createdAt)
+    IF EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Contacts_Tenant'
+              AND object_id = OBJECT_ID('dbo.contacts'))
+      DROP INDEX IX_Contacts_Tenant ON dbo.contacts
   `);
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_TenantMembers_User'
                   AND object_id = OBJECT_ID('dbo.tenant_members'))
       CREATE INDEX IX_TenantMembers_User ON dbo.tenant_members(userId, isActive)
+  `);
+  // DB-MEDIO-06: compound index optimised for conversationId-only lookups.
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Messages_Conversation'
+                  AND object_id = OBJECT_ID('dbo.messages'))
+      CREATE INDEX IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)
   `);
 }
 
