@@ -1,14 +1,12 @@
 const assignmentService = require('../services/assignmentService');
 const { sendSuccess, sendError } = require('../utils/response');
 
-const DEFAULT_TENANT_ID = 'default';
-
-const resolveTenantId = (request) => request.user?.tenantId ?? DEFAULT_TENANT_ID;
-
 // GET /api/tenants/:tenantId/assignment-config
 exports.getAssignmentConfig = async (request, reply) => {
   try {
-    const tenantId = request.params.tenantId ?? resolveTenantId(request);
+    // Use request.tenantId set by resolveTenant middleware — never trust the URL param.
+    // Trusting request.params.tenantId would allow cross-tenant data leakage.
+    const tenantId = request.tenantId;
     const config = await assignmentService.getAssignmentConfig(tenantId);
     sendSuccess(reply, config, 200);
   } catch (err) {
@@ -20,7 +18,8 @@ exports.getAssignmentConfig = async (request, reply) => {
 // PUT /api/tenants/:tenantId/assignment-config
 exports.updateAssignmentConfig = async (request, reply) => {
   try {
-    const tenantId = request.params.tenantId ?? resolveTenantId(request);
+    // Use request.tenantId set by resolveTenant middleware — never trust the URL param.
+    const tenantId = request.tenantId;
     const updates = request.body || {};
     const updated = await assignmentService.updateAssignmentConfig(tenantId, updates);
     sendSuccess(reply, updated, 200);
@@ -33,10 +32,12 @@ exports.updateAssignmentConfig = async (request, reply) => {
 // GET /api/tenants/:tenantId/agent-load
 exports.getTeamLoadSnapshot = async (request, reply) => {
   try {
-    const tenantId = request.params.tenantId ?? resolveTenantId(request);
-    const snapshot = await assignmentService.getTeamLoadSnapshot(tenantId);
-    // Return the array directly so clients receive a JSON array at the top level
-    reply.status(200).send(snapshot);
+    // Use request.tenantId set by resolveTenant middleware — never trust the URL param.
+    const tenantId = request.tenantId;
+    const agents = await assignmentService.getTeamLoadSnapshot(tenantId);
+    // Wrap array in an object so sendSuccess can spread it into { success, agents, timestamp }
+    // (BE-MEDIO-01: was sending raw array, breaking the { success: true, ... } contract)
+    sendSuccess(reply, { agents }, 200);
   } catch (err) {
     request.log.error({ err }, 'getTeamLoadSnapshot error');
     sendError(reply, 'Error al obtener snapshot de carga del equipo', 500);
@@ -46,7 +47,7 @@ exports.getTeamLoadSnapshot = async (request, reply) => {
 // PUT /api/agent/status — agent sets their own status
 exports.setAgentStatus = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const memberId = request.user?.sub ?? request.user?.id;
     const { status } = request.body || {};
     if (!status) return sendError(reply, 'El campo status es obligatorio', 400);

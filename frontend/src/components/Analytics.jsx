@@ -134,15 +134,27 @@ function KpiRow({ data, loading }) {
 // Volume bar chart (conversations per day, stacked by channel)
 // ---------------------------------------------------------------------------
 
+function ChartEmptyState({ label }) {
+  return (
+    <div className="flex flex-col items-center justify-center h-56 gap-2 text-gray-500">
+      <TrendingUp size={36} strokeWidth={1.5} />
+      <p className="text-sm">{label}</p>
+    </div>
+  );
+}
+
 function VolumeChart({ volume, loading }) {
+  const byDay = volume?.byDay || [];
   return (
     <Card>
       <SectionTitle icon={BarChart} label="Volumen de Conversaciones por Día" color="text-blue-400" />
       {loading ? (
         <SkeletonRect h="h-56" />
+      ) : !byDay.length ? (
+        <ChartEmptyState label="Sin conversaciones en el período seleccionado" />
       ) : (
         <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={volume?.byDay || []} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+          <BarChart data={byDay} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
             <XAxis
               dataKey="day"
@@ -190,10 +202,9 @@ const renderCustomLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent
 };
 
 function ChannelPieChart({ volume, loading }) {
-  const pieData = (volume?.byChannel || []).map((c) => ({
-    name: c.channel,
-    value: c.count,
-  }));
+  const pieData = (volume?.byChannel || [])
+    .filter((c) => c.count > 0)
+    .map((c) => ({ name: c.channel, value: c.count }));
 
   return (
     <Card>
@@ -202,6 +213,8 @@ function ChannelPieChart({ volume, loading }) {
         <div className="flex items-center justify-center h-56">
           <Loader size={28} className="text-gray-500 animate-spin" />
         </div>
+      ) : !pieData.length ? (
+        <ChartEmptyState label="Sin datos de canales en el período seleccionado" />
       ) : (
         <ResponsiveContainer width="100%" height={220}>
           <PieChart>

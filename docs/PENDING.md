@@ -1,7 +1,150 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-14 (vigésimoséptima pasada — DB-ALTO-01, DB-ALTO-02 y FE-ALTO-01 RESUELTOS: acceptInvitation y createContactWithChannel envueltos en transacciones SQL Server; apiTokensService.js del frontend corregido con acceso correcto a res.tokens/res.rawToken; Settings.jsx línea 965 usa tokenId como id del entry nuevo) — **229/229 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17, DT-MT-07. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
+> Última actualización: 2026-06-15 (trigésimoprimera pasada — 9 bugs MEDIOS RESUELTOS: BE-MEDIO-01 sendSuccess en assignmentController; DB-MEDIO-03 UNION query en findOrCreateContactByChannel; DB-MEDIO-04 SQL aggregation en getContactStats; DB-MEDIO-05 DROP IX_Contacts_Tenant redundante; DB-MEDIO-06 IX_Messages_Conversation; FE-MEDIO-02 ChartEmptyState en VolumeChart+ChannelPieChart; QA-MEDIO-01 billing.test.js 8 tests; QA-MEDIO-02 GET /api/tenants/:id/usage verificado en tenantMembersRoutes) — **245/245 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17, DT-MT-07. Bugs medios pendientes: DB-MEDIO-01/02, FE-MEDIO-01. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## FASE 6A — SPRINT INMEDIATO POST-PRODUCCIÓN (2026-06-14)
+
+> **NOTA SOBRE LOS BUGS:** Los 4 bugs mencionados en el análisis competitivo (SEC-CRIT-01, DB-ALTO-01, DB-ALTO-02, FE-ALTO-01) están **TODOS RESUELTOS** desde 2026-06-14. La única acción manual pendiente sigue siendo rotar la contraseña `***REMOVED***` en SQL Server (ver sección SEC-CRIT-01 abajo).
+
+### UX Quick Win 1 — Login Split-Screen (diseño Rekindle)
+
+**ID:** UX-6A-01
+**Estado:** PENDIENTE
+**Prioridad:** ALTA — primer impacto visual al abrir la aplicación
+**Tiempo estimado:** Medio día de frontend
+**Archivos:** `frontend/src/components/Login.jsx` + estilos asociados
+
+**Qué se implementa:**
+Layout de dos paneles en la pantalla de login. Panel izquierdo (40%): fondo color primario de CONNEX, logo grande centrado, 3 beneficios clave del producto en texto pequeño. Panel derecho (60%): formulario actual sin cambios de lógica. En móvil (< 640px) solo se muestra el panel derecho.
+
+Técnica de animación opcional: anillos CSS (`@keyframes pulse-ring`) alrededor del logo en el panel izquierdo — sin librerías externas.
+
+**Restricciones:**
+- Sin cambios en hooks, servicios, ni lógica de autenticación
+- Solo cambios visuales en JSX y CSS
+- La animación es opcional y no debe afectar rendimiento
+
+**Criterio de completado:** El login se ve con dos paneles en desktop y solo el formulario en móvil. Los campos y la lógica de submit funcionan igual que antes.
+
+---
+
+### UX Quick Win 2 — Tabs de filtro rápido en Inbox
+
+**ID:** UX-6A-02
+**Estado:** PENDIENTE
+**Prioridad:** ALTA — reduce el tiempo de búsqueda para agentes con muchas conversaciones
+**Tiempo estimado:** 1 día (backend + frontend)
+**Archivos:** `frontend/src/components/Inbox.jsx` (o equivalente) + `backend/src/controllers/chatController.js`
+
+**Qué se implementa:**
+Tres tabs encima de la lista de conversaciones: **Todas** / **Mis casos** / **Sin asignar**.
+
+- "Todas" → comportamiento actual (todas las conversaciones del tenant)
+- "Mis casos" → `assignedTo = currentUser.id`
+- "Sin asignar" → `assignedTo IS NULL`
+- El tab activo tiene subrayado y color primario
+- Cada tab muestra contador en paréntesis: `Mis casos (3)`
+
+**Backend:** Agregar parámetro `?filter=mine|unassigned` al endpoint `GET /api/chat/conversations`. El parámetro es opcional — sin él, el comportamiento no cambia (retrocompatible).
+
+**Frontend:** Estado local `activeFilter` en el componente de Inbox. `useEffect` re-fetcha al cambiar el filtro. Los contadores se calculan desde los datos cargados.
+
+**Criterio de completado:** Los tres tabs filtran correctamente. El contador refleja el número real. El tab activo es visualmente distinguible.
+
+---
+
+### UX Quick Win 3 — Respuestas rápidas con trigger "/"
+
+**ID:** UX-6A-03
+**Estado:** PENDIENTE
+**Prioridad:** ALTA — elimina el 60% del tiempo de escritura para respuestas repetitivas
+**Tiempo estimado:** 1 día backend + 1.5 días frontend
+**Archivos:** Backend: `chatController.js`, `initDb.js` · Frontend: componente de campo de texto del Inbox
+
+**Qué se implementa:**
+Cuando el agente escribe `/` al inicio del campo de texto, aparece un menú flotante con las respuestas rápidas guardadas. Al escribir más, el menú filtra en tiempo real. Al seleccionar una, el texto completo se inserta en el campo y el menú se cierra.
+
+Panel de configuración en **Ajustes → Respuestas Rápidas**: lista con atajo (`/saludo`) y texto completo. Crear / eliminar. Solo el admin puede gestionar las respuestas.
+
+**Nueva tabla en DB:**
+```sql
+CREATE TABLE dbo.quick_replies (
+  id        NVARCHAR(36)  PRIMARY KEY DEFAULT NEWID(),
+  tenantId  NVARCHAR(36)  NOT NULL,
+  shortcut  NVARCHAR(50)  NOT NULL,   -- 'saludo', 'horario', etc.
+  content   NVARCHAR(MAX) NOT NULL,
+  createdAt DATETIME2     DEFAULT SYSUTCDATETIME(),
+  FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+);
+```
+
+**Nuevos endpoints:**
+```
+GET    /api/chat/quick-replies          → lista todas las del tenant
+POST   /api/chat/quick-replies          → crear (admin)
+DELETE /api/chat/quick-replies/:id      → eliminar (admin)
+```
+
+**Criterio de completado:** El agente escribe `/` y aparece el menú. El filtro funciona. Al seleccionar, el texto se inserta. Un admin puede crear y eliminar respuestas en Ajustes.
+
+---
+
+### UX Quick Win 4 — Estados de conversación con colores
+
+**ID:** UX-6A-04
+**Estado:** PENDIENTE
+**Prioridad:** MEDIA — mejora la supervisión del equipo
+**Tiempo estimado:** 2 días (tabla + backend + frontend)
+**Archivos:** Backend: `initDb.js`, `chatController.js`, `chatService.js` · Frontend: Inbox + Settings
+
+**Qué se implementa:**
+Reemplazar el sistema actual (`active | closed | pending`) por estados configurables con colores. Al crear un nuevo tenant, se inicializan 7 estados predeterminados:
+
+| Nombre | Color |
+|---|---|
+| Abierta | `#3B82F6` azul |
+| En progreso | `#8B5CF6` morado |
+| En revisión | `#F59E0B` naranja |
+| En espera | `#92400E` café |
+| Dependencia | `#06B6D4` cian |
+| Cerrada | `#10B981` verde |
+| Reabierta | `#10B981` verde |
+
+En la lista de conversaciones: punto de color junto al nombre de la conversación.
+En el header de conversación abierta: selector de estado.
+En Ajustes → Estados: lista editable con color picker. El admin puede crear nuevos o editar los nombres y colores.
+
+**Cambio de DB (retrocompatible):**
+```sql
+CREATE TABLE dbo.conversation_statuses (
+  id        NVARCHAR(36)  PRIMARY KEY DEFAULT NEWID(),
+  tenantId  NVARCHAR(36)  NOT NULL,
+  name      NVARCHAR(100) NOT NULL,
+  color     NVARCHAR(7)   NOT NULL,
+  isDefault BIT           DEFAULT 0,
+  sortOrder INT           DEFAULT 0,
+  createdAt DATETIME2     DEFAULT SYSUTCDATETIME()
+);
+
+-- Campo nullable para no romper filas existentes
+ALTER TABLE dbo.conversations ADD statusId NVARCHAR(36) NULL
+  REFERENCES dbo.conversation_statuses(id);
+```
+
+**Criterio de completado:** Los estados aparecen con colores en el Inbox. El agente puede cambiar el estado desde el header. Un admin puede editar y crear estados en Ajustes.
+
+---
+
+### Referencia: documento completo de análisis post-producción
+
+Toda la especificación completa de las Fases 6A–6E, el análisis de los 5 competidores (CobroNube, WhatsKo, Rekindle, Respond.io, BotPenguin), los costos, timelines y el diseño del sistema de Agentes IA Entrenables (NotebookLM) está en:
+
+**`docs/FASE6_POST_PRODUCCION.md`**
+
+Leer antes de iniciar cualquier tarea de Fase 6.
 
 ---
 
@@ -23,25 +166,25 @@ Esta sección complementa la auditoría del orchestrator anterior con los hallaz
 
 #### MEDIOS (comportamiento incorrecto no crítico)
 
-- **BE-MEDIO-01**: `assignmentController.js:39` usa `reply.status(200).send(snapshot)` directo en `getTeamLoadSnapshot`, saltándose el wrapper `sendSuccess()`. La respuesta no sigue el contrato `{ success: true, data: ... }` que espera el frontend — `result.data` será `undefined` para quien consuma este endpoint con el parser estándar de CONNEX. Fix: reemplazar con `sendSuccess(reply, snapshot)`.
-- **DB-MEDIO-03**: `findOrCreateContactByChannel` ejecuta 3 queries en cascada — `backend/src/services/crmContactsService.js:27-87` — Para cada mensaje entrante: (1) busca en `contact_channels`, (2) si no, busca en `contacts` directamente (compatibilidad legacy), (3) si tampoco, crea contacto. Fix: consolidar los pasos 1 y 2 en una query con UNION o LEFT JOIN.
-- **DB-MEDIO-04**: `getContactStats` con límite 500 truncado silenciosamente — `backend/src/services/crmContactsService.js:323-347` — Carga hasta 500 conversaciones en memoria y calcula stats en JS. Si el contacto tiene >500 conversaciones, los stats están truncados sin advertencia. Fix: mover agregación a SQL con `COUNT`/`GROUP BY`.
-- **DB-MEDIO-05**: Índice redundante `IX_Contacts_Tenant` — `backend/src/db/initDb.js:972-975` — `IX_Contacts_Tenant (tenantId, status, createdAt)` creado en `migrateTenantPhase5Indexes` es redundante con `IX_Contacts_Tenant_Status_Created (tenantId, status, createdAt) WHERE deletedAt IS NULL` ya existente. SQL Server mantiene ambos generando overhead en cada INSERT/UPDATE en `contacts`. Fix: eliminar `IX_Contacts_Tenant` en la próxima migración de limpieza.
-- **DB-MEDIO-06**: Índice faltante `IX_Messages_Conversation` — El índice compuesto `IX_Messages_Tenant(tenantId, conversationId, createdAt)` no es óptimo para queries que filtran solo por `conversationId` (ej. al cargar mensajes desde un room de Socket.IO sin conocer el tenantId). Fix: agregar `CREATE INDEX IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)`.
-- **FE-MEDIO-02**: Sin empty state en gráficas de volumen — `frontend/src/components/Analytics.jsx:412-413` — `VolumeChart` y `ChannelPieChart` no muestran mensaje cuando no hay datos; muestran gráficas vacías sin indicación de si hay un error o simplemente no hay actividad. Fix: agregar condición `if (!data?.length) return <EmptyState />`.
-- **QA-MEDIO-01**: Sin tests del middleware `checkUsageLimits` — El middleware de billing (`backend/src/middleware/checkUsageLimits.js`) tiene lógica compleja (lazy cycle reset, fail-open, audit events) pero cero tests automatizados. En modo in-memory el middleware se salta (`!db.isConfigured` → skip), lo que hace imposible testearlo con el helper actual sin refactor. Fix: agregar tests de integración mockeando el pool o implementar un modo de test explícito.
-- **QA-MEDIO-02**: Endpoint de billing usage no existe — La documentación de BILLING-01/02 menciona `GET /api/tenants/:id/usage` pero este endpoint no aparece registrado en `backend/src/index.js` ni en ningún archivo de rutas. El único endpoint `/usage` existe en `/api/ai/usage` (tokens de IA). Fix: verificar si el endpoint de billing debe crearse o si la documentación está incorrecta.
+- ~~**BE-MEDIO-01**~~: **RESUELTO 2026-06-15** — `getTeamLoadSnapshot` en `assignmentController.js` usa `sendSuccess(reply, { agents }, 200)`. Respuesta sigue contrato `{ success: true, data: { agents } }`.
+- ~~**DB-MEDIO-03**~~: **RESUELTO 2026-06-15** — `findOrCreateContactByChannel` consolida la búsqueda en `contact_channels` y `contacts.channel` en una sola query UNION. Migración automática a `contact_channels` si se encuentra por columna legacy. Elimina las 3 queries en cascada.
+- ~~**DB-MEDIO-04**~~: **RESUELTO 2026-06-15** — `getContactStats` usa `fetchContactStatsFromDb` con `COUNT`/`SUM(CASE WHEN...)` directo en SQL Server. Sin límite de 500 filas en JS. Fallback en memoria retorna stats en cero.
+- ~~**DB-MEDIO-05**~~: **RESUELTO 2026-06-15** — `migrateTenantPhase5Indexes` elimina `IX_Contacts_Tenant` con `DROP INDEX IF EXISTS`. Solo permanece `IX_Contacts_Tenant_Status_Created` (filtered). Overhead eliminado en INSERT/UPDATE de `contacts`.
+- ~~**DB-MEDIO-06**~~: **RESUELTO 2026-06-15** — `migrateTenantPhase5Indexes` crea `IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)`. Optimiza queries que filtran solo por `conversationId` sin conocer `tenantId`.
+- ~~**FE-MEDIO-02**~~: **RESUELTO 2026-06-15** — `VolumeChart` y `ChannelPieChart` renderizan `<ChartEmptyState>` cuando `byDay.length === 0` o `pieData.length === 0`. Componente `ChartEmptyState` muestra ícono `TrendingUp` y texto descriptivo.
+- ~~**QA-MEDIO-01**~~: **RESUELTO 2026-06-15** — `backend/test/billing.test.js` con 8 tests: in-memory skip (200 + 401), DB allow (current < max), DB block 429 (current >= max), fail-open (tenant no existe), reset ciclo vencido, fail-open (conexión DB falla), guard 400 sin tenantId. Mock pool sin SQL Server real.
+- ~~**QA-MEDIO-02**~~: **RESUELTO 2026-06-15** — `GET /api/tenants/:id/usage` registrado en `tenantMembersRoutes.js:18`. `getTenantUsage` en `tenantMembersController.js` retorna `{ usage: { maxMessagesPerMonth, currentMonthMessages, ... } }` con fallback a `FREE_PLAN_USAGE_DEFAULTS` en modo in-memory.
 
 #### BAJOS (deuda técnica nueva)
 
-- **DB-BAJO-02**: `secretToken` (Telegram) y `verifyToken` (WhatsApp) no están en `SENSITIVE_FIELDS` — `backend/src/services/telegramService.js:39` / `whatsappService.js:40` — Estos tokens de webhook permiten suplantar llamadas de Telegram/Meta si se filtran. `SENSITIVE_FIELDS` solo filtra `botToken`/`accessToken`/`appSecret`. Verificar si `fetchSafeConfig` los filtra por otro mecanismo; si no, agregarlos.
-- **DB-BAJO-03**: `billing_events` usa `GETUTCDATE()` en lugar de `SYSUTCDATETIME()` — `backend/src/db/initDb.js:935` — Inconsistencia de precisión de fecha con el resto del schema (que usa `SYSUTCDATETIME()`). Fix: corregir en la próxima migración.
-- **DB-BAJO-04**: `CREATE INDEX` de `billing_events` dentro del bloque `IF NOT EXISTS` — `backend/src/db/initDb.js:936` — Si la tabla ya existe (upgrade de DB existente), el índice `IX_BillingEvents_Tenant_Date` nunca se crea. El resto de índices del proyecto usan el patrón `IF NOT EXISTS (SELECT FROM sys.indexes...)` como sentencias independientes. Fix: extraer el `CREATE INDEX` fuera del bloque.
-- **BE-BAJO-03**: `uuidv4()` inline en fallback de `analyticsService` — `backend/src/services/analyticsService.js:55-74` — `buildFallbackResponseTime()` y `buildFallbackAgentPerf()` llaman `uuidv4()` inline, generando IDs distintos en cada request. Si el frontend usa `agentId` como key de React o para correlacionar entre llamadas, los datos del fallback son inestables. Fix: usar constantes fijas como hace `agentService.js`.
-- **BE-BAJO-04**: Fallback `updateProfile` crea perfil vacío para userId inexistente — `backend/src/services/userService.js:97-100` — En modo fallback (sin DB), `updateProfile` hace merge sobre cualquier userId sin verificar si existe, devolviendo 200 con datos vacíos en lugar de 404. Comportamiento inconsistente con el path de DB. Fix: agregar guard `if (!user) return null` antes del merge en el fallback.
-- **BE-BAJO-05**: Ambigüedad singular/plural en rutas de agentes — `backend/src/index.js:100,102` — `agentRoutes` usa prefix `/api/agents` (plural) y `assignmentRoutes` usa prefix `/api` con el endpoint `PUT /agent/status` (singular). Cualquier developer nuevo asumirá que el status va en `/api/agents/status`. No es un bug funcional pero genera confusión. Fix: documentar la distinción en un comentario en `index.js`.
-- **SEC-BAJO-01**: `checkUsageLimits` hace fail-open si el tenant no existe en DB — `backend/src/middleware/checkUsageLimits.js:117-121` — Si el tenant tiene membresía válida (JWT) pero no tiene fila en `dbo.tenants`, el middleware permite el request y el billing no registra el evento. Comentado como "Should never happen in production" pero sin validación formal. Fix: agregar constraint FK o agregar alerta explícita antes del fail-open.
-- **QA-DEUDA-01**: Extracción de cookie duplicada en 7 archivos de test — La función `extractCookieValue` o su equivalente inline (`accessCookie?.split(';')[0].replace(...)`) existe en 7 archivos de test distintos con 3 implementaciones diferentes. Fix: exportar como utilidad compartida desde `test/helpers/buildApp.js`.
+- ~~**DB-BAJO-02**~~: **RESUELTO 2026-06-14** — `secretToken` agregado a `SENSITIVE_FIELDS` en `telegramService.js`; `verifyToken` agregado a `SENSITIVE_FIELDS` en `whatsappService.js`. `fetchSafeConfig` ahora los omite en todas las respuestas GET de configuración de canal. Previene webhook spoofing si la config fuera filtrada.
+- ~~**DB-BAJO-03**~~: **RESUELTO 2026-06-14** — `createBillingEventsTable` en `initDb.js` corregido de `GETUTCDATE()` a `SYSUTCDATETIME()` para consistencia de precisión (100ns) con el resto del schema.
+- ~~**DB-BAJO-04**~~: **RESUELTO 2026-06-14** — `CREATE INDEX IX_BillingEvents_Tenant_Date` extraído fuera del bloque `IF NOT EXISTS` de creación de tabla. Ahora usa el patrón independiente `IF NOT EXISTS (SELECT FROM sys.indexes...)` idéntico al resto de índices del proyecto. El índice se crea también en upgrades de DB existente.
+- ~~**BE-BAJO-03**~~: **RESUELTO 2026-06-14** — `buildFallbackResponseTime()` y `buildFallbackAgentPerf()` en `analyticsService.js` usan constantes fijas `DEMO_AGENT_ANA_ID`, `DEMO_AGENT_CARLOS_ID`, `DEMO_AGENT_MARIA_ID` (UUIDs `00000000-0000-0000-0000-00000000000x`). Import de `uuid` eliminado. IDs estables entre renders del frontend.
+- ~~**BE-BAJO-04**~~: **RESUELTO 2026-06-15** — `updateProfile` en `userService.js` verifica existencia en `inMemoryProfileOverrides` y en `authController.inMemoryUsers` (lazy require para evitar dependencia circular). Si el userId no existe en ninguno, retorna `null`. Comportamiento consistente con el path de DB. 229/229 tests.
+- ~~**BE-BAJO-05**~~: **RESUELTO 2026-06-14** — Comentario explicativo en `backend/src/index.js` documenta la distinción: `agentRoutes` (plural `/api/agents`) lista agentes del sistema legacy; `assignmentRoutes` (singular `/api/agent/status`) es self-referencial — el agente autenticado actualiza su propio estado.
+- ~~**SEC-BAJO-01**~~: **RESUELTO 2026-06-14** — `checkUsageLimits.js` reemplazó `console.warn` por `request.log.warn({ tenantId }, ...)` en el fail-open de tenant no encontrado. El tenantId ahora aparece en logs estructurados de Fastify con request-id para trazabilidad en producción (Datadog, Loki, etc.).
+- ~~**QA-DEUDA-01**~~: **RESUELTO 2026-06-15** — `extractCookieValue` y `normalizeCookieHeaders` exportadas desde `test/helpers/buildApp.js`. Implementaciones inline eliminadas de 12 archivos de test. 229/229 tests pasan.
 - **QA-DEUDA-02**: `api_tokens.test.js` reimplementa `buildTestApp()` — Ignora `helpers/buildApp.js` y construye su propio factory, duplicando la configuración. Fix: extender `buildApp` con las opciones de API tokens.
 
 ### Verificaciones confirmadas por los agentes (sin cambios)
@@ -73,8 +216,8 @@ Esta sección complementa la auditoría del orchestrator anterior con los hallaz
 4. ~~**FE-ALTO-01**~~ **RESUELTO 2026-06-14** — `apiTokensService.js` corregido: `res.tokens`, `res.rawToken`, `result.tokenId`; `Settings.jsx:965` reconstruye entry correcto
 
 #### Medios (próximo sprint — ya existentes)
-- DB-MEDIO-01, DB-MEDIO-02, FE-MEDIO-01 (ya en plan anterior)
-- BE-MEDIO-01, DB-MEDIO-03, DB-MEDIO-04, DB-MEDIO-05, DB-MEDIO-06, FE-MEDIO-02, QA-MEDIO-01, QA-MEDIO-02 (nuevos)
+- DB-MEDIO-01, DB-MEDIO-02, FE-MEDIO-01 (ya en plan anterior — pendientes)
+- ~~BE-MEDIO-01, DB-MEDIO-03, DB-MEDIO-04, DB-MEDIO-05, DB-MEDIO-06, FE-MEDIO-02, QA-MEDIO-01, QA-MEDIO-02~~ **TODOS RESUELTOS 2026-06-15**
 
 ---
 
