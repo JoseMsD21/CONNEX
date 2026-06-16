@@ -3,14 +3,12 @@ const { sendSuccess, sendError } = require('../utils/response');
 
 const VALID_RANGES = ['day', 'week', 'month', 'year'];
 const DEFAULT_RANGE = 'week';
-const DEFAULT_TENANT_ID = 'default';
 
 exports.getStats = async (request, reply) => {
   try {
     const rangeParam = request.query?.range;
     const range = VALID_RANGES.includes(rangeParam) ? rangeParam : DEFAULT_RANGE;
-    // MT-04: request.tenantId is injected by resolveTenant middleware.
-    const tenantId = request.tenantId || request.user?.tenantId || DEFAULT_TENANT_ID;
+    const tenantId = request.tenantId;
     const stats = await reportsService.getStats(tenantId, range);
     sendSuccess(reply, stats, 200);
   } catch (error) {

@@ -28,6 +28,7 @@ exports.updateMe = async (request, reply) => {
 
     const body = request.body || {};
     const updatedUser = await userService.updateProfile(userId, body);
+    if (!updatedUser) return sendError(reply, 'Usuario no encontrado', 404);
     return sendSuccess(reply, { user: updatedUser }, 200);
   } catch (err) {
     request.log.error({ err }, 'userController.updateMe error');

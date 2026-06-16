@@ -6,13 +6,10 @@
 const pqrService = require('../services/pqrService');
 const { sendSuccess, sendError } = require('../utils/response');
 
-const DEFAULT_TENANT_ID = 'default';
-const resolveTenantId = (request) => request.user?.tenantId ?? DEFAULT_TENANT_ID;
-
 // POST /api/pqr — create ticket
 exports.createTicket = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { type, subject, description, contactId, channel } = request.body || {};
     if (!type || !subject || !description) {
       return sendError(reply, 'Los campos type, subject y description son obligatorios', 400);
@@ -46,7 +43,7 @@ exports.getByRadicado = async (request, reply) => {
 // GET /api/pqr — list tickets for the tenant
 exports.listTickets = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { status, page = 0, pageSize = 20 } = request.query || {};
     const result = await pqrService.listTickets(tenantId, {
       status,
@@ -63,7 +60,7 @@ exports.listTickets = async (request, reply) => {
 // PATCH /api/pqr/:id/status — update ticket status
 exports.updateStatus = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const { status, resolution } = request.body || {};
     if (!status) return sendError(reply, 'El campo status es obligatorio', 400);

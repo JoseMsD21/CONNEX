@@ -1,28 +1,27 @@
 /**
  * knowledgeBaseController.js — CRUD + search for knowledge base articles.
  *
- * Routes (all require JWT):
+ * Routes (all require JWT + resolveTenant middleware):
  *   GET    /api/knowledge-base           — list articles (paginated)
  *   GET    /api/knowledge-base/:id       — get single article
  *   POST   /api/knowledge-base           — create article
  *   PUT    /api/knowledge-base/:id       — update article
  *   DELETE /api/knowledge-base/:id       — soft-delete article
  *   POST   /api/knowledge-base/search    — search by query string
+ *
+ * request.tenantId is set by resolveTenant before any handler runs.
  */
 
 const knowledgeBaseService = require('../services/knowledgeBaseService');
 const { sendSuccess, sendError } = require('../utils/response');
 
-const DEFAULT_TENANT_ID = 'default';
 const DEFAULT_PAGE_SIZE = 20;
-
-const resolveTenantId = (request) => request.user?.tenantId || DEFAULT_TENANT_ID;
 
 // ─── GET /api/knowledge-base ──────────────────────────────────────────────────
 
 exports.listArticles = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { page = 0, limit = DEFAULT_PAGE_SIZE } = request.query || {};
     const result = await knowledgeBaseService.listArticles(
       tenantId,
@@ -40,7 +39,7 @@ exports.listArticles = async (request, reply) => {
 
 exports.getArticle = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const article = await knowledgeBaseService.getArticleById(id, tenantId);
     if (!article) return sendError(reply, 'Artículo no encontrado', 404);
@@ -55,7 +54,7 @@ exports.getArticle = async (request, reply) => {
 
 exports.createArticle = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { title, content, category } = request.body || {};
 
     if (!title) return sendError(reply, 'El campo title es obligatorio', 400);
@@ -73,7 +72,7 @@ exports.createArticle = async (request, reply) => {
 
 exports.updateArticle = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const { title, content, category } = request.body || {};
 
@@ -90,7 +89,7 @@ exports.updateArticle = async (request, reply) => {
 
 exports.deleteArticle = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const deleted = await knowledgeBaseService.deleteArticle(id, tenantId);
     if (!deleted) return sendError(reply, 'Artículo no encontrado', 404);
@@ -105,7 +104,7 @@ exports.deleteArticle = async (request, reply) => {
 
 exports.searchArticles = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { query } = request.body || {};
     if (!query) return sendError(reply, 'El campo query es obligatorio', 400);
 

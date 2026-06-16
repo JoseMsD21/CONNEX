@@ -1,13 +1,11 @@
 const crmService = require('../services/crmContactsService');
 const { sendSuccess, sendError } = require('../utils/response');
 
-const DEFAULT_TENANT_ID = 'default';
-const resolveTenantId = (request) => request.user?.tenantId ?? DEFAULT_TENANT_ID;
-
 // GET /api/contacts/:id/channels
 exports.getContactChannels = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    // Use request.tenantId set by resolveTenant middleware — never read tenantId from JWT claims directly.
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const channels = await crmService.getContactChannels(id, tenantId);
     // Return array directly — consistent with other list endpoints that use reply.send(array)
@@ -21,7 +19,8 @@ exports.getContactChannels = async (request, reply) => {
 // POST /api/contacts/:id/channels
 exports.addChannelToContact = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    // Use request.tenantId set by resolveTenant middleware.
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const { channel, channelUserId, channelUserName } = request.body || {};
     if (!channel || !channelUserId) {
@@ -38,7 +37,8 @@ exports.addChannelToContact = async (request, reply) => {
 // DELETE /api/contacts/:id/channels/:channelId
 exports.removeChannelFromContact = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    // Use request.tenantId set by resolveTenant middleware.
+    const tenantId = request.tenantId;
     const { channelId } = request.params;
     const removed = await crmService.removeChannelFromContact(channelId, tenantId);
     if (!removed) return sendError(reply, 'Canal no encontrado', 404);
@@ -52,7 +52,8 @@ exports.removeChannelFromContact = async (request, reply) => {
 // GET /api/contacts/:id/conversations
 exports.getContactConversations = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    // Use request.tenantId set by resolveTenant middleware.
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const { page = 0, limit = 20, status } = request.query || {};
     const conversations = await crmService.getContactConversations(id, tenantId, {
@@ -71,7 +72,8 @@ exports.getContactConversations = async (request, reply) => {
 // GET /api/contacts/:id/stats
 exports.getContactStats = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    // Use request.tenantId set by resolveTenant middleware.
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const stats = await crmService.getContactStats(id, tenantId);
     sendSuccess(reply, stats, 200);
@@ -84,7 +86,9 @@ exports.getContactStats = async (request, reply) => {
 // GET /api/tenants/:tenantId/contact-fields
 exports.getCustomFieldDefinitions = async (request, reply) => {
   try {
-    const tenantId = request.params.tenantId ?? resolveTenantId(request);
+    // Use request.tenantId set by resolveTenant middleware — never trust the URL param.
+    // Trusting request.params.tenantId would allow Tenant-A to read Tenant-B's field definitions.
+    const tenantId = request.tenantId;
     const defs = await crmService.getCustomFieldDefinitions(tenantId);
     // Return array directly for consistent consumption by frontend
     reply.status(200).send(defs);
@@ -97,7 +101,8 @@ exports.getCustomFieldDefinitions = async (request, reply) => {
 // POST /api/tenants/:tenantId/contact-fields
 exports.createCustomFieldDefinition = async (request, reply) => {
   try {
-    const tenantId = request.params.tenantId ?? resolveTenantId(request);
+    // Use request.tenantId set by resolveTenant middleware — never trust the URL param.
+    const tenantId = request.tenantId;
     const { fieldKey, label, fieldType, options, isRequired, displayOrder } = request.body || {};
     if (!fieldKey || !label) {
       return sendError(reply, 'Los campos fieldKey y label son obligatorios', 400);
@@ -115,7 +120,8 @@ exports.createCustomFieldDefinition = async (request, reply) => {
 // PUT /api/tenants/:tenantId/contact-fields/:fieldId
 exports.updateCustomFieldDefinition = async (request, reply) => {
   try {
-    const tenantId = request.params.tenantId ?? resolveTenantId(request);
+    // Use request.tenantId set by resolveTenant middleware — never trust the URL param.
+    const tenantId = request.tenantId;
     const updates = request.body || {};
     if (!updates.fieldKey || !updates.label) {
       return sendError(reply, 'Los campos fieldKey y label son obligatorios', 400);

@@ -3,16 +3,19 @@
  *
  * Dual-mode: SQL Server when available, in-memory fallback otherwise.
  * Soft-delete via isActive=0 — records are never hard-deleted in DB.
- * Search in Phase 3 uses LIKE on title and content (semantic search in Phase 4).
+ * Search uses cosine similarity when OPENAI_API_KEY is set (Phase 5 IA-01),
+ * otherwise falls back to LIKE on title and content.
  */
 
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
+const { generateEmbedding, rankArticlesBySimilarity } = require('../utils/embeddingHelper');
+
+const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 const DEFAULT_PAGE = 0;
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
-const DEFAULT_TENANT_ID = 'default';
 const MAX_SEARCH_RESULTS = 20;
 
 // ─── In-memory store ──────────────────────────────────────────────────────────
@@ -104,6 +107,21 @@ const getArticleById = async (id, tenantId = DEFAULT_TENANT_ID) => {
 
 // ─── createArticle ────────────────────────────────────────────────────────────
 
+/**
+ * Generates and serializes an embedding for the article text.
+ * Returns null string if OPENAI_API_KEY is absent or generation fails.
+ * Caller stores the result as-is — never throws.
+ */
+const buildEmbeddingJson = async (title, content) => {
+  try {
+    const vec = await generateEmbedding(`${title} ${content}`);
+    return vec ? JSON.stringify(vec) : null;
+  } catch (err) {
+    console.warn('knowledgeBaseService: embedding generation failed:', err.message);
+    return null;
+  }
+};
+
 const createArticle = async (tenantId = DEFAULT_TENANT_ID, { title, content, category }) => {
   const article = {
     id: uuidv4(),
@@ -119,15 +137,17 @@ const createArticle = async (tenantId = DEFAULT_TENANT_ID, { title, content, cat
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
+      const embeddingJson = await buildEmbeddingJson(title, content);
       await pool.request()
         .input('id', db.mssql.NVarChar(50), article.id)
         .input('tenantId', db.mssql.NVarChar(50), article.tenantId)
         .input('title', db.mssql.NVarChar(200), article.title)
         .input('content', db.mssql.NVarChar(db.mssql.MAX), article.content)
         .input('category', db.mssql.NVarChar(100), article.category)
+        .input('embedding', db.mssql.NVarChar(db.mssql.MAX), embeddingJson)
         .query(`
-          INSERT INTO dbo.knowledge_base (id, tenantId, title, content, category)
-          VALUES (@id, @tenantId, @title, @content, @category)
+          INSERT INTO dbo.knowledge_base (id, tenantId, title, content, category, embedding)
+          VALUES (@id, @tenantId, @title, @content, @category, @embedding)
         `);
       return article;
     } catch (err) {
@@ -156,6 +176,7 @@ const updateArticle = async (id, tenantId = DEFAULT_TENANT_ID, updates) => {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
+      const embeddingJson = await buildEmbeddingJson(updated.title, updated.content);
       await pool.request()
         .input('id', db.mssql.NVarChar(50), id)
         .input('tenantId', db.mssql.NVarChar(50), tenantId)
@@ -163,9 +184,11 @@ const updateArticle = async (id, tenantId = DEFAULT_TENANT_ID, updates) => {
         .input('content', db.mssql.NVarChar(db.mssql.MAX), updated.content)
         .input('category', db.mssql.NVarChar(100), updated.category)
         .input('updatedAt', db.mssql.DateTime2, new Date())
+        .input('embedding', db.mssql.NVarChar(db.mssql.MAX), embeddingJson)
         .query(`
           UPDATE dbo.knowledge_base
-          SET title = @title, content = @content, category = @category, updatedAt = @updatedAt
+          SET title = @title, content = @content, category = @category,
+              updatedAt = @updatedAt, embedding = @embedding
           WHERE id = @id AND tenantId = @tenantId
         `);
       return updated;
@@ -248,15 +271,50 @@ const searchArticles = async (tenantId = DEFAULT_TENANT_ID, query) => {
 
 /**
  * Returns up to maxResults relevant articles for a given query.
- * Used by aiPipeline to build RAG context.
+ * When OPENAI_API_KEY is set: embeds the query and ranks by cosine similarity
+ * against stored embeddings in DB. Falls back to LIKE search in two cases:
+ *   1. No OPENAI_API_KEY (in-memory mode or env not configured).
+ *   2. DB is not configured (always uses LIKE on in-memory store).
+ *
  * @param {string} tenantId
  * @param {string} query
  * @param {number} maxResults
  * @returns {Promise<Array>}
  */
 const searchRelevant = async (tenantId, query, maxResults = 3) => {
-  const results = await searchArticles(tenantId, query);
-  return results.slice(0, maxResults);
+  // In-memory mode always uses LIKE — embeddings are not stored in memory
+  if (!db.isConfigured) {
+    const results = await searchArticles(tenantId, query);
+    return results.slice(0, maxResults);
+  }
+
+  const queryEmbedding = await generateEmbedding(query);
+
+  // No embedding available — fall back to LIKE search
+  if (!queryEmbedding) {
+    const results = await searchArticles(tenantId, query);
+    return results.slice(0, maxResults);
+  }
+
+  // Fetch all active articles with their stored embeddings for ranking
+  try {
+    const pool = await db.connect();
+    const result = await pool.request()
+      .input('tenantId', db.mssql.NVarChar(50), tenantId)
+      .query(`
+        SELECT id, tenantId, title, content, category, isActive, createdAt, updatedAt, embedding
+        FROM dbo.knowledge_base
+        WHERE tenantId = @tenantId AND isActive = 1
+      `);
+
+    const articlesWithEmbeddings = result.recordset;
+    const ranked = rankArticlesBySimilarity(queryEmbedding, articlesWithEmbeddings, maxResults);
+    return ranked.map(serializeArticle);
+  } catch (err) {
+    console.warn('knowledgeBaseService.searchRelevant embedding search failed, using LIKE:', err.message);
+    const results = await searchArticles(tenantId, query);
+    return results.slice(0, maxResults);
+  }
 };
 
 module.exports = {

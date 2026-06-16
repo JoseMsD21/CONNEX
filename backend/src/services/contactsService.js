@@ -1,8 +1,9 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 
+const { DEFAULT_TENANT_ID } = require('../config/constants');
+
 const DEFAULT_PAGE_SIZE = 20;
-const DEFAULT_TENANT_ID = 'default';
 
 // Stable UUID v4 constants for in-memory demo contacts.
 // Using hardcoded UUIDs (not uuidv4() at runtime) so IDs remain consistent

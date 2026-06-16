@@ -7,10 +7,12 @@ const { sendSuccess, sendError } = require('../utils/response');
 
 const VALID_RANGES = ['day', 'week', 'month', 'year'];
 const DEFAULT_RANGE = 'week';
-const DEFAULT_TENANT_ID = 'default';
 
+// request.tenantId is set by resolveTenant middleware — never fall back to JWT claims.
+// Falling back to request.user?.tenantId would bypass active-membership re-verification
+// and allow evicted users to access analytics data for tenants they no longer belong to.
 const resolveParams = (request) => ({
-  tenantId: request.tenantId || request.user?.tenantId || DEFAULT_TENANT_ID,
+  tenantId: request.tenantId,
   range: VALID_RANGES.includes(request.query?.range) ? request.query.range : DEFAULT_RANGE,
 });
 

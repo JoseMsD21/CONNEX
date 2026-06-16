@@ -6,22 +6,25 @@
  *   PUT  /api/ai/config  — saves AI config for the tenant
  *   GET  /api/ai/usage   — returns token usage for the current month
  *
- * All endpoints require JWT auth (enforced in aiRoutes.js).
+ * All endpoints require JWT auth + resolveTenant middleware (injected via aiRoutes.js).
+ * request.tenantId is set by resolveTenant before any handler runs.
  */
 
 const aiService = require('../services/aiService');
 const { sendSuccess, sendError } = require('../utils/response');
 
-const DEFAULT_TENANT_ID = 'default';
 const MONTHLY_RESET_DAY = 1;
 
-const resolveTenantId = (request) => request.user?.tenantId || DEFAULT_TENANT_ID;
+const ALLOWED_CONFIG_FIELDS = new Set([
+  'isEnabled', 'autoReplyEnabled', 'escalationEnabled',
+  'escalationKeywords', 'systemPrompt', 'monthlyTokenLimit',
+]);
 
 // ─── GET /api/ai/config ───────────────────────────────────────────────────────
 
 exports.getConfig = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const config = await aiService.getAiConfig(tenantId);
     const safeConfig = omitSensitiveFields(config);
     // Inform the frontend whether the API key is configured without exposing it
@@ -51,14 +54,9 @@ const omitSensitiveFields = (config) => ({
 
 // ─── PUT /api/ai/config ───────────────────────────────────────────────────────
 
-const ALLOWED_CONFIG_FIELDS = new Set([
-  'isEnabled', 'autoReplyEnabled', 'escalationEnabled',
-  'escalationKeywords', 'systemPrompt', 'monthlyTokenLimit',
-]);
-
 exports.updateConfig = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const body = request.body || {};
 
     const configData = extractAllowedFields(body);
@@ -88,7 +86,7 @@ const extractAllowedFields = (body) => {
 
 exports.getUsage = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const config = await aiService.getAiConfig(tenantId);
     const tokensUsed = await aiService.getMonthlyUsage(tenantId);
 

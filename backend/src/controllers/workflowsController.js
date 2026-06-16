@@ -1,27 +1,25 @@
 /**
  * workflowsController.js — CRUD + toggle for automation workflows.
  *
- * Routes (all require JWT):
- *   GET    /api/workflows           — list all workflows for the tenant
- *   GET    /api/workflows/:id       — get single workflow
- *   POST   /api/workflows           — create workflow
- *   PUT    /api/workflows/:id       — update workflow
- *   DELETE /api/workflows/:id       — delete workflow
- *   PATCH  /api/workflows/:id/toggle — toggle isActive
+ * Routes (all require JWT + resolveTenant middleware):
+ *   GET    /api/workflows              — list all workflows for the tenant
+ *   GET    /api/workflows/:id          — get single workflow
+ *   POST   /api/workflows              — create workflow
+ *   PUT    /api/workflows/:id          — update workflow
+ *   DELETE /api/workflows/:id          — delete workflow
+ *   PATCH  /api/workflows/:id/toggle   — toggle isActive
+ *
+ * request.tenantId is set by resolveTenant before any handler runs.
  */
 
 const workflowsService = require('../services/workflowsService');
 const { sendSuccess, sendError } = require('../utils/response');
 
-const DEFAULT_TENANT_ID = 'default';
-
-const resolveTenantId = (request) => request.user?.tenantId || DEFAULT_TENANT_ID;
-
 // ─── GET /api/workflows ───────────────────────────────────────────────────────
 
 exports.listWorkflows = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const workflows = await workflowsService.listWorkflows(tenantId);
     sendSuccess(reply, { workflows, total: workflows.length });
   } catch (error) {
@@ -34,7 +32,7 @@ exports.listWorkflows = async (request, reply) => {
 
 exports.getWorkflow = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const workflow = await workflowsService.getWorkflowById(id, tenantId);
     if (!workflow) return sendError(reply, 'Workflow no encontrado', 404);
@@ -49,7 +47,7 @@ exports.getWorkflow = async (request, reply) => {
 
 exports.createWorkflow = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { name, triggerType, triggerValue, actionType, actionValue, isActive } = request.body || {};
 
     if (!name) return sendError(reply, 'El campo name es obligatorio', 400);
@@ -71,7 +69,7 @@ exports.createWorkflow = async (request, reply) => {
 
 exports.updateWorkflow = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const updates = request.body || {};
 
@@ -88,7 +86,7 @@ exports.updateWorkflow = async (request, reply) => {
 
 exports.deleteWorkflow = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const deleted = await workflowsService.deleteWorkflow(id, tenantId);
     if (!deleted) return sendError(reply, 'Workflow no encontrado', 404);
@@ -103,7 +101,7 @@ exports.deleteWorkflow = async (request, reply) => {
 
 exports.toggleWorkflow = async (request, reply) => {
   try {
-    const tenantId = resolveTenantId(request);
+    const tenantId = request.tenantId;
     const { id } = request.params;
     const toggled = await workflowsService.toggleWorkflow(id, tenantId);
     if (!toggled) return sendError(reply, 'Workflow no encontrado', 404);

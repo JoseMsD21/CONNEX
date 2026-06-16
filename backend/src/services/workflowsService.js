@@ -13,9 +13,10 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 
+const { DEFAULT_TENANT_ID } = require('../config/constants');
+
 const MAX_ACTIVE_WORKFLOWS_PER_TENANT = 20;
 const WORKFLOW_CACHE_TTL_MS = 60_000;
-const DEFAULT_TENANT_ID = 'default';
 
 // Valid enum values — validated in service before persisting
 const VALID_TRIGGER_TYPES = new Set(['keyword', 'channel', 'all']);

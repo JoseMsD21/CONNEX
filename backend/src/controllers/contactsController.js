@@ -3,11 +3,9 @@ const { sendSuccess, sendError } = require('../utils/response');
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
-const DEFAULT_TENANT_ID = 'default';
 
-// MT-04: request.tenantId is injected by resolveTenant middleware.
-// Fallback to request.user?.tenantId for any path that bypasses the middleware.
-const resolveTenantId = (request) => request.tenantId || request.user?.tenantId || DEFAULT_TENANT_ID;
+// request.tenantId is set by resolveTenant middleware before any handler runs.
+const resolveTenantId = (request) => request.tenantId;
 
 exports.getContacts = async (request, reply) => {
   try {
