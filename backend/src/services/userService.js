@@ -10,6 +10,10 @@
  */
 
 const db = require('../db/sqlServer');
+// inMemoryUsers is the authoritative list of users when DB is unavailable.
+// Imported lazily below (inside the function) to avoid a circular dependency
+// at module load time — authController requires this service indirectly.
+const getInMemoryUsers = () => require('../controllers/authController').inMemoryUsers;
 
 // Fields the caller is allowed to update. Any other key in the payload is ignored.
 const ALLOWED_FIELDS = ['username', 'email'];
@@ -93,9 +97,26 @@ const updateProfile = async (userId, payload) => {
     }
   }
 
-  // In-memory fallback: merge fields into the override map
-  const existing = inMemoryProfileOverrides.get(userId) || { id: userId, username: '', email: '', role: 'user' };
-  const merged = { ...existing, ...fields };
+  // BE-BAJO-04: Guard ensures unknown userIds return null (→ 404) in fallback mode,
+  // matching the DB path that throws when the user is not found (line 89 above).
+  // Without this check, updateProfile would silently create an empty profile for
+  // any arbitrary userId, returning 200 with empty fields — inconsistent behaviour.
+  //
+  // Lookup order: inMemoryProfileOverrides first (has latest merged values), then
+  // inMemoryUsers as the source of truth for identity fields (id, email, role).
+  // The lazy require avoids a circular-dependency error at module load time.
+  const override  = inMemoryProfileOverrides.get(userId);
+  const authUsers = getInMemoryUsers();
+  const seedUser  = authUsers.find(u => u.id === userId);
+  if (!override && !seedUser) return null;
+
+  const baseProfile = override || {
+    id:       seedUser.id,
+    username: seedUser.name || seedUser.username || '',
+    email:    seedUser.email,
+    role:     seedUser.role,
+  };
+  const merged = { ...baseProfile, ...fields };
   inMemoryProfileOverrides.set(userId, merged);
   return buildPublicProfile(merged);
 };
