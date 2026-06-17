@@ -14,11 +14,36 @@ const TEST_BCRYPT_ROUNDS = 1;
 const TEST_USER_EMAIL    = 'testuser@connex.test';
 const TEST_USER_PASSWORD = 'TestPass123!';
 
-async function buildApp() {
-  // Force in-memory mode on the db module before any controller reads db.isConfigured
-  const db = require('../../src/db/sqlServer');
-  db.isConfigured = false;
+/**
+ * Registers shared JSON schemas that routes reference via $ref.
+ * Must be called before registering routes that use those schemas.
+ *
+ * @param {import('fastify').FastifyInstance} app
+ */
+function registerApiSchemas(app) {
+  app.addSchema({
+    $id: 'ApiToken',
+    type: 'object',
+    properties: {
+      id:          { type: 'string' },
+      tenantId:    { type: 'string' },
+      name:        { type: 'string' },
+      permissions: { type: 'array', items: { type: 'string' } },
+      lastUsedAt:  { type: 'string', nullable: true },
+      expiresAt:   { type: 'string', nullable: true },
+      createdBy:   { type: 'string', nullable: true },
+      isActive:    { type: 'boolean' },
+      createdAt:   { type: 'string' },
+    },
+  });
+}
 
+/**
+ * Registers all application routes on the Fastify instance.
+ *
+ * @param {import('fastify').FastifyInstance} app
+ */
+function registerRoutes(app) {
   const authRoutes             = require('../../src/routes/authRoutes');
   const chatRoutes             = require('../../src/routes/chatRoutes');
   const exportRoutes           = require('../../src/routes/exportRoutes');
@@ -35,14 +60,8 @@ async function buildApp() {
   const usersRoutes            = require('../../src/routes/usersRoutes');
   const tenantMembersRoutes    = require('../../src/routes/tenantMembersRoutes');
   const analyticsRoutes        = require('../../src/routes/analyticsRoutes');
-  const errorHandler           = require('../../src/middleware/errorHandler');
-  const { inMemoryUsers }      = require('../../src/controllers/authController');
+  const apiTokensRoutes        = require('../../src/routes/apiTokensRoutes');
 
-  const app = fastify({ logger: false });
-
-  await app.register(require('@fastify/cors'), { origin: '*' });
-  // Cookie plugin must be registered before routes so auth middleware can read cookies
-  await app.register(require('@fastify/cookie'));
   app.register(authRoutes,             { prefix: '/api/auth' });
   app.register(chatRoutes,             { prefix: '/api/chat' });
   app.register(exportRoutes,           { prefix: '/api/chat' });
@@ -59,12 +78,32 @@ async function buildApp() {
   app.register(usersRoutes,            { prefix: '/api/users' });
   app.register(tenantMembersRoutes,    { prefix: '/api/tenants' });
   app.register(analyticsRoutes,        { prefix: '/api/analytics' });
+  app.register(apiTokensRoutes,        { prefix: '/api/tokens' });
 
   app.get('/api/health', async () => ({
     status: 'OK',
     service: 'CONNEX Backend',
     timestamp: new Date().toISOString(),
   }));
+}
+
+async function buildApp() {
+  // Force in-memory mode on the db module before any controller reads db.isConfigured
+  const db = require('../../src/db/sqlServer');
+  db.isConfigured = false;
+
+  const errorHandler      = require('../../src/middleware/errorHandler');
+  const { inMemoryUsers } = require('../../src/controllers/authController');
+
+  const app = fastify({ logger: false });
+
+  await app.register(require('@fastify/cors'), { origin: '*' });
+  // Cookie plugin must be registered before routes so auth middleware can read cookies
+  await app.register(require('@fastify/cookie'));
+
+  // Schemas must be registered before the routes that reference them via $ref
+  registerApiSchemas(app);
+  registerRoutes(app);
 
   app.setErrorHandler(errorHandler);
 

@@ -4,65 +4,10 @@
  * No SQL Server required.
  */
 
-const { test, before, after } = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
-const fastify = require('fastify');
-const bcrypt  = require('bcryptjs');
 
-// ─── App factory ─────────────────────────────────────────────────────────────
-
-const TEST_USER_EMAIL    = 'apitokens@connex.test';
-const TEST_USER_PASSWORD = 'TestPass123!';
-
-async function buildTestApp() {
-  const db = require('../src/db/sqlServer');
-  db.isConfigured = false;
-
-  const authRoutes         = require('../src/routes/authRoutes');
-  const chatRoutes         = require('../src/routes/chatRoutes');
-  const apiTokensRoutes    = require('../src/routes/apiTokensRoutes');
-  const errorHandler       = require('../src/middleware/errorHandler');
-  const { inMemoryUsers }  = require('../src/controllers/authController');
-
-  const app = fastify({ logger: false });
-  await app.register(require('@fastify/cors'), { origin: '*' });
-  await app.register(require('@fastify/cookie'));
-
-  // Register the ApiToken component schema so routes using $ref can resolve it.
-  // In production index.js this is done by registerSwagger(); in tests we skip swagger UI.
-  app.addSchema({
-    $id: 'ApiToken',
-    type: 'object',
-    properties: {
-      id:          { type: 'string' },
-      tenantId:    { type: 'string' },
-      name:        { type: 'string' },
-      permissions: { type: 'array', items: { type: 'string' } },
-      lastUsedAt:  { type: 'string', nullable: true },
-      expiresAt:   { type: 'string', nullable: true },
-      createdBy:   { type: 'string', nullable: true },
-      isActive:    { type: 'boolean' },
-      createdAt:   { type: 'string' },
-    },
-  });
-
-  app.register(authRoutes,      { prefix: '/api/auth' });
-  app.register(chatRoutes,      { prefix: '/api/chat' });
-  app.register(apiTokensRoutes, { prefix: '/api/tokens' });
-  app.setErrorHandler(errorHandler);
-
-  const alreadySeeded = inMemoryUsers.some((u) => u.email === TEST_USER_EMAIL);
-  if (!alreadySeeded) {
-    const hash = await bcrypt.hash(TEST_USER_PASSWORD, 1);
-    inMemoryUsers.push({
-      id: 'test-apitoken-user-001', email: TEST_USER_EMAIL,
-      name: 'ApiToken Test User', password: hash, role: 'user',
-    });
-  }
-
-  await app.ready();
-  return app;
-}
+const { buildApp, TEST_USER_EMAIL, TEST_USER_PASSWORD } = require('./helpers/buildApp');
 
 // ─── Shared state ─────────────────────────────────────────────────────────────
 
@@ -72,7 +17,7 @@ let createdTokenId;
 let createdRawToken;
 
 const setup = async () => {
-  app = await buildTestApp();
+  app = await buildApp();
 
   const loginRes = await app.inject({
     method: 'POST',

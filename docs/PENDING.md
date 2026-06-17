@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-15 (trigésimosegunda pasada — 6 bugs resueltos confirmados en código: DB-MEDIO-01 refreshToken SHA-256 en authController; DB-MEDIO-02 N+1 a LEFT JOIN en fetchConversationsForExport; FE-MEDIO-01 VIEW_TITLES completo con 5 vistas faltantes; BE-BAJO-01 encrypt dinámico por NODE_ENV; BE-BAJO-02 console.error solo err.message; QA-ALTO-01 6 tests HMAC/secretToken firma inválida en channels.test.js) — **243/243 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17. Sin bugs de severidad MEDIA o superior activos. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
+> Última actualización: 2026-06-16 (trigésimotercera pasada — 2 bugs resueltos: QA-ALTO-02 suite Socket.IO real con 7 tests usando socket.io-client; QA-DEUDA-02 refactor api_tokens.test.js con buildApp central) — **250/250 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17. Sin bugs de severidad MEDIA o superior activos. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -185,7 +185,7 @@ Esta sección complementa la auditoría del orchestrator anterior con los hallaz
 - ~~**BE-BAJO-05**~~: **RESUELTO 2026-06-14** — Comentario explicativo en `backend/src/index.js` documenta la distinción: `agentRoutes` (plural `/api/agents`) lista agentes del sistema legacy; `assignmentRoutes` (singular `/api/agent/status`) es self-referencial — el agente autenticado actualiza su propio estado.
 - ~~**SEC-BAJO-01**~~: **RESUELTO 2026-06-14** — `checkUsageLimits.js` reemplazó `console.warn` por `request.log.warn({ tenantId }, ...)` en el fail-open de tenant no encontrado. El tenantId ahora aparece en logs estructurados de Fastify con request-id para trazabilidad en producción (Datadog, Loki, etc.).
 - ~~**QA-DEUDA-01**~~: **RESUELTO 2026-06-15** — `extractCookieValue` y `normalizeCookieHeaders` exportadas desde `test/helpers/buildApp.js`. Implementaciones inline eliminadas de 12 archivos de test. 229/229 tests pasan.
-- **QA-DEUDA-02**: `api_tokens.test.js` reimplementa `buildTestApp()` — Ignora `helpers/buildApp.js` y construye su propio factory, duplicando la configuración. Fix: extender `buildApp` con las opciones de API tokens.
+- ~~**QA-DEUDA-02**~~ **RESUELTO 2026-06-16** — `buildApp.js` extendido con `registerApiSchemas()` (schema ApiToken) y `registerRoutes()` (incluye apiTokensRoutes). `api_tokens.test.js` eliminó su `buildTestApp()` local (65 líneas). 11/11 tests sin cambio de comportamiento.
 
 ### Verificaciones confirmadas por los agentes (sin cambios)
 
@@ -241,7 +241,7 @@ Ninguno.
 #### ALTOS (funcionalidad rota o pérdida de datos)
 
 - ~~**QA-ALTO-01**~~: **RESUELTO 2026-06-15** — `channels.test.js` tiene nuevo bloque `describe('Webhook signature validation (QA-ALTO-01)')` con 6 tests: WhatsApp firma inválida sin appSecret (200-skip mode documentado), WhatsApp firma inválida con appSecret (403), WhatsApp firma HMAC-SHA256 válida (200), Telegram sin header sin secretToken configurado (403 — secure default), Telegram token incorrecto (403), Telegram token correcto (200). 243/243 tests.
-- **QA-ALTO-02**: Sin cobertura de Socket.IO — No hay tests con cliente `socket.io-client` real. El broadcast de mensajes tras `receiveWebhook` y el evento `conversationEscalated` no tienen validación automatizada. `channels.test.js` documenta explícitamente que `fastify.inject()` no puede probar eventos Socket.IO. Fix: agregar suite con `socket.io-client` en modo test.
+- ~~**QA-ALTO-02**~~ **RESUELTO 2026-06-16** — `backend/test/socketio.test.js` con 7 tests reales usando `socket.io-client`: handshake válido/inválido/sin-token, joinConversation válida/inexistente, broadcast sendMessage, error sin conversationId. `socket.io-client@4.8.3` en devDependencies. 250/250 tests.
 
 #### MEDIOS (comportamiento incorrecto no crítico)
 

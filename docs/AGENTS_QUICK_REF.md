@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-15 (trigésimosegunda pasada — 6 bugs resueltos: DB-MEDIO-01 refreshToken SHA-256, DB-MEDIO-02 N+1 export, FE-MEDIO-01 VIEW_TITLES, BE-BAJO-01 encrypt dinámico, BE-BAJO-02 console.error, QA-ALTO-01 6 tests firma inválida) — **243/243 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-04/05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-15.
+> **Última actualización:** 2026-06-16 (trigésimotercera pasada — 2 bugs resueltos: QA-ALTO-02 suite Socket.IO real 7 tests, QA-DEUDA-02 refactor api_tokens buildApp central) — **250/250 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-04/05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-16.
 
 ---
 
@@ -494,7 +494,7 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | ~~MEDIO/PERFORMANCE~~ | ~~`backend/src/services/chatService.js`~~ | ~~**DB-MEDIO-02**~~ **RESUELTO 2026-06-15** — `fetchConversationsForExport` usa `LEFT JOIN dbo.messages m ON m.conversationId = c.id` + `COUNT(m.id) GROUP BY`. Una sola pasada; predicados WHERE con alias `c.` para compatibilidad con JOIN. |
 | ~~MEDIO/UX~~ | ~~`frontend/src/components/Header.jsx`~~ | ~~**FE-MEDIO-01**~~ **RESUELTO 2026-06-15** — `VIEW_TITLES` completo: analytics, pqr, knowledge-base, automations, whatsapp-setup. Detectado auditoría 2026-06-14. |
 | ~~ALTO/QA~~ | ~~`backend/test/channels.test.js`~~ | ~~**QA-ALTO-01**~~ **RESUELTO 2026-06-15** — 6 tests en bloque `Webhook signature validation (QA-ALTO-01)`: WhatsApp sin/con appSecret firma inválida, firma válida; Telegram sin secretToken (403 secure default), token incorrecto (403), token correcto (200). 243/243 tests. |
-| ALTO/QA | `backend/src/index.js` — Socket.IO | **QA-ALTO-02** — Sin tests de eventos Socket.IO en tiempo real. `channels.test.js` documenta que `fastify.inject()` no puede probar Socket.IO. Fix: suite con `socket.io-client` real en modo test. Detectado auditoría 2026-06-14. |
+| ~~ALTO/QA~~ | ~~`backend/src/index.js` — Socket.IO~~ | **QA-ALTO-02** — **RESUELTO 2026-06-16** — 7 tests Socket.IO reales en `backend/test/socketio.test.js`. `socket.io-client@4.8.3` en devDependencies. |
 | ~~BAJO~~ | ~~`backend/src/db/sqlServer.js:38`~~ | ~~**BE-BAJO-01**~~ **RESUELTO 2026-06-15** — `encrypt: process.env.NODE_ENV === 'production'`. TLS activo en producción, desactivado en desarrollo. Consistente con `trustServerCertificate`. |
 | BAJO | `backend/src/db/initDb.js` | **DB-BAJO-01** — Índices faltantes: (a) no hay índice simple en `messages(conversationId)`; (b) `conversation_tags(tagId)` sin índice; (c) `users(email)` sin índice único explícito. Impacta performance en tablas con alto volumen. Detectado auditoría 2026-06-14. |
 | BAJA/UX | `frontend/src/components/Header.jsx` — Bell de notificaciones | **FE-BAJA-01** — Botón de notificaciones sin handler ni contador de no leídos. El endpoint `GET /api/notifications/prefs` existe pero no hay integración en el header. Detectado auditoría 2026-06-14. |
