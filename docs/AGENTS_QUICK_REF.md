@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-16 (trigésimotercera pasada — 2 bugs resueltos: QA-ALTO-02 suite Socket.IO real 7 tests, QA-DEUDA-02 refactor api_tokens buildApp central) — **250/250 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-04/05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-16.
+> **Última actualización:** 2026-06-17 (trigésimoquinta pasada — FE-BAJA-01 resuelto: NotificationsBell funcional con badge, dropdown y Socket.IO + GET/PUT /api/agent/status + CRUD /api/notifications + tabla dbo.notifications en DB — 10 tests nuevos) — **260/260 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-04/05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
 
 ---
 
@@ -74,10 +74,10 @@ CONNEX/
 │   │   ├── pqrService.js             CRUD pqr_tickets + radicado + SLA — Fase 4
 │   │   ├── reportsService.js
 │   │   ├── tagsService.js            CRUD tags + conversation_tags — Fase 4
-│   │   ├── telegramService.js        retry + lastMessageAt + lastError
+│   │   ├── telegramService.js        retry + lastMessageAt + lastError; isConnected=true solo si botToken+botUsername no vacíos (hasRealCredentials)
 │   │   ├── tenantMembersService.js   list/invite/remove/updateRole/acceptInvitation — Fase 5
 │   │   ├── userService.js            perfil de usuario autenticado
-│   │   ├── whatsappService.js        retry + lastMessageAt + lastError
+│   │   ├── whatsappService.js        retry + lastMessageAt + lastError; isConnected=true solo si phoneNumberId+businessAccountId+accessToken+verifyToken no vacíos
 │   │   └── workflowsService.js       CRUD + evaluateWorkflows() + cache TTL 60s — Fase 3
 │   ├── routes/               ← Fastify route declarations
 │   │   ├── authRoutes.js             /api/auth (rate-limited; incluye /switch-tenant)
@@ -112,6 +112,7 @@ CONNEX/
 │   │   ├── response.js           sendSuccess(), sendError()
 │   │   ├── webhookHelper.js      emitToRoom(), emitBroadcast() — Fase 2
 │   │   ├── channelBase.js        normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff() — Fase 2
+│   │   ├── channelConfigBase.js  fetchSafeConfig(), getFullConfig(), persistConfig(), initializeConfigFromDb(), hasRealCredentials() — compartido por whatsappService y telegramService
 │   │   ├── webhookQueue.js       enqueue(), getQueueDepth(), isProcessing() — Fase 2
 │   │   ├── aiPipeline.js         runPipeline() — orquesta workflows→KB→sentimiento→Claude — Fase 3
 │   │   ├── sentimentAnalyzer.js  analyze() — clasificación sentiment via Claude — Fase 3
@@ -493,11 +494,12 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | ~~MEDIO/SEGURIDAD~~ | ~~`backend/src/controllers/authController.js`~~ | ~~**DB-MEDIO-01**~~ **RESUELTO 2026-06-15** — `hashRefreshToken()` SHA-256. `saveRefreshTokenInDb` guarda el hash; `resolveStoredRefreshToken` retorna `{ value, source }`; `refresh()` hashea cookie cuando `source='db'`. Fallback memoria sin cambios. |
 | ~~MEDIO/PERFORMANCE~~ | ~~`backend/src/services/chatService.js`~~ | ~~**DB-MEDIO-02**~~ **RESUELTO 2026-06-15** — `fetchConversationsForExport` usa `LEFT JOIN dbo.messages m ON m.conversationId = c.id` + `COUNT(m.id) GROUP BY`. Una sola pasada; predicados WHERE con alias `c.` para compatibilidad con JOIN. |
 | ~~MEDIO/UX~~ | ~~`frontend/src/components/Header.jsx`~~ | ~~**FE-MEDIO-01**~~ **RESUELTO 2026-06-15** — `VIEW_TITLES` completo: analytics, pqr, knowledge-base, automations, whatsapp-setup. Detectado auditoría 2026-06-14. |
+| ~~MEDIO/UX~~ | ~~`backend/src/services/userService.js:43`, `backend/src/db/initDb.js:95`~~ | ~~**BE-MEDIO-02**~~ **RESUELTO 2026-06-16** — `findUserByIdInDb` filtraba `isActive = 1` excluyendo usuarios pre-migración (isActive=NULL). Fix: condición cambiada a `(isActive = 1 OR isActive IS NULL)`. Migración idempotente `UPDATE dbo.users SET isActive = 1 WHERE isActive IS NULL` agregada en initDb.js para normalizar filas existentes en arranque. Resuelve error "No se pudo guardar en el servidor" en Settings → General. |
 | ~~ALTO/QA~~ | ~~`backend/test/channels.test.js`~~ | ~~**QA-ALTO-01**~~ **RESUELTO 2026-06-15** — 6 tests en bloque `Webhook signature validation (QA-ALTO-01)`: WhatsApp sin/con appSecret firma inválida, firma válida; Telegram sin secretToken (403 secure default), token incorrecto (403), token correcto (200). 243/243 tests. |
 | ~~ALTO/QA~~ | ~~`backend/src/index.js` — Socket.IO~~ | **QA-ALTO-02** — **RESUELTO 2026-06-16** — 7 tests Socket.IO reales en `backend/test/socketio.test.js`. `socket.io-client@4.8.3` en devDependencies. |
 | ~~BAJO~~ | ~~`backend/src/db/sqlServer.js:38`~~ | ~~**BE-BAJO-01**~~ **RESUELTO 2026-06-15** — `encrypt: process.env.NODE_ENV === 'production'`. TLS activo en producción, desactivado en desarrollo. Consistente con `trustServerCertificate`. |
 | BAJO | `backend/src/db/initDb.js` | **DB-BAJO-01** — Índices faltantes: (a) no hay índice simple en `messages(conversationId)`; (b) `conversation_tags(tagId)` sin índice; (c) `users(email)` sin índice único explícito. Impacta performance en tablas con alto volumen. Detectado auditoría 2026-06-14. |
-| BAJA/UX | `frontend/src/components/Header.jsx` — Bell de notificaciones | **FE-BAJA-01** — Botón de notificaciones sin handler ni contador de no leídos. El endpoint `GET /api/notifications/prefs` existe pero no hay integración en el header. Detectado auditoría 2026-06-14. |
+| ~~BAJA/UX~~ | ~~`frontend/src/components/Header.jsx` — Bell de notificaciones~~ | ~~**FE-BAJA-01**~~ **RESUELTO 2026-06-17** — `NotificationsBell.jsx` con badge contador, dropdown, marcar individual/todas leídas, push en tiempo real. `GET/PUT /api/agent/status` + `GET /api/notifications` + `PATCH /:id/read` + `PATCH /read-all`. Tabla `dbo.notifications` con índices. 10 tests nuevos — 260/260 total. |
 | **CRÍTICO/SEGURIDAD** | `backend/src/db/testConnection.js:13,27,41` | **SEC-CRIT-01** — Contraseña `***REMOVED***` hardcodeada en 3 lugares. El archivo está en el repositorio sin estar en `.gitignore`. Cualquier persona con acceso al repo tiene la contraseña real de SQL Server. Fix: (1) agregar a `.gitignore`, (2) mover a `process.env.MSSQL_PASSWORD`, (3) rotar contraseña en SQL Server. Detectado auditoría 2026-06-14. |
 | ~~**ALTO/DATOS**~~ | ~~`backend/src/services/tenantMembersService.js:235-254`~~ | ~~**DB-ALTO-01**~~ **RESUELTO 2026-06-14** — `acceptInvitation` usa `pool.transaction()`. SELECT + UPDATE + INSERT en un solo scope. Rollback si cualquier operación falla. `buildMemberRecord` extraído (DRY). 229/229 tests. |
 | ~~**ALTO/DATOS**~~ | ~~`backend/src/services/crmContactsService.js:125-168`~~ | ~~**DB-ALTO-02**~~ **RESUELTO 2026-06-14** — `createContactWithChannel` usa `pool.transaction()`. Los dos INSERTs corren atómicamente. Rollback si el INSERT en `contact_channels` falla. SELECT final fuera de la transacción (ya committed). 229/229 tests. |

@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-16 (trigésimotercera pasada — 2 bugs resueltos: QA-ALTO-02 suite Socket.IO real con 7 tests usando socket.io-client; QA-DEUDA-02 refactor api_tokens.test.js con buildApp central) — **250/250 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17. Sin bugs de severidad MEDIA o superior activos. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
+> Última actualización: 2026-06-17 (trigésimosexta pasada — FE-BAJA-01 resuelto: NotificationsBell funcional con badge, dropdown, marcar leídas + GET/PUT /api/agent/status + CRUD /api/notifications + tabla dbo.notifications + 10 tests nuevos) — **260/260 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17. Sin bugs de severidad MEDIA o superior activos. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -174,6 +174,7 @@ Esta sección complementa la auditoría del orchestrator anterior con los hallaz
 - ~~**FE-MEDIO-02**~~: **RESUELTO 2026-06-15** — `VolumeChart` y `ChannelPieChart` renderizan `<ChartEmptyState>` cuando `byDay.length === 0` o `pieData.length === 0`. Componente `ChartEmptyState` muestra ícono `TrendingUp` y texto descriptivo.
 - ~~**QA-MEDIO-01**~~: **RESUELTO 2026-06-15** — `backend/test/billing.test.js` con 8 tests: in-memory skip (200 + 401), DB allow (current < max), DB block 429 (current >= max), fail-open (tenant no existe), reset ciclo vencido, fail-open (conexión DB falla), guard 400 sin tenantId. Mock pool sin SQL Server real.
 - ~~**QA-MEDIO-02**~~: **RESUELTO 2026-06-15** — `GET /api/tenants/:id/usage` registrado en `tenantMembersRoutes.js:18`. `getTenantUsage` en `tenantMembersController.js` retorna `{ usage: { maxMessagesPerMonth, currentMonthMessages, ... } }` con fallback a `FREE_PLAN_USAGE_DEFAULTS` en modo in-memory.
+- ~~**BE-MEDIO-02**~~: **RESUELTO 2026-06-16** — `findUserByIdInDb` en `userService.js` filtraba `AND isActive = 1`, excluyendo usuarios pre-migración con `isActive = NULL` (NULL = 1 evalúa a UNKNOWN en SQL Server). Fix: condición cambiada a `AND (isActive = 1 OR isActive IS NULL)`. Migración idempotente `UPDATE dbo.users SET isActive = 1 WHERE isActive IS NULL` agregada en `initDb.js` para normalizar filas existentes en cada arranque. Resuelve error "No se pudo guardar en el servidor" en Settings → General para usuarios creados antes del `ALTER TABLE dbo.users ADD isActive BIT DEFAULT 1`.
 
 #### BAJOS (deuda técnica nueva)
 
@@ -254,7 +255,7 @@ Ninguno.
 - **DB-BAJO-01**: Índices faltantes — (a) `messages(conversationId)` no tiene índice simple propio — el índice `IX_Messages_Tenant(tenantId, conversationId, createdAt)` es compuesto y no óptimo para búsquedas solo por `conversationId`; (b) `conversation_tags(tagId)` sin índice; (c) `users(email)` sin índice único explícito (logins por email escalan mal en tablas grandes). Fix: agregar `CREATE INDEX` en `initDb.js` para estos casos.
 - ~~**BE-BAJO-01**~~: **RESUELTO 2026-06-15** — `sqlServer.js:38` cambia `encrypt: false` a `encrypt: process.env.NODE_ENV === 'production'`. TLS activo en producción, desactivado en desarrollo. Consistente con `trustServerCertificate`.
 - ~~**BE-BAJO-02**~~: **RESUELTO 2026-06-15** — `chatService.js` `updateConversationStatus` catch usa `console.error('...', err.message)`. El objeto `err` de mssql ya no se serializa completo en los logs.
-- **FE-BAJA-01**: Bell de notificaciones en `Header.jsx` sin funcionalidad — botón sin handler, sin contador de no leídos. El endpoint `GET /api/notifications/prefs` existe pero no hay integración en el header. Fix: agregar `onNotificationsClick` handler o conectar con el backend.
+- ~~**FE-BAJA-01**~~: **RESUELTO 2026-06-17** — `NotificationsBell.jsx` con badge contador, dropdown, marcar individual/todas leídas, push Socket.IO. `GET/PUT /api/agent/status` + `GET /api/notifications` + `PATCH /:id/read` + `PATCH /read-all`. Tabla `dbo.notifications` con índices. 10 tests nuevos — 260/260 total.
 - **FE-BAJA-02**: `require()` síncrono en `socketService.joinConversation` para evitar dependencia circular con `authService` — es funcional pero inconsistente con el patrón ESM del proyecto. Fix: pasar `tenantId` como parámetro explícito a `joinConversation`.
 - **DB-BAJA-01**: Duplicación de datos de canal en tabla `contacts` — Las columnas `channel/channelUserId` en `contacts` coexisten con la tabla independiente `contact_channels`. Esto abre riesgo de datos inconsistentes entre ambas estructuras. Deuda de arquitectura conocida de Fase 2. Fix: en Fase 6, migrar `contacts.channel/channelUserId` a usar solo `contact_channels` como fuente de verdad.
 
@@ -326,7 +327,7 @@ Ninguno.
 
 #### Deuda técnica (posponer a sesión dedicada)
 - ~~**DB-MEDIO-02**~~ **RESUELTO 2026-06-15** — LEFT JOIN reemplaza subquery N+1 en fetchConversationsForExport
-- **FE-BAJA-01** — Bell de notificaciones con funcionalidad real
+- ~~**FE-BAJA-01**~~ **RESUELTO 2026-06-17** — NotificationsBell funcional + agent status endpoints
 - **FE-BAJA-02** — `require()` síncrono en socketService
 - **DB-BAJA-01** — Consolidar contacts.channel con contact_channels
 - **QA-ALTO-02** — Tests Socket.IO con socket.io-client real
