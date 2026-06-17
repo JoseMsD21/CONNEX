@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Save, User, Lock, Bell, Zap,
-  CheckCircle, XCircle, Loader, ExternalLink, Eye, EyeOff,
+  CheckCircle, XCircle, Circle, Loader, ExternalLink, Eye, EyeOff,
   AlertTriangle, Brain, Users, UserPlus, Trash2, ShieldOff, Key, Copy, Check,
 } from 'lucide-react';
 import telegramService from '../services/telegramService';
@@ -364,9 +364,56 @@ function WhatsAppPanel() {
 // Security Tab (change password)
 // ---------------------------------------------------------------------------
 
+/**
+ * Returns a boolean map of which password policy rules the given password satisfies.
+ * Used both for client-side validation in handleSubmit and for the visual checklist.
+ */
+function checkPasswordRequirements(password) {
+  return {
+    minLength:      password.length >= 8,
+    hasNumber:      /[0-9]/.test(password),
+    hasUppercase:   /[A-Z]/.test(password),
+    hasSpecialChar: /[-*?!@#$/()\\{}=.,;%_^+]/.test(password),
+  };
+}
+
+/**
+ * Visual checklist shown below the "Nueva contraseña" field while the user types.
+ * Each rule turns green once satisfied; disappears entirely when the field is empty.
+ */
+function PasswordRequirements({ password }) {
+  const req = checkPasswordRequirements(password);
+
+  const items = [
+    { key: 'minLength',      label: 'Mínimo 8 caracteres' },
+    { key: 'hasNumber',      label: 'Al menos 1 número' },
+    { key: 'hasUppercase',   label: 'Al menos 1 letra mayúscula' },
+    { key: 'hasSpecialChar', label: 'Al menos 1 carácter especial (!@#$...)' },
+  ];
+
+  return (
+    <div className="mt-2 p-3 bg-gray-700/50 rounded-lg border border-gray-600 space-y-1.5">
+      {items.map(({ key, label }) => {
+        const met = req[key];
+        return (
+          <div key={key} className="flex items-center gap-2">
+            {met
+              ? <CheckCircle size={14} className="text-green-400 shrink-0" />
+              : <Circle size={14} className="text-gray-500 shrink-0" />
+            }
+            <span className={`text-xs transition-colors duration-150 ${met ? 'text-green-400' : 'text-gray-400'}`}>
+              {label}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function usePasswordForm() {
   const [form, setForm] = useState({ current: '', next: '', confirm: '' });
-  const [show, setShow] = useState({ current: false, next: false });
+  const [show, setShow] = useState({ current: false, next: false, confirm: false });
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
@@ -384,8 +431,21 @@ function usePasswordForm() {
       setFeedback({ type: 'error', text: 'Todos los campos son obligatorios.' });
       return;
     }
-    if (form.next.length < 6) {
-      setFeedback({ type: 'error', text: 'La nueva contraseña debe tener al menos 6 caracteres.' });
+    const reqs = checkPasswordRequirements(form.next);
+    if (!reqs.minLength) {
+      setFeedback({ type: 'error', text: 'La nueva contraseña debe tener al menos 8 caracteres.' });
+      return;
+    }
+    if (!reqs.hasNumber) {
+      setFeedback({ type: 'error', text: 'La nueva contraseña debe incluir al menos un número.' });
+      return;
+    }
+    if (!reqs.hasUppercase) {
+      setFeedback({ type: 'error', text: 'La nueva contraseña debe incluir al menos una letra mayúscula.' });
+      return;
+    }
+    if (!reqs.hasSpecialChar) {
+      setFeedback({ type: 'error', text: 'La nueva contraseña debe incluir al menos un carácter especial.' });
       return;
     }
     if (form.next !== form.confirm) {
@@ -438,10 +498,15 @@ function SecurityTab() {
       <form onSubmit={handleSubmit} className="space-y-4 mt-4">
         <PasswordField label="Contraseña actual" name="current" value={form.current}
           onChange={handleChange} show={show.current} onToggle={() => toggleShow('current')} placeholder="••••••••" />
-        <PasswordField label="Nueva contraseña" name="next" value={form.next}
-          onChange={handleChange} show={show.next} onToggle={() => toggleShow('next')} placeholder="Mínimo 6 caracteres" />
+        <div>
+          <PasswordField label="Nueva contraseña" name="next" value={form.next}
+            onChange={handleChange} show={show.next} onToggle={() => toggleShow('next')} placeholder="Mínimo 8 caracteres" />
+          {form.next.length > 0 && (
+            <PasswordRequirements password={form.next} />
+          )}
+        </div>
         <PasswordField label="Confirmar nueva contraseña" name="confirm" value={form.confirm}
-          onChange={handleChange} show={false} onToggle={null} placeholder="••••••••" />
+          onChange={handleChange} show={show.confirm} onToggle={() => toggleShow('confirm')} placeholder="••••••••" />
         <div className="flex justify-end pt-2">
           <button type="submit" disabled={saving}
             className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">

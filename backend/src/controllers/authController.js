@@ -28,7 +28,7 @@ const REFRESH_TOKEN_EXPIRES = '7d';
 const REMEMBER_ME_MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const BCRYPT_ROUNDS = 10;
 const GENERIC_AUTH_ERROR = 'Credenciales inválidas';
-const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 8;
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 // In-memory refresh token store keyed by userId.
@@ -500,6 +500,29 @@ exports.logout = async (request, reply) => {
   }
 };
 
+// Password policy rules applied to new passwords on change.
+// Returns { valid: true } when all requirements are met, or { valid: false, message }
+// with the first failing requirement described in Spanish.
+const SPECIAL_CHARS_REGEX = /[-*?!@#$/()\\{}=.,;%_^+]/;
+const DIGIT_REGEX          = /[0-9]/;
+const UPPERCASE_REGEX      = /[A-Z]/;
+
+const validatePasswordPolicy = (password) => {
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return { valid: false, message: `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres` };
+  }
+  if (!DIGIT_REGEX.test(password)) {
+    return { valid: false, message: 'La contraseña debe incluir al menos un número' };
+  }
+  if (!UPPERCASE_REGEX.test(password)) {
+    return { valid: false, message: 'La contraseña debe incluir al menos una letra mayúscula' };
+  }
+  if (!SPECIAL_CHARS_REGEX.test(password)) {
+    return { valid: false, message: 'La contraseña debe incluir al menos un carácter especial (-*?!@#$/(){}=.,;%_^+)' };
+  }
+  return { valid: true };
+};
+
 exports.changePassword = async (request, reply) => {
   try {
     const { currentPassword, newPassword } = request.body || {};
@@ -508,8 +531,10 @@ exports.changePassword = async (request, reply) => {
     if (!currentPassword || !newPassword) {
       return sendError(reply, 'currentPassword y newPassword son requeridos', 400);
     }
-    if (newPassword.length < MIN_PASSWORD_LENGTH) {
-      return sendError(reply, `La nueva contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres`, 400);
+
+    const policyCheck = validatePasswordPolicy(newPassword);
+    if (!policyCheck.valid) {
+      return sendError(reply, policyCheck.message, 400);
     }
 
     if (db.isConfigured) {

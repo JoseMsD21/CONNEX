@@ -140,7 +140,8 @@ El campo `code: 'TOKEN_EXPIRED'` permite al interceptor de `api.js` distinguir u
 |-----------|-------|-------|
 | Algoritmo | bcryptjs | Resistant to brute-force |
 | Rounds | 10 | Balance seguridad/performance |
-| Min length | 6 caracteres | Constante `MIN_PASSWORD_LENGTH` |
+| Min length | 8 caracteres | Constante `MIN_PASSWORD_LENGTH` |
+| Reglas adicionales | 1 dígito + 1 mayúscula + 1 carácter especial (`-*?!@#$/(){}=.,;%_^+`) | Función `validatePasswordPolicy()` en `authController.js` |
 | Storage | `passwordHash` en `dbo.users` | Solo el hash, nunca plaintext |
 
 ```js

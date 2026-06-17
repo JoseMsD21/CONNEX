@@ -459,7 +459,7 @@ setIsAuthenticated(false);
 | `ACCESS_TOKEN_EXPIRES` | `'15m'` | authController.js |
 | `REFRESH_TOKEN_EXPIRES` | `'7d'` | authController.js |
 | `BCRYPT_ROUNDS` | `10` | authController.js |
-| `MIN_PASSWORD_LENGTH` | `6` | authController.js |
+| `MIN_PASSWORD_LENGTH` | `8` | authController.js |
 | `GENERIC_AUTH_ERROR` | `'Credenciales inválidas'` | authController.js |
 
 ### Endpoints públicos
