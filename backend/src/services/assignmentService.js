@@ -2,6 +2,11 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
+// Lazy require used below inside setAgentStatus to avoid circular dependency:
+// notificationsItemService -> db -> (nothing), but if another future module
+// imports assignmentService from notificationsItemService the cycle would form.
+// Using require() at call-time breaks the cycle at module evaluation.
+const notificationsItemService = require('./notificationsItemService');
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -230,20 +235,43 @@ async function getTeamLoadSnapshot(tenantId) {
 }
 
 /**
- * Updates agent operational status. Only 'online', 'away', 'offline' are valid manual values.
- * 'busy' is calculated automatically — it cannot be set manually.
+ * Returns the current status of a single agent.
+ * Defaults to 'online' when no capacity record exists yet.
  */
-async function setAgentStatus(memberId, tenantId, newStatus, server) {
-  const MANUAL_STATUSES = new Set(['online', 'away', 'offline']);
-  if (!MANUAL_STATUSES.has(newStatus)) {
-    throw new Error(`Status inválido. Valores permitidos: online, away, offline`);
-  }
-  const now = new Date().toISOString();
-
+async function getAgentStatus(memberId, tenantId) {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      // Upsert: create the capacity record if this agent has never connected
+      const res = await pool.request()
+        .input('memberId', db.mssql.NVarChar(50), memberId)
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
+        .query(`
+          SELECT memberId, tenantId, currentStatus AS status, updatedAt
+          FROM dbo.agent_capacity
+          WHERE memberId = @memberId AND tenantId = @tenantId
+        `);
+      if (res.recordset.length > 0) return res.recordset[0];
+    } catch (err) {
+      console.warn('DB getAgentStatus failed, falling back to memory:', err.message);
+    }
+  }
+  const record = agentCapacityMemory.find(
+    ac => ac.memberId === memberId && ac.tenantId === tenantId,
+  );
+  if (record) {
+    return { memberId, tenantId, status: record.currentStatus, updatedAt: record.updatedAt };
+  }
+  // No record means the agent has never connected — treat as online by default
+  return { memberId, tenantId, status: 'online', updatedAt: null };
+}
+
+/**
+ * Upserts the agent_capacity row. Falls back to in-memory store on DB failure.
+ */
+async function persistAgentStatus(memberId, tenantId, newStatus, now) {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
       await pool.request()
         .input('id',       db.mssql.NVarChar(50), uuidv4())
         .input('memberId', db.mssql.NVarChar(50), memberId)
@@ -260,18 +288,47 @@ async function setAgentStatus(memberId, tenantId, newStatus, server) {
             INSERT (id, memberId, tenantId, currentStatus, lastStatusChangeAt)
             VALUES (@id, @memberId, @tenantId, @status, @now);
         `);
+      return;
     } catch (err) {
       console.warn('DB setAgentStatus failed, falling back to memory:', err.message);
-      updateMemoryStatus(memberId, tenantId, newStatus, now);
     }
-  } else {
-    updateMemoryStatus(memberId, tenantId, newStatus, now);
   }
+  updateMemoryStatus(memberId, tenantId, newStatus, now);
+}
 
+/**
+ * Fires a notificationReceived Socket.IO broadcast when an agent goes offline.
+ */
+async function emitOfflineNotification(server, memberId, tenantId, now) {
+  const notification = await notificationsItemService.createNotification(
+    tenantId,
+    memberId,
+    'status_change',
+    'Agente desconectado',
+    `El agente ${memberId} cambió su estado a offline`,
+    { memberId, tenantId, newStatus: 'offline', changedAt: now },
+  );
+  emitBroadcast(server, 'notificationReceived', { tenantId, notification });
+}
+
+/**
+ * Updates agent operational status. Only 'online', 'away', 'offline' are valid manual values.
+ * 'busy' is calculated automatically — it cannot be set manually.
+ */
+async function setAgentStatus(memberId, tenantId, newStatus, server) {
+  const MANUAL_STATUSES = new Set(['online', 'away', 'offline']);
+  if (!MANUAL_STATUSES.has(newStatus)) {
+    throw new Error(`Status inválido. Valores permitidos: online, away, offline`);
+  }
+  const now = new Date().toISOString();
+
+  await persistAgentStatus(memberId, tenantId, newStatus, now);
+
+  if (newStatus === 'offline' && server?.io) {
+    await emitOfflineNotification(server, memberId, tenantId, now);
+  }
   if (server?.io) {
-    emitBroadcast(server, 'agentStatusChanged', {
-      memberId, tenantId, newStatus, changedAt: now,
-    });
+    emitBroadcast(server, 'agentStatusChanged', { memberId, tenantId, newStatus, changedAt: now });
   }
   return { memberId, tenantId, status: newStatus, updatedAt: now };
 }
@@ -485,6 +542,7 @@ module.exports = {
   getAssignmentConfig,
   updateAssignmentConfig,
   getTeamLoadSnapshot,
+  getAgentStatus,
   setAgentStatus,
   autoAssignConversation,
   onConversationResolved,

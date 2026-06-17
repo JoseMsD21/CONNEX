@@ -116,6 +116,25 @@ export const socketService = {
     return () => socket?.off('conversationEscalated', callback);
   },
 
+  // Listen for agent status changes — emitted when any member updates their availability.
+  // Payload: { memberId, newStatus, ... }
+  // Returns an off() cleanup function.
+  onAgentStatusChanged: (callback) => {
+    if (!socket) socketService.connect();
+    socket.on('agentStatusChanged', callback);
+    return () => socket?.off('agentStatusChanged', callback);
+  },
+
+  // Listen for incoming notifications — emitted when the server pushes a new
+  // notification to the connected user.
+  // Payload: { notification: { id, title, body, read, createdAt, ... } }
+  // Returns an off() cleanup function.
+  onNotificationReceived: (callback) => {
+    if (!socket) socketService.connect();
+    socket.on('notificationReceived', callback);
+    return () => socket?.off('notificationReceived', callback);
+  },
+
   // Emit message (sent from frontend, received by backend)
   sendMessageEvent: (conversationId, message) => {
     if (!socket) socketService.connect();

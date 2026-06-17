@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { Search, Bell, Menu, Circle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, Menu, Circle } from 'lucide-react';
 import UserMenu from './ui/UserMenu';
 import TenantSwitcher from './TenantSwitcher';
+import NotificationsBell from './ui/NotificationsBell';
 import authService from '../services/authService';
 import agentStatusService from '../services/agentStatusService';
+import { socketService } from '../services/socketService';
 
 const VIEW_TITLES = {
   inbox: 'Bandeja de Entrada',
@@ -28,6 +30,40 @@ function AgentStatusDropdown() {
   const [currentStatus, setCurrentStatus] = useState(agentStatusService.getStoredStatus);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Load the real status from the backend on mount.
+  // Falls back to the localStorage value already set by useState initial value.
+  useEffect(() => {
+    let cancelled = false;
+    const loadStatus = async () => {
+      try {
+        const data = await agentStatusService.getStatus();
+        if (!cancelled && data?.status) {
+          setCurrentStatus(data.status);
+          localStorage.setItem('connex_agent_status', data.status);
+        }
+      } catch {
+        // Graceful fallback: keep localStorage value already set by useState initial value
+      }
+    };
+    loadStatus();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Sync status when the same user changes it from another device or tab.
+  useEffect(() => {
+    const currentUser = authService.getUser();
+    const currentMemberId = currentUser?.sub || currentUser?.id;
+    if (!currentMemberId) return;
+
+    const offStatusChanged = socketService.onAgentStatusChanged(({ memberId, newStatus }) => {
+      if (memberId === currentMemberId && newStatus) {
+        setCurrentStatus(newStatus);
+        localStorage.setItem('connex_agent_status', newStatus);
+      }
+    });
+    return () => offStatusChanged();
+  }, []);
 
   const handleSelect = async (status) => {
     if (status === currentStatus) { setOpen(false); return; }
@@ -111,9 +147,7 @@ export default function Header({
         </div>
         <div className="flex items-center gap-2">
           <AgentStatusDropdown />
-          <button className="p-2 hover:bg-gray-700 rounded-lg transition" aria-label="Notificaciones">
-            <Bell size={20} className="text-gray-400" />
-          </button>
+          <NotificationsBell />
           {user?.tenantId && <TenantSwitcher />}
           <UserMenu onLogout={onLogout} onSettings={onSettings} />
         </div>

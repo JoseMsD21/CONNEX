@@ -704,6 +704,32 @@ async function createPqrTicketsTable(pool) {
   `);
 }
 
+// pqr_notes: internal agent comments on a PQR ticket.
+// ON DELETE CASCADE propagates when the parent pqr_ticket is deleted.
+// IX_PqrNotes_Ticket covers the primary read path (all notes for a ticket ordered by time).
+async function createPqrNotesTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[pqr_notes]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[pqr_notes] (
+        id         NVARCHAR(50)  NOT NULL PRIMARY KEY,
+        ticketId   NVARCHAR(50)  NOT NULL,
+        tenantId   NVARCHAR(50)  NOT NULL,
+        authorId   NVARCHAR(50)  NOT NULL,
+        authorName NVARCHAR(200) NOT NULL,
+        content    NVARCHAR(MAX) NOT NULL,
+        isInternal BIT           NOT NULL DEFAULT 1,
+        createdAt  DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_PqrNotes_Ticket FOREIGN KEY (ticketId) REFERENCES dbo.pqr_tickets(id) ON DELETE CASCADE
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_PqrNotes_Ticket' AND object_id = OBJECT_ID('dbo.pqr_notes'))
+      CREATE INDEX IX_PqrNotes_Ticket ON dbo.pqr_notes(ticketId, createdAt)
+  `);
+}
+
 // agent_capacity: operational availability per tenant member (1:1 with tenant_members).
 // currentStatus is calculated automatically by the assignment engine.
 // Separated from tenant_members to avoid polluting the membership schema with
@@ -1090,6 +1116,7 @@ async function initDb() {
     await createTagsTable(pool);
     await createConversationTagsTable(pool);
     await createPqrTicketsTable(pool);
+    await createPqrNotesTable(pool);
     await createContactChannelsTable(pool);
     await createContactCustomFieldDefinitionsTable(pool);
     // Step 3: assignment engine tables (depend on tenant_members and tenants)

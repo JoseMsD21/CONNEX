@@ -44,6 +44,19 @@ exports.getTeamLoadSnapshot = async (request, reply) => {
   }
 };
 
+// GET /api/agent/status — agent reads their own current status
+exports.getAgentStatus = async (request, reply) => {
+  try {
+    const tenantId = request.tenantId;
+    const memberId = request.user?.sub ?? request.user?.id;
+    const result = await assignmentService.getAgentStatus(memberId, tenantId);
+    sendSuccess(reply, result, 200);
+  } catch (err) {
+    request.log.error({ err }, 'getAgentStatus error');
+    sendError(reply, 'Error al obtener estado del agente', 500);
+  }
+};
+
 // PUT /api/agent/status — agent sets their own status
 exports.setAgentStatus = async (request, reply) => {
   try {

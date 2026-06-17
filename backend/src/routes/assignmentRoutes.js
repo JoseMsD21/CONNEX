@@ -25,6 +25,13 @@ module.exports = async function assignmentRoutes(fastify) {
     assignmentController.getTeamLoadSnapshot,
   );
 
+  // Agent self-service: read own current status
+  fastify.get(
+    '/agent/status',
+    { preHandler },
+    assignmentController.getAgentStatus,
+  );
+
   // Agent self-service status update
   fastify.put(
     '/agent/status',
