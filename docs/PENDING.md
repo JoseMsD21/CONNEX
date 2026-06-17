@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-17 (trigésimosexta pasada — FE-BAJA-01 resuelto: NotificationsBell funcional con badge, dropdown, marcar leídas + GET/PUT /api/agent/status + CRUD /api/notifications + tabla dbo.notifications + 10 tests nuevos) — **260/260 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17. Sin bugs de severidad MEDIA o superior activos. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
+> Última actualización: 2026-06-17 (trigésimoctava pasada — Fix bug paginación PQR base-1→base-0 en listTickets controller + tabla pqr_notes + endpoints GET/POST /api/pqr/:id/notes — 7 tests nuevos en phase4_pqr.test.js) — **267/267 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17. Sin bugs de severidad MEDIA o superior activos. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -256,6 +256,9 @@ Ninguno.
 - ~~**BE-BAJO-01**~~: **RESUELTO 2026-06-15** — `sqlServer.js:38` cambia `encrypt: false` a `encrypt: process.env.NODE_ENV === 'production'`. TLS activo en producción, desactivado en desarrollo. Consistente con `trustServerCertificate`.
 - ~~**BE-BAJO-02**~~: **RESUELTO 2026-06-15** — `chatService.js` `updateConversationStatus` catch usa `console.error('...', err.message)`. El objeto `err` de mssql ya no se serializa completo en los logs.
 - ~~**FE-BAJA-01**~~: **RESUELTO 2026-06-17** — `NotificationsBell.jsx` con badge contador, dropdown, marcar individual/todas leídas, push Socket.IO. `GET/PUT /api/agent/status` + `GET /api/notifications` + `PATCH /:id/read` + `PATCH /read-all`. Tabla `dbo.notifications` con índices. 10 tests nuevos — 260/260 total.
+- ~~**KB-FE-01**~~: **RESUELTO 2026-06-17** — `knowledgeBaseService.js`: `page=1` saltaba los primeros 20 artículos porque el backend usa paginación base-0 (`offset = page * pageSize`). Corregido a `page=0`. Lista ahora carga correctamente al abrir la vista.
+- ~~**KB-FE-02**~~: **RESUELTO 2026-06-17** — `KnowledgeBase.jsx`: artículo creado no aparecía en la lista porque `handleModalSaved` hacía un GET completo (que devolvía 0 resultados por KB-FE-01). Reemplazado por actualización optimista — prepend para crear, replace-in-place para editar — sin round-trip al servidor.
+- ~~**KB-FE-03**~~: **RESUELTO 2026-06-17** — `KnowledgeBase.jsx` y `Workflows.jsx` y `useAiConfig.js`: accedían a `res.data?.items` / `res.data?.articles` / `res.data?.config` pero el interceptor de `api.js` ya desenvuelve la respuesta (`response.data`), y `sendSuccess` usa spread plano. Corregido a `res?.items`, `res?.articles`, `res?.config`.
 - **FE-BAJA-02**: `require()` síncrono en `socketService.joinConversation` para evitar dependencia circular con `authService` — es funcional pero inconsistente con el patrón ESM del proyecto. Fix: pasar `tenantId` como parámetro explícito a `joinConversation`.
 - **DB-BAJA-01**: Duplicación de datos de canal en tabla `contacts` — Las columnas `channel/channelUserId` en `contacts` coexisten con la tabla independiente `contact_channels`. Esto abre riesgo de datos inconsistentes entre ambas estructuras. Deuda de arquitectura conocida de Fase 2. Fix: en Fase 6, migrar `contacts.channel/channelUserId` a usar solo `contact_channels` como fuente de verdad.
 
@@ -328,6 +331,7 @@ Ninguno.
 #### Deuda técnica (posponer a sesión dedicada)
 - ~~**DB-MEDIO-02**~~ **RESUELTO 2026-06-15** — LEFT JOIN reemplaza subquery N+1 en fetchConversationsForExport
 - ~~**FE-BAJA-01**~~ **RESUELTO 2026-06-17** — NotificationsBell funcional + agent status endpoints
+- ~~**KB-FE-01/02/03**~~ **RESUELTO 2026-06-17** — Knowledge Base: paginación base-0, optimistic update, toast de éxito, deserialización res.data corregida
 - **FE-BAJA-02** — `require()` síncrono en socketService
 - **DB-BAJA-01** — Consolidar contacts.channel con contact_channels
 - **QA-ALTO-02** — Tests Socket.IO con socket.io-client real

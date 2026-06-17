@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-17 (trigésimoquinta pasada — FE-BAJA-01 resuelto: NotificationsBell funcional con badge, dropdown y Socket.IO + GET/PUT /api/agent/status + CRUD /api/notifications + tabla dbo.notifications en DB — 10 tests nuevos) — **260/260 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-04/05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
+> **Última actualización:** 2026-06-17 (trigésimosexta pasada — Módulo PQR: fix paginación base-1/base-0 en listTickets controller + tabla pqr_notes + endpoints GET/POST /api/pqr/:id/notes — 7 tests nuevos) — **267/267 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-04/05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
 
 ---
 
@@ -390,6 +390,8 @@ useEffect(() => {
 | GET | /api/pqr | JWT | Listar tickets — query: `?status&page&pageSize` |
 | GET | /api/pqr/:radicado | **Público** | Consultar estado por radicado (sin auth) |
 | PATCH | /api/pqr/:id/status | JWT | Cambiar estado — body: `{ status, resolution? }` |
+| GET | /api/pqr/:id/notes | JWT | Listar notas internas de un ticket |
+| POST | /api/pqr/:id/notes | JWT | Agregar nota interna — body: `{ content, isInternal? }` |
 
 **Rate limit auth:** 5 req/IP/15min en `/login`, `/register` y `/refresh`.
 
@@ -424,6 +426,7 @@ useEffect(() => {
 | roles | id, tenantId↑, name, permissions, isSystem | UNIQUE(tenantId, name) — roles granulares por tenant |
 | tenant_invitations | id, tenantId↑, email, role, token (único), expiresAt, acceptedAt, createdBy | Invitaciones por email; token UUID de un solo uso |
 | api_tokens | id, tenantId↑, name, tokenHash⚠️, lastUsedAt, expiresAt, createdBy, isActive | tokenHash NUNCA en GET — IX_ApiTokens_Tenant |
+| pqr_notes | id, ticketId↑(pqr_tickets), tenantId↑, authorId, authorName, content, isInternal, createdAt | Notas internas de agentes sobre tickets PQR — ON DELETE CASCADE |
 
 **↑** = Foreign Key | **⚠️** = Campo sensible, nunca devolver en GET
 
@@ -500,6 +503,7 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | ~~BAJO~~ | ~~`backend/src/db/sqlServer.js:38`~~ | ~~**BE-BAJO-01**~~ **RESUELTO 2026-06-15** — `encrypt: process.env.NODE_ENV === 'production'`. TLS activo en producción, desactivado en desarrollo. Consistente con `trustServerCertificate`. |
 | BAJO | `backend/src/db/initDb.js` | **DB-BAJO-01** — Índices faltantes: (a) no hay índice simple en `messages(conversationId)`; (b) `conversation_tags(tagId)` sin índice; (c) `users(email)` sin índice único explícito. Impacta performance en tablas con alto volumen. Detectado auditoría 2026-06-14. |
 | ~~BAJA/UX~~ | ~~`frontend/src/components/Header.jsx` — Bell de notificaciones~~ | ~~**FE-BAJA-01**~~ **RESUELTO 2026-06-17** — `NotificationsBell.jsx` con badge contador, dropdown, marcar individual/todas leídas, push en tiempo real. `GET/PUT /api/agent/status` + `GET /api/notifications` + `PATCH /:id/read` + `PATCH /read-all`. Tabla `dbo.notifications` con índices. 10 tests nuevos — 260/260 total. |
+| ~~BAJA/UX~~ | ~~`frontend/src/services/knowledgeBaseService.js`, `frontend/src/components/KnowledgeBase.jsx`, `frontend/src/components/Workflows.jsx`, `frontend/src/hooks/useAiConfig.js`~~ | ~~**KB-FE-01/02/03**~~ **RESUELTO 2026-06-17** — (1) Paginación base-0: `page=1` → `page=0` en `knowledgeBaseService.js`; el backend usa `offset = page * pageSize` (base-0), el default 1 saltaba los primeros 20 artículos. (2) Update optimista: `handleModalSaved` ahora hace prepend/replace-in-place en el estado local sin round-trip GET. (3) Deserialización: `res.data?.items` → `res?.items` en KnowledgeBase.jsx, `res.data?.articles` → `res?.articles`, `res.data?.workflows` → `res?.workflows`, `res.data?.config` → `res?.config`; el interceptor de `api.js` ya desenvuelve `response.data` y `sendSuccess` usa spread plano. |
 | **CRÍTICO/SEGURIDAD** | `backend/src/db/testConnection.js:13,27,41` | **SEC-CRIT-01** — Contraseña `***REMOVED***` hardcodeada en 3 lugares. El archivo está en el repositorio sin estar en `.gitignore`. Cualquier persona con acceso al repo tiene la contraseña real de SQL Server. Fix: (1) agregar a `.gitignore`, (2) mover a `process.env.MSSQL_PASSWORD`, (3) rotar contraseña en SQL Server. Detectado auditoría 2026-06-14. |
 | ~~**ALTO/DATOS**~~ | ~~`backend/src/services/tenantMembersService.js:235-254`~~ | ~~**DB-ALTO-01**~~ **RESUELTO 2026-06-14** — `acceptInvitation` usa `pool.transaction()`. SELECT + UPDATE + INSERT en un solo scope. Rollback si cualquier operación falla. `buildMemberRecord` extraído (DRY). 229/229 tests. |
 | ~~**ALTO/DATOS**~~ | ~~`backend/src/services/crmContactsService.js:125-168`~~ | ~~**DB-ALTO-02**~~ **RESUELTO 2026-06-14** — `createContactWithChannel` usa `pool.transaction()`. Los dos INSERTs corren atómicamente. Rollback si el INSERT en `contact_channels` falla. SELECT final fuera de la transacción (ya committed). 229/229 tests. |
