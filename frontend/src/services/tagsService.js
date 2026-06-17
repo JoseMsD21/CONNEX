@@ -1,5 +1,6 @@
 // tagsService.js — Frontend service for tag management (Fase 4 API).
-// Calls existing backend endpoints: /api/tags and /api/chat/conversations/:id/tags
+// Calls existing backend endpoints: /tags and /chat/conversations/:id/tags
+// (baseURL in api.js already includes /api — paths here must not repeat it).
 // Components never call apiClient directly — always use this service.
 
 import apiClient from './api';
@@ -7,21 +8,24 @@ import apiClient from './api';
 const tagsService = {
   /**
    * Returns all tags for the authenticated tenant.
+   * Backend responds: { success, tags: [...], timestamp }
+   * api.js interceptor returns response.data — so `res` is already the body.
    * @returns {Promise<Array<{id, name, color, tenantId}>>}
    */
   getTags: async () => {
-    const res = await apiClient.get('/api/tags');
-    return res.data.tags ?? res.data.data ?? res.data ?? [];
+    const res = await apiClient.get('/tags');
+    return res.tags ?? [];
   },
 
   /**
    * Returns the tags associated with a specific conversation.
+   * Backend responds: { success, tags: [...], timestamp }
    * @param {string} conversationId
    * @returns {Promise<Array<{id, name, color}>>}
    */
   getConversationTags: async (conversationId) => {
-    const res = await apiClient.get(`/api/chat/conversations/${conversationId}/tags`);
-    return res.data.tags ?? res.data.data ?? res.data ?? [];
+    const res = await apiClient.get(`/chat/conversations/${conversationId}/tags`);
+    return res.tags ?? [];
   },
 
   /**
@@ -31,8 +35,7 @@ const tagsService = {
    * @returns {Promise<object>}
    */
   addTag: async (conversationId, tagId) => {
-    const res = await apiClient.post(`/api/chat/conversations/${conversationId}/tags`, { tagId });
-    return res.data;
+    return apiClient.post(`/chat/conversations/${conversationId}/tags`, { tagId });
   },
 
   /**
@@ -42,7 +45,7 @@ const tagsService = {
    * @returns {Promise<void>}
    */
   removeTag: async (conversationId, tagId) => {
-    await apiClient.delete(`/api/chat/conversations/${conversationId}/tags/${tagId}`);
+    await apiClient.delete(`/chat/conversations/${conversationId}/tags/${tagId}`);
   },
 };
 

@@ -9,8 +9,10 @@
  * Note on response unwrapping:
  *   api.js interceptor returns response.data directly (not the axios response object).
  *   sendSuccess in the backend spreads the payload into the root: { success, ...payload }.
- *   So for GET /api/tokens → res = { success, tokens: [...], timestamp }.
- *   For POST /api/tokens → res = { success, rawToken, tokenId, name, expiresAt, createdAt }.
+ *   So for GET /tokens → res = { success, tokens: [...], timestamp }.
+ *   For POST /tokens → res = { success, rawToken, tokenId, name, expiresAt, createdAt }.
+ *
+ * Note: baseURL in api.js already includes /api — paths here must not repeat it.
  */
 
 import apiClient from './api';
@@ -20,7 +22,7 @@ import apiClient from './api';
  * Returns array of { id, name, lastUsedAt, expiresAt, createdAt, createdBy }.
  */
 const listTokens = async () => {
-  const res = await apiClient.get('/api/tokens');
+  const res = await apiClient.get('/tokens');
   return res.tokens || [];
 };
 
@@ -31,7 +33,7 @@ const listTokens = async () => {
  * @returns {{ rawToken: string, tokenId: string, name: string, expiresAt: string|null, createdAt: string }}
  */
 const createToken = async (name) => {
-  const res = await apiClient.post('/api/tokens', { name });
+  const res = await apiClient.post('/tokens', { name });
   return res;
 };
 
@@ -40,7 +42,7 @@ const createToken = async (name) => {
  * @param {string} id - Token UUID
  */
 const revokeToken = async (id) => {
-  await apiClient.delete(`/api/tokens/${id}`);
+  await apiClient.delete(`/tokens/${id}`);
 };
 
 const apiTokensService = { listTokens, createToken, revokeToken };

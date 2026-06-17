@@ -151,9 +151,27 @@ const omitFields = (obj, fields) => {
   return result;
 };
 
+// ---------------------------------------------------------------------------
+// Credential validation
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns true only if every required field in config is a non-empty string.
+ * Used by channel services to derive isConnected instead of hardcoding true.
+ *
+ * @param {object} config
+ * @param {string[]} requiredFields
+ * @returns {boolean}
+ */
+const hasRealCredentials = (config, requiredFields) =>
+  requiredFields.every(
+    (field) => typeof config[field] === 'string' && config[field].trim() !== ''
+  );
+
 module.exports = {
   fetchSafeConfig,
   getFullConfig,
   persistConfig,
   initializeConfigFromDb,
+  hasRealCredentials,
 };

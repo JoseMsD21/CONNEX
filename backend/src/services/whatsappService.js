@@ -7,6 +7,7 @@ const {
   getFullConfig: getFullConfigBase,
   persistConfig,
   initializeConfigFromDb,
+  hasRealCredentials,
 } = require('../utils/channelConfigBase');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
@@ -51,6 +52,7 @@ const upsertConfigToDb = async (pool, config) => {
     .input('accessToken', db.mssql.NVarChar(500), config.accessToken)
     .input('verifyToken', db.mssql.NVarChar(200), config.verifyToken)
     .input('appSecret', db.mssql.NVarChar(200), config.appSecret)
+    .input('isConnected', db.mssql.Bit, config.isConnected ? 1 : 0)
     .query(`
       MERGE dbo.whatsapp_channels AS target
       USING (VALUES ('default')) AS source(id) ON target.id = source.id
@@ -58,9 +60,9 @@ const upsertConfigToDb = async (pool, config) => {
         phoneNumberId = @phoneNumberId, businessAccountId = @businessAccountId,
         accessToken = @accessToken, verifyToken = @verifyToken,
         appSecret = @appSecret,
-        isConnected = 1, updatedAt = SYSUTCDATETIME()
+        isConnected = @isConnected, updatedAt = SYSUTCDATETIME()
       WHEN NOT MATCHED THEN INSERT (id, phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret, isConnected)
-        VALUES ('default', @phoneNumberId, @businessAccountId, @accessToken, @verifyToken, @appSecret, 1);
+        VALUES ('default', @phoneNumberId, @businessAccountId, @accessToken, @verifyToken, @appSecret, @isConnected);
     `);
 };
 
@@ -80,16 +82,21 @@ const fetchChannelConfig = () =>
 const getFullConfig = () =>
   getFullConfigBase(runDbQuery, channelConfigMemory, CHANNEL_NAME);
 
-const buildUpdatedConfig = (incoming) => ({
-  ...channelConfigMemory,
-  phoneNumberId: incoming.phoneNumberId || channelConfigMemory.phoneNumberId,
-  businessAccountId: incoming.businessAccountId || channelConfigMemory.businessAccountId,
-  accessToken: incoming.accessToken || channelConfigMemory.accessToken,
-  verifyToken: incoming.verifyToken || channelConfigMemory.verifyToken,
-  // Allow explicit empty string to clear appSecret; undefined preserves existing value
-  appSecret: incoming.appSecret !== undefined ? incoming.appSecret : channelConfigMemory.appSecret,
-  isConnected: true,
-});
+const WA_REQUIRED_FIELDS = ['phoneNumberId', 'businessAccountId', 'accessToken', 'verifyToken'];
+
+// undefined → preserve existing value; any other value (including '') → overwrite
+const buildUpdatedConfig = (incoming) => {
+  const merged = {
+    ...channelConfigMemory,
+    phoneNumberId:     incoming.phoneNumberId     !== undefined ? incoming.phoneNumberId     : channelConfigMemory.phoneNumberId,
+    businessAccountId: incoming.businessAccountId !== undefined ? incoming.businessAccountId : channelConfigMemory.businessAccountId,
+    accessToken:       incoming.accessToken       !== undefined ? incoming.accessToken       : channelConfigMemory.accessToken,
+    verifyToken:       incoming.verifyToken       !== undefined ? incoming.verifyToken       : channelConfigMemory.verifyToken,
+    appSecret:         incoming.appSecret         !== undefined ? incoming.appSecret         : channelConfigMemory.appSecret,
+  };
+  merged.isConnected = hasRealCredentials(merged, WA_REQUIRED_FIELDS);
+  return merged;
+};
 
 const persistChannelConfig = async (configPayload) => {
   const updated = buildUpdatedConfig(configPayload);

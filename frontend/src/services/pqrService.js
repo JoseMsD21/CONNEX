@@ -1,5 +1,5 @@
 // pqrService.js — Frontend service for PQR (Peticiones, Quejas y Reclamos).
-// Calls the Fase 4 PQR endpoints: /api/pqr
+// Calls the Fase 4 PQR endpoints: /pqr (baseURL in api.js already includes /api)
 // Components never call apiClient directly — always use this service.
 
 import apiClient from './api';
@@ -13,8 +13,8 @@ const pqrService = {
   listTickets: async ({ status, page = 1, pageSize = 20 } = {}) => {
     const params = new URLSearchParams({ page, pageSize });
     if (status && status !== 'all') params.append('status', status);
-    const res = await apiClient.get(`/api/pqr?${params.toString()}`);
-    return res.data;
+    // api.js interceptor returns response.data directly — no .data unwrap needed
+    return apiClient.get(`/pqr?${params.toString()}`);
   },
 
   /**
@@ -23,8 +23,8 @@ const pqrService = {
    * @returns {Promise<{ ticket: object }>}
    */
   createTicket: async (data) => {
-    const res = await apiClient.post('/api/pqr', data);
-    return res.data;
+    // api.js interceptor returns response.data directly — no .data unwrap needed
+    return apiClient.post('/pqr', data);
   },
 
   /**
@@ -35,8 +35,8 @@ const pqrService = {
    * @returns {Promise<{ ticket: object }>}
    */
   getTicket: async (radicado) => {
-    const res = await apiClient.get(`/api/pqr/${radicado}`);
-    return res.data;
+    // api.js interceptor returns response.data directly — no .data unwrap needed
+    return apiClient.get(`/pqr/${radicado}`);
   },
 
   /**
@@ -49,8 +49,8 @@ const pqrService = {
   updateStatus: async (ticketId, status, resolution) => {
     const payload = { status };
     if (resolution) payload.resolution = resolution;
-    const res = await apiClient.patch(`/api/pqr/${ticketId}/status`, payload);
-    return res.data;
+    // api.js interceptor returns response.data directly — no .data unwrap needed
+    return apiClient.patch(`/pqr/${ticketId}/status`, payload);
   },
 };
 

@@ -7,6 +7,7 @@ const {
   getFullConfig: getFullConfigBase,
   persistConfig,
   initializeConfigFromDb,
+  hasRealCredentials,
 } = require('../utils/channelConfigBase');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
@@ -49,15 +50,16 @@ const upsertConfigToDb = async (pool, config) => {
     .input('botUsername', db.mssql.NVarChar(100), config.botUsername)
     .input('webhookUrl', db.mssql.NVarChar(500), config.webhookUrl)
     .input('secretToken', db.mssql.NVarChar(200), config.secretToken)
+    .input('isConnected', db.mssql.Bit, config.isConnected ? 1 : 0)
     .query(`
       MERGE dbo.telegram_channels AS target
       USING (VALUES ('default')) AS source(id) ON target.id = source.id
       WHEN MATCHED THEN UPDATE SET
         botToken = @botToken, botUsername = @botUsername,
         webhookUrl = @webhookUrl, secretToken = @secretToken,
-        isConnected = 1, updatedAt = SYSUTCDATETIME()
+        isConnected = @isConnected, updatedAt = SYSUTCDATETIME()
       WHEN NOT MATCHED THEN INSERT (id, botToken, botUsername, webhookUrl, secretToken, isConnected)
-        VALUES ('default', @botToken, @botUsername, @webhookUrl, @secretToken, 1);
+        VALUES ('default', @botToken, @botUsername, @webhookUrl, @secretToken, @isConnected);
     `);
 };
 
@@ -77,16 +79,20 @@ const fetchChannelConfig = () =>
 const getFullConfig = () =>
   getFullConfigBase(runDbQuery, channelConfigMemory, CHANNEL_NAME);
 
-// Spread existing config first so lastMessageAt/lastError are preserved when
-// saving settings from the UI — only the editable fields are overwritten.
-const buildUpdatedConfig = (incoming) => ({
-  ...channelConfigMemory,
-  botToken:    incoming.botToken    || channelConfigMemory.botToken,
-  botUsername: incoming.botUsername || channelConfigMemory.botUsername,
-  webhookUrl:  incoming.webhookUrl  || channelConfigMemory.webhookUrl,
-  secretToken: incoming.secretToken || channelConfigMemory.secretToken,
-  isConnected: true,
-});
+const TG_REQUIRED_FIELDS = ['botToken', 'botUsername'];
+
+// undefined → preserve existing value; any other value (including '') → overwrite
+const buildUpdatedConfig = (incoming) => {
+  const merged = {
+    ...channelConfigMemory,
+    botToken:    incoming.botToken    !== undefined ? incoming.botToken    : channelConfigMemory.botToken,
+    botUsername: incoming.botUsername !== undefined ? incoming.botUsername : channelConfigMemory.botUsername,
+    webhookUrl:  incoming.webhookUrl  !== undefined ? incoming.webhookUrl  : channelConfigMemory.webhookUrl,
+    secretToken: incoming.secretToken !== undefined ? incoming.secretToken : channelConfigMemory.secretToken,
+  };
+  merged.isConnected = hasRealCredentials(merged, TG_REQUIRED_FIELDS);
+  return merged;
+};
 
 const persistChannelConfig = async (configPayload) => {
   const updated = buildUpdatedConfig(configPayload);

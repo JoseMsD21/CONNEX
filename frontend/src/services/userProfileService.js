@@ -3,6 +3,7 @@
  *
  * Uses the shared apiClient (axios instance with withCredentials + refresh interceptor).
  * Components never import apiClient directly — they always go through services.
+ * Note: baseURL in api.js already includes /api — paths here must not repeat it.
  */
 
 import apiClient from './api';
@@ -16,8 +17,9 @@ const userProfileService = {
    * @returns {Promise<{ id: string, username: string, email: string, role: string }>}
    */
   updateProfile: async (fields) => {
-    const res = await apiClient.patch('/api/users/me', fields);
-    // sendSuccess spreads payload: body is { success, user, timestamp } — no nested data key
+    // api.js interceptor returns response.data; sendSuccess spreads payload
+    // into root: body is { success, user, timestamp } — no nested data key
+    const res = await apiClient.patch('/users/me', fields);
     return res.user;
   },
 };
