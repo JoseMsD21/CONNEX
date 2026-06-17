@@ -83,7 +83,7 @@ Registra un usuario nuevo. No requiere autenticación.
 ```json
 {
   "email": "usuario@ejemplo.com",
-  "password": "minimo6chars",
+  "password": "MiPassword1!",
   "name": "Nombre Opcional"
 }
 ```
@@ -133,7 +133,7 @@ Inicia sesión. No requiere autenticación.
 ```json
 {
   "email": "usuario@ejemplo.com",
-  "password": "minimo6chars"
+  "password": "MiPassword1!"
 }
 ```
 
@@ -199,7 +199,10 @@ Cambia la contraseña del usuario autenticado. **Requiere JWT.**
 | Código | Mensaje |
 |--------|---------|
 | 400 | "currentPassword y newPassword son requeridos" |
-| 400 | "La nueva contraseña debe tener al menos 6 caracteres" |
+| 400 | "La contraseña debe tener al menos 8 caracteres" |
+| 400 | "La contraseña debe incluir al menos un número" |
+| 400 | "La contraseña debe incluir al menos una letra mayúscula" |
+| 400 | "La contraseña debe incluir al menos un carácter especial" |
 | 401 | "La contraseña actual es incorrecta" |
 | 404 | "Usuario no encontrado" |
 
@@ -1871,18 +1874,23 @@ Crea un ticket PQR. **Requiere JWT.**
 ```json
 {
   "success": true,
-  "data": {
-    "ticket": {
-      "id": "uuid",
-      "radicado": "PQR-2026-DEFA-00001",
-      "type": "queja",
-      "subject": "Producto defectuoso",
-      "status": "recibido",
-      "slaDeadline": "2026-06-28T00:00:00.000Z",
-      "slaBreached": false,
-      "createdAt": "2026-06-07T00:00:00.000Z"
-    }
-  }
+  "ticket": {
+    "id": "uuid",
+    "radicado": "PQR-2026-DEFA-00001",
+    "type": "queja",
+    "subject": "Producto defectuoso",
+    "description": "El producto llegó con embalaje roto.",
+    "status": "recibido",
+    "priority": "media",
+    "slaDeadline": "2026-06-28T00:00:00.000Z",
+    "slaBreached": false,
+    "resolution": null,
+    "resolvedAt": null,
+    "closedAt": null,
+    "createdAt": "2026-06-07T00:00:00.000Z",
+    "updatedAt": "2026-06-07T00:00:00.000Z"
+  },
+  "timestamp": "2026-06-07T00:00:00.000Z"
 }
 ```
 
@@ -1899,18 +1907,38 @@ curl -s -X POST -b "connex_access=<token>" \
 
 Lista tickets del tenant con filtros opcionales. **Requiere JWT.**
 
-**Query params:** `?status=recibido|en_proceso|resuelto|cerrado&page=0&pageSize=20`
+**Query params:** `?status=recibido|en_proceso|resuelto|cerrado&page=1&pageSize=20`
+
+> `page` es base-1 (primera página = 1). El controller convierte internamente a base-0 antes de pasar al servicio.
 
 **Response 200:**
 ```json
 {
   "success": true,
-  "data": {
-    "tickets": [ { "id", "radicado", "type", "subject", "status", "slaDeadline", "slaBreached" } ],
-    "total": 42,
-    "page": 0,
-    "pageSize": 20
-  }
+  "total": 42,
+  "items": [
+    {
+      "id": "uuid",
+      "radicado": "PQR-2026-DEFA-00001",
+      "type": "queja",
+      "subject": "Producto defectuoso",
+      "description": "El producto llegó con embalaje roto.",
+      "status": "recibido",
+      "priority": "media",
+      "channel": "whatsapp",
+      "assignedTo": null,
+      "slaDeadline": "2026-06-28T00:00:00.000Z",
+      "slaBreached": false,
+      "resolution": null,
+      "resolvedAt": null,
+      "closedAt": null,
+      "createdAt": "2026-06-07T00:00:00.000Z",
+      "updatedAt": "2026-06-07T00:00:00.000Z"
+    }
+  ],
+  "page": 0,
+  "pageSize": 20,
+  "timestamp": "2026-06-07T00:00:00.000Z"
 }
 ```
 
@@ -1928,18 +1956,20 @@ curl http://localhost:4000/api/pqr/PQR-2026-DEFA-00001
 ```json
 {
   "success": true,
-  "data": {
-    "ticket": {
-      "radicado": "PQR-2026-DEFA-00001",
-      "type": "queja",
-      "subject": "Producto defectuoso",
-      "status": "en_proceso",
-      "slaDeadline": "2026-06-28T00:00:00.000Z",
-      "slaBreached": false
-    }
-  }
+  "radicado": "PQR-2026-DEFA-00001",
+  "type": "queja",
+  "subject": "Producto defectuoso",
+  "status": "en_proceso",
+  "slaDeadline": "2026-06-28T00:00:00.000Z",
+  "slaBreached": false,
+  "resolvedAt": null,
+  "createdAt": "2026-06-07T00:00:00.000Z",
+  "updatedAt": "2026-06-07T00:00:00.000Z",
+  "timestamp": "2026-06-07T00:00:00.000Z"
 }
 ```
+
+> Endpoint público — devuelve solo los campos necesarios para que el ciudadano verifique su radicado. No expone `description`, `contactId` ni notas internas.
 
 ---
 
@@ -1955,7 +1985,29 @@ Cambia el estado de un ticket. **Requiere JWT.**
 `status` válidos: `recibido` | `en_proceso` | `resuelto` | `cerrado`  
 `resolution` es obligatorio cuando `status = resuelto` o `status = cerrado`.
 
-**Response 200:** Ticket actualizado con `resolvedAt` o `closedAt` según corresponda.
+**Response 200:**
+```json
+{
+  "success": true,
+  "ticket": {
+    "id": "uuid",
+    "radicado": "PQR-2026-DEFA-00001",
+    "type": "queja",
+    "subject": "Producto defectuoso",
+    "description": "El producto llegó con embalaje roto.",
+    "status": "resuelto",
+    "resolution": "Se realizó devolución total del valor pagado.",
+    "resolvedAt": "2026-06-17T10:00:00.000Z",
+    "closedAt": null,
+    "slaDeadline": "2026-06-28T00:00:00.000Z",
+    "slaBreached": false,
+    "updatedAt": "2026-06-17T10:00:00.000Z"
+  },
+  "timestamp": "2026-06-17T10:00:00.000Z"
+}
+```
+
+> `resolvedAt` se setea automáticamente cuando `status = resuelto`. `closedAt` cuando `status = cerrado`.
 
 ---
 

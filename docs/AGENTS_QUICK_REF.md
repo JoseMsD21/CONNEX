@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-17 (trigésimoseptima pasada — Contacts: implementado DELETE /api/contacts/:id en backend (service + controller + ruta) y UI de edición/eliminación con confirmación inline en Contacts.jsx — CRUD completo funcional) — **257/257 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-04/05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
+> **Última actualización:** 2026-06-17 (trigésimoctava pasada — Política de contraseñas reforzada: MIN_PASSWORD_LENGTH 6→8, validación de dígito + mayúscula + carácter especial en backend y frontend, checklist visual en Settings → Seguridad. 257/257 tests.) — **257/257 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-04/05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
 
 ---
 
@@ -306,6 +306,7 @@ useEffect(() => {
 | CORS solo al origen del frontend | Acceso cross-origin no autorizado |
 | Queries SQL con parámetros nombrados | SQL injection |
 | Rutas privadas con `{ preHandler: auth }` | Acceso no autorizado a datos |
+| Política de contraseñas | mínimo 8 chars + 1 dígito + 1 mayúscula + 1 especial (`-*?!@#$/(){}=.,;%_^+`) — validado en backend con `validatePasswordPolicy()` y en frontend con checklist visual en tiempo real |
 
 ---
 
@@ -386,12 +387,12 @@ useEffect(() => {
 | GET | /api/tenants/:id/contact-fields | JWT | Definiciones de campos custom del tenant |
 | POST | /api/tenants/:id/contact-fields | JWT | Crear campo custom — `{ fieldKey, label, fieldType, ... }` |
 | PUT | /api/tenants/:id/contact-fields/:fieldId | JWT | Actualizar campo custom |
-| POST | /api/pqr | JWT | Crear ticket PQR — body: `{ type, subject, description, contactId?, channel? }` |
-| GET | /api/pqr | JWT | Listar tickets — query: `?status&page&pageSize` |
-| GET | /api/pqr/:radicado | **Público** | Consultar estado por radicado (sin auth) |
-| PATCH | /api/pqr/:id/status | JWT | Cambiar estado — body: `{ status, resolution? }` |
-| GET | /api/pqr/:id/notes | JWT | Listar notas internas de un ticket |
-| POST | /api/pqr/:id/notes | JWT | Agregar nota interna — body: `{ content, isInternal? }` |
+| POST | /api/pqr | JWT | Crear ticket PQR — body: `{ type, subject, description, contactId?, channel? }` → res: `{ ticket }` |
+| GET | /api/pqr | JWT | Listar tickets — query: `?status&page=1&pageSize=20` → res: `{ total, items[], page, pageSize }` — `items` incluye `description`, `resolution`, `resolvedAt`, `closedAt` |
+| GET | /api/pqr/:radicado | **Público** | Consultar estado por radicado (sin auth) — res: campos básicos sin description ni notas |
+| PATCH | /api/pqr/:id/status | JWT | Cambiar estado — body: `{ status, resolution? }` → res: `{ ticket }` |
+| GET | /api/pqr/:id/notes | JWT | Listar notas internas de un ticket → res: `{ notes[] }` |
+| POST | /api/pqr/:id/notes | JWT | Agregar nota interna — body: `{ content, isInternal? }` → res: `{ note }` |
 
 **Rate limit auth:** 5 req/IP/15min en `/login`, `/register` y `/refresh`.
 
