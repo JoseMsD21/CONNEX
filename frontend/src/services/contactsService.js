@@ -24,5 +24,9 @@ const updateContact = async (id, payload) => {
   return response.contact;
 };
 
-export const contactsService = { getContacts, getContactById, createContact, updateContact };
+const deleteContact = async (id) => {
+  await apiClient.delete(`/contacts/${id}`);
+};
+
+export const contactsService = { getContacts, getContactById, createContact, updateContact, deleteContact };
 export default contactsService;

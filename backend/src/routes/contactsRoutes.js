@@ -9,5 +9,6 @@ module.exports = async function contactsRoutes(fastify) {
   fastify.get('/',    { preHandler }, controller.getContacts);
   fastify.get('/:id', { preHandler }, controller.getContactById);
   fastify.post('/',   { preHandler, schema: { body: { type: 'object' } } }, controller.createContact);
-  fastify.put('/:id', { preHandler, schema: { body: { type: 'object' } } }, controller.updateContact);
+  fastify.put('/:id',    { preHandler, schema: { body: { type: 'object' } } }, controller.updateContact);
+  fastify.delete('/:id', { preHandler }, controller.deleteContact);
 };

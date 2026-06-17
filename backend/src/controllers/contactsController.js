@@ -61,6 +61,19 @@ exports.updateContact = async (request, reply) => {
   }
 };
 
+exports.deleteContact = async (request, reply) => {
+  try {
+    const { id } = request.params;
+    const tenantId = resolveTenantId(request);
+    const deleted = await contactsService.deleteContact(id, tenantId);
+    if (!deleted) return sendError(reply, 'Contacto no encontrado', 404);
+    sendSuccess(reply, { deleted: true }, 200);
+  } catch (err) {
+    request.log.error({ err }, 'deleteContact error');
+    sendError(reply, 'Error al eliminar contacto', 500);
+  }
+};
+
 /*
  * curl de prueba — listar contactos:
  * curl http://localhost:4000/api/contacts -H "Authorization: Bearer TU_JWT"

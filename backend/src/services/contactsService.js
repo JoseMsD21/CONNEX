@@ -181,6 +181,25 @@ module.exports = {
     return contact;
   },
 
+  async deleteContact(id, tenantId = DEFAULT_TENANT_ID) {
+    if (db.isConfigured) {
+      try {
+        const pool = await db.connect();
+        const result = await pool.request()
+          .input('id',       db.mssql.NVarChar(50), id)
+          .input('tenantId', db.mssql.NVarChar(50), tenantId)
+          .query('DELETE FROM dbo.contacts WHERE id = @id AND tenantId = @tenantId');
+        return (result.rowsAffected[0] || 0) > 0;
+      } catch (err) {
+        console.warn('DB deleteContact failed, using in-memory:', err.message);
+      }
+    }
+    const idx = inMemoryContacts.findIndex(c => c.id === id && c.tenantId === tenantId);
+    if (idx === -1) return false;
+    inMemoryContacts.splice(idx, 1);
+    return true;
+  },
+
   // MT-03: tenantId added to scope the update within the correct tenant boundary.
   async updateContact(id, patch, tenantId = DEFAULT_TENANT_ID) {
     const updatedAt = new Date().toISOString();
