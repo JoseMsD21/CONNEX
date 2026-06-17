@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-17 (cuadragésima segunda pasada — ALTO-04 resuelto (3d9b3a3): mssql 9→12.5.5, CVE GHSA-m5vv-6r4h-3vj9 eliminado, engines.node>=18.19.0. 257/257 tests.) — **257/257 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
+> **Última actualización:** 2026-06-17 (cuadragésima tercera pasada — ALTO-05 resuelto: fastify 4→5.8.5, 7 plugins actualizados, 3 CVEs eliminados + ws 8.21.0. 257/257 tests.) — **257/257 tests**. **Sin bugs activos de severidad ALTA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
 
 ---
 
@@ -16,11 +16,11 @@ Plataforma omnichannel de atención al cliente. Los agentes humanos responden co
 | Componente | Tecnología | Versión |
 |------------|-----------|---------|
 | Backend runtime | Node.js | >= 16.x |
-| HTTP server | Fastify | 4.24 |
+| HTTP server | Fastify | 5.8.5 |
 | Real-time | Socket.IO | 4.7 (server) / 4.8.3 (client) |
 | Base de datos | SQL Server (mssql) | 9.x |
 | Auth | jsonwebtoken + bcryptjs | 9.x / 2.4.3 |
-| Rate limiting | @fastify/rate-limit | 9.x |
+| Rate limiting | @fastify/rate-limit | 10.x |
 | IDs | uuid v4 | 9.x |
 | Frontend | React | 18.2 |
 | Build | Vite | 8.0 |
@@ -485,7 +485,7 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | ~~ALTO~~ | ~~`backend/src/controllers/whatsappController.js:65,126`, `backend/src/controllers/telegramController.js:38,120`, `backend/src/queues/messageQueue.js:46`, `backend/src/controllers/chatController.js:90`~~ | **BUG-CRITICO-RT-02 RESUELTO** — Verificado 2026-06-11: todos los archivos ya usan `tenant:${tenantId}:conversation:${id}`. Búsqueda de patrón legacy devuelve 0 resultados en `backend/src/`. Ver PENDING.md para detalle. |
 | DEUDA/BAJA | `backend/src/controllers/authController.js` | **SEC-17-refresh / DT-SEC-17** — `refreshTokenStore` en memoria no sobrevive reinicios. `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento. Migración a Redis planificada para Fase 5. |
 | ~~DEUDA/MODERADO~~ | ~~`backend/package.json` + `mssql@9.3.2`~~ | ~~**ALTO-04**~~ **RESUELTO 2026-06-17** (3d9b3a3) — `mssql@12.5.5` instalado, CVE GHSA-m5vv-6r4h-3vj9 eliminado, `engines.node` actualizado a `>=18.19.0`. 257/257 tests verdes. |
-| DEUDA/ALTO | `backend/package.json` + `fastify@4.24.0` | **ALTO-05** — 3 CVEs en fastify@4.x (1 alto GHSA-mrq3: sendWebStream DoS; 1 alto GHSA-jx2c: body Content-Type bypass; 1 moderado GHSA-444r: X-Forwarded spoofing). Fix requiere `fastify@5.8.5` + actualizar 6 plugins. Riesgo real bajo para uso actual. DIFERIDO a preparación de producción. Evaluación en `docs/PENDING.md` sección ALTO-05. |
+| ~~DEUDA/ALTO~~ | ~~`backend/package.json` + `fastify@4.24.0`~~ | ~~**ALTO-05**~~ **RESUELTO 2026-06-17** — `fastify@5.8.5` instalado. 7 plugins actualizados a versiones Fastify-5-compat: `@fastify/cookie@10`, `@fastify/cors@11`, `@fastify/helmet@13`, `@fastify/rate-limit@10`, `@fastify/swagger@9`, `@fastify/swagger-ui@5`, `ws@8.21.0` (via npm audit fix). 3 CVEs eliminados (GHSA-mrq3, GHSA-jx2c, GHSA-444r). 257/257 tests verdes. |
 | ~~DEUDA/MODERADO~~ | ~~`frontend/package.json` + `vite@4.3.9`~~ | ~~**ALTO-06**~~ **RESUELTO 2026-06-14** — vite@8.0.16 + @vitejs/plugin-react@6.0.2 instalados. `npm audit` → 0 vulnerabilidades. `appType: 'spa'` reemplaza `historyApiFallback`. Build ok. Commit bbdd895. |
 | ~~DEUDA/BAJA~~ | ~~8 controllers del backend~~ | ~~**DT-MT-04**~~ **RESUELTO 2026-06-08** — Todos los controllers con routes `[auth, resolveTenant]` usan `request.tenantId` directo. Incluye: `aiController`, `knowledgeBaseController`, `workflowsController`, `tagsController`, `pqrController`, `assignmentController`, `crmContactsController`, `contactsController`, `exportController`, `analyticsController`, `reportsController`, `chatController`. `whatsappController`/`telegramController` mantienen fallback intencional (sus routes no registran `resolveTenant`). 225/225 tests. |
 | ~~DEUDA/BAJA~~ | ~~`TenantSwitcher.jsx`~~ | ~~**DT-MT-07-UI**~~ — **RESUELTO 2026-06-08** — `GET /api/auth/tenants` implementado (controller + ruta ya existían), `authService.getTenants()` añadido en frontend, `TenantSwitcher.jsx` reescrito con `useEffect` + patrón `cancelled` + lista dinámica; oculto si `tenants.length < 2`. 227/227 tests. |

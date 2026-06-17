@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-17 (cuadragésima segunda pasada — ALTO-04 resuelto (3d9b3a3): mssql 9→12.5.5, CVE GHSA-m5vv-6r4h-3vj9 eliminado, engines.node actualizado a >=18.19.0. 257/257 tests.) — **257/257 tests**. Deuda técnica diferida: ALTO-05, DT-SEC-17. **Sin bugs activos de severidad MEDIA o superior. Acción manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
+> Última actualización: 2026-06-17 (cuadragésima tercera pasada — ALTO-05 resuelto: fastify 4→5.8.5, 7 plugins actualizados a versiones Fastify-5-compat, 3 CVEs eliminados (GHSA-mrq3, GHSA-jx2c, GHSA-444r), ws actualizado a 8.21.0 via npm audit fix. 257/257 tests.) — **257/257 tests**. Deuda técnica diferida: DT-SEC-17. **Sin bugs activos de severidad ALTA o superior. 1 vulnerabilidad moderada residual en uuid@9 (GHSA-w5hq-g745-h8pq) — no explotable con uso actual (solo v4 sin buf). Acción manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -437,7 +437,7 @@ La brecha entre documentación y código se cerró: todos los ítems que aparec�
 | ID | Severidad | Descripción | Agente | Prerequisito | Criterio de Éxito |
 |----|-----------|-------------|--------|-------------|-------------------|
 | ~~ALTO-04~~ | ~~ALTO/DIFERIDO~~ | ~~`mssql@9.x` → `mssql@12.5.5` — CVE GHSA-m5vv-6r4h-3vj9 en @azure/identity~~ | — | — | **RESUELTO 2026-06-17** commit 3d9b3a3 — 257/257 tests verdes |
-| ALTO-05 | ALTO/DIFERIDO | `fastify@4.24` → `fastify@5.8.5` — 3 CVEs DoS y bypass. Requiere actualizar 6 plugins (@fastify/cookie v9, @fastify/cors v11, @fastify/helmet v13, @fastify/rate-limit v10, @fastify/swagger v9, swagger-ui v5) | `backend--dev--connex` + `devops--connex` | 2-3 días de trabajo | startup limpio + 257/257 tests verdes |
+| ~~ALTO-05~~ | ~~ALTO/DIFERIDO~~ | ~~`fastify@4.24` → `fastify@5.8.5` — 3 CVEs DoS y bypass (GHSA-mrq3, GHSA-jx2c, GHSA-444r). Actualizados 7 plugins: @fastify/cookie v10, @fastify/cors v11, @fastify/helmet v13, @fastify/rate-limit v10, @fastify/swagger v9, @fastify/swagger-ui v5 + ws via npm audit fix~~ | — | — | **RESUELTO 2026-06-17** — fastify@5.8.5 + 6 plugins Fastify-5-compat. 257/257 tests verdes. 1 vulnerabilidad moderada residual en uuid@9 (GHSA-w5hq-g745-h8pq, solo afecta v3/v5/v6 con buf externo — no usado en este proyecto). |
 | DT-SEC-17 | DEUDA/MEDIA | `refreshTokenStore` en memoria — no sobrevive reinicios ni escala multi-instancia | `backend--dev--connex` | Redis/DB disponible en prod | refresh token funciona tras reinicio del servidor |
 | DT-MT-07 | DEUDA/BAJA | `tenantName` ausente en JWT — TenantSwitcher hace fetch extra en cada render | `backend--dev--connex` + `frontend--dev--connex` | Ninguno | TenantSwitcher no hace request extra al backend |
 | DT-MT-09-WH | DEUDA/BAJA | `getConfig`/`saveConfig` WhatsApp/Telegram no scopeadas por tenant — config singleton por instalación | `arquitecto--connex` | Decisión de Fase 6 sobre multi-número por tenant | Diseño aprobado antes de implementar |
@@ -447,7 +447,7 @@ La brecha entre documentación y código se cerró: todos los ítems que aparec�
 
 1. ~~Confirmar entorno de producción (Node.js >=18.19.0, OS, RAM, DB SQL Server)~~ — **Node.js 22.16.0 confirmado**
 2. ~~ALTO-04: upgrade mssql@12.5.5 + ajustar engines en package.json~~ — **RESUELTO 2026-06-17**
-3. ALTO-05: upgrade fastify@5 + plugins (tarea de 2-3 días planificada)
+3. ~~ALTO-05: upgrade fastify@5 + plugins~~ — **RESUELTO 2026-06-17**
 4. DT-SEC-17: migrar refreshTokenStore a Redis o tabla DB
 5. Completar datos legales (TODO-LEGAL)
 6. DT-MT-07: incluir tenantName en JWT payload (optimización, no bloqueante)
