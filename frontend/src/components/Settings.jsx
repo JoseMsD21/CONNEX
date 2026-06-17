@@ -388,7 +388,7 @@ function PasswordRequirements({ password }) {
     { key: 'minLength',      label: 'Mínimo 8 caracteres' },
     { key: 'hasNumber',      label: 'Al menos 1 número' },
     { key: 'hasUppercase',   label: 'Al menos 1 letra mayúscula' },
-    { key: 'hasSpecialChar', label: 'Al menos 1 carácter especial (!@#$...)' },
+    { key: 'hasSpecialChar', label: 'Al menos 1 carácter especial (-*?!@#$/(){}=.,;%_^+)' },
   ];
 
   return (
