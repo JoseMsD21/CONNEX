@@ -9,10 +9,10 @@ const TICKET_TYPES = ['peticion', 'queja', 'reclamo'];
 const STATUS_OPTIONS = ['recibido', 'en_proceso', 'resuelto', 'cerrado'];
 
 const STATUS_META = {
-  recibido:   { label: 'Recibido',    color: 'bg-blue-900/40 text-blue-400 border-blue-700/50',   icon: Clock },
+  recibido:   { label: 'Recibido',    color: 'bg-indigo-900/40 text-indigo-400 border-indigo-700/50',   icon: Clock },
   en_proceso: { label: 'En proceso',  color: 'bg-yellow-900/40 text-yellow-400 border-yellow-700/50', icon: Clock },
   resuelto:   { label: 'Resuelto',    color: 'bg-green-900/40 text-green-400 border-green-700/50', icon: CheckCircle },
-  cerrado:    { label: 'Cerrado',     color: 'bg-gray-700/60 text-gray-400 border-gray-600/50',   icon: XCircle },
+  cerrado:    { label: 'Cerrado',     color: 'bg-slate-700/60 text-slate-400 border-slate-600/50',   icon: XCircle },
 };
 
 const TYPE_LABELS = { peticion: 'Petición', queja: 'Queja', reclamo: 'Reclamo' };
@@ -22,7 +22,7 @@ const SLA_DAYS = { peticion: 30, queja: 15, reclamo: 10 };
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const getSlaColor = (ticket) => {
-  if (!ticket.slaDeadline) return 'bg-gray-500';
+  if (!ticket.slaDeadline) return 'bg-slate-500';
   if (ticket.slaBreached) return 'bg-red-500';
   const daysLeft = (new Date(ticket.slaDeadline) - Date.now()) / 86400000;
   if (daysLeft <= 2) return 'bg-orange-500';
@@ -53,7 +53,7 @@ function SlaSemaphore({ ticket }) {
     ? `SLA: ${formatDate(ticket.slaDeadline)}`
     : `SLA: ${SLA_DAYS[ticket.type] ?? '?'} días hábiles`;
   return (
-    <span className="flex items-center gap-1.5 text-xs text-gray-400">
+    <span className="flex items-center gap-1.5 text-xs text-slate-400">
       <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${color}`} />
       {daysLabel}
     </span>
@@ -89,14 +89,14 @@ function TicketList({ onSelect, onNew }) {
   return (
     <div className="flex flex-col h-full">
       {/* Toolbar */}
-      <div className="flex items-center justify-between gap-4 p-4 border-b border-gray-700">
+      <div className="flex items-center justify-between gap-4 p-4 border-b border-slate-700">
         <div className="flex items-center gap-2">
           {STATUS_OPTIONS.map((s) => (
             <button
               key={s}
               onClick={() => setFilterStatus(s)}
               className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-                filterStatus === s ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                filterStatus === s ? 'bg-indigo-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
               }`}
             >
               {STATUS_META[s]?.label ?? s}
@@ -105,7 +105,7 @@ function TicketList({ onSelect, onNew }) {
           <button
             onClick={() => setFilterStatus('all')}
             className={`px-3 py-1.5 rounded-lg text-sm font-medium transition ${
-              filterStatus === 'all' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+              filterStatus === 'all' ? 'bg-indigo-600 text-white' : 'bg-slate-700 text-slate-300 hover:bg-slate-600'
             }`}
           >
             Todos
@@ -113,7 +113,7 @@ function TicketList({ onSelect, onNew }) {
         </div>
         <button
           onClick={onNew}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-semibold transition"
+          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-semibold transition"
         >
           <Plus size={16} />
           Nuevo ticket
@@ -123,7 +123,7 @@ function TicketList({ onSelect, onNew }) {
       {/* Content */}
       <div className="flex-1 overflow-auto p-4">
         {loading && (
-          <div className="flex justify-center items-center py-16 text-gray-400">
+          <div className="flex justify-center items-center py-16 text-slate-400">
             <Loader size={24} className="animate-spin mr-2" />
             Cargando tickets...
           </div>
@@ -135,7 +135,7 @@ function TicketList({ onSelect, onNew }) {
           </div>
         )}
         {!loading && !error && tickets.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-16 text-gray-500 gap-3">
+          <div className="flex flex-col items-center justify-center py-16 text-slate-500 gap-3">
             <FileText size={40} />
             <p className="font-semibold">Sin tickets en esta categoría</p>
             <p className="text-sm">Crea el primer ticket usando el botón "Nuevo ticket".</p>
@@ -147,16 +147,16 @@ function TicketList({ onSelect, onNew }) {
               <button
                 key={ticket.id}
                 onClick={() => onSelect(ticket)}
-                className="w-full text-left p-4 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg transition group"
+                className="w-full text-left p-4 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition group"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="text-xs font-mono text-gray-500">{ticket.radicado}</span>
-                      <span className="text-xs text-gray-500 uppercase">{TYPE_LABELS[ticket.type] ?? ticket.type}</span>
+                      <span className="text-xs font-mono text-slate-500">{ticket.radicado}</span>
+                      <span className="text-xs text-slate-500 uppercase">{TYPE_LABELS[ticket.type] ?? ticket.type}</span>
                     </div>
-                    <p className="font-semibold text-white truncate group-hover:text-blue-300 transition">{ticket.subject}</p>
-                    <p className="text-sm text-gray-400 mt-1 line-clamp-1">{ticket.description}</p>
+                    <p className="font-semibold text-white truncate group-hover:text-indigo-300 transition">{ticket.subject}</p>
+                    <p className="text-sm text-slate-400 mt-1 line-clamp-1">{ticket.description}</p>
                   </div>
                   <div className="flex flex-col items-end gap-2 shrink-0">
                     <StatusBadge status={ticket.status} />
@@ -201,9 +201,9 @@ function TicketForm({ onCreated, onCancel }) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-3 p-4 border-b border-gray-700">
-        <button onClick={onCancel} className="p-1.5 hover:bg-gray-700 rounded-lg transition" aria-label="Volver">
-          <ChevronLeft size={20} className="text-gray-400" />
+      <div className="flex items-center gap-3 p-4 border-b border-slate-700">
+        <button onClick={onCancel} className="p-1.5 hover:bg-slate-700 rounded-lg transition" aria-label="Volver">
+          <ChevronLeft size={20} className="text-slate-400" />
         </button>
         <h2 className="text-lg font-bold">Nuevo ticket PQR</h2>
       </div>
@@ -217,41 +217,41 @@ function TicketForm({ onCreated, onCancel }) {
         )}
 
         <div>
-          <label className="block text-sm font-semibold text-gray-300 mb-1.5">Tipo *</label>
+          <label className="block text-sm font-semibold text-slate-300 mb-1.5">Tipo *</label>
           <select
             value={form.type}
             onChange={handleChange('type')}
-            className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500"
+            className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:outline-none focus:border-indigo-500"
           >
             {TICKET_TYPES.map((t) => (
               <option key={t} value={t}>{TYPE_LABELS[t]}</option>
             ))}
           </select>
-          <p className="text-xs text-gray-500 mt-1">
+          <p className="text-xs text-slate-500 mt-1">
             SLA: {SLA_DAYS[form.type]} días hábiles
           </p>
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-gray-300 mb-1.5">Asunto *</label>
+          <label className="block text-sm font-semibold text-slate-300 mb-1.5">Asunto *</label>
           <input
             type="text"
             value={form.subject}
             onChange={handleChange('subject')}
             placeholder="Describe brevemente el motivo"
             maxLength={200}
-            className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
+            className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500"
           />
         </div>
 
         <div>
-          <label className="block text-sm font-semibold text-gray-300 mb-1.5">Descripción *</label>
+          <label className="block text-sm font-semibold text-slate-300 mb-1.5">Descripción *</label>
           <textarea
             value={form.description}
             onChange={handleChange('description')}
             placeholder="Describe el caso con el mayor detalle posible"
             rows={5}
-            className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 resize-none"
+            className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 resize-none"
           />
         </div>
 
@@ -259,14 +259,14 @@ function TicketForm({ onCreated, onCancel }) {
           <button
             type="button"
             onClick={onCancel}
-            className="flex-1 py-2.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg font-semibold transition"
+            className="flex-1 py-2.5 bg-slate-700 hover:bg-slate-600 text-slate-300 rounded-lg font-semibold transition"
           >
             Cancelar
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg font-semibold transition flex items-center justify-center gap-2"
+            className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg font-semibold transition flex items-center justify-center gap-2"
           >
             {saving && <Loader size={16} className="animate-spin" />}
             {saving ? 'Creando...' : 'Crear ticket'}
@@ -282,7 +282,7 @@ function TicketForm({ onCreated, onCancel }) {
 function NoteAuthorAvatar({ authorName }) {
   const initials = authorName?.slice(0, 2).toUpperCase() || 'AG';
   return (
-    <span className="w-7 h-7 rounded-full bg-blue-700 flex items-center justify-center text-xs font-bold text-white shrink-0">
+    <span className="w-7 h-7 rounded-full bg-indigo-700 flex items-center justify-center text-xs font-bold text-white shrink-0">
       {initials}
     </span>
   );
@@ -295,9 +295,9 @@ function NoteItem({ note }) {
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-1">
           <span className="text-sm font-semibold text-white">{note.authorName ?? 'Agente'}</span>
-          <span className="text-xs text-gray-500">{formatDate(note.createdAt)}</span>
+          <span className="text-xs text-slate-500">{formatDate(note.createdAt)}</span>
         </div>
-        <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">{note.content}</p>
+        <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-wrap">{note.content}</p>
       </div>
     </div>
   );
@@ -314,8 +314,8 @@ function NotesPanel({ ticketId }) {
     let cancelled = false;
     const loadNotes = async () => {
       try {
-        const fetchedNotes = await pqrService.listNotes(ticketId);
-        if (!cancelled) setNotes(fetchedNotes);
+        const res = await pqrService.listNotes(ticketId);
+        if (!cancelled) setNotes(res.notes ?? []);
       } catch {
         // Notes are supplementary — silently fail, don't block the detail view
       } finally {
@@ -331,8 +331,8 @@ function NotesPanel({ ticketId }) {
     setNoteAdding(true);
     setNoteError(null);
     try {
-      const note = await pqrService.addNote(ticketId, { content: noteContent });
-      setNotes((prev) => [...prev, note]);
+      const res = await pqrService.addNote(ticketId, { content: noteContent });
+      setNotes((prev) => [...prev, res.note]);
       setNoteContent('');
     } catch {
       setNoteError('No se pudo agregar la nota. Intenta de nuevo.');
@@ -342,21 +342,21 @@ function NotesPanel({ ticketId }) {
   };
 
   return (
-    <div className="p-4 bg-gray-800 border border-gray-700 rounded-lg space-y-4">
+    <div className="p-4 bg-slate-800 border border-slate-700 rounded-lg space-y-4">
       <div className="flex items-center gap-2">
-        <MessageSquare size={16} className="text-gray-400" />
-        <p className="text-sm font-semibold text-gray-300">Historial / Notas internas</p>
+        <MessageSquare size={16} className="text-slate-400" />
+        <p className="text-sm font-semibold text-slate-300">Historial / Notas internas</p>
       </div>
 
       <div className="space-y-4">
         {notesLoading && (
-          <div className="flex items-center gap-2 text-gray-500 text-sm py-2">
+          <div className="flex items-center gap-2 text-slate-500 text-sm py-2">
             <Loader size={14} className="animate-spin" />
             Cargando notas...
           </div>
         )}
         {!notesLoading && notes.length === 0 && (
-          <p className="text-sm text-gray-500 py-2">Sin notas internas. Agrega la primera.</p>
+          <p className="text-sm text-slate-500 py-2">Sin notas internas. Agrega la primera.</p>
         )}
         {!notesLoading && notes.length > 0 && (
           <div className="space-y-4">
@@ -367,19 +367,19 @@ function NotesPanel({ ticketId }) {
         )}
       </div>
 
-      <div className="border-t border-gray-700 pt-4 space-y-2">
+      <div className="border-t border-slate-700 pt-4 space-y-2">
         <div className="flex gap-3 items-start">
           <textarea
             value={noteContent}
             onChange={(e) => setNoteContent(e.target.value)}
             placeholder="Agregar nota interna..."
             rows={2}
-            className="flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 text-sm resize-none"
+            className="flex-1 px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 text-sm resize-none"
           />
           <button
             onClick={handleAddNote}
             disabled={noteAdding || !noteContent.trim()}
-            className="py-2 px-4 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg font-semibold text-sm transition flex items-center gap-2 shrink-0"
+            className="py-2 px-4 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-lg font-semibold text-sm transition flex items-center gap-2 shrink-0"
           >
             {noteAdding && <Loader size={13} className="animate-spin" />}
             {noteAdding ? 'Agregando...' : 'Agregar'}
@@ -430,12 +430,12 @@ function TicketDetail({ ticket: initialTicket, onBack }) {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="flex items-center gap-3 p-4 border-b border-gray-700">
-        <button onClick={onBack} className="p-1.5 hover:bg-gray-700 rounded-lg transition" aria-label="Volver">
-          <ChevronLeft size={20} className="text-gray-400" />
+      <div className="flex items-center gap-3 p-4 border-b border-slate-700">
+        <button onClick={onBack} className="p-1.5 hover:bg-slate-700 rounded-lg transition" aria-label="Volver">
+          <ChevronLeft size={20} className="text-slate-400" />
         </button>
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-mono text-gray-500">{ticket.radicado}</p>
+          <p className="text-xs font-mono text-slate-500">{ticket.radicado}</p>
           <h2 className="text-base font-bold truncate">{ticket.subject}</h2>
         </div>
         <StatusBadge status={ticket.status} />
@@ -443,22 +443,22 @@ function TicketDetail({ ticket: initialTicket, onBack }) {
 
       <div className="flex-1 overflow-auto p-6 space-y-6">
         {/* Metadata grid */}
-        <div className="grid grid-cols-2 gap-4 p-4 bg-gray-800 rounded-lg border border-gray-700 text-sm">
+        <div className="grid grid-cols-2 gap-4 p-4 bg-slate-800 rounded-lg border border-slate-700 text-sm">
           <div>
-            <p className="text-gray-500 text-xs uppercase font-semibold mb-1">Tipo</p>
+            <p className="text-slate-500 text-xs uppercase font-semibold mb-1">Tipo</p>
             <p className="text-white">{TYPE_LABELS[ticket.type] ?? ticket.type}</p>
           </div>
           <div>
-            <p className="text-gray-500 text-xs uppercase font-semibold mb-1">Creado</p>
+            <p className="text-slate-500 text-xs uppercase font-semibold mb-1">Creado</p>
             <p className="text-white">{formatDate(ticket.createdAt)}</p>
           </div>
           <div>
-            <p className="text-gray-500 text-xs uppercase font-semibold mb-1">SLA</p>
+            <p className="text-slate-500 text-xs uppercase font-semibold mb-1">SLA</p>
             <SlaSemaphore ticket={ticket} />
           </div>
           {ticket.resolvedAt && (
             <div>
-              <p className="text-gray-500 text-xs uppercase font-semibold mb-1">Resuelto</p>
+              <p className="text-slate-500 text-xs uppercase font-semibold mb-1">Resuelto</p>
               <p className="text-white">{formatDate(ticket.resolvedAt)}</p>
             </div>
           )}
@@ -466,23 +466,23 @@ function TicketDetail({ ticket: initialTicket, onBack }) {
 
         {/* Description */}
         <div>
-          <p className="text-sm font-semibold text-gray-400 mb-2">Descripción</p>
+          <p className="text-sm font-semibold text-slate-400 mb-2">Descripción</p>
           <p className="text-white text-sm leading-relaxed whitespace-pre-wrap">{ticket.description}</p>
         </div>
 
         {/* Resolution (only when populated) */}
         {ticket.resolution && (
           <div>
-            <p className="text-sm font-semibold text-gray-400 mb-2">Resolución</p>
+            <p className="text-sm font-semibold text-slate-400 mb-2">Resolución</p>
             <p className="text-white text-sm leading-relaxed whitespace-pre-wrap">{ticket.resolution}</p>
           </div>
         )}
 
         {/* Change status panel (hidden when closed) */}
         {ticket.status !== 'cerrado' && (
-          <div className="p-4 bg-gray-800 border border-gray-700 rounded-lg space-y-3">
+          <div className="p-4 bg-slate-800 border border-slate-700 rounded-lg space-y-3">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-gray-300">Cambiar estado</p>
+              <p className="text-sm font-semibold text-slate-300">Cambiar estado</p>
               {success && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-900/50 text-green-400 border border-green-700/50">
                   <CheckCircle size={11} />
@@ -501,7 +501,7 @@ function TicketDetail({ ticket: initialTicket, onBack }) {
             <select
               value={newStatus}
               onChange={(e) => { setNewStatus(e.target.value); setSuccess(false); }}
-              className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500 text-sm"
+              className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm"
             >
               {STATUS_OPTIONS.map((s) => (
                 <option key={s} value={s}>{STATUS_META[s]?.label ?? s}</option>
@@ -514,18 +514,18 @@ function TicketDetail({ ticket: initialTicket, onBack }) {
                 onChange={(e) => setResolution(e.target.value)}
                 placeholder="Descripción de la resolución (opcional)"
                 rows={3}
-                className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 text-sm resize-none"
+                className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 text-sm resize-none"
               />
             )}
 
             {newStatus === ticket.status && !success && (
-              <p className="text-xs text-gray-500">Selecciona un estado diferente al actual para habilitar el guardado.</p>
+              <p className="text-xs text-slate-500">Selecciona un estado diferente al actual para habilitar el guardado.</p>
             )}
 
             <button
               onClick={handleStatusChange}
               disabled={saving || newStatus === ticket.status}
-              className="w-full py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg font-semibold text-sm transition flex items-center justify-center gap-2"
+              className="w-full py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg font-semibold text-sm transition flex items-center justify-center gap-2"
             >
               {saving && <Loader size={14} className="animate-spin" />}
               {saving ? 'Guardando...' : 'Guardar cambio de estado'}
@@ -557,14 +557,14 @@ export default function PQR() {
   };
 
   return (
-    <div className="h-full flex flex-col bg-gray-900 text-white">
+    <div className="h-full flex flex-col bg-slate-900 text-white">
       {/* Page header — always visible */}
       {view === 'list' && (
-        <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-700">
-          <FileText size={22} className="text-blue-400 shrink-0" />
+        <div className="flex items-center gap-3 px-6 py-4 border-b border-slate-700">
+          <FileText size={22} className="text-indigo-400 shrink-0" />
           <div>
             <h1 className="text-xl font-bold">PQR — Peticiones, Quejas y Reclamos</h1>
-            <p className="text-sm text-gray-400">Gestión de tickets de atención al cliente</p>
+            <p className="text-sm text-slate-400">Gestión de tickets de atención al cliente</p>
           </div>
         </div>
       )}

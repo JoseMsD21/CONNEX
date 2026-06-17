@@ -56,22 +56,22 @@ const pqrService = {
   /**
    * Lists all notes for a ticket.
    * @param {string} ticketId  UUID of the ticket
-   * @returns {Promise<Array>}
+   * @returns {Promise<{ notes: Array }>}
    */
   listNotes: async (ticketId) => {
-    const res = await apiClient.get(`/pqr/${ticketId}/notes`);
-    return res.notes ?? [];
+    // api.js interceptor returns response.data directly — no .data unwrap needed
+    return apiClient.get(`/pqr/${ticketId}/notes`);
   },
 
   /**
    * Adds an internal note to a ticket.
    * @param {string} ticketId
    * @param {{ content: string, isInternal?: boolean }} data
-   * @returns {Promise<object>}
+   * @returns {Promise<{ note: object }>}
    */
   addNote: async (ticketId, { content, isInternal = true }) => {
-    const res = await apiClient.post(`/pqr/${ticketId}/notes`, { content, isInternal });
-    return res.note ?? res;
+    // api.js interceptor returns response.data directly — no .data unwrap needed
+    return apiClient.post(`/pqr/${ticketId}/notes`, { content, isInternal });
   },
 };
 
