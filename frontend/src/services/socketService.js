@@ -142,16 +142,13 @@ export const socketService = {
   },
 
   // Join a conversation room (for targeted messages).
-  // MT-05: tenantId is included so the server places the socket in the correct
-  // tenant-scoped room (tenant:{tenantId}:conversation:{id}).
-  // Reads tenantId from authService to avoid passing it as an argument everywhere.
-  joinConversation: (conversationId) => {
+  // MT-05: tenantId is passed explicitly to avoid a CommonJS require() in an
+  // ESM module and to remove the circular dependency with authService.
+  joinConversation: (conversationId, tenantId = 'default') => {
     if (!socket) socketService.connect();
     activeConversationId = conversationId;
-    // Import lazily to avoid circular dependency with authService
-    const authService = require('./authService').default;
-    activeTenantId = authService.getUser()?.tenantId || 'default';
-    socket.emit('joinConversation', { conversationId, tenantId: activeTenantId });
+    activeTenantId = tenantId;
+    socket.emit('joinConversation', { conversationId, tenantId });
   },
 
   // Leave a conversation room.

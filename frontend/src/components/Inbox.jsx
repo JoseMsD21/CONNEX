@@ -7,6 +7,7 @@ import whatsappService from '../services/whatsappService';
 import agentService from '../services/agentService';
 import tagsService from '../services/tagsService';
 import { useSettings } from '../context/SettingsContext';
+import authService from '../services/authService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
 import { MOCK_CONVERSATIONS } from '../data/mockConversations';
 
@@ -202,7 +203,8 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   // Leave the previous room to avoid receiving messages from multiple conversations.
   useEffect(() => {
     if (!selectedConversation?.id) return;
-    socketService.joinConversation(selectedConversation.id);
+    const tenantId = authService.getUser()?.tenantId || 'default';
+    socketService.joinConversation(selectedConversation.id, tenantId);
     return () => {
       socketService.leaveConversation(selectedConversation.id);
     };
