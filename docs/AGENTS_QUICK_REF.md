@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-17 (trigésimosexta pasada — Módulo PQR: fix paginación base-1/base-0 en listTickets controller + tabla pqr_notes + endpoints GET/POST /api/pqr/:id/notes — 7 tests nuevos) — **267/267 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-04/05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
+> **Última actualización:** 2026-06-17 (trigésimoseptima pasada — Contacts: implementado DELETE /api/contacts/:id en backend (service + controller + ruta) y UI de edición/eliminación con confirmación inline en Contacts.jsx — CRUD completo funcional) — **257/257 tests**. **Sin bugs activos de severidad MEDIA o superior. Deuda diferida: ALTO-04/05.** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
 
 ---
 
@@ -127,7 +127,7 @@ CONNEX/
 │   │   ├── Login.jsx             formulario auth → cookies HttpOnly (backend) + connex_user en localStorage
 │   │   ├── Dashboard.jsx         contenedor autenticado — rutas: /inbox, /knowledge-base, /automations, /analytics, /pqr
 │   │   ├── Inbox.jsx             conversaciones + chat real-time + badge IA + banner conversationEscalated
-│   │   ├── Contacts.jsx          UI contactos (backend funcional — sin tests end-to-end)
+│   │   ├── Contacts.jsx          CRUD contactos completo — crear, editar (modal inline), eliminar con confirmación
 │   │   ├── Reports.jsx           UI métricas conectada a /api/reports/stats
 │   │   ├── Analytics.jsx         Dashboard analytics avanzado con recharts — Bloque 5
 │   │   ├── Settings.jsx          tabs: General, Seguridad, Integraciones, Brain (IA config) — Fase 3
