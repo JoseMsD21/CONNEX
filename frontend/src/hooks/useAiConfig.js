@@ -63,7 +63,8 @@ export const useAiConfig = () => {
     setSaved(false);
     try {
       const res = await updateAiConfig(updates);
-      const updated = res.data?.config || res.config || {};
+      // sendSuccess spreads payload at top level: { success, config, timestamp }.
+      const updated = res?.config || {};
       setConfig((prev) => ({ ...prev, ...updated }));
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);

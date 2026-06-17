@@ -233,9 +233,10 @@ export default function KnowledgeBase() {
     setError(null);
     try {
       const res = await getArticles();
-      // apiClient interceptor unwraps axios response to body: res IS { success, data: { items, ... } }
-      // res.data is the inner payload; never fall back to res itself (would set state to the full body object)
-      const items = Array.isArray(res.data?.items) ? res.data.items : [];
+      // apiClient interceptor returns response.data (the raw HTTP body).
+      // sendSuccess spreads the payload at top level: { success, items, total, timestamp }.
+      // Access items directly — there is no nested .data wrapper.
+      const items = Array.isArray(res?.items) ? res.items : [];
       if (!signal?.cancelled) setArticles(items);
     } catch (_err) {
       if (!signal?.cancelled) setError('No se pudieron cargar los artículos.');
@@ -265,8 +266,9 @@ export default function KnowledgeBase() {
       setIsSearching(true);
       try {
         const res = await searchArticles(query.trim());
-        // Search endpoint returns { success, data: { articles: [...] } }
-        const articles = Array.isArray(res.data?.articles) ? res.data.articles : [];
+        // Search endpoint returns { success, articles: [...], total, timestamp }
+        // (sendSuccess spreads payload at top level — no .data wrapper).
+        const articles = Array.isArray(res?.articles) ? res.articles : [];
         setArticles(articles);
       } catch (_err) {
         setError('Error en la búsqueda.');

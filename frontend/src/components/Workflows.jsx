@@ -349,9 +349,10 @@ export default function Workflows() {
     setError(null);
     try {
       const res = await getWorkflows();
-      // apiClient interceptor unwraps axios response to body: res IS { success, data: { workflows: [...] } }
-      // res.data is the inner payload; never fall back to res itself (would set state to the full body object)
-      const items = Array.isArray(res.data?.workflows) ? res.data.workflows : [];
+      // apiClient interceptor returns response.data (the raw HTTP body).
+      // sendSuccess spreads payload at top level: { success, workflows, total, timestamp }.
+      // Access workflows directly — there is no nested .data wrapper.
+      const items = Array.isArray(res?.workflows) ? res.workflows : [];
       if (!signal?.cancelled) setWorkflows(items);
     } catch (_err) {
       if (!signal?.cancelled) setError('No se pudieron cargar los workflows.');
@@ -388,8 +389,9 @@ export default function Workflows() {
   const handleToggle = async (id) => {
     try {
       const res = await toggleWorkflow(id);
-      // Toggle endpoint returns { success, data: { workflow: {...} } }
-      const updated = res.data?.workflow ?? null;
+      // Toggle endpoint returns { success, workflow: {...}, timestamp }
+      // (sendSuccess spreads payload at top level — no .data wrapper).
+      const updated = res?.workflow ?? null;
       if (updated) {
         setWorkflows((prev) => prev.map((w) => (w.id === id ? updated : w)));
       }
