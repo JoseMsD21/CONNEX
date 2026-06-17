@@ -22,4 +22,12 @@ module.exports = async function pqrRoutes(fastify) {
     { preHandler, schema: { body: { type: 'object' } } },
     pqrController.updateStatus,
   );
+
+  // Notes — /:id/notes has two path segments so it does not collide with /:radicado
+  fastify.get('/:id/notes', { preHandler }, pqrController.listNotes);
+  fastify.post(
+    '/:id/notes',
+    { preHandler, schema: { body: { type: 'object' } } },
+    pqrController.addNote,
+  );
 };

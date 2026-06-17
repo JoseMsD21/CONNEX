@@ -52,6 +52,27 @@ const pqrService = {
     // api.js interceptor returns response.data directly — no .data unwrap needed
     return apiClient.patch(`/pqr/${ticketId}/status`, payload);
   },
+
+  /**
+   * Lists all notes for a ticket.
+   * @param {string} ticketId  UUID of the ticket
+   * @returns {Promise<Array>}
+   */
+  listNotes: async (ticketId) => {
+    const res = await apiClient.get(`/pqr/${ticketId}/notes`);
+    return res.notes ?? [];
+  },
+
+  /**
+   * Adds an internal note to a ticket.
+   * @param {string} ticketId
+   * @param {{ content: string, isInternal?: boolean }} data
+   * @returns {Promise<object>}
+   */
+  addNote: async (ticketId, { content, isInternal = true }) => {
+    const res = await apiClient.post(`/pqr/${ticketId}/notes`, { content, isInternal });
+    return res.note ?? res;
+  },
 };
 
 export default pqrService;
