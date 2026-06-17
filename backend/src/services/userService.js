@@ -35,9 +35,12 @@ const inMemoryProfileOverrides = new Map();
  * @returns {Promise<{id:string, username:string, email:string, role:string}|null>}
  */
 const findUserByIdInDb = async (pool, userId) => {
+  // isActive = 1 OR NULL covers rows created before the isActive migration ran,
+  // where ALTER TABLE sets existing rows to NULL instead of the DEFAULT value.
+  // We treat NULL as implicitly active to avoid locking out pre-migration users.
   const result = await pool.request()
     .input('id', db.mssql.NVarChar(50), userId)
-    .query('SELECT id, username, email, role FROM dbo.users WHERE id = @id AND isActive = 1');
+    .query('SELECT id, username, email, role FROM dbo.users WHERE id = @id AND (isActive = 1 OR isActive IS NULL)');
   return result.recordset[0] || null;
 };
 

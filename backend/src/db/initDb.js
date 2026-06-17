@@ -88,6 +88,12 @@ async function migrateUsersTable(pool) {
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'isActive')
       ALTER TABLE dbo.users ADD isActive BIT DEFAULT 1
   `);
+  // Backfill rows that received NULL when the column was added via ALTER TABLE.
+  // ALTER TABLE only applies the DEFAULT to new rows — existing rows get NULL.
+  // This UPDATE is idempotent: rows already set to 1 are unaffected.
+  await pool.request().query(`
+    UPDATE dbo.users SET isActive = 1 WHERE isActive IS NULL
+  `);
   // Refresh token persistence — allows tokens to survive server restarts (BUG-LOW-3)
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.users') AND name = 'refreshToken')
@@ -963,6 +969,41 @@ async function migrateTenantLimits(pool) {
   }
 }
 
+// notifications: individual notification events shown in the header bell.
+// Distinct from notification_prefs (boolean toggles per user).
+// IX_Notifications_User_Read covers the primary read path: unread count + list by user.
+// IX_Notifications_Tenant covers tenant-scoped administrative queries.
+async function createNotificationsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[notifications]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[notifications] (
+        id        NVARCHAR(50)  NOT NULL PRIMARY KEY,
+        tenantId  NVARCHAR(50)  NOT NULL,
+        userId    NVARCHAR(50)  NOT NULL,
+        type      NVARCHAR(50)  NOT NULL,
+        title     NVARCHAR(200) NOT NULL,
+        body      NVARCHAR(500) NOT NULL,
+        isRead    BIT           NOT NULL DEFAULT 0,
+        metadata  NVARCHAR(MAX) NULL,
+        createdAt DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_Notifications_Tenants FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id),
+        CONSTRAINT FK_Notifications_Users   FOREIGN KEY (userId)   REFERENCES dbo.users(id)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Notifications_User_Read'
+                  AND object_id = OBJECT_ID('dbo.notifications'))
+      CREATE INDEX IX_Notifications_User_Read ON dbo.notifications(userId, isRead, createdAt DESC)
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Notifications_Tenant'
+                  AND object_id = OBJECT_ID('dbo.notifications'))
+      CREATE INDEX IX_Notifications_Tenant ON dbo.notifications(tenantId, createdAt DESC)
+  `);
+}
+
 // Phase 5 — Multi-tenant: performance indexes for channel and member lookups.
 // All indexes are created idempotently using IF NOT EXISTS guards.
 //
@@ -1059,6 +1100,7 @@ async function initDb() {
     await createBillingEventsTable(pool);
     await migrateTenantLimits(pool);
     await migrateTenantPhase5Indexes(pool);
+    await createNotificationsTable(pool);
 
     // Run versioned migrations after all baseline tables exist
     await runMigrations();
