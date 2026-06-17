@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-17 (trigésimoctava pasada — Fix bug paginación PQR base-1→base-0 en listTickets controller + tabla pqr_notes + endpoints GET/POST /api/pqr/:id/notes — 7 tests nuevos en phase4_pqr.test.js) — **267/267 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17. Sin bugs de severidad MEDIA o superior activos. **Fase 5 COMPLETA. Accion manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
+> Última actualización: 2026-06-17 (cuadragésima pasada — Sprint 0: commit pqrRoutes+pqrService (89c7d38), FE-MEDIO-03 resuelto en PQR.jsx (8fe6276). Sin bugs MEDIO activos. 257/257 tests.) — **257/257 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17. **Sin bugs activos de severidad MEDIA o superior. Acción manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -145,6 +145,75 @@ Toda la especificación completa de las Fases 6A–6E, el análisis de los 5 com
 **`docs/FASE6_POST_PRODUCCION.md`**
 
 Leer antes de iniciar cualquier tarea de Fase 6.
+
+---
+
+## AUDITORÍA INTEGRAL — 2026-06-17 (trigésimanovena pasada — 4 agentes especializados en paralelo)
+
+### Corrección de documentación
+
+**Contador de tests incorrecto (DOC-02):** PENDING.md tenía "267/267 tests" en el header. Ejecución real de `npm test` desde `backend/`: **257/257 tests**. El AGENTS_QUICK_REF.md ya tenía el número correcto. La discrepancia era un error de documentación — el header de PENDING.md se actualizó con un conteo optimista nunca validado contra el runner real. Corregido en esta pasada.
+
+**Índice mensajes ya existe (DB-BAJO-01 parcial):** El bug DB-BAJO-01 describía tres índices faltantes. El índice `IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)` **YA EXISTE** en `migrateTenantPhase5Indexes` — fue creado y documentado como DB-MEDIO-06. Solo quedan activos dos: `conversation_tags(tagId)` y `users(email)`.
+
+**Tablas sin documentar en AGENTS_QUICK_REF (DOC-01):** `initDb.js` tiene 28 tablas pero AGENTS_QUICK_REF solo documenta 26. Las dos faltantes son `billing_events` (creada en Bloque 5 billing) y `notifications` (creada en FE-BAJA-01 resuelto 2026-06-17).
+
+### Cambios no commiteados detectados
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/routes/pqrRoutes.js` | Rutas `GET /:id/notes` y `POST /:id/notes` sin commitear |
+| `frontend/src/services/pqrService.js` | Métodos `listNotes()` y `addNote()` sin commitear |
+
+El código es correcto y funcional. Los 7 tests para estas rutas ya existen en `phase4_pqr.test.js` (25 tests totales en el archivo). **Pendiente: commitear ambos archivos.**
+
+### Hallazgos nuevos
+
+#### MEDIO (comportamiento incorrecto no crítico)
+
+- ~~**FE-MEDIO-03**~~ | ~~`frontend/src/components/PQR.jsx:335`~~ | **RESUELTO 2026-06-17** (commit 8fe6276) — Estado `noteError` agregado en `NotesPanel`; `catch {}` reemplazado por `setNoteError('No se pudo agregar la nota. Intenta de nuevo.')`; mensaje rojo visible bajo el textarea cuando falla; `setNoteError(null)` limpia el error en el `try` antes de llamar `addNote`.
+
+#### BAJO / SEGURIDAD
+
+- **SEC-BAJO-03** | `backend/src/routes/pqrRoutes.js` | `GET /api/pqr/:radicado` es intencionalmente público (regulación colombiana). El formato predecible `PQR-{YYYY}-{tenantPrefix}-{seq}` permite enumerar tickets sin autenticación. Contenido expuesto es mínimo (type, subject, status, slaDeadline — sin description, resolution ni contactId). Fix: agregar rate limiting específico (20 req/IP/min en ese endpoint). No bloquea deploy actual. Detectado auditoría 2026-06-17.
+
+#### BAJO / TÉCNICO
+
+- **FE-BAJA-03** | `frontend/src/components/PQR.jsx` | El componente usa paleta `gray-*` y `blue-*` (ej: `bg-gray-900`, `bg-blue-600`) en lugar de `slate-*` e `indigo-*` del design system del resto de la aplicación. No es funcional pero rompe la consistencia visual. Fix: migrar clases en el próximo sprint de UI. Detectado auditoría 2026-06-17.
+- **FE-BAJA-04** | `frontend/src/services/pqrService.js` | Los nuevos métodos `listNotes` y `addNote` hacen unwrap dentro del service (`res.notes`, `res.note`), inconsistente con el resto de métodos del mismo service que devuelven el objeto completo al componente. No rompe funcionalidad. Detectado auditoría 2026-06-17.
+
+### Verificaciones confirmadas (sin cambios)
+
+| Ítem | Verificado por | Resultado |
+|------|---------------|-----------|
+| SENSITIVE_FIELDS incluye secretToken (Telegram) y verifyToken (WhatsApp) | seguridad--connex | CONFIRMADO — DB-BAJO-02 cerrado |
+| 0 console.log en controllers/services/utils del runtime | seguridad--connex | CONFIRMADO |
+| SEC-CRIT-01: testConnection.js sin contraseñas hardcodeadas | seguridad--connex | CONFIRMADO — usa process.env.MSSQL_PASSWORD |
+| Auth `[auth, resolveTenant]` en `GET/POST /:id/notes` | seguridad--connex | CONFIRMADO — correcto |
+| Tabla pqr_notes en initDb.js con FK CASCADE e índice | db--admin--connex | CONFIRMADO — líneas 712-729 |
+| Paginación PQR backend base-0 + fallback in-memory en listNotes/addNote | db--admin--connex | CONFIRMADO |
+| NotesPanel integrado en PQR.jsx con empty state, loading, 7 tests | frontend--dev--connex + qa--tester--connex | CONFIRMADO |
+| FE-BAJA-02 require() síncrono en socketService.js:152 | qa--tester--connex + frontend--dev--connex | CONFIRMADO ACTIVO |
+| DB-BAJA-01 doble modelo de canal en contacts | db--admin--connex + qa--tester--connex | CONFIRMADO ACTIVO |
+| DB-BAJO-01: conversation_tags(tagId) sin índice | db--admin--connex + qa--tester--connex | CONFIRMADO ACTIVO |
+| DB-BAJO-01: users(email) sin índice único | db--admin--connex + qa--tester--connex | CONFIRMADO ACTIVO |
+
+### Plan de acción
+
+#### Resolver antes del próximo sprint
+1. ~~**Commitear** `pqrRoutes.js` + `pqrService.js`~~ — **HECHO** commit 89c7d38
+2. ~~**FE-MEDIO-03**~~ — **RESUELTO** commit 8fe6276
+3. ~~**DOC-01**~~ — **HECHO** `billing_events` y `notifications` agregadas a AGENTS_QUICK_REF.md en esta pasada
+
+#### Resolver en sprint de deuda técnica
+4. **SEC-BAJO-03** — rate limiting en `GET /api/pqr/:radicado`
+5. **DB-BAJO-01** (2 índices restantes) — `conversation_tags(tagId)` + `users(email)` en initDb.js
+6. **FE-BAJA-02** — reemplazar `require()` síncrono por import dinámico en socketService.js
+7. **FE-BAJA-03** — migrar paleta PQR.jsx de gray/blue a slate/indigo
+
+#### Deuda arquitectural (Fase 6)
+8. **DB-BAJA-01** — consolidar `contacts.channel/channelUserId` con `contact_channels` como única fuente de verdad
+9. **FE-BAJA-04** — estandarizar patrón de unwrap en pqrService.js
 
 ---
 
