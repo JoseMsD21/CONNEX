@@ -51,3 +51,9 @@ html, body, #root {
 .toast-exit {
   animation: toast-exit 150ms ease-in forwards;
 }
+
+/* Suppress native browser password reveal button (Edge, IE) */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
