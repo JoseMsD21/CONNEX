@@ -1068,6 +1068,22 @@ async function migrateTenantPhase5Indexes(pool) {
                   AND object_id = OBJECT_ID('dbo.messages'))
       CREATE INDEX IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)
   `);
+  // DB-BAJO-01(a): unique index on users(email) prevents duplicate registrations
+  // and speeds up login lookups. Verify no duplicate emails exist in production
+  // before executing this migration — duplicate emails will cause CREATE UNIQUE INDEX to fail.
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='IX_Users_Email'
+                  AND object_id=OBJECT_ID('dbo.users'))
+      CREATE UNIQUE INDEX IX_Users_Email ON dbo.users(email)
+  `);
+  // DB-BAJO-01(b): index on conversation_tags(tagId) covers queries that filter
+  // by tag alone (e.g. "all conversations with this tag") — the existing UNIQUE
+  // composite (conversationId, tagId) does not cover this access pattern.
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='IX_ConvTags_TagId'
+                  AND object_id=OBJECT_ID('dbo.conversation_tags'))
+      CREATE INDEX IX_ConvTags_TagId ON dbo.conversation_tags(tagId)
+  `);
 }
 
 async function initDb() {
