@@ -23,6 +23,10 @@ const chatService = {
   async createConversation(payload) {
     return apiClient.post('/chat/conversations', payload);
   },
+
+  async deleteConversation(id) {
+    return apiClient.delete(`/chat/conversations/${id}`);
+  },
 };
 
 export { chatService };

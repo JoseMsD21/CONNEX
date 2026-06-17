@@ -379,6 +379,34 @@ module.exports = {
     ) || null;
   },
 
+  // Permanently removes a conversation and all its messages from the store.
+  // Enforces tenant isolation: only deletes when tenantId matches.
+  // Returns true if a row was deleted, false if the conversation was not found.
+  deleteConversation: async (conversationId, tenantId = DEFAULT_TENANT_ID) => {
+    if (db.isConfigured) {
+      try {
+        const pool = await db.connect();
+        await pool.request()
+          .input('conversationId', db.mssql.NVarChar(50), conversationId)
+          .input('tenantId', db.mssql.NVarChar(50), tenantId)
+          .query('DELETE FROM dbo.messages WHERE conversationId = @conversationId');
+        const result = await pool.request()
+          .input('conversationId', db.mssql.NVarChar(50), conversationId)
+          .input('tenantId', db.mssql.NVarChar(50), tenantId)
+          .query('DELETE FROM dbo.conversations WHERE id = @conversationId AND tenantId = @tenantId');
+        return (result.rowsAffected[0] ?? 0) > 0;
+      } catch (err) {
+        console.warn('DB deleteConversation failed, falling back to memory:', err.message || err);
+      }
+    }
+
+    const index = conversations.findIndex(c => c.id === conversationId && c.tenantId === tenantId);
+    if (index === -1) return false;
+    conversations.splice(index, 1);
+    persistConversationsToDevStore();
+    return true;
+  },
+
   updateConversationStatus: async (conversationId, status, tenantId = DEFAULT_TENANT_ID) => {
     if (db.isConfigured) {
       try {

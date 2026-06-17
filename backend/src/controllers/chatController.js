@@ -131,6 +131,22 @@ exports.updateConversationStatus = async (request, reply) => {
   }
 };
 
+// DELETE /api/chat/conversations/:id
+// Permanently removes a conversation and all its messages.
+// Only accessible to users with role 'admin' or 'owner' within the tenant.
+exports.deleteConversation = async (request, reply) => {
+  try {
+    const { id } = request.params;
+    const tenantId = resolveTenantId(request);
+    const deleted = await chatService.deleteConversation(id, tenantId);
+    if (!deleted) return sendError(reply, 'Conversación no encontrada', 404);
+    return sendSuccess(reply, { id }, 200);
+  } catch (error) {
+    request.log.error({ err: error }, 'deleteConversation error');
+    return sendError(reply, 'Error al eliminar conversación', 500);
+  }
+};
+
 // PATCH /api/chat/conversations/:id/assign
 // Assigns a conversation to a tenant member via assignedToMember (canonical — DB-01).
 // Uses memberId (not agentId) to decouple from the legacy dbo.agents table.

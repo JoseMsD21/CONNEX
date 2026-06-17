@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus } from 'lucide-react';
+import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2 } from 'lucide-react';
 import { chatService } from '../services/chatService';
 import { socketService } from '../services/socketService';
 import telegramService from '../services/telegramService';
@@ -108,6 +108,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   const [availableTags, setAvailableTags] = useState([]);
   const [conversationTags, setConversationTags] = useState([]);
   const [showTagSelector, setShowTagSelector] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
@@ -231,6 +232,22 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       // Non-critical — tag chip will not appear if request fails
     }
     setShowTagSelector(false);
+  };
+
+  const handleDeleteConversation = async (e, conv) => {
+    e.stopPropagation();
+    if (confirmDeleteId !== conv.id) {
+      setConfirmDeleteId(conv.id);
+      return;
+    }
+    setConfirmDeleteId(null);
+    try {
+      await chatService.deleteConversation(conv.id);
+      setConversations((prev) => prev.filter((c) => c.id !== conv.id));
+      if (selectedConversation?.id === conv.id) setSelectedConversation(null);
+    } catch (_err) {
+      // deletion failure leaves the conversation in the list
+    }
   };
 
   const handleRemoveTag = async (tagId) => {
@@ -407,8 +424,8 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                 return (
                   <div
                     key={conv.id}
-                    onClick={() => setSelectedConversation(conv)}
-                    className={`p-4 border-b border-gray-800 cursor-pointer transition ${
+                    onClick={() => { setSelectedConversation(conv); setConfirmDeleteId(null); }}
+                    className={`relative group p-4 border-b border-gray-800 cursor-pointer transition ${
                       selectedConversation?.id === conv.id ? 'bg-gray-800' : 'hover:bg-gray-800/50'
                     }`}
                   >
@@ -474,8 +491,36 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                             </span>
                           )}
                         </div>
+                        {/* Inline delete confirmation */}
+                        {confirmDeleteId === conv.id && (
+                          <div className="flex items-center gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
+                            <span className="text-xs text-red-400">¿Eliminar conversación?</span>
+                            <button
+                              onClick={(e) => handleDeleteConversation(e, conv)}
+                              className="text-xs px-2 py-0.5 rounded bg-red-700 hover:bg-red-600 text-white transition"
+                            >
+                              Sí
+                            </button>
+                            <button
+                              onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(null); }}
+                              className="text-xs px-2 py-0.5 rounded bg-gray-600 hover:bg-gray-500 text-white transition"
+                            >
+                              No
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
+                    {/* Trash icon — visible on hover, hidden when confirm prompt is active */}
+                    {!isMockData && confirmDeleteId !== conv.id && (
+                      <button
+                        onClick={(e) => handleDeleteConversation(e, conv)}
+                        className="absolute top-3 right-3 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-900/40 text-gray-500 hover:text-red-400 transition"
+                        aria-label="Eliminar conversación"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
                 );
               })
