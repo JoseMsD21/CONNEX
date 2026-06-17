@@ -63,14 +63,15 @@ test('POST /api/pqr → 201 crea ticket de queja', async () => {
   });
   assert.equal(res.statusCode, 201);
   const body = JSON.parse(res.body);
-  assert.ok(body.id,                      'debe retornar id');
-  assert.ok(body.radicado,                'debe retornar radicado');
-  assert.ok(body.radicado.startsWith('PQR-'), 'radicado con formato correcto');
-  assert.equal(body.type,    'queja',     'tipo correcto');
-  assert.equal(body.status,  'recibido',  'estado inicial correcto');
-  assert.ok(body.slaDeadline,             'debe tener SLA deadline');
-  createdTicketId = body.id;
-  createdRadicado = body.radicado;
+  assert.ok(body.ticket,                             'debe retornar ticket');
+  assert.ok(body.ticket.id,                          'debe retornar id');
+  assert.ok(body.ticket.radicado,                    'debe retornar radicado');
+  assert.ok(body.ticket.radicado.startsWith('PQR-'), 'radicado con formato correcto');
+  assert.equal(body.ticket.type,   'queja',          'tipo correcto');
+  assert.equal(body.ticket.status, 'recibido',       'estado inicial correcto');
+  assert.ok(body.ticket.slaDeadline,                 'debe tener SLA deadline');
+  createdTicketId = body.ticket.id;
+  createdRadicado = body.ticket.radicado;
 });
 
 test('POST /api/pqr → 201 crea ticket de petición (SLA 30 días)', async () => {
@@ -85,9 +86,9 @@ test('POST /api/pqr → 201 crea ticket de petición (SLA 30 días)', async () =
   });
   assert.equal(res.statusCode, 201);
   const body = JSON.parse(res.body);
-  assert.equal(body.type, 'peticion');
+  assert.equal(body.ticket.type, 'peticion');
   // SLA de petición debe ser ~30 días hábiles en el futuro
-  const slaDate = new Date(body.slaDeadline);
+  const slaDate = new Date(body.ticket.slaDeadline);
   const now     = new Date();
   const diffDays = (slaDate - now) / (1000 * 60 * 60 * 24);
   assert.ok(diffDays > 25, 'SLA de petición debe ser mayor a 25 días corridos');
@@ -105,8 +106,8 @@ test('POST /api/pqr → 201 crea ticket de reclamo (SLA 10 días)', async () => 
   });
   assert.equal(res.statusCode, 201);
   const body = JSON.parse(res.body);
-  assert.equal(body.type, 'reclamo');
-  const slaDate = new Date(body.slaDeadline);
+  assert.equal(body.ticket.type, 'reclamo');
+  const slaDate = new Date(body.ticket.slaDeadline);
   const now     = new Date();
   const diffDays = (slaDate - now) / (1000 * 60 * 60 * 24);
   assert.ok(diffDays < 20, 'SLA de reclamo debe ser menor a 20 días corridos');
@@ -201,7 +202,7 @@ test('PATCH /api/pqr/:id/status → 200 cambia a en_proceso', async () => {
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
-  assert.equal(body.status, 'en_proceso');
+  assert.equal(body.ticket.status, 'en_proceso');
 });
 
 test('PATCH /api/pqr/:id/status → 200 cierra ticket con resolución', async () => {
@@ -216,8 +217,8 @@ test('PATCH /api/pqr/:id/status → 200 cierra ticket con resolución', async ()
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
-  assert.equal(body.status, 'resuelto');
-  assert.ok(body.resolvedAt, 'debe tener resolvedAt');
+  assert.equal(body.ticket.status, 'resuelto');
+  assert.ok(body.ticket.resolvedAt, 'debe tener resolvedAt');
 });
 
 test('PATCH /api/pqr/:id/status → 404 con id inexistente', async () => {
@@ -225,6 +226,81 @@ test('PATCH /api/pqr/:id/status → 404 con id inexistente', async () => {
     method: 'PATCH', url: '/api/pqr/id-que-no-existe/status',
     headers: { authorization: `Bearer ${authToken}` },
     payload: { status: 'cerrado' },
+  });
+  assert.equal(res.statusCode, 404);
+});
+
+// ─── Notes (pqr_notes) ────────────────────────────────────────────────────────
+
+test('GET /api/pqr/:id/notes → 401 sin JWT', async () => {
+  assert.ok(createdTicketId, 'requiere ticket creado');
+  const res = await app.inject({
+    method: 'GET', url: `/api/pqr/${createdTicketId}/notes`,
+  });
+  assert.equal(res.statusCode, 401);
+});
+
+test('GET /api/pqr/:id/notes → 200 lista notas vacía al inicio', async () => {
+  assert.ok(createdTicketId, 'requiere ticket creado');
+  const res = await app.inject({
+    method: 'GET', url: `/api/pqr/${createdTicketId}/notes`,
+    headers: { authorization: `Bearer ${authToken}` },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.ok(Array.isArray(body.notes), 'debe retornar array notes');
+});
+
+test('POST /api/pqr/:id/notes → 401 sin JWT', async () => {
+  const res = await app.inject({
+    method: 'POST', url: `/api/pqr/${createdTicketId}/notes`,
+    payload: { content: 'Nota sin auth' },
+  });
+  assert.equal(res.statusCode, 401);
+});
+
+test('POST /api/pqr/:id/notes → 400 sin contenido', async () => {
+  assert.ok(createdTicketId, 'requiere ticket creado');
+  const res = await app.inject({
+    method: 'POST', url: `/api/pqr/${createdTicketId}/notes`,
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: { content: '' },
+  });
+  assert.equal(res.statusCode, 400);
+});
+
+test('POST /api/pqr/:id/notes → 201 agrega nota interna', async () => {
+  assert.ok(createdTicketId, 'requiere ticket creado');
+  const res = await app.inject({
+    method: 'POST', url: `/api/pqr/${createdTicketId}/notes`,
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: { content: 'Cliente contactado por teléfono. Espera respuesta.', isInternal: true },
+  });
+  assert.equal(res.statusCode, 201);
+  const body = JSON.parse(res.body);
+  assert.ok(body.note?.id,          'debe retornar note.id');
+  assert.ok(body.note?.authorName,   'debe retornar note.authorName');
+  assert.equal(body.note?.isInternal, true, 'isInternal debe ser true');
+  assert.ok(body.note?.content,      'debe retornar note.content');
+});
+
+test('GET /api/pqr/:id/notes → 200 retorna nota recién creada', async () => {
+  assert.ok(createdTicketId, 'requiere ticket creado');
+  const res = await app.inject({
+    method: 'GET', url: `/api/pqr/${createdTicketId}/notes`,
+    headers: { authorization: `Bearer ${authToken}` },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.ok(body.notes.length >= 1, 'debe haber al menos 1 nota');
+  assert.ok(body.notes[0].content,   'la nota debe tener contenido');
+});
+
+test('POST /api/pqr/:id/notes → 404 con ticket inexistente', async () => {
+  const res = await app.inject({
+    method: 'POST', url: '/api/pqr/ticket-que-no-existe/notes',
+    headers: { authorization: `Bearer ${authToken}` },
+    payload: { content: 'Nota en ticket inexistente' },
   });
   assert.equal(res.statusCode, 404);
 });

@@ -27,6 +27,7 @@ const MAX_PAGE_SIZE = 100;
 
 // In-memory fallback — used when SQL Server is not configured
 let inMemoryPqrTickets = [];
+let inMemoryPqrNotes   = [];
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -182,6 +183,7 @@ async function getTicketByRadicado(radicado) {
 
 /**
  * Lists PQR tickets for a tenant with optional status filter and pagination.
+ * page is base-0 (the controller converts from base-1 before calling here).
  */
 async function listTickets(tenantId, { status, page = 0, pageSize = DEFAULT_PAGE_SIZE } = {}) {
   const safePage     = Math.max(0, page);
@@ -207,8 +209,9 @@ async function listTickets(tenantId, { status, page = 0, pageSize = DEFAULT_PAGE
         .input('offset',   db.mssql.Int, safePage * safePageSize)
         .input('pageSize', db.mssql.Int, safePageSize);
       const dataRes = await dataReq.query(`
-        SELECT id, radicado, type, subject, status, priority,
-               channel, slaDeadline, slaBreached, createdAt, updatedAt
+        SELECT id, radicado, type, subject, description, resolution,
+               status, priority, channel, assignedTo,
+               slaDeadline, slaBreached, resolvedAt, closedAt, createdAt, updatedAt
         FROM dbo.pqr_tickets ${where}
         ORDER BY createdAt DESC
         OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY
@@ -281,12 +284,90 @@ async function updateTicketStatus(ticketId, tenantId, { status, resolution }) {
   return inMemoryPqrTickets[idx];
 }
 
+// ---------------------------------------------------------------------------
+// Notes / internal comments
+// ---------------------------------------------------------------------------
+
+/**
+ * Adds an internal note to a PQR ticket.
+ * Returns null if the ticket does not exist or does not belong to the tenant.
+ */
+async function addNote(ticketId, tenantId, { authorId, authorName, content, isInternal = true }) {
+  if (!content?.trim()) throw new Error('El contenido de la nota es obligatorio');
+  const now = new Date().toISOString();
+  const id  = uuidv4();
+
+  if (db.isConfigured) {
+    try {
+      const pool  = await db.connect();
+      const check = await pool.request()
+        .input('ticketId', db.mssql.NVarChar(50), ticketId)
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
+        .query('SELECT id FROM dbo.pqr_tickets WHERE id = @ticketId AND tenantId = @tenantId');
+      if (!check.recordset[0]) return null;
+
+      await pool.request()
+        .input('id',         db.mssql.NVarChar(50),           id)
+        .input('ticketId',   db.mssql.NVarChar(50),           ticketId)
+        .input('tenantId',   db.mssql.NVarChar(50),           tenantId)
+        .input('authorId',   db.mssql.NVarChar(50),           authorId)
+        .input('authorName', db.mssql.NVarChar(200),          authorName)
+        .input('content',    db.mssql.NVarChar(db.mssql.MAX), content.trim())
+        .input('isInternal', db.mssql.Bit,                    isInternal ? 1 : 0)
+        .query(`
+          INSERT INTO dbo.pqr_notes (id, ticketId, tenantId, authorId, authorName, content, isInternal)
+          VALUES (@id, @ticketId, @tenantId, @authorId, @authorName, @content, @isInternal)
+        `);
+      return { id, ticketId, tenantId, authorId, authorName, content: content.trim(), isInternal, createdAt: now };
+    } catch (err) {
+      console.warn('DB addNote failed, falling back to memory:', err.message);
+    }
+  }
+
+  // Verify ticket exists in memory before inserting the note
+  const ticketExists = inMemoryPqrTickets.some(
+    t => t.id === ticketId && t.tenantId === tenantId,
+  );
+  if (!ticketExists) return null;
+
+  const note = { id, ticketId, tenantId, authorId, authorName, content: content.trim(), isInternal, createdAt: now };
+  inMemoryPqrNotes.push(note);
+  return note;
+}
+
+/**
+ * Returns all notes for a ticket, ordered by creation date ascending.
+ * Always scoped to tenantId to prevent cross-tenant data leakage.
+ */
+async function listNotes(ticketId, tenantId) {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      const res  = await pool.request()
+        .input('ticketId', db.mssql.NVarChar(50), ticketId)
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
+        .query(`
+          SELECT id, ticketId, authorId, authorName, content, isInternal, createdAt
+          FROM dbo.pqr_notes
+          WHERE ticketId = @ticketId AND tenantId = @tenantId
+          ORDER BY createdAt ASC
+        `);
+      return res.recordset;
+    } catch (err) {
+      console.warn('DB listNotes failed, falling back to memory:', err.message);
+    }
+  }
+  return inMemoryPqrNotes.filter(n => n.ticketId === ticketId && n.tenantId === tenantId);
+}
+
 module.exports = {
   createPqrTicket,
   getTicketByRadicado,
   listTickets,
   updateTicketStatus,
   fetchTicketById,
+  addNote,
+  listNotes,
   PQR_TYPES,
   SLA_DAYS_BY_TYPE,
 };

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, Plus, AlertCircle, Clock, CheckCircle, XCircle, ChevronLeft, Loader } from 'lucide-react';
+import { FileText, Plus, AlertCircle, Clock, CheckCircle, XCircle, ChevronLeft, Loader, MessageSquare } from 'lucide-react';
 import pqrService from '../services/pqrService';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -277,15 +277,131 @@ function TicketForm({ onCreated, onCancel }) {
   );
 }
 
+// ─── TicketDetail — sub-components ───────────────────────────────────────────
+
+function NoteAuthorAvatar({ authorName }) {
+  const initials = authorName?.slice(0, 2).toUpperCase() || 'AG';
+  return (
+    <span className="w-7 h-7 rounded-full bg-blue-700 flex items-center justify-center text-xs font-bold text-white shrink-0">
+      {initials}
+    </span>
+  );
+}
+
+function NoteItem({ note }) {
+  return (
+    <div className="flex gap-3">
+      <NoteAuthorAvatar authorName={note.authorName} />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 mb-1">
+          <span className="text-sm font-semibold text-white">{note.authorName ?? 'Agente'}</span>
+          <span className="text-xs text-gray-500">{formatDate(note.createdAt)}</span>
+        </div>
+        <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-wrap">{note.content}</p>
+      </div>
+    </div>
+  );
+}
+
+function NotesPanel({ ticketId }) {
+  const [notes, setNotes]           = useState([]);
+  const [notesLoading, setNotesLoading] = useState(true);
+  const [noteContent, setNoteContent]   = useState('');
+  const [noteAdding, setNoteAdding]     = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadNotes = async () => {
+      try {
+        const fetchedNotes = await pqrService.listNotes(ticketId);
+        if (!cancelled) setNotes(fetchedNotes);
+      } catch {
+        // Notes are supplementary — silently fail, don't block the detail view
+      } finally {
+        if (!cancelled) setNotesLoading(false);
+      }
+    };
+    loadNotes();
+    return () => { cancelled = true; };
+  }, [ticketId]);
+
+  const handleAddNote = async () => {
+    if (!noteContent.trim()) return;
+    setNoteAdding(true);
+    try {
+      const note = await pqrService.addNote(ticketId, { content: noteContent });
+      setNotes((prev) => [...prev, note]);
+      setNoteContent('');
+    } catch {
+      // Inline error could be added here if needed
+    } finally {
+      setNoteAdding(false);
+    }
+  };
+
+  return (
+    <div className="p-4 bg-gray-800 border border-gray-700 rounded-lg space-y-4">
+      <div className="flex items-center gap-2">
+        <MessageSquare size={16} className="text-gray-400" />
+        <p className="text-sm font-semibold text-gray-300">Historial / Notas internas</p>
+      </div>
+
+      <div className="space-y-4">
+        {notesLoading && (
+          <div className="flex items-center gap-2 text-gray-500 text-sm py-2">
+            <Loader size={14} className="animate-spin" />
+            Cargando notas...
+          </div>
+        )}
+        {!notesLoading && notes.length === 0 && (
+          <p className="text-sm text-gray-500 py-2">Sin notas internas. Agrega la primera.</p>
+        )}
+        {!notesLoading && notes.length > 0 && (
+          <div className="space-y-4">
+            {notes.map((note, index) => (
+              <NoteItem key={note.id ?? index} note={note} />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="border-t border-gray-700 pt-4 flex gap-3 items-start">
+        <textarea
+          value={noteContent}
+          onChange={(e) => setNoteContent(e.target.value)}
+          placeholder="Agregar nota interna..."
+          rows={2}
+          className="flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 text-sm resize-none"
+        />
+        <button
+          onClick={handleAddNote}
+          disabled={noteAdding || !noteContent.trim()}
+          className="py-2 px-4 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg font-semibold text-sm transition flex items-center gap-2 shrink-0"
+        >
+          {noteAdding && <Loader size={13} className="animate-spin" />}
+          {noteAdding ? 'Agregando...' : 'Agregar'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ─── TicketDetail ─────────────────────────────────────────────────────────────
 
 function TicketDetail({ ticket: initialTicket, onBack }) {
-  const [ticket, setTicket]   = useState(initialTicket);
-  const [newStatus, setNewStatus] = useState(initialTicket.status);
-  const [resolution, setResolution] = useState('');
-  const [saving, setSaving]   = useState(false);
-  const [error, setError]     = useState(null);
-  const [success, setSuccess] = useState(false);
+  const [ticket, setTicket]           = useState(initialTicket);
+  const [newStatus, setNewStatus]     = useState(initialTicket.status);
+  const [resolution, setResolution]   = useState('');
+  const [saving, setSaving]           = useState(false);
+  const [error, setError]             = useState(null);
+  const [success, setSuccess]         = useState(false);
+
+  // Auto-dismiss success badge after 3 seconds
+  useEffect(() => {
+    if (!success) return;
+    const timer = setTimeout(() => setSuccess(false), 3000);
+    return () => clearTimeout(timer);
+  }, [success]);
 
   const handleStatusChange = async () => {
     if (newStatus === ticket.status) return;
@@ -306,6 +422,7 @@ function TicketDetail({ ticket: initialTicket, onBack }) {
 
   return (
     <div className="flex flex-col h-full">
+      {/* Header */}
       <div className="flex items-center gap-3 p-4 border-b border-gray-700">
         <button onClick={onBack} className="p-1.5 hover:bg-gray-700 rounded-lg transition" aria-label="Volver">
           <ChevronLeft size={20} className="text-gray-400" />
@@ -318,7 +435,7 @@ function TicketDetail({ ticket: initialTicket, onBack }) {
       </div>
 
       <div className="flex-1 overflow-auto p-6 space-y-6">
-        {/* Metadata */}
+        {/* Metadata grid */}
         <div className="grid grid-cols-2 gap-4 p-4 bg-gray-800 rounded-lg border border-gray-700 text-sm">
           <div>
             <p className="text-gray-500 text-xs uppercase font-semibold mb-1">Tipo</p>
@@ -346,7 +463,7 @@ function TicketDetail({ ticket: initialTicket, onBack }) {
           <p className="text-white text-sm leading-relaxed whitespace-pre-wrap">{ticket.description}</p>
         </div>
 
-        {/* Resolution */}
+        {/* Resolution (only when populated) */}
         {ticket.resolution && (
           <div>
             <p className="text-sm font-semibold text-gray-400 mb-2">Resolución</p>
@@ -354,19 +471,24 @@ function TicketDetail({ ticket: initialTicket, onBack }) {
           </div>
         )}
 
-        {/* Change status */}
+        {/* Change status panel (hidden when closed) */}
         {ticket.status !== 'cerrado' && (
           <div className="p-4 bg-gray-800 border border-gray-700 rounded-lg space-y-3">
-            <p className="text-sm font-semibold text-gray-300">Cambiar estado</p>
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-semibold text-gray-300">Cambiar estado</p>
+              {success && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-900/50 text-green-400 border border-green-700/50">
+                  <CheckCircle size={11} />
+                  Actualizado
+                </span>
+              )}
+            </div>
 
             {error && (
               <div className="flex items-center gap-2 text-red-400 text-sm">
                 <AlertCircle size={14} />
                 {error}
               </div>
-            )}
-            {success && (
-              <p className="text-green-400 text-sm">Estado actualizado correctamente.</p>
             )}
 
             <select
@@ -389,16 +511,23 @@ function TicketDetail({ ticket: initialTicket, onBack }) {
               />
             )}
 
+            {newStatus === ticket.status && !success && (
+              <p className="text-xs text-gray-500">Selecciona un estado diferente al actual para habilitar el guardado.</p>
+            )}
+
             <button
               onClick={handleStatusChange}
               disabled={saving || newStatus === ticket.status}
-              className="w-full py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg font-semibold text-sm transition flex items-center justify-center gap-2"
+              className="w-full py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-lg font-semibold text-sm transition flex items-center justify-center gap-2"
             >
               {saving && <Loader size={14} className="animate-spin" />}
               {saving ? 'Guardando...' : 'Guardar cambio de estado'}
             </button>
           </div>
         )}
+
+        {/* Notes panel */}
+        <NotesPanel ticketId={ticket.id} />
       </div>
     </div>
   );
