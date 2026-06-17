@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-17 (cuadragésima pasada — Sprint 0: commit pqrRoutes+pqrService (89c7d38), FE-MEDIO-03 resuelto en PQR.jsx (8fe6276). Sin bugs MEDIO activos. 257/257 tests.) — **257/257 tests**. Deuda técnica diferida: ALTO-04/05, DT-SEC-17. **Sin bugs activos de severidad MEDIA o superior. Acción manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
+> Última actualización: 2026-06-17 (cuadragésima segunda pasada — ALTO-04 resuelto (3d9b3a3): mssql 9→12.5.5, CVE GHSA-m5vv-6r4h-3vj9 eliminado, engines.node actualizado a >=18.19.0. 257/257 tests.) — **257/257 tests**. Deuda técnica diferida: ALTO-05, DT-SEC-17. **Sin bugs activos de severidad MEDIA o superior. Acción manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -175,12 +175,12 @@ El código es correcto y funcional. Los 7 tests para estas rutas ya existen en `
 
 #### BAJO / SEGURIDAD
 
-- **SEC-BAJO-03** | `backend/src/routes/pqrRoutes.js` | `GET /api/pqr/:radicado` es intencionalmente público (regulación colombiana). El formato predecible `PQR-{YYYY}-{tenantPrefix}-{seq}` permite enumerar tickets sin autenticación. Contenido expuesto es mínimo (type, subject, status, slaDeadline — sin description, resolution ni contactId). Fix: agregar rate limiting específico (20 req/IP/min en ese endpoint). No bloquea deploy actual. Detectado auditoría 2026-06-17.
+- ~~**SEC-BAJO-03**~~ | ~~`backend/src/routes/pqrRoutes.js`~~ | **RESUELTO 2026-06-17** — `config: { rateLimit: { max: 20, timeWindow: 60000 } }` agregado al endpoint `GET /api/pqr/:radicado` usando el patrón `@fastify/rate-limit` ya instalado. Detectado auditoría 2026-06-17.
 
 #### BAJO / TÉCNICO
 
-- **FE-BAJA-03** | `frontend/src/components/PQR.jsx` | El componente usa paleta `gray-*` y `blue-*` (ej: `bg-gray-900`, `bg-blue-600`) en lugar de `slate-*` e `indigo-*` del design system del resto de la aplicación. No es funcional pero rompe la consistencia visual. Fix: migrar clases en el próximo sprint de UI. Detectado auditoría 2026-06-17.
-- **FE-BAJA-04** | `frontend/src/services/pqrService.js` | Los nuevos métodos `listNotes` y `addNote` hacen unwrap dentro del service (`res.notes`, `res.note`), inconsistente con el resto de métodos del mismo service que devuelven el objeto completo al componente. No rompe funcionalidad. Detectado auditoría 2026-06-17.
+- ~~**FE-BAJA-03**~~ | ~~`frontend/src/components/PQR.jsx`~~ | **RESUELTO 2026-06-17** — 32 clases `gray-*` migradas a `slate-*` y 14 clases `blue-*` migradas a `indigo-*` en PQR.jsx. Consistencia visual restaurada con el design system. Detectado auditoría 2026-06-17.
+- ~~**FE-BAJA-04**~~ | ~~`frontend/src/services/pqrService.js`~~ | **RESUELTO 2026-06-17** — `listNotes` y `addNote` ahora devuelven el objeto completo sin unwrap. Consumidores en PQR.jsx hacen `.notes ?? []` y `.note` explícitamente. Consistente con el resto de métodos del service. Detectado auditoría 2026-06-17.
 
 ### Verificaciones confirmadas (sin cambios)
 
@@ -193,10 +193,9 @@ El código es correcto y funcional. Los 7 tests para estas rutas ya existen en `
 | Tabla pqr_notes en initDb.js con FK CASCADE e índice | db--admin--connex | CONFIRMADO — líneas 712-729 |
 | Paginación PQR backend base-0 + fallback in-memory en listNotes/addNote | db--admin--connex | CONFIRMADO |
 | NotesPanel integrado en PQR.jsx con empty state, loading, 7 tests | frontend--dev--connex + qa--tester--connex | CONFIRMADO |
-| FE-BAJA-02 require() síncrono en socketService.js:152 | qa--tester--connex + frontend--dev--connex | CONFIRMADO ACTIVO |
+| ~~FE-BAJA-02~~ require() síncrono en socketService.js:152 | frontend--dev--connex | **RESUELTO 2026-06-17** — joinConversation acepta (conversationId, tenantId) como parámetros explícitos. Inbox.jsx pasa tenantId desde authService.getUser(). |
 | DB-BAJA-01 doble modelo de canal en contacts | db--admin--connex + qa--tester--connex | CONFIRMADO ACTIVO |
-| DB-BAJO-01: conversation_tags(tagId) sin índice | db--admin--connex + qa--tester--connex | CONFIRMADO ACTIVO |
-| DB-BAJO-01: users(email) sin índice único | db--admin--connex + qa--tester--connex | CONFIRMADO ACTIVO |
+| ~~DB-BAJO-01~~: IX_Users_Email + IX_ConvTags_TagId | db--admin--connex | **RESUELTO 2026-06-17** — ambos índices agregados en migrateTenantPhase5Indexes() en initDb.js (líneas 1071-1086). |
 
 ### Plan de acción
 
@@ -206,14 +205,14 @@ El código es correcto y funcional. Los 7 tests para estas rutas ya existen en `
 3. ~~**DOC-01**~~ — **HECHO** `billing_events` y `notifications` agregadas a AGENTS_QUICK_REF.md en esta pasada
 
 #### Resolver en sprint de deuda técnica
-4. **SEC-BAJO-03** — rate limiting en `GET /api/pqr/:radicado`
-5. **DB-BAJO-01** (2 índices restantes) — `conversation_tags(tagId)` + `users(email)` en initDb.js
-6. **FE-BAJA-02** — reemplazar `require()` síncrono por import dinámico en socketService.js
-7. **FE-BAJA-03** — migrar paleta PQR.jsx de gray/blue a slate/indigo
+~~4.~~ **~~SEC-BAJO-03~~** — rate limiting en `GET /api/pqr/:radicado` **RESUELTO 2026-06-17**
+~~5.~~ **~~DB-BAJO-01~~** (2 índices restantes) — `conversation_tags(tagId)` + `users(email)` en initDb.js **RESUELTO 2026-06-17**
+~~6.~~ **~~FE-BAJA-02~~** — reemplazar `require()` síncrono por import dinámico en socketService.js **RESUELTO 2026-06-17**
+~~7.~~ **~~FE-BAJA-03~~** — migrar paleta PQR.jsx de gray/blue a slate/indigo **RESUELTO 2026-06-17**
 
 #### Deuda arquitectural (Fase 6)
 8. **DB-BAJA-01** — consolidar `contacts.channel/channelUserId` con `contact_channels` como única fuente de verdad
-9. **FE-BAJA-04** — estandarizar patrón de unwrap en pqrService.js
+~~9.~~ **~~FE-BAJA-04~~** — estandarizar patrón de unwrap en pqrService.js **RESUELTO 2026-06-17**
 
 ---
 
@@ -321,7 +320,7 @@ Ninguno.
 
 #### BAJOS (mejoras y deuda técnica)
 
-- **DB-BAJO-01**: Índices faltantes — (a) `messages(conversationId)` no tiene índice simple propio — el índice `IX_Messages_Tenant(tenantId, conversationId, createdAt)` es compuesto y no óptimo para búsquedas solo por `conversationId`; (b) `conversation_tags(tagId)` sin índice; (c) `users(email)` sin índice único explícito (logins por email escalan mal en tablas grandes). Fix: agregar `CREATE INDEX` en `initDb.js` para estos casos.
+- ~~**DB-BAJO-01**~~: **RESUELTO 2026-06-17** — Índices faltantes resueltos: `IX_Users_Email` (UNIQUE sobre `dbo.users(email)`) e `IX_ConvTags_TagId` (sobre `dbo.conversation_tags(tagId)`) agregados en `migrateTenantPhase5Indexes()` en `initDb.js` (líneas 1071-1086). Nota: (a) `IX_Messages_Conversation` ya existía desde DB-MEDIO-06 (2026-06-15).
 - ~~**BE-BAJO-01**~~: **RESUELTO 2026-06-15** — `sqlServer.js:38` cambia `encrypt: false` a `encrypt: process.env.NODE_ENV === 'production'`. TLS activo en producción, desactivado en desarrollo. Consistente con `trustServerCertificate`.
 - ~~**BE-BAJO-02**~~: **RESUELTO 2026-06-15** — `chatService.js` `updateConversationStatus` catch usa `console.error('...', err.message)`. El objeto `err` de mssql ya no se serializa completo en los logs.
 - ~~**FE-BAJA-01**~~: **RESUELTO 2026-06-17** — `NotificationsBell.jsx` con badge contador, dropdown, marcar individual/todas leídas, push Socket.IO. `GET/PUT /api/agent/status` + `GET /api/notifications` + `PATCH /:id/read` + `PATCH /read-all`. Tabla `dbo.notifications` con índices. 10 tests nuevos — 260/260 total.
@@ -329,7 +328,7 @@ Ninguno.
 - ~~**KB-FE-02**~~: **RESUELTO 2026-06-17** — `KnowledgeBase.jsx`: artículo creado no aparecía en la lista porque `handleModalSaved` hacía un GET completo (que devolvía 0 resultados por KB-FE-01). Reemplazado por actualización optimista — prepend para crear, replace-in-place para editar — sin round-trip al servidor.
 - ~~**KB-FE-03**~~: **RESUELTO 2026-06-17** — `KnowledgeBase.jsx` y `Workflows.jsx` y `useAiConfig.js`: accedían a `res.data?.items` / `res.data?.articles` / `res.data?.config` pero el interceptor de `api.js` ya desenvuelve la respuesta (`response.data`), y `sendSuccess` usa spread plano. Corregido a `res?.items`, `res?.articles`, `res?.config`.
 - ~~**SEC-PWD-01**~~: **RESUELTO 2026-06-17** — Política de contraseñas reforzada en `backend/src/controllers/authController.js` y `frontend/src/components/Settings.jsx`. `MIN_PASSWORD_LENGTH` de 6 a 8. Nueva función `validatePasswordPolicy()` en backend con 4 reglas: mínimo 8 caracteres, al menos 1 dígito, al menos 1 letra mayúscula, al menos 1 carácter especial del conjunto `-*?!@#$/(){}=.,;%_^+`. `POST /api/auth/change-password` devuelve mensajes específicos por regla faltante. Frontend: `checkPasswordRequirements()` + componente `PasswordRequirements` con checklist visual en tiempo real (4 ítems). Campo "Confirmar nueva contraseña" con ícono de ojo funcional. Placeholder actualizado a "Mínimo 8 caracteres". 257/257 tests.
-- **FE-BAJA-02**: `require()` síncrono en `socketService.joinConversation` para evitar dependencia circular con `authService` — es funcional pero inconsistente con el patrón ESM del proyecto. Fix: pasar `tenantId` como parámetro explícito a `joinConversation`.
+- ~~**FE-BAJA-02**~~: **RESUELTO 2026-06-17** — `require()` síncrono eliminado de `socketService.joinConversation`. La función ahora acepta `(conversationId, tenantId = 'default')` como parámetros explícitos. `Inbox.jsx` actualizado para pasar `tenantId` desde `authService.getUser()?.tenantId`.
 - **DB-BAJA-01**: Duplicación de datos de canal en tabla `contacts` — Las columnas `channel/channelUserId` en `contacts` coexisten con la tabla independiente `contact_channels`. Esto abre riesgo de datos inconsistentes entre ambas estructuras. Deuda de arquitectura conocida de Fase 2. Fix: en Fase 6, migrar `contacts.channel/channelUserId` a usar solo `contact_channels` como fuente de verdad.
 
 ### Verificaciones de seguridad 2026-06-14
@@ -389,25 +388,26 @@ Ninguno.
 
 #### Blockers para producción (resolver antes de primer deploy)
 1. ~~**BE-BAJO-01**~~ **RESUELTO 2026-06-15** — `encrypt` dinámico por `NODE_ENV` en sqlServer.js
-2. **ALTO-04** — `mssql@9.x` → `mssql@12.5.5` — CVE en @azure/identity (Elevation of Privilege)
+2. ~~**ALTO-04**~~ **RESUELTO 2026-06-17** (3d9b3a3) — `mssql@12.5.5` instalado, CVE GHSA-m5vv-6r4h-3vj9 eliminado, engines.node=>=18.19.0
 3. **ALTO-05** — `fastify@4.24` → `fastify@5.8.5` — 3 CVEs (1 ALTA, 2 MODERADAS)
 
 #### Próximo sprint (calidad y cobertura)
 1. ~~**DB-MEDIO-01**~~ **RESUELTO 2026-06-15** — refreshToken hasheado con SHA-256 en authController.js
 2. ~~**QA-ALTO-01**~~ **RESUELTO 2026-06-15** — 6 tests de firma HMAC/secretToken en channels.test.js
 3. ~~**FE-MEDIO-01**~~ **RESUELTO 2026-06-15** — VIEW_TITLES completo con 5 vistas en Header.jsx
-4. **DB-BAJO-01** — agregar índices faltantes en `initDb.js` (conversation_tags(tagId), users(email) único)
+~~4.~~ **~~DB-BAJO-01~~** — agregar índices faltantes en `initDb.js` (conversation_tags(tagId), users(email) único) **RESUELTO 2026-06-17**
 
 #### Deuda técnica (posponer a sesión dedicada)
 - ~~**DB-MEDIO-02**~~ **RESUELTO 2026-06-15** — LEFT JOIN reemplaza subquery N+1 en fetchConversationsForExport
 - ~~**FE-BAJA-01**~~ **RESUELTO 2026-06-17** — NotificationsBell funcional + agent status endpoints
 - ~~**KB-FE-01/02/03**~~ **RESUELTO 2026-06-17** — Knowledge Base: paginación base-0, optimistic update, toast de éxito, deserialización res.data corregida
-- **FE-BAJA-02** — `require()` síncrono en socketService
+- ~~**FE-BAJA-02**~~ — `require()` síncrono en socketService **RESUELTO 2026-06-17**
 - **DB-BAJA-01** — Consolidar contacts.channel con contact_channels
 - **QA-ALTO-02** — Tests Socket.IO con socket.io-client real
 - **DT-SEC-17** — refreshTokenStore a Redis (escala multi-instancia)
 - **DT-MT-07** — tenantName en JWT payload
-- **ALTO-04/05** — upgrades mssql + fastify (cuando se confirme entorno de producción Node.js >=18.19.0)
+- ~~**ALTO-04**~~ **RESUELTO 2026-06-17** — mssql@12.5.5, CVE eliminado
+- **ALTO-05** — upgrade fastify@5 (cuando se confirme entorno de producción Node.js >=18.19.0)
 
 ---
 
@@ -436,8 +436,8 @@ La brecha entre documentación y código se cerró: todos los ítems que aparec�
 
 | ID | Severidad | Descripción | Agente | Prerequisito | Criterio de Éxito |
 |----|-----------|-------------|--------|-------------|-------------------|
-| ALTO-04 | ALTO/DIFERIDO | `mssql@9.x` → `mssql@12.5.5` — CVE GHSA-m5vv-6r4h-3vj9 en @azure/identity | `devops--connex` + `qa--tester--connex` | Confirmar Node.js >=18.19.0 en prod | `npm audit` → 0 altos; 229/229 tests verdes |
-| ALTO-05 | ALTO/DIFERIDO | `fastify@4.24` → `fastify@5.8.5` — 3 CVEs DoS y bypass. Requiere actualizar 6 plugins (@fastify/cookie v9, @fastify/cors v11, @fastify/helmet v13, @fastify/rate-limit v10, @fastify/swagger v9, swagger-ui v5) | `backend--dev--connex` + `devops--connex` | ALTO-04 aplicado primero; 2-3 días de trabajo | startup limpio + 229/229 tests verdes |
+| ~~ALTO-04~~ | ~~ALTO/DIFERIDO~~ | ~~`mssql@9.x` → `mssql@12.5.5` — CVE GHSA-m5vv-6r4h-3vj9 en @azure/identity~~ | — | — | **RESUELTO 2026-06-17** commit 3d9b3a3 — 257/257 tests verdes |
+| ALTO-05 | ALTO/DIFERIDO | `fastify@4.24` → `fastify@5.8.5` — 3 CVEs DoS y bypass. Requiere actualizar 6 plugins (@fastify/cookie v9, @fastify/cors v11, @fastify/helmet v13, @fastify/rate-limit v10, @fastify/swagger v9, swagger-ui v5) | `backend--dev--connex` + `devops--connex` | 2-3 días de trabajo | startup limpio + 257/257 tests verdes |
 | DT-SEC-17 | DEUDA/MEDIA | `refreshTokenStore` en memoria — no sobrevive reinicios ni escala multi-instancia | `backend--dev--connex` | Redis/DB disponible en prod | refresh token funciona tras reinicio del servidor |
 | DT-MT-07 | DEUDA/BAJA | `tenantName` ausente en JWT — TenantSwitcher hace fetch extra en cada render | `backend--dev--connex` + `frontend--dev--connex` | Ninguno | TenantSwitcher no hace request extra al backend |
 | DT-MT-09-WH | DEUDA/BAJA | `getConfig`/`saveConfig` WhatsApp/Telegram no scopeadas por tenant — config singleton por instalación | `arquitecto--connex` | Decisión de Fase 6 sobre multi-número por tenant | Diseño aprobado antes de implementar |
@@ -445,8 +445,8 @@ La brecha entre documentación y código se cerró: todos los ítems que aparec�
 
 ### Orden de ejecución recomendado para deploy productivo
 
-1. Confirmar entorno de producción (Node.js >=18.19.0, OS, RAM, DB SQL Server)
-2. ALTO-04: upgrade mssql@12.5.5 + ajustar engines en package.json
+1. ~~Confirmar entorno de producción (Node.js >=18.19.0, OS, RAM, DB SQL Server)~~ — **Node.js 22.16.0 confirmado**
+2. ~~ALTO-04: upgrade mssql@12.5.5 + ajustar engines en package.json~~ — **RESUELTO 2026-06-17**
 3. ALTO-05: upgrade fastify@5 + plugins (tarea de 2-3 días planificada)
 4. DT-SEC-17: migrar refreshTokenStore a Redis o tabla DB
 5. Completar datos legales (TODO-LEGAL)
