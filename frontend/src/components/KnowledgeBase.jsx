@@ -4,11 +4,13 @@
  * Features:
  *   - List articles in a responsive grid with search (debounced 300ms)
  *   - Create / edit article in a modal (title, content, category)
+ *   - Optimistic UI: new article appears immediately after POST success
+ *   - Toast notification on create / edit / delete success
  *   - Soft-delete with confirmation
  *   - Empty state using the shared EmptyStateWithCTA component
  */
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Plus, Search, Edit2, Trash2, BookOpen, Loader, X, AlertTriangle } from 'lucide-react';
+import { Plus, Search, Edit2, Trash2, BookOpen, Loader, X, AlertTriangle, CheckCircle } from 'lucide-react';
 import {
   getArticles,
   createArticle,
@@ -19,6 +21,21 @@ import {
 import EmptyStateWithCTA from './EmptyStateWithCTA';
 
 const DEBOUNCE_MS = 300;
+const TOAST_DURATION_MS = 3000;
+
+// ─── Toast notification ───────────────────────────────────────────────────────
+
+function Toast({ message, onDismiss }) {
+  return (
+    <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 bg-gray-800 border border-green-700 text-green-300 text-sm px-4 py-3 rounded-lg shadow-xl animate-in slide-in-from-bottom-2">
+      <CheckCircle size={16} className="shrink-0" />
+      <span>{message}</span>
+      <button onClick={onDismiss} className="ml-2 text-gray-400 hover:text-white transition">
+        <X size={14} />
+      </button>
+    </div>
+  );
+}
 
 // ─── Article card ─────────────────────────────────────────────────────────────
 
@@ -66,6 +83,10 @@ function ArticleCard({ article, onEdit, onDelete }) {
 
 const EMPTY_FORM = { title: '', content: '', category: '' };
 
+/**
+ * ArticleModal calls onSaved(savedArticle) passing the full article object
+ * returned by the API so the parent can update the list optimistically.
+ */
 function ArticleModal({ article, onClose, onSaved }) {
   const [form, setForm] = useState(
     article ? { title: article.title, content: article.content, category: article.category || '' } : EMPTY_FORM
@@ -87,12 +108,17 @@ function ArticleModal({ article, onClose, onSaved }) {
     setSaving(true);
     setError(null);
     try {
+      let savedArticle;
       if (isEditing) {
-        await updateArticle(article.id, form);
+        // PUT returns { article: updatedArticle }
+        const res = await updateArticle(article.id, form);
+        savedArticle = res?.article ?? { ...article, ...form, updatedAt: new Date().toISOString() };
       } else {
-        await createArticle(form);
+        // POST returns { article: newArticle }
+        const res = await createArticle(form);
+        savedArticle = res?.article ?? { ...form, id: crypto.randomUUID(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
       }
-      onSaved();
+      onSaved(savedArticle, isEditing);
     } catch (_err) {
       setError('No se pudo guardar el artículo. Intenta de nuevo.');
     } finally {
@@ -225,7 +251,9 @@ export default function KnowledgeBase() {
   const [isSearching, setIsSearching] = useState(false);
   const [modalArticle, setModalArticle] = useState(undefined); // undefined = closed, null = new
   const [deleteConfirm, setDeleteConfirm] = useState({ show: false, article: null });
+  const [toast, setToast] = useState(null); // { message: string }
   const debounceRef = useRef(null);
+  const toastTimerRef = useRef(null);
 
   // Load articles with cancellation guard to prevent setState on unmounted component
   const loadArticles = useCallback(async (signal) => {
@@ -251,6 +279,15 @@ export default function KnowledgeBase() {
     return () => { signal.cancelled = true; };
   }, [loadArticles]);
 
+  // Auto-dismiss toast after TOAST_DURATION_MS milliseconds
+  const showToast = useCallback((message) => {
+    clearTimeout(toastTimerRef.current);
+    setToast({ message });
+    toastTimerRef.current = setTimeout(() => setToast(null), TOAST_DURATION_MS);
+  }, []);
+
+  useEffect(() => () => clearTimeout(toastTimerRef.current), []);
+
   // Debounced search
   const handleSearchChange = (e) => {
     const query = e.target.value;
@@ -268,8 +305,8 @@ export default function KnowledgeBase() {
         const res = await searchArticles(query.trim());
         // Search endpoint returns { success, articles: [...], total, timestamp }
         // (sendSuccess spreads payload at top level — no .data wrapper).
-        const articles = Array.isArray(res?.articles) ? res.articles : [];
-        setArticles(articles);
+        const found = Array.isArray(res?.articles) ? res.articles : [];
+        setArticles(found);
       } catch (_err) {
         setError('Error en la búsqueda.');
       } finally {
@@ -288,6 +325,7 @@ export default function KnowledgeBase() {
     try {
       await deleteArticle(article.id);
       setArticles((prev) => prev.filter((a) => a.id !== article.id));
+      showToast('Artículo eliminado correctamente.');
     } catch (_err) {
       setError('No se pudo eliminar el artículo.');
     }
@@ -297,9 +335,23 @@ export default function KnowledgeBase() {
     setDeleteConfirm({ show: false, article: null });
   };
 
-  const handleModalSaved = () => {
+  /**
+   * Called by ArticleModal after a successful POST or PUT.
+   * savedArticle is the full article object returned by the API.
+   * wasEditing distinguishes create (prepend) from update (replace in place).
+   */
+  const handleModalSaved = (savedArticle, wasEditing) => {
     setModalArticle(undefined);
-    loadArticles({});
+
+    if (wasEditing) {
+      // Replace the updated article in the existing list without a network round-trip
+      setArticles((prev) => prev.map((a) => (a.id === savedArticle.id ? savedArticle : a)));
+      showToast('Artículo actualizado correctamente.');
+    } else {
+      // Prepend the new article so it appears at the top immediately
+      setArticles((prev) => [savedArticle, ...prev]);
+      showToast('Artículo creado correctamente.');
+    }
   };
 
   return (
@@ -387,6 +439,14 @@ export default function KnowledgeBase() {
           articleTitle={deleteConfirm.article?.title}
           onConfirm={handleDeleteConfirmed}
           onCancel={handleDeleteCancelled}
+        />
+      )}
+
+      {/* Toast notification */}
+      {toast && (
+        <Toast
+          message={toast.message}
+          onDismiss={() => { clearTimeout(toastTimerRef.current); setToast(null); }}
         />
       )}
     </div>

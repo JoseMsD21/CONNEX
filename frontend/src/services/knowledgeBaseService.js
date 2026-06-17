@@ -5,7 +5,8 @@
  */
 import apiClient from './api.js';
 
-export const getArticles    = (page = 1, limit = 20) => apiClient.get(`/knowledge-base?page=${page}&limit=${limit}`);
+// Backend uses 0-based pagination: page=0 means offset 0 (first page).
+export const getArticles    = (page = 0, limit = 20) => apiClient.get(`/knowledge-base?page=${page}&limit=${limit}`);
 export const getArticle     = (id)        => apiClient.get(`/knowledge-base/${id}`);
 export const createArticle  = (data)      => apiClient.post('/knowledge-base', data);
 export const updateArticle  = (id, data)  => apiClient.put(`/knowledge-base/${id}`, data);
