@@ -308,6 +308,7 @@ function NotesPanel({ ticketId }) {
   const [notesLoading, setNotesLoading] = useState(true);
   const [noteContent, setNoteContent]   = useState('');
   const [noteAdding, setNoteAdding]     = useState(false);
+  const [noteError, setNoteError]       = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -328,12 +329,13 @@ function NotesPanel({ ticketId }) {
   const handleAddNote = async () => {
     if (!noteContent.trim()) return;
     setNoteAdding(true);
+    setNoteError(null);
     try {
       const note = await pqrService.addNote(ticketId, { content: noteContent });
       setNotes((prev) => [...prev, note]);
       setNoteContent('');
     } catch {
-      // Inline error could be added here if needed
+      setNoteError('No se pudo agregar la nota. Intenta de nuevo.');
     } finally {
       setNoteAdding(false);
     }
@@ -365,22 +367,27 @@ function NotesPanel({ ticketId }) {
         )}
       </div>
 
-      <div className="border-t border-gray-700 pt-4 flex gap-3 items-start">
-        <textarea
-          value={noteContent}
-          onChange={(e) => setNoteContent(e.target.value)}
-          placeholder="Agregar nota interna..."
-          rows={2}
-          className="flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 text-sm resize-none"
-        />
-        <button
-          onClick={handleAddNote}
-          disabled={noteAdding || !noteContent.trim()}
-          className="py-2 px-4 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg font-semibold text-sm transition flex items-center gap-2 shrink-0"
-        >
-          {noteAdding && <Loader size={13} className="animate-spin" />}
-          {noteAdding ? 'Agregando...' : 'Agregar'}
-        </button>
+      <div className="border-t border-gray-700 pt-4 space-y-2">
+        <div className="flex gap-3 items-start">
+          <textarea
+            value={noteContent}
+            onChange={(e) => setNoteContent(e.target.value)}
+            placeholder="Agregar nota interna..."
+            rows={2}
+            className="flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 text-sm resize-none"
+          />
+          <button
+            onClick={handleAddNote}
+            disabled={noteAdding || !noteContent.trim()}
+            className="py-2 px-4 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg font-semibold text-sm transition flex items-center gap-2 shrink-0"
+          >
+            {noteAdding && <Loader size={13} className="animate-spin" />}
+            {noteAdding ? 'Agregando...' : 'Agregar'}
+          </button>
+        </div>
+        {noteError && (
+          <p className="text-red-500 text-sm mt-1">{noteError}</p>
+        )}
       </div>
     </div>
   );
