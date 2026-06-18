@@ -26,6 +26,12 @@ const chatService = {
   async deleteConversation(id) {
     return apiClient.delete(`/chat/conversations/${id}`);
   },
+
+  // Updates the built-in status field (open / pending / closed / active / in_progress / resolved / closed)
+  // Uses PUT /chat/conversations/:id/status with body { status }
+  async updateBuiltinStatus(conversationId, status) {
+    return apiClient.put(`/chat/conversations/${conversationId}/status`, { status });
+  },
 };
 
 export { chatService };

@@ -12,6 +12,7 @@ import { useSettings } from '../context/SettingsContext';
 import authService from '../services/authService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
 import { MOCK_CONVERSATIONS } from '../data/mockConversations';
+import { getStatusConfig, CONVERSATION_STATUS_CONFIG } from '../data/conversationStatuses';
 
 // Channel display metadata
 const CHANNEL_META = {
@@ -196,14 +197,25 @@ function QuickReplyMenu({ items, query, onSelect, onClose }) {
   );
 }
 
-// Dot indicator reflecting the conversation's custom or built-in status
+// Dot indicator reflecting the conversation's custom or built-in status.
+// When a custom statusId is set the DB color takes precedence;
+// otherwise the local CONVERSATION_STATUS_CONFIG drives the dot class.
 function StatusDot({ conversation, conversationStatuses }) {
-  const { color, name } = resolveStatusColor(conversation, conversationStatuses);
+  if (conversation.statusId) {
+    const { color, name } = resolveStatusColor(conversation, conversationStatuses);
+    return (
+      <span
+        className="shrink-0 w-2 h-2 rounded-full"
+        style={{ backgroundColor: color }}
+        title={name}
+      />
+    );
+  }
+  const config = getStatusConfig(conversation.status);
   return (
     <span
-      className="shrink-0 w-2 h-2 rounded-full"
-      style={{ backgroundColor: color }}
-      title={name}
+      className={`shrink-0 w-2 h-2 rounded-full ${config.dotClass}`}
+      title={config.label}
     />
   );
 }
@@ -248,6 +260,52 @@ function StatusSelector({ conversation, conversationStatuses, onStatusChange }) 
                 Sin estados configurados. Agrégalos en Ajustes.
               </p>
             )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Dropdown that changes the built-in text status field using local constants.
+// Calls PUT /chat/conversations/:id/status with body { status }.
+// Updates optimistically and reverts on failure.
+function BuiltinStatusSelector({ conversation, onStatusChange }) {
+  const [open, setOpen] = useState(false);
+  const config = getStatusConfig(conversation.status);
+
+  const handleSelect = (statusKey) => {
+    setOpen(false);
+    if (statusKey !== conversation.status) onStatusChange(statusKey);
+  };
+
+  const closeOnOutsideClick = () => setOpen(false);
+
+  return (
+    <div className="relative shrink-0">
+      <button
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 border border-slate-600 rounded-lg text-sm transition"
+      >
+        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${config.dotClass}`} />
+        <span className="text-slate-200 max-w-[100px] truncate">{config.label}</span>
+        <ChevronDown size={13} className="text-slate-400" />
+      </button>
+
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={closeOnOutsideClick} aria-hidden="true" />
+          <div className="absolute right-0 top-full mt-1 w-48 bg-slate-800 border border-slate-700 rounded-lg shadow-xl z-40 overflow-hidden">
+            {Object.entries(CONVERSATION_STATUS_CONFIG).map(([key, meta]) => (
+              <button
+                key={key}
+                onClick={() => handleSelect(key)}
+                className="w-full flex items-center gap-2 px-3 py-2.5 text-sm hover:bg-slate-700 transition text-left"
+              >
+                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${meta.dotClass}`} />
+                <span className="text-slate-200 truncate">{meta.label}</span>
+              </button>
+            ))}
           </div>
         </>
       )}
@@ -597,6 +655,31 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       setConversations((prev) =>
         prev.map((c) => (c.id === selectedConversation.id ? { ...c, statusId: previousStatusId } : c))
       );
+      setError('No se pudo actualizar el estado. Intenta de nuevo.');
+    }
+  };
+
+  // Sprint 1D — optimistic update for built-in text status field
+  // Uses PUT /chat/conversations/:id/status with body { status }
+  const handleBuiltinStatusChange = async (newStatus) => {
+    if (!selectedConversation) return;
+    const previousStatus = selectedConversation.status;
+
+    // Optimistic update — reflect change immediately in UI
+    setSelectedConversation((prev) => prev ? { ...prev, status: newStatus } : prev);
+    setConversations((prev) =>
+      prev.map((c) => (c.id === selectedConversation.id ? { ...c, status: newStatus } : c))
+    );
+
+    try {
+      await chatService.updateBuiltinStatus(selectedConversation.id, newStatus);
+    } catch (_err) {
+      // Revert to previous status on failure
+      setSelectedConversation((prev) => prev ? { ...prev, status: previousStatus } : prev);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === selectedConversation.id ? { ...c, status: previousStatus } : c))
+      );
+      console.error('[Inbox] Failed to update built-in status:', _err);
       setError('No se pudo actualizar el estado. Intenta de nuevo.');
     }
   };

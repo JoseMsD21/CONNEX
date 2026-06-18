@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MessageCircle, Send, AlertCircle } from 'lucide-react';
-import { channelsService } from '../services/channelsService';
+import channelsService from '../services/channelsService';
 
 const POLL_INTERVAL_MS = 30000;
 const MAX_ERROR_LENGTH = 80;
@@ -108,7 +108,9 @@ export default function ChannelStatusPanel() {
 
     const fetchStatus = async () => {
       try {
-        const data = await channelsService.getChannelsStatus();
+        const statusMap = await channelsService.getStatus();
+        // getStatus returns an object keyed by channel name; convert to array for rendering
+        const data = statusMap ? Object.values(statusMap) : [];
         if (!cancelled) {
           setChannels(Array.isArray(data) ? data : []);
           setHasError(false);
