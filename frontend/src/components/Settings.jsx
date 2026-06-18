@@ -3,6 +3,7 @@ import {
   Save, User, Lock, Bell, Zap,
   CheckCircle, XCircle, Circle, Loader, ExternalLink, Eye, EyeOff,
   AlertTriangle, Brain, Users, UserPlus, Trash2, ShieldOff, Key, Copy, Check,
+  MessageSquare, Activity, Plus, X,
 } from 'lucide-react';
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
@@ -11,6 +12,8 @@ import notificationsService from '../services/notificationsService';
 import userProfileService from '../services/userProfileService';
 import tenantMembersService from '../services/tenantMembersService';
 import apiTokensService from '../services/apiTokensService';
+import quickRepliesService from '../services/quickRepliesService';
+import conversationStatusesService from '../services/conversationStatusesService';
 import { useSettings } from '../context/SettingsContext';
 import { TIMEZONE_GROUPS } from '../data/timezones';
 import { useAiConfig } from '../hooks/useAiConfig';
@@ -32,13 +35,15 @@ const NOTIF_DEFAULTS = {
 
 // labelKey maps to i18n.js for translation
 const TABS = [
-  { id: 'general',       icon: User,  labelKey: 'tab.general' },
-  { id: 'security',      icon: Lock,  labelKey: 'tab.security' },
-  { id: 'notifications', icon: Bell,  labelKey: 'tab.notifications' },
-  { id: 'integrations',  icon: Zap,   labelKey: 'tab.integrations' },
-  { id: 'ai',            icon: Brain, labelKey: 'tab.ai' },
-  { id: 'team',          icon: Users, labelKey: 'tab.team' },
-  { id: 'api',           icon: Key,   labelKey: 'tab.api' },
+  { id: 'general',        icon: User,           labelKey: 'tab.general' },
+  { id: 'security',       icon: Lock,           labelKey: 'tab.security' },
+  { id: 'notifications',  icon: Bell,           labelKey: 'tab.notifications' },
+  { id: 'integrations',   icon: Zap,            labelKey: 'tab.integrations' },
+  { id: 'ai',             icon: Brain,          labelKey: 'tab.ai' },
+  { id: 'quick-replies',  icon: MessageSquare,  label: 'Respuestas Rápidas' },
+  { id: 'conv-statuses',  icon: Activity,       label: 'Estados' },
+  { id: 'team',           icon: Users,          labelKey: 'tab.team' },
+  { id: 'api',            icon: Key,            labelKey: 'tab.api' },
 ];
 
 // Tabs that require owner or admin to be visible (per ROLES_AND_PERMISSIONS.md §3.4, 3.5, 3.8)
@@ -1172,6 +1177,310 @@ function ApiTokensPanel() {
 }
 
 // ---------------------------------------------------------------------------
+// Quick Replies Panel — Feature 3.3 Parte B
+// ---------------------------------------------------------------------------
+
+function QuickRepliesPanel() {
+  const [items, setItems]             = useState([]);
+  const [loading, setLoading]         = useState(true);
+  const [showForm, setShowForm]       = useState(false);
+  const [newShortcut, setNewShortcut] = useState('');
+  const [newContent, setNewContent]   = useState('');
+  const [saving, setSaving]           = useState(false);
+  const [feedback, setFeedback]       = useState(null);
+
+  const loadItems = useCallback(async () => {
+    let cancelled = false;
+    setLoading(true);
+    try {
+      const data = await quickRepliesService.getAll();
+      if (!cancelled) setItems(Array.isArray(data) ? data : []);
+    } catch (_err) {
+      if (!cancelled) setFeedback({ type: 'error', text: 'No se pudieron cargar las respuestas rápidas.' });
+    } finally {
+      if (!cancelled) setLoading(false);
+    }
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    const cleanup = loadItems();
+    return () => { cleanup?.then?.(fn => fn?.()); };
+  }, [loadItems]);
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    const trimmedShortcut = newShortcut.trim();
+    const trimmedContent  = newContent.trim();
+    if (!trimmedShortcut || !trimmedContent) {
+      setFeedback({ type: 'error', text: 'El atajo y el contenido son obligatorios.' });
+      return;
+    }
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await quickRepliesService.create(trimmedShortcut, trimmedContent);
+      setNewShortcut('');
+      setNewContent('');
+      setShowForm(false);
+      await loadItems();
+    } catch (err) {
+      setFeedback({ type: 'error', text: err?.response?.data?.error || 'No se pudo guardar.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      await quickRepliesService.remove(id);
+      setItems((prev) => prev.filter((item) => item.id !== id));
+    } catch (_err) {
+      setFeedback({ type: 'error', text: 'No se pudo eliminar la respuesta rápida.' });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <MessageSquare size={20} className="text-blue-400" />
+            Respuestas Rápidas
+          </h2>
+          <button
+            onClick={() => { setShowForm((prev) => !prev); setFeedback(null); }}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition"
+          >
+            {showForm ? <X size={15} /> : <Plus size={15} />}
+            {showForm ? 'Cancelar' : 'Nueva respuesta'}
+          </button>
+        </div>
+
+        <FeedbackAlert feedback={feedback} />
+
+        {showForm && (
+          <form onSubmit={handleCreate} className="mb-5 p-4 bg-gray-700/50 border border-gray-600 rounded-lg space-y-3">
+            <div>
+              <label className="block text-sm text-gray-300 mb-1.5">Atajo (sin la /)</label>
+              <input
+                type="text"
+                value={newShortcut}
+                onChange={(e) => setNewShortcut(e.target.value.replace(/\//g, ''))}
+                placeholder="saludo"
+                className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-sm text-gray-300 mb-1.5">Contenido</label>
+              <textarea
+                rows={3}
+                value={newContent}
+                onChange={(e) => setNewContent(e.target.value)}
+                placeholder="Hola, ¿en qué puedo ayudarte hoy?"
+                className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm resize-none"
+              />
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition"
+              >
+                {saving ? <Loader size={14} className="animate-spin" /> : <Save size={14} />}
+                {saving ? 'Guardando...' : 'Guardar'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {loading ? (
+          <div className="flex items-center gap-2 text-gray-400 py-4">
+            <Loader size={16} className="animate-spin" /> Cargando...
+          </div>
+        ) : items.length === 0 ? (
+          <p className="text-gray-400 text-sm py-4 text-center">
+            No hay respuestas rápidas configuradas. Crea la primera con el botón de arriba.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-gray-400 border-b border-gray-700 text-left">
+                  <th className="pb-3 pr-4 font-medium">Atajo</th>
+                  <th className="pb-3 px-4 font-medium">Contenido</th>
+                  <th className="pb-3 pl-4 text-right font-medium">Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr key={item.id} className="border-b border-gray-700/50 hover:bg-gray-700/30 transition">
+                    <td className="py-3 pr-4">
+                      <code className="text-indigo-400 font-mono text-sm">/{item.shortcut}</code>
+                    </td>
+                    <td className="py-3 px-4 text-gray-300">
+                      {item.content.length > 80 ? `${item.content.slice(0, 80)}…` : item.content}
+                    </td>
+                    <td className="py-3 pl-4 text-right">
+                      <button
+                        onClick={() => handleDelete(item.id)}
+                        className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-900/20 rounded-lg transition"
+                        aria-label={`Eliminar /${item.shortcut}`}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Conversation Statuses Panel — Feature 3.4 Parte C
+// ---------------------------------------------------------------------------
+
+const DEFAULT_NEW_STATUS_COLOR = '#6366F1';
+
+function ConversationStatusesPanel() {
+  const [items, setItems]         = useState([]);
+  const [loading, setLoading]     = useState(true);
+  const [showForm, setShowForm]   = useState(false);
+  const [newName, setNewName]     = useState('');
+  const [newColor, setNewColor]   = useState(DEFAULT_NEW_STATUS_COLOR);
+  const [saving, setSaving]       = useState(false);
+  const [feedback, setFeedback]   = useState(null);
+
+  const loadItems = useCallback(async () => {
+    let cancelled = false;
+    setLoading(true);
+    try {
+      const data = await conversationStatusesService.getAll();
+      if (!cancelled) setItems(Array.isArray(data) ? data : []);
+    } catch (_err) {
+      if (!cancelled) setFeedback({ type: 'error', text: 'No se pudieron cargar los estados.' });
+    } finally {
+      if (!cancelled) setLoading(false);
+    }
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    const cleanup = loadItems();
+    return () => { cleanup?.then?.(fn => fn?.()); };
+  }, [loadItems]);
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    const trimmedName = newName.trim();
+    if (!trimmedName) {
+      setFeedback({ type: 'error', text: 'El nombre del estado es obligatorio.' });
+      return;
+    }
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await conversationStatusesService.create(trimmedName, newColor);
+      setNewName('');
+      setNewColor(DEFAULT_NEW_STATUS_COLOR);
+      setShowForm(false);
+      await loadItems();
+    } catch (err) {
+      setFeedback({ type: 'error', text: err?.response?.data?.error || 'No se pudo guardar el estado.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <Activity size={20} className="text-blue-400" />
+            Estados de Conversación
+          </h2>
+          <button
+            onClick={() => { setShowForm((prev) => !prev); setFeedback(null); }}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition"
+          >
+            {showForm ? <X size={15} /> : <Plus size={15} />}
+            {showForm ? 'Cancelar' : 'Nuevo estado'}
+          </button>
+        </div>
+
+        <FeedbackAlert feedback={feedback} />
+
+        {showForm && (
+          <form onSubmit={handleCreate} className="mb-5 p-4 bg-gray-700/50 border border-gray-600 rounded-lg space-y-3">
+            <div className="flex gap-3 items-end">
+              <div className="flex-1">
+                <label className="block text-sm text-gray-300 mb-1.5">Nombre del estado</label>
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="En espera de cliente"
+                  className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-sm text-gray-300 mb-1.5">Color</label>
+                <input
+                  type="color"
+                  value={newColor}
+                  onChange={(e) => setNewColor(e.target.value)}
+                  className="w-10 h-9 rounded-lg cursor-pointer border border-gray-600 bg-gray-700 p-0.5"
+                  title="Selecciona un color"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition"
+              >
+                {saving ? <Loader size={14} className="animate-spin" /> : <Save size={14} />}
+                {saving ? 'Guardando...' : 'Guardar'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {loading ? (
+          <div className="flex items-center gap-2 text-gray-400 py-4">
+            <Loader size={16} className="animate-spin" /> Cargando...
+          </div>
+        ) : items.length === 0 ? (
+          <p className="text-gray-400 text-sm py-4 text-center">
+            No hay estados configurados. Los estados personalizados aparecen en el Inbox para etiquetar conversaciones.
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {items.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 p-3 bg-gray-700 rounded-lg">
+                <span
+                  className="w-3.5 h-3.5 rounded-full shrink-0"
+                  style={{ backgroundColor: item.color }}
+                />
+                <span className="text-white text-sm font-medium flex-1 truncate">{item.name}</span>
+                <code className="text-gray-500 text-xs font-mono">{item.color}</code>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 
 export default function Settings() {
   const { settings, saveSettings, t } = useSettings();
@@ -1305,13 +1614,13 @@ export default function Settings() {
         {/* Tab navigation */}
         <div className="md:col-span-1">
           <div className="space-y-1 sticky top-20">
-            {visibleTabs.map(({ id, labelKey, icon: Icon }) => (
+            {visibleTabs.map(({ id, labelKey, label, icon: Icon }) => (
               <button key={id} onClick={() => setActiveTab(id)}
                 className={`w-full flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-sm transition ${
                   activeTab === id ? 'bg-blue-600 text-white' : 'hover:bg-gray-700 text-gray-300'
                 }`}>
                 <Icon size={17} />
-                {t(labelKey)}
+                {labelKey ? t(labelKey) : label}
               </button>
             ))}
           </div>
@@ -1476,6 +1785,12 @@ export default function Settings() {
               onSave={saveAiConfig}
             />
           )}
+
+          {/* QUICK REPLIES — Feature 3.3 Parte B */}
+          {activeTab === 'quick-replies' && <QuickRepliesPanel />}
+
+          {/* CONVERSATION STATUSES — Feature 3.4 Parte C */}
+          {activeTab === 'conv-statuses' && <ConversationStatusesPanel />}
 
           {/* TEAM */}
           {activeTab === 'team' && <TeamTab />}

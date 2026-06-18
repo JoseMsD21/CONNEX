@@ -5,11 +5,10 @@ import apiClient from './api';
 // Exported as both a named export and a default export to keep all existing
 // import styles working: `import { chatService }` and `import chatService`.
 const chatService = {
-  async getConversations() {
-    // Returns body: { success, items, total, page, pageSize, timestamp }
-    // Inbox.jsx reads: res?.data?.items || res?.items
-    // The second branch (res?.items) is the correct one after the interceptor.
-    return apiClient.get('/chat/conversations');
+  async getConversations(filter) {
+    // filter: undefined = all, 'mine' = assigned to current user, 'unassigned' = no assignee
+    const params = filter ? { filter } : {};
+    return apiClient.get('/chat/conversations', { params });
   },
 
   async getConversationById(id) {

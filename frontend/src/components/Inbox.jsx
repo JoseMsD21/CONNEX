@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown } from 'lucide-react';
 import { chatService } from '../services/chatService';
 import { socketService } from '../services/socketService';
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
 import agentService from '../services/agentService';
 import tagsService from '../services/tagsService';
+import quickRepliesService from '../services/quickRepliesService';
+import conversationStatusesService from '../services/conversationStatusesService';
 import { useSettings } from '../context/SettingsContext';
 import authService from '../services/authService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
@@ -20,7 +22,15 @@ const CHANNEL_META = {
   web:      { label: 'Web',       color: 'bg-gray-500/20 text-gray-300',    dot: 'bg-gray-400' },
 };
 
-// Status badge styles
+// Built-in status → dot color (used when a conversation has no custom statusId)
+const BUILTIN_STATUS_COLORS = {
+  active:  '#3B82F6',
+  open:    '#3B82F6',
+  closed:  '#10B981',
+  pending: '#F59E0B',
+};
+
+// Status badge styles for the built-in status enum
 const STATUS_META = {
   open:    { label: 'Abierta',   color: 'bg-green-900/40 text-green-400 border border-green-700/50' },
   pending: { label: 'Pendiente', color: 'bg-yellow-900/40 text-yellow-400 border border-yellow-700/50' },
@@ -28,8 +38,21 @@ const STATUS_META = {
 };
 
 // Thresholds for unanswered-time urgency badges (in minutes)
-const URGENCY_HIGH_MIN = 180;  // >3h = red
-const URGENCY_MED_MIN  = 60;   // >1h = orange
+const URGENCY_HIGH_MIN = 180;
+const URGENCY_MED_MIN  = 60;
+
+// Filter tab definitions
+const FILTER_TABS = [
+  { id: 'all',        label: 'Todas' },
+  { id: 'mine',       label: 'Mis casos' },
+  { id: 'unassigned', label: 'Sin asignar' },
+];
+
+// Max quick-reply items visible before scrolling
+const MAX_QUICK_REPLY_VISIBLE = 5;
+
+// Max characters shown in a quick-reply content preview
+const QUICK_REPLY_PREVIEW_LENGTH = 60;
 
 const getChannelMeta = (channel) => CHANNEL_META[channel] || CHANNEL_META.web;
 
@@ -47,8 +70,7 @@ const minutesSince = (isoTimestamp) => {
   return (Date.now() - new Date(isoTimestamp).getTime()) / 60_000;
 };
 
-// Returns null | 'medium' | 'high' depending on how long the last client message
-// has been waiting for an agent reply on an open conversation
+// Returns null | 'medium' | 'high' depending on client wait time on open conversations
 const getResponseUrgency = (conversation) => {
   if (conversation.status === 'closed') return null;
   const lastClientAt = getLastClientMessageAt(conversation);
@@ -67,17 +89,33 @@ const dispatchSendMessage = (conversation, content) => {
   return chatService.sendMessage(conversationId, { senderId: 'agent', content });
 };
 
+// Resolves the dot color for a conversation: custom status takes precedence over built-in
+const resolveStatusColor = (conversation, conversationStatuses) => {
+  if (conversation.statusId) {
+    const custom = conversationStatuses.find((s) => s.id === conversation.statusId);
+    if (custom) return { color: custom.color, name: custom.name };
+  }
+  const builtinColor = BUILTIN_STATUS_COLORS[conversation.status] || BUILTIN_STATUS_COLORS.open;
+  const builtinName  = STATUS_META[conversation.status]?.label || conversation.status || 'Abierta';
+  return { color: builtinColor, name: builtinName };
+};
+
+// ---------------------------------------------------------------------------
+// Sub-components
+// ---------------------------------------------------------------------------
+
 function DemoBanner({ onDismiss }) {
   return (
     <div className="flex items-center gap-3 px-4 py-2.5 bg-blue-900/30 border-b border-blue-700/40 text-blue-300 text-xs">
       <Zap size={14} className="shrink-0 text-blue-400" />
       <span className="flex-1">Vista de demostración — conecta un canal real en <strong>Configuración → Integraciones</strong> para ver conversaciones reales.</span>
-      <button onClick={onDismiss} className="text-blue-400 hover:text-white transition text-xs shrink-0">✕</button>
+      <button onClick={onDismiss} className="text-blue-400 hover:text-white transition text-xs shrink-0">
+        <X size={14} />
+      </button>
     </div>
   );
 }
 
-// Pill badge showing how long the last client message has been waiting
 function ResponseUrgencyBadge({ urgency }) {
   if (!urgency) return null;
   const isHigh = urgency === 'high';
@@ -92,6 +130,134 @@ function ResponseUrgencyBadge({ urgency }) {
     </span>
   );
 }
+
+// Tabs for filtering conversations: Todas / Mis casos / Sin asignar
+function FilterTabs({ activeFilter, onFilterChange, count }) {
+  return (
+    <div className="flex border-b border-gray-700">
+      {FILTER_TABS.map((tab) => {
+        const isActive = activeFilter === tab.id;
+        return (
+          <button
+            key={tab.id}
+            onClick={() => onFilterChange(tab.id)}
+            className={`flex-1 px-3 py-2.5 text-xs font-medium transition border-b-2 ${
+              isActive
+                ? 'text-indigo-400 border-indigo-500'
+                : 'text-gray-500 border-transparent hover:text-gray-300'
+            }`}
+          >
+            {tab.label}
+            {isActive && count > 0 && (
+              <span className="ml-1.5 text-indigo-400">({count})</span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Floating menu that appears when the user types "/" at the start of the message input
+function QuickReplyMenu({ items, query, onSelect, onClose }) {
+  const filtered = items.filter((item) =>
+    item.shortcut.toLowerCase().includes(query.toLowerCase())
+  );
+
+  return (
+    <div className="absolute bottom-full left-0 right-0 mb-1 bg-white border border-slate-200 shadow-lg rounded-lg overflow-hidden z-10">
+      <p className="text-xs text-slate-400 px-3 py-2 border-b border-slate-100">
+        Respuestas rápidas
+      </p>
+      {filtered.length === 0 ? (
+        <p className="px-3 py-3 text-sm text-slate-500">
+          No hay respuestas rápidas. Configúralas en Ajustes.
+        </p>
+      ) : (
+        <div className="overflow-y-auto" style={{ maxHeight: `${MAX_QUICK_REPLY_VISIBLE * 52}px` }}>
+          {filtered.map((item) => {
+            const preview = item.content.length > QUICK_REPLY_PREVIEW_LENGTH
+              ? `${item.content.slice(0, QUICK_REPLY_PREVIEW_LENGTH)}…`
+              : item.content;
+            return (
+              <button
+                key={item.id}
+                onMouseDown={(e) => { e.preventDefault(); onSelect(item.content); }}
+                className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-indigo-50 transition"
+              >
+                <span className="font-mono text-indigo-600 text-sm shrink-0">/{item.shortcut}</span>
+                <span className="text-slate-600 text-sm truncate">{preview}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Dot indicator reflecting the conversation's custom or built-in status
+function StatusDot({ conversation, conversationStatuses }) {
+  const { color, name } = resolveStatusColor(conversation, conversationStatuses);
+  return (
+    <span
+      className="shrink-0 w-2 h-2 rounded-full"
+      style={{ backgroundColor: color }}
+      title={name}
+    />
+  );
+}
+
+// Dropdown in the conversation header that lets the agent change the custom status
+function StatusSelector({ conversation, conversationStatuses, onStatusChange }) {
+  const [open, setOpen] = useState(false);
+  const { color, name } = resolveStatusColor(conversation, conversationStatuses);
+
+  const handleSelect = (statusId) => {
+    setOpen(false);
+    onStatusChange(statusId);
+  };
+
+  return (
+    <div className="relative shrink-0">
+      <button
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded-lg text-sm transition"
+      >
+        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
+        <span className="text-gray-200 max-w-[100px] truncate">{name}</span>
+        <ChevronDown size={13} className="text-gray-400" />
+      </button>
+
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden="true" />
+          <div className="absolute right-0 top-full mt-1 w-48 bg-gray-800 border border-gray-700 rounded-lg shadow-xl z-40 overflow-hidden">
+            {conversationStatuses.map((status) => (
+              <button
+                key={status.id}
+                onClick={() => handleSelect(status.id)}
+                className="w-full flex items-center gap-2 px-3 py-2.5 text-sm hover:bg-gray-700 transition text-left"
+              >
+                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: status.color }} />
+                <span className="text-gray-200 truncate">{status.name}</span>
+              </button>
+            ))}
+            {conversationStatuses.length === 0 && (
+              <p className="px-3 py-2.5 text-xs text-gray-500">
+                Sin estados configurados. Agrégalos en Ajustes.
+              </p>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main component
+// ---------------------------------------------------------------------------
 
 export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigateToSettings }) {
   const { t, formatTime } = useSettings();
@@ -110,20 +276,53 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   const [conversationTags, setConversationTags] = useState([]);
   const [showTagSelector, setShowTagSelector] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+
+  // Feature 3.2 — filter tabs
+  const [activeFilter, setActiveFilter] = useState('all');
+
+  // Feature 3.3 — quick replies
+  const [quickReplies, setQuickReplies] = useState([]);
+  const [showQuickReplies, setShowQuickReplies] = useState(false);
+  const [quickReplyQuery, setQuickReplyQuery] = useState('');
+
+  // Feature 3.4 — conversation statuses
+  const [conversationStatuses, setConversationStatuses] = useState([]);
+
   const messagesEndRef = useRef(null);
+
+  // Load quick replies and conversation statuses once on mount
+  useEffect(() => {
+    let cancelled = false;
+    const loadQuickReplies = async () => {
+      try {
+        const items = await quickRepliesService.getAll();
+        if (!cancelled) setQuickReplies(Array.isArray(items) ? items : []);
+      } catch (_err) {
+        // Non-critical — quick-reply menu simply won't appear
+      }
+    };
+    const loadConversationStatuses = async () => {
+      try {
+        const items = await conversationStatusesService.getAll();
+        if (!cancelled) setConversationStatuses(Array.isArray(items) ? items : []);
+      } catch (_err) {
+        // Non-critical — status dot falls back to built-in colors
+      }
+    };
+    loadQuickReplies();
+    loadConversationStatuses();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     socketService.connect();
-    loadConversations();
+    loadConversations(activeFilter);
 
-    // Register listeners and capture their off() cleanup functions to prevent
-    // listener accumulation when the component remounts (e.g. navigation, StrictMode).
     const offMessage = socketService.onMessage((data) => {
       updateConversationWithMessage(data);
     });
 
-    // Update assignment state in real time when another session assigns a conversation
     const offAssigned = socketService.onConversationAssigned(({ conversationId, memberId }) => {
       setConversations((prev) =>
         prev.map((c) => (c.id === conversationId ? { ...c, assignedToMember: memberId } : c))
@@ -133,8 +332,6 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       );
     });
 
-    // Add new Telegram conversations to the list when they arrive via webhook.
-    // If the inbox was showing mock data, replace it with the real conversation.
     const offTelegram = socketService.onNewTelegramMessage(({ conversation }) => {
       if (!conversation) return;
       setIsMockData(false);
@@ -146,7 +343,6 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       });
     });
 
-    // Add new WhatsApp conversations to the list when they arrive via webhook.
     const offWhatsApp = socketService.onNewWhatsAppMessage(({ conversation }) => {
       if (!conversation) return;
       setIsMockData(false);
@@ -158,7 +354,6 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       });
     });
 
-    // Show escalation alert when AI detects negative sentiment or escalation keywords.
     const offEscalated = socketService.onConversationEscalated((event) => {
       setConversations((prev) =>
         prev.map((c) => (c.id === event.conversationId ? { ...c, priority: 'urgent' } : c))
@@ -173,24 +368,22 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
         const list = await agentService.getAgents();
         if (!cancelled) setAgents(Array.isArray(list) ? list : []);
       } catch (_err) {
-        // Non-critical — assignment UI will be hidden if agents can't be loaded
+        // Non-critical
       }
     };
-    loadAgents();
-
     const loadAvailableTags = async () => {
       try {
         const tags = await tagsService.getTags();
         if (!cancelled) setAvailableTags(Array.isArray(tags) ? tags : []);
       } catch (_err) {
-        // Non-critical — tags UI will be hidden if tags can't be loaded
+        // Non-critical
       }
     };
+    loadAgents();
     loadAvailableTags();
 
     return () => {
       cancelled = true;
-      // Remove all socket listeners registered in this effect to prevent accumulation
       offMessage();
       offAssigned();
       offTelegram();
@@ -199,8 +392,11 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     };
   }, []);
 
-  // Join the Socket.IO room for the selected conversation so targeted messages arrive.
-  // Leave the previous room to avoid receiving messages from multiple conversations.
+  // Feature 3.2 — re-fetch when the active filter changes
+  useEffect(() => {
+    loadConversations(activeFilter);
+  }, [activeFilter]);
+
   useEffect(() => {
     if (!selectedConversation?.id) return;
     const tenantId = authService.getUser()?.tenantId || 'default';
@@ -210,7 +406,6 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     };
   }, [selectedConversation?.id]);
 
-  // Load tags for the currently selected conversation.
   useEffect(() => {
     if (!selectedConversation?.id || isMockData) {
       setConversationTags([]);
@@ -224,48 +419,19 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     return () => { cancelled = true; };
   }, [selectedConversation?.id, isMockData]);
 
-  const handleAddTag = async (tagId) => {
-    if (!selectedConversation?.id) return;
-    try {
-      await tagsService.addTag(selectedConversation.id, tagId);
-      const tag = availableTags.find((t) => t.id === tagId);
-      if (tag) setConversationTags((prev) => [...prev.filter((t) => t.id !== tagId), tag]);
-    } catch (_err) {
-      // Non-critical — tag chip will not appear if request fails
-    }
-    setShowTagSelector(false);
-  };
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [selectedConversation?.messages]);
 
-  const handleDeleteConversation = async (e, conv) => {
-    e.stopPropagation();
-    if (confirmDeleteId !== conv.id) {
-      setConfirmDeleteId(conv.id);
-      return;
-    }
-    setConfirmDeleteId(null);
-    try {
-      await chatService.deleteConversation(conv.id);
-      setConversations((prev) => prev.filter((c) => c.id !== conv.id));
-      if (selectedConversation?.id === conv.id) setSelectedConversation(null);
-    } catch (_err) {
-      // deletion failure leaves the conversation in the list
-    }
-  };
+  // ---------------------------------------------------------------------------
+  // Data loading
+  // ---------------------------------------------------------------------------
 
-  const handleRemoveTag = async (tagId) => {
-    if (!selectedConversation?.id) return;
-    try {
-      await tagsService.removeTag(selectedConversation.id, tagId);
-      setConversationTags((prev) => prev.filter((t) => t.id !== tagId));
-    } catch (_err) {
-      // Non-critical
-    }
-  };
-
-  const loadConversations = async () => {
+  const loadConversations = async (filter) => {
     setLoading(true);
     try {
-      const res = await chatService.getConversations();
+      const filterParam = filter === 'all' ? undefined : filter;
+      const res = await chatService.getConversations(filterParam);
       const items = res?.data?.items || res?.items || [];
       if (items.length === 0) {
         setConversations(MOCK_CONVERSATIONS);
@@ -274,14 +440,17 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
         setConversations(items);
         setIsMockData(false);
       }
-    } catch (err) {
-      console.error('Error loading conversations:', err);
+    } catch (_err) {
       setConversations(MOCK_CONVERSATIONS);
       setIsMockData(true);
     } finally {
       setLoading(false);
     }
   };
+
+  // ---------------------------------------------------------------------------
+  // Event handlers
+  // ---------------------------------------------------------------------------
 
   const updateConversationWithMessage = (messageData) => {
     setConversations((prev) =>
@@ -294,8 +463,6 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
         };
       })
     );
-    // Use functional updater so the check runs against current state, not the
-    // stale closure value captured when onMessage was first registered.
     setSelectedConversation((prev) => {
       if (!prev || prev.id !== messageData.conversationId) return prev;
       return {
@@ -309,13 +476,11 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   const handleSendMessage = async () => {
     if (!messageText.trim()) { setError('El mensaje no puede estar vacío'); return; }
     if (!selectedConversation) { setError('Selecciona una conversación primero'); return; }
-    // Auth is cookie-based — a 401 response from the API means the session expired
     try {
       await dispatchSendMessage(selectedConversation, messageText);
       setMessageText('');
       setError(null);
     } catch (err) {
-      console.error('Error sending message:', err);
       setError(err.response?.data?.error || 'Error enviando mensaje');
     }
   };
@@ -325,7 +490,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     setAssigningAgent(true);
     setAssignError(null);
     try {
-      const updated = await agentService.assignConversation(selectedConversation.id, agentId || null);
+      await agentService.assignConversation(selectedConversation.id, agentId || null);
       const assignedAgent = agents.find((a) => a.id === agentId);
       const updatedConv = {
         ...selectedConversation,
@@ -343,11 +508,103 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     }
   };
 
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [selectedConversation?.messages]);
+  const handleAddTag = async (tagId) => {
+    if (!selectedConversation?.id) return;
+    try {
+      await tagsService.addTag(selectedConversation.id, tagId);
+      const tag = availableTags.find((t) => t.id === tagId);
+      if (tag) setConversationTags((prev) => [...prev.filter((t) => t.id !== tagId), tag]);
+    } catch (_err) {
+      // Non-critical
+    }
+    setShowTagSelector(false);
+  };
 
-  // Urgency rank: high=0, medium=1, null=2 — used to sort conversations
+  const handleRemoveTag = async (tagId) => {
+    if (!selectedConversation?.id) return;
+    try {
+      await tagsService.removeTag(selectedConversation.id, tagId);
+      setConversationTags((prev) => prev.filter((t) => t.id !== tagId));
+    } catch (_err) {
+      // Non-critical
+    }
+  };
+
+  const handleDeleteConversation = async (e, conv) => {
+    e.stopPropagation();
+    if (confirmDeleteId !== conv.id) {
+      setConfirmDeleteId(conv.id);
+      return;
+    }
+    setConfirmDeleteId(null);
+    try {
+      await chatService.deleteConversation(conv.id);
+      setConversations((prev) => prev.filter((c) => c.id !== conv.id));
+      if (selectedConversation?.id === conv.id) setSelectedConversation(null);
+    } catch (_err) {
+      // Deletion failure leaves the conversation in the list
+    }
+  };
+
+  // Feature 3.3 — quick reply selection: inserts content and closes the menu
+  const handleQuickReplySelect = (content) => {
+    setMessageText(content);
+    setShowQuickReplies(false);
+    setQuickReplyQuery('');
+  };
+
+  // Feature 3.3 — track "/" trigger in the message input
+  const handleMessageChange = (e) => {
+    const value = e.target.value;
+    setMessageText(value);
+    if (value.startsWith('/')) {
+      setQuickReplyQuery(value.slice(1));
+      setShowQuickReplies(true);
+    } else {
+      setShowQuickReplies(false);
+      setQuickReplyQuery('');
+    }
+  };
+
+  const handleMessageKeyDown = (e) => {
+    if (e.key === 'Escape' && showQuickReplies) {
+      setShowQuickReplies(false);
+      setQuickReplyQuery('');
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !isMockData && !showQuickReplies) {
+      handleSendMessage();
+    }
+  };
+
+  // Feature 3.4 — optimistic update for custom status change
+  const handleStatusChange = async (statusId) => {
+    if (!selectedConversation) return;
+    const previousStatusId = selectedConversation.statusId;
+
+    // Optimistic update
+    const updatedConv = { ...selectedConversation, statusId };
+    setSelectedConversation(updatedConv);
+    setConversations((prev) =>
+      prev.map((c) => (c.id === updatedConv.id ? { ...c, statusId } : c))
+    );
+
+    try {
+      await conversationStatusesService.updateConversationStatus(selectedConversation.id, statusId);
+    } catch (_err) {
+      // Revert on failure
+      setSelectedConversation((prev) => prev ? { ...prev, statusId: previousStatusId } : prev);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === selectedConversation.id ? { ...c, statusId: previousStatusId } : c))
+      );
+      setError('No se pudo actualizar el estado. Intenta de nuevo.');
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Derived data
+  // ---------------------------------------------------------------------------
+
   const urgencyRank = (conv) => {
     const u = getResponseUrgency(conv);
     if (u === 'high')   return 0;
@@ -369,7 +626,6 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     })
     .sort((a, b) => urgencyRank(a) - urgencyRank(b));
 
-  // Total unread count shown in the conversation list header
   const totalUnread = filteredConversations.reduce(
     (sum, conv) => sum + (typeof conv.unread === 'number' ? conv.unread : 0),
     0
@@ -390,11 +646,18 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       )}
 
       <div className="flex flex-1 min-h-0">
-        {/* Conversation list — full width on mobile when no conversation is selected */}
+        {/* Conversation list */}
         <div className={`border-r border-gray-700 flex flex-col
           w-full md:w-96
           ${selectedConversation ? 'hidden md:flex' : 'flex'}
         `}>
+          {/* Feature 3.2 — Filter tabs */}
+          <FilterTabs
+            activeFilter={activeFilter}
+            onFilterChange={setActiveFilter}
+            count={filteredConversations.length}
+          />
+
           {/* Unread counter header */}
           {totalUnread > 0 && (
             <div className="px-4 py-2 border-b border-gray-700/50 flex items-center gap-2">
@@ -441,11 +704,14 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                       </div>
 
                       <div className="flex-1 min-w-0">
-                        {/* Row 1: name + timestamp */}
+                        {/* Row 1: name + timestamp + status dot (Feature 3.4) */}
                         <div className="flex items-center justify-between gap-2">
-                          <h3 className={`font-semibold truncate ${unreadCount > 0 ? 'text-white' : 'text-gray-200'}`}>
-                            {conv.contactName || conv.name || 'Sin nombre'}
-                          </h3>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <StatusDot conversation={conv} conversationStatuses={conversationStatuses} />
+                            <h3 className={`font-semibold truncate ${unreadCount > 0 ? 'text-white' : 'text-gray-200'}`}>
+                              {conv.contactName || conv.name || 'Sin nombre'}
+                            </h3>
+                          </div>
                           <span className="shrink-0 text-xs text-gray-500">{displayTimestamp}</span>
                         </div>
 
@@ -461,7 +727,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                           )}
                         </div>
 
-                        {/* Row 3: channel + status + response urgency + priority urgency + agent */}
+                        {/* Row 3: channel + status + urgency + priority + agent */}
                         <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                           <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${meta.color}`}>
                             {meta.label}
@@ -476,7 +742,6 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                               Urgente
                             </span>
                           )}
-                          {/* Tag chips — show up to 2 tags to avoid row overflow */}
                           {(conv.tags || []).slice(0, 2).map((tag) => (
                             <span
                               key={tag.id || tag}
@@ -493,6 +758,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                             </span>
                           )}
                         </div>
+
                         {/* Inline delete confirmation */}
                         {confirmDeleteId === conv.id && (
                           <div className="flex items-center gap-2 mt-2" onClick={(e) => e.stopPropagation()}>
@@ -513,7 +779,8 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                         )}
                       </div>
                     </div>
-                    {/* Trash icon — visible on hover, hidden when confirm prompt is active */}
+
+                    {/* Trash icon — visible on hover */}
                     {!isMockData && confirmDeleteId !== conv.id && (
                       <button
                         onClick={(e) => handleDeleteConversation(e, conv)}
@@ -530,11 +797,10 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
           </div>
         </div>
 
-        {/* Conversation detail — full width on mobile, flex-1 on desktop */}
+        {/* Conversation detail */}
         {selectedConversation ? (
           <div className="flex-1 flex flex-col bg-gray-800 w-full">
             <div className="p-4 border-b border-gray-700 flex items-center gap-3">
-              {/* Back button — visible only on mobile to return to the conversation list */}
               <button
                 onClick={() => setSelectedConversation(null)}
                 className="md:hidden p-1.5 rounded-lg hover:bg-gray-700 text-gray-400 hover:text-white transition shrink-0"
@@ -554,6 +820,16 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                   {getChannelMeta(selectedConversation.channel).label}
                 </span>
               </div>
+
+              {/* Feature 3.4 — status selector in header (only for real conversations) */}
+              {!isMockData && (
+                <StatusSelector
+                  conversation={selectedConversation}
+                  conversationStatuses={conversationStatuses}
+                  onStatusChange={handleStatusChange}
+                />
+              )}
+
               {/* Agent assignment selector */}
               {agents.length > 0 && !isMockData && (
                 <div className="shrink-0 flex flex-col items-end gap-1">
@@ -587,7 +863,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
               </div>
             )}
 
-            {/* Tags panel — only shown for real (non-mock) conversations */}
+            {/* Tags panel */}
             {!isMockData && availableTags.length > 0 && (
               <div className="mx-4 mt-2 flex items-center gap-2 flex-wrap relative">
                 <Tag size={14} className="text-gray-500 shrink-0" />
@@ -636,6 +912,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
               </div>
             )}
 
+            {/* Messages */}
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {selectedConversation.messages?.length > 0 ? (
                 selectedConversation.messages.map((msg) => (
@@ -668,21 +945,30 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
               <div ref={messagesEndRef} />
             </div>
 
+            {/* Message input — Feature 3.3: quick reply menu */}
             <div className="p-4 border-t border-gray-700">
               {isMockData && (
                 <p className="text-xs text-blue-400/70 mb-2">Conversación de demostración — conecta un canal real para responder.</p>
               )}
               {error && <p className="text-red-400 text-sm mb-2">{error}</p>}
-              <div className="flex gap-2">
+              <div className="flex gap-2 relative">
+                {showQuickReplies && !isMockData && (
+                  <QuickReplyMenu
+                    items={quickReplies}
+                    query={quickReplyQuery}
+                    onSelect={handleQuickReplySelect}
+                    onClose={() => setShowQuickReplies(false)}
+                  />
+                )}
                 <input
                   type="text"
                   value={messageText}
-                  onChange={(e) => setMessageText(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && !isMockData && handleSendMessage()}
+                  onChange={handleMessageChange}
+                  onKeyDown={handleMessageKeyDown}
                   placeholder={
                     isMockData
                       ? 'Conecta un canal para responder...'
-                      : `${t('inbox.replyVia')} ${getChannelMeta(selectedConversation.channel).label}...`
+                      : `${t('inbox.replyVia')} ${getChannelMeta(selectedConversation.channel).label}... (escribe / para respuestas rápidas)`
                   }
                   disabled={isMockData}
                   className="flex-1 bg-gray-700 text-white placeholder-gray-500 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
