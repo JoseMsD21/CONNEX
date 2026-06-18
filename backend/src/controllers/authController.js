@@ -320,14 +320,6 @@ exports.getTenants = async (request, reply) => {
   }
 };
 
-// ---------------------------------------------------------------------------
-// Re-exports — @deprecated: import directly from authService instead
-// ---------------------------------------------------------------------------
-
-exports.inMemoryUsers       = authService.inMemoryUsers;       // @deprecated
-exports.inMemoryMemberships = authService.inMemoryMemberships; // @deprecated
-exports.tryInitRedis        = authService.tryInitRedis;        // @deprecated
-
 /*
  * curl de prueba — switch-tenant:
  * curl -X POST http://localhost:4000/api/auth/switch-tenant \

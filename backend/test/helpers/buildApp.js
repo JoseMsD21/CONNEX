@@ -97,7 +97,7 @@ async function buildApp() {
   db.isConfigured = false;
 
   const errorHandler      = require('../../src/middleware/errorHandler');
-  const { inMemoryUsers } = require('../../src/controllers/authController');
+  const { inMemoryUsers } = require('../../src/services/authService');
 
   const app = fastify({ logger: false });
 

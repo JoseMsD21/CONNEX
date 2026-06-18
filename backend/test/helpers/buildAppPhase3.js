@@ -22,7 +22,7 @@ async function buildAppPhase3() {
   const workflowsRoutes       = require('../../src/routes/workflowsRoutes');
   const knowledgeBaseRoutes   = require('../../src/routes/knowledgeBaseRoutes');
   const errorHandler          = require('../../src/middleware/errorHandler');
-  const { inMemoryUsers }     = require('../../src/controllers/authController');
+  const { inMemoryUsers }     = require('../../src/services/authService');
 
   const app = fastify({ logger: false });
 
