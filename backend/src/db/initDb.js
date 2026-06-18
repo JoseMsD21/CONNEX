@@ -1030,6 +1030,99 @@ async function createNotificationsTable(pool) {
   `);
 }
 
+// ---------------------------------------------------------------------------
+// Phase 6A — Sprint 3: UX features
+// ---------------------------------------------------------------------------
+
+// quick_replies: per-tenant canned responses triggered by a shortcut keyword.
+// shortcut is the slash-command typed by the agent (e.g. "saludo").
+// content is the full message text that gets pasted into the reply box.
+// IX_QuickReplies_Tenant covers the primary read path: all shortcuts for a tenant.
+async function createQuickRepliesTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[quick_replies]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[quick_replies] (
+        id        NVARCHAR(36)  NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        tenantId  NVARCHAR(36)  NOT NULL,
+        shortcut  NVARCHAR(50)  NOT NULL,
+        content   NVARCHAR(MAX) NOT NULL,
+        createdAt DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_QuickReplies_Tenant FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.quick_replies') AND name = 'IX_QuickReplies_Tenant')
+      CREATE INDEX IX_QuickReplies_Tenant ON dbo.quick_replies(tenantId)
+  `);
+  // Seed three example quick replies for the default tenant — only when table is empty.
+  await pool.request().query(`
+    IF (SELECT COUNT(1) FROM dbo.quick_replies WHERE tenantId = 'default') = 0
+    BEGIN
+      INSERT INTO dbo.quick_replies (tenantId, shortcut, content) VALUES
+        ('default', 'saludo',  'Hola, buen día. Gracias por contactarnos. ¿En qué podemos ayudarte hoy?'),
+        ('default', 'horario', 'Nuestro horario de atención es de lunes a viernes de 8:00 AM a 6:00 PM hora Colombia.'),
+        ('default', 'cierre',  '¿Hay algo más en que pueda ayudarte? Ha sido un placer atenderte. ¡Hasta pronto!')
+    END
+  `);
+}
+
+// conversation_statuses: per-tenant custom status labels with colour coding.
+// isDefault marks statuses that are pre-selected when a conversation is created.
+// sortOrder controls display order in the UI kanban / dropdown.
+// IX_ConvStatuses_Tenant covers the primary read path: all statuses sorted for a tenant.
+async function createConversationStatusesTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[conversation_statuses]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[conversation_statuses] (
+        id        NVARCHAR(36)  NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        tenantId  NVARCHAR(36)  NOT NULL,
+        name      NVARCHAR(100) NOT NULL,
+        color     NVARCHAR(7)   NOT NULL,
+        isDefault BIT           NOT NULL DEFAULT 0,
+        sortOrder INT           NOT NULL DEFAULT 0,
+        createdAt DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_ConvStatuses_Tenant FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.conversation_statuses') AND name = 'IX_ConvStatuses_Tenant')
+      CREATE INDEX IX_ConvStatuses_Tenant ON dbo.conversation_statuses(tenantId, sortOrder)
+  `);
+  // Seed six default statuses for the default tenant — only when table is empty.
+  // isDefault=1 for "Abierta" and "Cerrada" to mark start/end-of-lifecycle states.
+  await pool.request().query(`
+    IF (SELECT COUNT(1) FROM dbo.conversation_statuses WHERE tenantId = 'default') = 0
+    BEGIN
+      INSERT INTO dbo.conversation_statuses (tenantId, name, color, isDefault, sortOrder) VALUES
+        ('default', 'Abierta',      '#3B82F6', 1, 0),
+        ('default', 'En progreso',  '#8B5CF6', 0, 1),
+        ('default', 'En revisión',  '#F59E0B', 0, 2),
+        ('default', 'En espera',    '#92400E', 0, 3),
+        ('default', 'Dependencia',  '#06B6D4', 0, 4),
+        ('default', 'Cerrada',      '#10B981', 1, 5)
+    END
+  `);
+}
+
+// migrateConversationsStatusId: adds the statusId column to conversations so that
+// each conversation can reference a row in conversation_statuses.
+// NULL is intentional — existing rows have no custom status yet, which means
+// the UI should fall back to the built-in status field.
+// FK is documented here but NOT implemented as a constraint: adding a FK via
+// ALTER TABLE on an existing table with rows requires all rows to satisfy the
+// constraint instantly, which is too risky in production without a backfill step.
+// Relationship: conversations.statusId → conversation_statuses.id (logical only).
+async function migrateConversationsStatusId(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'statusId')
+      ALTER TABLE dbo.conversations ADD statusId NVARCHAR(36) NULL
+  `);
+}
+
 // Phase 5 — Multi-tenant: performance indexes for channel and member lookups.
 // All indexes are created idempotently using IF NOT EXISTS guards.
 //
@@ -1144,6 +1237,11 @@ async function initDb() {
     await migrateTenantLimits(pool);
     await migrateTenantPhase5Indexes(pool);
     await createNotificationsTable(pool);
+
+    // Phase 6A — Sprint 3: UX features (quick replies + conversation statuses)
+    await createQuickRepliesTable(pool);
+    await createConversationStatusesTable(pool);
+    await migrateConversationsStatusId(pool);
 
     // Run versioned migrations after all baseline tables exist
     await runMigrations();
