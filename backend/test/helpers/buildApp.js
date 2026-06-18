@@ -59,8 +59,10 @@ function registerRoutes(app) {
   const pqrRoutes              = require('../../src/routes/pqrRoutes');
   const usersRoutes            = require('../../src/routes/usersRoutes');
   const tenantMembersRoutes    = require('../../src/routes/tenantMembersRoutes');
-  const analyticsRoutes        = require('../../src/routes/analyticsRoutes');
-  const apiTokensRoutes        = require('../../src/routes/apiTokensRoutes');
+  const analyticsRoutes            = require('../../src/routes/analyticsRoutes');
+  const apiTokensRoutes            = require('../../src/routes/apiTokensRoutes');
+  const quickRepliesRoutes         = require('../../src/routes/quickRepliesRoutes');
+  const conversationStatusesRoutes = require('../../src/routes/conversationStatusesRoutes');
 
   app.register(authRoutes,             { prefix: '/api/auth' });
   app.register(chatRoutes,             { prefix: '/api/chat' });
@@ -77,8 +79,10 @@ function registerRoutes(app) {
   app.register(pqrRoutes,              { prefix: '/api/pqr' });
   app.register(usersRoutes,            { prefix: '/api/users' });
   app.register(tenantMembersRoutes,    { prefix: '/api/tenants' });
-  app.register(analyticsRoutes,        { prefix: '/api/analytics' });
-  app.register(apiTokensRoutes,        { prefix: '/api/tokens' });
+  app.register(analyticsRoutes,            { prefix: '/api/analytics' });
+  app.register(apiTokensRoutes,            { prefix: '/api/tokens' });
+  app.register(quickRepliesRoutes,         { prefix: '/api/chat' });
+  app.register(conversationStatusesRoutes, { prefix: '/api/chat' });
 
   app.get('/api/health', async () => ({
     status: 'OK',

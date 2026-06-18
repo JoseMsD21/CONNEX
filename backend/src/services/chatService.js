@@ -64,10 +64,38 @@ const matchesSearch = (conv, term) => {
   );
 };
 
+// Appends assignment filter predicate to WHERE clause based on the filter param.
+// filter=mine    → only conversations assigned to currentUserId
+// filter=unassigned → only conversations with no assignment
+// any other value (or absent) → no additional predicate (backward-compatible)
+const applyAssignmentFilter = (countReq, dataReq, whereClause, filter, currentUserId) => {
+  if (filter === 'mine' && currentUserId) {
+    countReq.input('currentUserId', db.mssql.NVarChar(50), currentUserId);
+    dataReq.input('currentUserId', db.mssql.NVarChar(50), currentUserId);
+    return whereClause + ' AND assignedToMember = @currentUserId';
+  }
+  if (filter === 'unassigned') {
+    return whereClause + ' AND assignedToMember IS NULL';
+  }
+  return whereClause;
+};
+
+// In-memory equivalent of applyAssignmentFilter for the fallback store.
+// Returns the filtered array unchanged when filter is absent or unrecognized.
+const applyAssignmentFilterMemory = (convList, filter, currentUserId) => {
+  if (filter === 'mine' && currentUserId) {
+    return convList.filter(c => c.assignedToMember === currentUserId);
+  }
+  if (filter === 'unassigned') {
+    return convList.filter(c => c.assignedToMember == null);
+  }
+  return convList;
+};
+
 // Builds two mssql request objects sharing the same WHERE parameters so we can
 // run a COUNT and a paginated SELECT independently without parameter conflicts.
 // tenantId is always the first condition to leverage the IX_Conversations_Tenant index.
-const buildFilteredRequests = (pool, { tenantId, search, status }) => {
+const buildFilteredRequests = (pool, { tenantId, search, status, filter, currentUserId }) => {
   const countReq = pool.request();
   const dataReq = pool.request();
 
@@ -86,6 +114,8 @@ const buildFilteredRequests = (pool, { tenantId, search, status }) => {
     dataReq.input('status', db.mssql.NVarChar(20), status);
     whereClause += ' AND status = @status';
   }
+
+  whereClause = applyAssignmentFilter(countReq, dataReq, whereClause, filter, currentUserId);
 
   return { countReq, dataReq, whereClause };
 };
@@ -108,11 +138,11 @@ const updateLastMessage = async (pool, conversationId, content) => {
 };
 
 module.exports = {
-  fetchConversations: async ({ tenantId = DEFAULT_TENANT_ID, search, status, page = 0, pageSize = 20 } = {}) => {
+  fetchConversations: async ({ tenantId = DEFAULT_TENANT_ID, search, status, filter, currentUserId, page = 0, pageSize = 20 } = {}) => {
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
-        const { countReq, dataReq, whereClause } = buildFilteredRequests(pool, { tenantId, search, status });
+        const { countReq, dataReq, whereClause } = buildFilteredRequests(pool, { tenantId, search, status, filter, currentUserId });
 
         const countRes = await countReq.query(
           `SELECT COUNT(*) AS total FROM dbo.conversations ${whereClause}`
@@ -137,6 +167,7 @@ module.exports = {
     let filtered = conversations.filter(c => c.tenantId === tenantId);
     if (search) filtered = filtered.filter(c => matchesSearch(c, search));
     if (status) filtered = filtered.filter(c => c.status === status);
+    filtered = applyAssignmentFilterMemory(filtered, filter, currentUserId);
     const total = filtered.length;
     const items = filtered.slice(page * pageSize, page * pageSize + pageSize);
     return { total, items, page, pageSize };
@@ -426,6 +457,34 @@ module.exports = {
     const conv = conversations.find(c => c.id === conversationId && c.tenantId === tenantId);
     if (conv) {
       conv.status = status;
+      persistConversationsToDevStore();
+      return { success: true };
+    }
+    return { success: false, error: 'Conversation not found' };
+  },
+
+  // Updates the custom statusId FK field (references conversation_statuses.id).
+  // Distinct from updateConversationStatus which manages the built-in open/pending/closed enum.
+  // statusId may be null to clear the custom status.
+  updateConversationStatusId: async (conversationId, statusId, tenantId = DEFAULT_TENANT_ID) => {
+    if (db.isConfigured) {
+      try {
+        const pool = await db.connect();
+        await pool.request()
+          .input('conversationId', db.mssql.NVarChar(50), conversationId)
+          .input('statusId',       db.mssql.NVarChar(50), statusId ?? null)
+          .input('tenantId',       db.mssql.NVarChar(50), tenantId)
+          .query('UPDATE dbo.conversations SET statusId = @statusId WHERE id = @conversationId AND tenantId = @tenantId');
+        return { success: true };
+      } catch (err) {
+        console.error('Error updating conversation statusId:', err.message);
+        return { success: false, error: err.message };
+      }
+    }
+
+    const conv = conversations.find(c => c.id === conversationId && c.tenantId === tenantId);
+    if (conv) {
+      conv.statusId = statusId ?? null;
       persistConversationsToDevStore();
       return { success: true };
     }

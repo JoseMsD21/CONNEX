@@ -1,5 +1,6 @@
 const chatService = require('../services/chatService');
 const agentService = require('../services/agentService');
+const conversationStatusesService = require('../services/conversationStatusesService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 
@@ -18,11 +19,13 @@ const resolveTenantId = (request) => request.tenantId ?? DEFAULT_TENANT_ID;
 
 exports.getConversations = async (request, reply) => {
   try {
-    const { search, status, page = 0, pageSize = DEFAULT_PAGE_SIZE } = request.query || {};
+    const { search, status, filter, page = 0, pageSize = DEFAULT_PAGE_SIZE } = request.query || {};
     const parsedPage = Math.max(0, parseInt(page) || 0);
     const parsedPageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(pageSize) || DEFAULT_PAGE_SIZE));
     const tenantId = resolveTenantId(request);
-    const result = await chatService.fetchConversations({ tenantId, search, status, page: parsedPage, pageSize: parsedPageSize });
+    // currentUserId is required by filter=mine — always comes from the verified JWT, never from the body.
+    const currentUserId = request.user?.sub;
+    const result = await chatService.fetchConversations({ tenantId, search, status, filter, currentUserId, page: parsedPage, pageSize: parsedPageSize });
     return sendSuccess(reply, result, 200);
   } catch (error) {
     request.log.error({ err: error }, 'getConversations error');
@@ -144,6 +147,38 @@ exports.deleteConversation = async (request, reply) => {
   } catch (error) {
     request.log.error({ err: error }, 'deleteConversation error');
     return sendError(reply, 'Error al eliminar conversación', 500);
+  }
+};
+
+// PATCH /api/chat/conversations/:id/status
+// Updates the custom statusId field (FK to conversation_statuses).
+// Different from PUT /conversations/:id/status which manages the built-in enum (open/pending/closed).
+// statusId may be null to clear the custom status assignment.
+exports.updateConversationCustomStatus = async (request, reply) => {
+  try {
+    const { id } = request.params;
+    // statusId is explicitly allowed to be null — null clears the custom status.
+    const { statusId } = request.body || {};
+    const tenantId = resolveTenantId(request);
+
+    const conv = await chatService.getConversationById(id, tenantId);
+    if (!conv) return sendError(reply, 'Conversación no encontrada', 404);
+
+    // When statusId is a non-null value, verify it belongs to this tenant before assigning.
+    if (statusId != null) {
+      const status = await conversationStatusesService.findStatusByIdAndTenant(statusId, tenantId);
+      if (!status) return sendError(reply, 'Status no encontrado en este tenant', 404);
+    }
+
+    const result = await chatService.updateConversationStatusId(id, statusId ?? null, tenantId);
+    if (!result.success) return sendError(reply, result.error || 'Error al actualizar el status', 500);
+
+    emitToRoom(request.server, `tenant:${tenantId}:conversation:${id}`, 'conversationStatusChanged', { conversationId: id, statusId: statusId ?? null });
+
+    return sendSuccess(reply, { id, statusId: statusId ?? null }, 200);
+  } catch (error) {
+    request.log.error({ err: error }, 'updateConversationCustomStatus error');
+    return sendError(reply, 'Error al actualizar el status personalizado', 500);
   }
 };
 
