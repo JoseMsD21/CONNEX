@@ -39,6 +39,39 @@ const refreshTokenStore = new Map();
 // Cap the in-memory store to prevent unbounded memory growth in long-running processes.
 const MAX_REFRESH_STORE_SIZE = 10000;
 
+// --- Redis client — optional, initialized lazily when REDIS_URL is set. ------
+// Falls back silently to DB/memory if Redis is unavailable.
+let redisClient = null;
+let redisIsAvailable = false;
+
+// TTL matches the refresh token JWT expiry (7 days in seconds).
+const REFRESH_TOKEN_REDIS_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+const buildRefreshTokenKey = (userId) => `rt:${userId}`;
+
+// Exported so index.js can call it once at server startup before any login.
+// If REDIS_URL is not set or Redis is unreachable, sets redisIsAvailable = false
+// and the system continues with DB/memory fallback transparently.
+const tryInitRedis = async () => {
+  const redisUrl = process.env.REDIS_URL;
+  if (!redisUrl) return;
+  try {
+    const IORedis = require('ioredis');
+    redisClient = new IORedis(redisUrl, {
+      maxRetriesPerRequest: null,
+      lazyConnect: true,
+      retryStrategy: () => null,
+    });
+    await redisClient.connect();
+    redisIsAvailable = true;
+    console.warn('authController: Redis available — refresh tokens will be persisted in Redis');
+  } catch (err) {
+    console.warn(`authController: Redis unavailable (${err.message}) — using DB/memory fallback`);
+    redisClient = null;
+    redisIsAvailable = false;
+  }
+};
+
 // --- Cookie helpers ----------------------------------------------------------
 
 // Production uses Strict. Dev uses Lax so localhost:5173 → localhost:4000
@@ -166,9 +199,24 @@ const evictOldestRefreshToken = () => {
   }
 };
 
-// --- Helper: persist refresh token with DB-first, memory fallback strategy ---
+// --- Helper: persist refresh token with Redis-first, DB, memory fallback -----
+// Storage hierarchy:
+//   1. Redis (if REDIS_URL configured) — key rt:{userId}, TTL 7 days
+//   2. SQL Server (if db.isConfigured) — column users.refreshToken (hashed)
+//   3. Map in memory — last resort for dev without infrastructure
+//
+// All three layers store the SHA-256 hash of the token, never the raw value.
 
 const persistRefreshToken = async (userId, token) => {
+  if (redisIsAvailable && redisClient) {
+    try {
+      const tokenHash = hashRefreshToken(token);
+      await redisClient.set(buildRefreshTokenKey(userId), tokenHash, 'EX', REFRESH_TOKEN_REDIS_TTL_SECONDS);
+      return;
+    } catch (err) {
+      console.warn('Failed to persist refresh token in Redis, trying DB:', err.message);
+    }
+  }
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
@@ -179,13 +227,24 @@ const persistRefreshToken = async (userId, token) => {
     }
   }
   evictOldestRefreshToken();
+  // Memory fallback stores the raw token; comparison in resolveStoredRefreshToken
+  // uses direct equality (no hashing) for this source.
   refreshTokenStore.set(userId, token);
 };
 
-// Returns { value, source } so the caller can apply the correct comparison strategy.
-// source='db'     → value is a SHA-256 hash; caller must hash the incoming token before comparing.
+// Returns { value, source } so the caller applies the correct comparison strategy.
+// source='redis'  → value is a SHA-256 hash; caller must hash the incoming token.
+// source='db'     → value is a SHA-256 hash; caller must hash the incoming token.
 // source='memory' → value is the raw token; caller compares directly (no hashing).
 const resolveStoredRefreshToken = async (userId) => {
+  if (redisIsAvailable && redisClient) {
+    try {
+      const hash = await redisClient.get(buildRefreshTokenKey(userId));
+      if (hash) return { value: hash, source: 'redis' };
+    } catch (err) {
+      console.warn('Failed to load refresh token from Redis, checking DB:', err.message);
+    }
+  }
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
@@ -199,7 +258,16 @@ const resolveStoredRefreshToken = async (userId) => {
   return memToken ? { value: memToken, source: 'memory' } : null;
 };
 
+// Cleans up the refresh token from all three storage layers.
+// Errors in individual layers are logged as warnings and do not abort the others.
 const revokeRefreshToken = async (userId) => {
+  if (redisIsAvailable && redisClient) {
+    try {
+      await redisClient.del(buildRefreshTokenKey(userId));
+    } catch (err) {
+      console.warn('Failed to clear refresh token from Redis:', err.message);
+    }
+  }
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
@@ -427,8 +495,10 @@ exports.refresh = async (request, reply) => {
     }
 
     const stored = await resolveStoredRefreshToken(decoded.sub);
+    // redis and db sources store the SHA-256 hash — compare by hashing the incoming token.
+    // memory source stores the raw token — compare directly.
     const tokenMatches = stored &&
-      (stored.source === 'db'
+      (stored.source === 'db' || stored.source === 'redis'
         ? stored.value === hashRefreshToken(refreshToken)
         : stored.value === refreshToken);
     if (!tokenMatches) {
@@ -646,6 +716,9 @@ exports.getTenants = async (request, reply) => {
 exports.inMemoryUsers = inMemoryUsers;
 exports.inMemoryTenants = inMemoryTenants;
 exports.inMemoryMemberships = inMemoryMemberships;
+
+// Exported so index.js can initialise the Redis client once at server startup.
+exports.tryInitRedis = tryInitRedis;
 
 /*
  * curl de prueba — switch-tenant:

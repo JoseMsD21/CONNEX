@@ -85,6 +85,10 @@ const tenantMembersRoutes    = require('./routes/tenantMembersRoutes');
 const apiTokensRoutes        = require('./routes/apiTokensRoutes');
 // Phase 5 — Bloque 5: Advanced analytics
 const analyticsRoutes        = require('./routes/analyticsRoutes');
+// Feature 3.3 — Quick replies (canned responses per tenant)
+const quickRepliesRoutes      = require('./routes/quickRepliesRoutes');
+// Feature 3.4 — Conversation custom statuses
+const conversationStatusesRoutes = require('./routes/conversationStatusesRoutes');
 
 fastify.register(authRoutes,            { prefix: '/api/auth' });
 fastify.register(chatRoutes,            { prefix: '/api/chat' });
@@ -113,6 +117,8 @@ fastify.register(usersRoutes,         { prefix: '/api/users' });
 fastify.register(tenantMembersRoutes, { prefix: '/api/tenants' });
 fastify.register(apiTokensRoutes,     { prefix: '/api/tokens' });
 fastify.register(analyticsRoutes,     { prefix: '/api/analytics' });
+fastify.register(quickRepliesRoutes,          { prefix: '/api/chat' });
+fastify.register(conversationStatusesRoutes,  { prefix: '/api/chat' });
 
 // Health check route
 fastify.get('/api/health', async (request, reply) => {
@@ -274,6 +280,15 @@ const start = async () => {
       setupSocketIO(fastify.server);
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'Socket.IO initialization failed');
+    }
+
+    // DT-SEC-17: initialise Redis for refresh token persistence.
+    // Falls back silently to DB/memory if REDIS_URL is not set or Redis is unreachable.
+    try {
+      const { tryInitRedis } = require('./controllers/authController');
+      await tryInitRedis();
+    } catch (err) {
+      fastify.log.warn({ err: err.message }, 'Redis init for auth skipped — using DB/memory fallback');
     }
 
     await fastify.listen({ port, host });

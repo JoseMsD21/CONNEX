@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-17 (cuadragésima tercera pasada — ALTO-05 resuelto: fastify 4→5.8.5, 7 plugins actualizados a versiones Fastify-5-compat, 3 CVEs eliminados (GHSA-mrq3, GHSA-jx2c, GHSA-444r), ws actualizado a 8.21.0 via npm audit fix. 257/257 tests.) — **257/257 tests**. Deuda técnica diferida: DT-SEC-17. **Sin bugs activos de severidad ALTA o superior. 1 vulnerabilidad moderada residual en uuid@9 (GHSA-w5hq-g745-h8pq) — no explotable con uso actual (solo v4 sin buf). Acción manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
+> Última actualización: 2026-06-17 (cuadragésima cuarta pasada — DT-SEC-17 resuelto: refreshTokenStore migrado a jerarquía Redis → DB → Map en memoria. `tryInitRedis()` invocada en startup. 257/257 tests.) — **257/257 tests**. **Sin deuda técnica diferida activa de prioridad MEDIA o superior. Sin bugs activos de severidad ALTA o superior. 1 vulnerabilidad moderada residual en uuid@9 (GHSA-w5hq-g745-h8pq) — no explotable con uso actual (solo v4 sin buf). Acción manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -404,7 +404,7 @@ Ninguno.
 - ~~**FE-BAJA-02**~~ — `require()` síncrono en socketService **RESUELTO 2026-06-17**
 - **DB-BAJA-01** — Consolidar contacts.channel con contact_channels
 - **QA-ALTO-02** — Tests Socket.IO con socket.io-client real
-- **DT-SEC-17** — refreshTokenStore a Redis (escala multi-instancia)
+- ~~**DT-SEC-17**~~ — ~~refreshTokenStore a Redis (escala multi-instancia)~~ **RESUELTO 2026-06-17** — jerarquía Redis → DB → Map en memoria. `tryInitRedis()` en startup.
 - **DT-MT-07** — tenantName en JWT payload
 - ~~**ALTO-04**~~ **RESUELTO 2026-06-17** — mssql@12.5.5, CVE eliminado
 - **ALTO-05** — upgrade fastify@5 (cuando se confirme entorno de producción Node.js >=18.19.0)
@@ -438,7 +438,7 @@ La brecha entre documentación y código se cerró: todos los ítems que aparec�
 |----|-----------|-------------|--------|-------------|-------------------|
 | ~~ALTO-04~~ | ~~ALTO/DIFERIDO~~ | ~~`mssql@9.x` → `mssql@12.5.5` — CVE GHSA-m5vv-6r4h-3vj9 en @azure/identity~~ | — | — | **RESUELTO 2026-06-17** commit 3d9b3a3 — 257/257 tests verdes |
 | ~~ALTO-05~~ | ~~ALTO/DIFERIDO~~ | ~~`fastify@4.24` → `fastify@5.8.5` — 3 CVEs DoS y bypass (GHSA-mrq3, GHSA-jx2c, GHSA-444r). Actualizados 7 plugins: @fastify/cookie v10, @fastify/cors v11, @fastify/helmet v13, @fastify/rate-limit v10, @fastify/swagger v9, @fastify/swagger-ui v5 + ws via npm audit fix~~ | — | — | **RESUELTO 2026-06-17** — fastify@5.8.5 + 6 plugins Fastify-5-compat. 257/257 tests verdes. 1 vulnerabilidad moderada residual en uuid@9 (GHSA-w5hq-g745-h8pq, solo afecta v3/v5/v6 con buf externo — no usado en este proyecto). |
-| DT-SEC-17 | DEUDA/MEDIA | `refreshTokenStore` en memoria — no sobrevive reinicios ni escala multi-instancia | `backend--dev--connex` | Redis/DB disponible en prod | refresh token funciona tras reinicio del servidor |
+| ~~DT-SEC-17~~ | ~~DEUDA/MEDIA~~ | ~~`refreshTokenStore` en memoria — no sobrevive reinicios ni escala multi-instancia~~ | — | — | **RESUELTO 2026-06-17** — refresh token store migrado a jerarquía Redis → DB → Map en memoria. `tryInitRedis()` invocada en startup. Activa con `REDIS_URL` en `.env`. |
 | DT-MT-07 | DEUDA/BAJA | `tenantName` ausente en JWT — TenantSwitcher hace fetch extra en cada render | `backend--dev--connex` + `frontend--dev--connex` | Ninguno | TenantSwitcher no hace request extra al backend |
 | DT-MT-09-WH | DEUDA/BAJA | `getConfig`/`saveConfig` WhatsApp/Telegram no scopeadas por tenant — config singleton por instalación | `arquitecto--connex` | Decisión de Fase 6 sobre multi-número por tenant | Diseño aprobado antes de implementar |
 | TODO-LEGAL | BAJA | Datos de empresa en Landing/Contacto/Privacidad/Términos (NIT, email, dirección, redes sociales) | Propietario del negocio | Información real disponible | Páginas legales con datos reales |
@@ -448,7 +448,7 @@ La brecha entre documentación y código se cerró: todos los ítems que aparec�
 1. ~~Confirmar entorno de producción (Node.js >=18.19.0, OS, RAM, DB SQL Server)~~ — **Node.js 22.16.0 confirmado**
 2. ~~ALTO-04: upgrade mssql@12.5.5 + ajustar engines en package.json~~ — **RESUELTO 2026-06-17**
 3. ~~ALTO-05: upgrade fastify@5 + plugins~~ — **RESUELTO 2026-06-17**
-4. DT-SEC-17: migrar refreshTokenStore a Redis o tabla DB
+~~4. DT-SEC-17: migrar refreshTokenStore a Redis o tabla DB~~ — **RESUELTO 2026-06-17**
 5. Completar datos legales (TODO-LEGAL)
 6. DT-MT-07: incluir tenantName en JWT payload (optimización, no bloqueante)
 7. Deploy con checklist devops (Docker, nginx, CORS, SSL, backup DB)
@@ -570,7 +570,7 @@ La brecha entre documentación y código se cerró: todos los ítems que aparec�
 - ~~ALTO-06: `vite@4.3` → `vite@8.0` (solo dev server afectado — 1 hora)~~ **RESUELTO 2026-06-14** — vite@8.0.16, @vitejs/plugin-react@6.0.2, `historyApiFallback` reemplazado por `appType: 'spa'`. `npm audit` → 0 vulnerabilidades. Commit bbdd895.
 - ALTO-04: `mssql@9.x` → `mssql@12.5.5` (requiere Node.js >=18.19.0 confirmado en prod)
 - ALTO-05: `fastify@4.24` → `fastify@5.8.5` (requiere actualizar 6 plugins — 2-3 días)
-- DT-SEC-17: `refreshTokenStore` a Redis para multi-instancia
+- ~~DT-SEC-17: `refreshTokenStore` a Redis para multi-instancia~~ **RESUELTO 2026-06-17** — jerarquía Redis → DB → Map en memoria. `tryInitRedis()` en startup.
 
 ---
 
@@ -701,7 +701,7 @@ Los clientes hacen `joinConversation` que los ubica en `tenant:{tenantId}:conver
 | ID | Severidad | Descripción | Resultado | Archivos |
 |----|-----------|-------------|-----------|---------|
 | ~~BAJO-01~~ | ~~BAJA~~ | `DEFAULT_TENANT_ID = 'default'` duplicado en ~20 archivos del backend. Violación de DRY. | **RESUELTO** — Extraído a `backend/src/config/constants.js`. Los 20 archivos importan desde ahí. Sin cambio de valor ni de comportamiento observable. 223/223 tests. | `backend/src/config/constants.js` (nuevo), 11 controllers, 8 services, 1 util |
-| BAJO-02 | BAJA/DEUDA | `refreshTokenStore` en memoria no sobrevive reinicios. | **SIN ACCIÓN DISPONIBLE** — `MAX_REFRESH_STORE_SIZE=10000` ya existe (SEC-NUEVO-03). Con SQL Server activo, el token se persiste en `users.refreshToken`, lo que hace que solo el fallback in-memory pierda tokens al reiniciar. La limitación es inherente al diseño in-memory. Migración a Redis planificada para Fase 5. Deuda ya registrada como `SEC-17-refresh`. | `backend/src/controllers/authController.js` |
+| ~~BAJO-02~~ | ~~BAJA/DEUDA~~ | ~~`refreshTokenStore` en memoria no sobrevive reinicios.~~ | **RESUELTO 2026-06-17** — refresh token store migrado a jerarquía Redis → DB → Map en memoria. `tryInitRedis()` invocada en startup. Activa con `REDIS_URL` en `.env`. Ver DT-SEC-17. | `backend/src/controllers/authController.js`, `backend/src/index.js` |
 | BAJO-03 | BAJA | Pipeline IA síncrono — posible bloqueo del event loop. | **VERIFICADO SIN PROBLEMA** — `callClaude` y `callOpenAi` usan `async/await` y devuelven Promises. No hay llamadas síncronas bloqueantes (sin `fs.readFileSync`, sin loops CPU-intensivos). El pipeline corre dentro del job de `webhookQueue.enqueue()` que usa `setImmediate` — el event loop de Fastify no se bloquea. Sin acción necesaria. | `backend/src/services/aiService.js`, `backend/src/utils/aiPipeline.js` |
 | BAJO-04 | BAJA/DEUDA | OnboardingWizard paso 2 sin endpoint — emails capturados pero no enviados. | **DEUDA DOCUMENTADA, NO BUG ROTO** — El paso 2 muestra aviso explícito al usuario ("las invitaciones no se envían todavía") y tiene `TODO (MT-06)` en el código. La tabla `tenant_invitations` ya existe en DB. Solo falta `POST /api/tenants/:id/invitations`. La UI no falla ni engaña al usuario. Implementación pendiente en Fase 5 (MT-06). | `frontend/src/components/OnboardingWizard.jsx:51` |
 | BAJO-05 | BAJA | picomatch con ReDoS — posible vulnerabilidad en dependencia transitiva. | **FALSO POSITIVO** — `picomatch@2.3.2` instalado (el fix para ReDoS se introdujo en `2.3.1`). No aparece en `npm audit` de backend ni de frontend. La versión actual no está en ningún rango vulnerable activo. Sin acción necesaria. | `node_modules/picomatch` (transitivo de nodemon y tailwindcss) |
@@ -812,7 +812,7 @@ Los clientes hacen `joinConversation` que los ubica en `tenant:{tenantId}:conver
 | ID | Descripción | Archivo(s) afectados | Plan de implementación |
 |----|-------------|---------------------|------------------------|
 | DT-MT-03 | `DEFAULT_TENANT_ID = 'default'` hardcodeado en múltiples controllers y services (7 archivos). Viola principio DRY — cada file tiene su propia copia de la constante. | `aiController.js`, `knowledgeBaseController.js`, `workflowsController.js`, `tagsController.js`, `crmContactsController.js`, `pqrController.js`, `assignmentController.js` | Mover a `backend/src/config/constants.js` (archivo nuevo) + importar desde ahí. Ejecutar durante MT-03 cuando se parametrice `tenantId` en services — el refactor elimina la necesidad de la constante global al pasar el valor desde el middleware. |
-| DT-SEC-17 | `refreshTokenStore` en memoria no sobrevive reinicios del servidor ni escala horizontalmente en multi-instancia. Deuda conocida desde 2026-06-03. `MAX_REFRESH_STORE_SIZE = 10000` limita el crecimiento. | `backend/src/controllers/authController.js` | Migrar a Redis (tabla `refresh_tokens` en DB es alternativa si no se quiere Redis). Ejecutar en Fase 5 cuando se requiera multi-instancia. Prerequisito: `REDIS_URL` configurado en producción (ya en `.env.example`). |
+| ~~DT-SEC-17~~ | ~~`refreshTokenStore` en memoria no sobrevive reinicios del servidor ni escala horizontalmente en multi-instancia. Deuda conocida desde 2026-06-03. `MAX_REFRESH_STORE_SIZE = 10000` limita el crecimiento.~~ | ~~`backend/src/controllers/authController.js`~~ | **RESUELTO 2026-06-17** — refresh token store migrado a jerarquía Redis → DB → Map en memoria. `tryInitRedis()` invocada en startup. Activa con `REDIS_URL` en `.env`. |
 | DT-MT-07 | `tenantName` ausente en JWT — `TenantSwitcher.jsx` hace un fetch extra al backend para obtener el nombre del tenant activo cada vez que renderiza. Genera una request innecesaria por refresh de componente. | `backend/src/controllers/authController.js` (signAccessToken), `frontend/src/components/TenantSwitcher.jsx` | Incluir `tenantName` en el payload JWT en `signAccessToken()` durante MT-02 completo. El frontend lee `authService.getUser().tenantName` sin fetch adicional. |
 
 ---
@@ -1004,7 +1004,7 @@ mssql@9.3.2 → tedious@~15.x → @azure/identity@<=4.13.0 → @azure/msal-node@
 | ~~SEC-16 (=SEC-11)~~ | ~~MEDIO~~ | BullMQ worker no emitía Socket.IO — mensajes persistidos pero nunca llegaban al frontend con Redis activo | `messageQueue.js`: `fastifyServer` ref guardada en `startWorker(server)`; `emitChannelResult()` llama `emitToRoom`/`emitBroadcast` tras `processIncomingWebhook`; `index.js` pasa instancia `fastify` en startup | **CONFIRMADO RESUELTO** — código verificado |
 | ~~SEC-17 (=SEC-13)~~ | ~~BAJO-MEDIO~~ | `joinConversation` no validaba acceso — cualquier usuario autenticado podía suscribirse a rooms arbitrarias | `index.js`: handler llama `chatService.getConversationById(id)` antes de `socket.join(room)`; emite `error` si no existe; 3 tests en `channels.test.js` | **CONFIRMADO RESUELTO** — código verificado |
 | ~~SEC-15~~ | ~~BAJA~~ | `devConfigStore` podía persistir tokens reales en disco en producción | `devConfigStore.js`: `IS_PRODUCTION` guard en `loadDevConfig`/`saveDevConfig`; `backend/data/` en `.gitignore` línea 17 | **CONFIRMADO RESUELTO** — código y .gitignore verificados |
-| SEC-17-refresh | BAJA | `refreshTokenStore` en memoria no sobrevive reinicios ni escala horizontalmente | Deuda conocida documentada — aceptable para MVP; `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento; migración a Redis planificada para Fase 5 | **DEUDA DOCUMENTADA** — no es bug, es limitación de diseño conocida |
+| ~~SEC-17-refresh~~ | ~~BAJA~~ | ~~`refreshTokenStore` en memoria no sobrevive reinicios ni escala horizontalmente~~ | — | **RESUELTO 2026-06-17** — refresh token store migrado a jerarquía Redis → DB → Map en memoria. `tryInitRedis()` invocada en startup. Activa con `REDIS_URL` en `.env`. |
 
 ---
 
