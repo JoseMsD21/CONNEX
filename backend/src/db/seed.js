@@ -166,9 +166,9 @@ const seedTenantMemberships = async (pool, seedResults) => {
 let inMemoryUsersRef;
 let inMemoryMembershipsRef;
 try {
-  const authCtrl = require('../controllers/authController');
-  inMemoryUsersRef = authCtrl.inMemoryUsers;
-  inMemoryMembershipsRef = authCtrl.inMemoryMemberships;
+  const authSvc = require('../services/authService');
+  inMemoryUsersRef = authSvc.inMemoryUsers;
+  inMemoryMembershipsRef = authSvc.inMemoryMemberships;
 } catch (_err) {
   // Standalone execution without the full app loaded
   inMemoryUsersRef = [];

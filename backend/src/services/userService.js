@@ -13,7 +13,7 @@ const db = require('../db/sqlServer');
 // inMemoryUsers is the authoritative list of users when DB is unavailable.
 // Imported lazily below (inside the function) to avoid a circular dependency
 // at module load time — authController requires this service indirectly.
-const getInMemoryUsers = () => require('../controllers/authController').inMemoryUsers;
+const getInMemoryUsers = () => require('../services/authService').inMemoryUsers;
 
 // Fields the caller is allowed to update. Any other key in the payload is ignored.
 const ALLOWED_FIELDS = ['username', 'email'];

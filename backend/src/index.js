@@ -285,7 +285,7 @@ const start = async () => {
     // DT-SEC-17: initialise Redis for refresh token persistence.
     // Falls back silently to DB/memory if REDIS_URL is not set or Redis is unreachable.
     try {
-      const { tryInitRedis } = require('./controllers/authController');
+      const { tryInitRedis } = require('./services/authService');
       await tryInitRedis();
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'Redis init for auth skipped — using DB/memory fallback');
