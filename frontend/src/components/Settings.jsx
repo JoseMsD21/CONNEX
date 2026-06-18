@@ -123,8 +123,6 @@ function FeedbackAlert({ feedback }) {
 
 function TelegramPanel() {
   const [botToken, setBotToken] = useState('');
-  const [webhookUrl, setWebhookUrl] = useState('');
-  const [secretToken, setSecretToken] = useState('');
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -135,7 +133,7 @@ function TelegramPanel() {
     const load = async () => {
       try {
         const data = await telegramService.getConfig();
-        if (!cancelled) { setConfig(data); setWebhookUrl(data.webhookUrl || ''); }
+        if (!cancelled) setConfig(data);
       } catch (_err) {
         if (!cancelled) setFeedback({ type: 'error', text: 'No se pudo cargar la configuración de Telegram.' });
       } finally {
@@ -152,11 +150,11 @@ function TelegramPanel() {
     setSaving(true);
     setFeedback(null);
     try {
-      const result = await telegramService.saveConfig({ botToken, webhookUrl, secretToken });
+      const result = await telegramService.saveConfig({ botToken });
       setConfig(result.config);
       setBotToken('');
       const botName = result.botInfo?.username ? `@${result.botInfo.username}` : '';
-      setFeedback({ type: 'success', text: `Bot ${botName} conectado.${webhookUrl ? ' Webhook registrado.' : ''}` });
+      setFeedback({ type: 'success', text: `Bot ${botName} conectado. Webhook registrado automáticamente.` });
     } catch (err) {
       setFeedback({ type: 'error', text: err.response?.data?.error || err.message || 'Error al guardar.' });
     } finally {
@@ -173,7 +171,7 @@ function TelegramPanel() {
       <StatusBanner
         isConnected={config?.isConnected}
         primaryText={config?.isConnected ? `Conectado${config.botUsername ? ` — @${config.botUsername}` : ''}` : 'No configurado'}
-        secondaryText={config?.webhookUrl}
+        secondaryText={config?.isConnected && config?.webhookUrl ? `Webhook: ${config.webhookUrl}` : undefined}
         colorConnected="bg-green-900/20 border-green-700/50"
         colorDisconnected="bg-gray-700/40 border-gray-600"
       />
@@ -182,9 +180,8 @@ function TelegramPanel() {
         <p className="font-semibold">Pasos para conectar</p>
         <ol className="list-decimal list-inside space-y-1 text-blue-400 text-xs">
           <li>Habla con <span className="font-mono bg-blue-900/40 px-1 rounded">@BotFather</span> → <span className="font-mono bg-blue-900/40 px-1 rounded">/newbot</span></li>
-          <li>Copia el Bot Token que te entrega BotFather</li>
-          <li>Expón el backend con <a href="https://ngrok.com" target="_blank" rel="noreferrer" className="underline inline-flex items-center gap-0.5">ngrok <ExternalLink size={10} /></a>: <span className="font-mono bg-blue-900/40 px-1 rounded">ngrok http 4000</span></li>
-          <li>URL del webhook: <span className="font-mono bg-blue-900/40 px-1 rounded">https://TU_NGROK/api/telegram/webhook</span></li>
+          <li>Sigue las instrucciones y copia el Bot Token que te entrega BotFather</li>
+          <li>Pega el token aquí. El webhook se registra automáticamente.</li>
         </ol>
       </div>
       <form onSubmit={handleSave} className="space-y-4">
@@ -193,19 +190,6 @@ function TelegramPanel() {
           <input type="password" value={botToken} onChange={(e) => setBotToken(e.target.value)}
             placeholder={config?.isConnected ? '(deja en blanco para conservar)' : '123456789:AABBcc...'}
             className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
-        </div>
-        <div>
-          <label className="block text-sm text-gray-300 mb-1.5">URL del Webhook</label>
-          <input type="url" value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)}
-            placeholder="https://TU_DOMINIO/api/telegram/webhook"
-            className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm" />
-          <p className="text-xs text-gray-500 mt-1">Debe ser HTTPS. En desarrollo usa ngrok.</p>
-        </div>
-        <div>
-          <label className="block text-sm text-gray-300 mb-1.5">Token Secreto (recomendado)</label>
-          <input type="text" value={secretToken} onChange={(e) => setSecretToken(e.target.value)}
-            placeholder="clave_secreta_aleatoria"
-            className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm" />
         </div>
         <button type="submit" disabled={saving}
           className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">

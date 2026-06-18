@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const telegramService = require('../services/telegramService');
 const chatService = require('../services/chatService');
 const { sendSuccess, sendError } = require('../utils/response');
@@ -65,7 +66,7 @@ exports.getConfig = async (request, reply) => {
 // Saves bot token + optionally registers the webhook with Telegram
 exports.saveConfig = async (request, reply) => {
   try {
-    const { botToken, webhookUrl, secretToken } = request.body || {};
+    const { botToken } = request.body || {};
     if (!botToken) {
       return sendError(reply, 'botToken es requerido', 400);
     }
@@ -78,20 +79,27 @@ exports.saveConfig = async (request, reply) => {
       return sendError(reply, `Token inválido: ${err.message}`, 400);
     }
 
+    const existing = await telegramService.getFullConfig();
+    const autoSecret = existing?.secretToken || crypto.randomUUID();
+    const appBaseUrl = process.env.APP_URL || '';
+    const autoWebhookUrl = appBaseUrl ? `${appBaseUrl}/api/telegram/webhook` : '';
+
     const saved = await telegramService.persistChannelConfig({
       botToken,
       botUsername: botInfo.username || '',
-      webhookUrl: webhookUrl || '',
-      secretToken: secretToken || '',
+      webhookUrl: autoWebhookUrl,
+      secretToken: autoSecret,
     });
 
-    // Register webhook with Telegram if a URL was provided
-    if (webhookUrl) {
+    // Register webhook with Telegram if APP_URL is configured
+    if (autoWebhookUrl) {
       try {
-        await telegramService.setWebhook(botToken, webhookUrl, secretToken || '');
+        await telegramService.setWebhook(botToken, autoWebhookUrl, autoSecret);
       } catch (err) {
-        request.log.warn({ err: err.message }, 'setWebhook failed — config saved but webhook not registered');
+        request.log.warn({ err: err.message }, 'setWebhook failed — config saved, webhook pending APP_URL');
       }
+    } else {
+      request.log.warn('APP_URL not set — bot token saved but webhook not registered with Telegram');
     }
 
     const { botToken: _omit, ...safeConfig } = saved;
@@ -137,7 +145,7 @@ exports.sendReply = async (request, reply) => {
  * curl -X PUT http://localhost:4000/api/telegram/config \
  *   -H "Authorization: Bearer TU_JWT" \
  *   -H "Content-Type: application/json" \
- *   -d '{"botToken":"123456:ABC...","webhookUrl":"https://TU_NGROK/api/telegram/webhook","secretToken":"mi_secreto"}'
+ *   -d '{"botToken":"123456:ABC..."}'
  *
  * curl de prueba — enviar reply:
  * curl -X POST http://localhost:4000/api/telegram/send \
