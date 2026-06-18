@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
+import { X } from 'lucide-react';
 import { CHANNEL_CATALOG, CHANNEL_CATEGORIES } from '../../data/channelCatalog';
 import channelsService from '../../services/channelsService';
 import ChannelCard from './ChannelCard';
 import ChannelCatalogFilters from './ChannelCatalogFilters';
 import TelegramConnectWizard from './TelegramConnectWizard';
+import WhatsAppPanel from './WhatsAppPanel';
+import TelegramPanel from './TelegramPanel';
 
 function ChannelCardSkeleton() {
   return (
@@ -19,27 +22,6 @@ function ChannelCardSkeleton() {
   );
 }
 
-function ConfigPanel({ channelId, onClose }) {
-  return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-      <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-lg mx-4">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-white font-semibold">Configuración de canal</h3>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-200 transition-colors"
-          >
-            ✕
-          </button>
-        </div>
-        {/* TODO CC-06: importar WhatsAppPanel y TelegramPanel como modales */}
-        <p className="text-slate-400 text-sm">
-          Panel de configuración para: <span className="text-white">{channelId}</span>
-        </p>
-      </div>
-    </div>
-  );
-}
 
 export default function ChannelCatalogPage() {
   const [activeCategory, setActiveCategory] = useState('all');
@@ -140,10 +122,22 @@ export default function ChannelCatalogPage() {
 
       {/* Panel de configuración (modal) */}
       {openPanel && (
-        <ConfigPanel
-          channelId={openPanel}
-          onClose={() => setOpenPanel(null)}
-        />
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-lg
+                          max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-white font-semibold text-lg">
+                {openPanel === 'whatsapp' ? 'WhatsApp Business' : 'Telegram'}
+              </h3>
+              <button onClick={() => setOpenPanel(null)}
+                      className="text-slate-400 hover:text-white transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+            {openPanel === 'whatsapp' && <WhatsAppPanel />}
+            {openPanel === 'telegram' && <TelegramPanel />}
+          </div>
+        </div>
       )}
     </div>
   );

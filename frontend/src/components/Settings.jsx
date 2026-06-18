@@ -1,12 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Save, User, Lock, Bell, Zap,
-  CheckCircle, XCircle, Circle, Loader, ExternalLink, Eye, EyeOff,
+  CheckCircle, XCircle, Circle, Loader, Eye, EyeOff,
   AlertTriangle, Brain, Users, UserPlus, Trash2, ShieldOff, Key, Copy, Check,
   MessageSquare, Activity, Plus, X,
 } from 'lucide-react';
-import telegramService from '../services/telegramService';
-import whatsappService from '../services/whatsappService';
 import authService from '../services/authService';
 import notificationsService from '../services/notificationsService';
 import userProfileService from '../services/userProfileService';
@@ -17,6 +15,8 @@ import conversationStatusesService from '../services/conversationStatusesService
 import { useSettings } from '../context/SettingsContext';
 import { TIMEZONE_GROUPS } from '../data/timezones';
 import { useAiConfig } from '../hooks/useAiConfig';
+import { FeedbackAlert } from './channels/panelHelpers';
+import ChannelCatalogPage from './channels/ChannelCatalogPage';
 
 // Notification fields that are persisted in the backend
 const NOTIF_FIELDS = [
@@ -77,274 +77,6 @@ function ViewerReadOnlyBanner({ role }) {
         Tu rol actual (<span className="font-semibold capitalize">{label}</span>) no tiene permisos
         para administrar esta sección. Contacta al propietario del workspace.
       </p>
-    </div>
-  );
-}
-
-function StatusBanner({ isConnected, primaryText, secondaryText, colorConnected, colorDisconnected }) {
-  const connected = isConnected;
-  return (
-    <div className={`flex items-center gap-3 p-4 rounded-xl border ${
-      connected ? colorConnected : colorDisconnected
-    }`}>
-      {connected
-        ? <CheckCircle size={20} className="text-green-400 shrink-0" />
-        : <XCircle size={20} className="text-gray-500 shrink-0" />}
-      <div>
-        <p className={`font-semibold text-sm ${connected ? 'text-green-300' : 'text-gray-400'}`}>
-          {primaryText}
-        </p>
-        {secondaryText && <p className="text-xs text-gray-500 truncate max-w-sm">{secondaryText}</p>}
-      </div>
-    </div>
-  );
-}
-
-function FeedbackAlert({ feedback }) {
-  if (!feedback) return null;
-  const isSuccess = feedback.type === 'success';
-  return (
-    <div className={`flex items-start gap-2 p-3 rounded-lg text-sm ${
-      isSuccess
-        ? 'bg-green-900/30 border border-green-700 text-green-300'
-        : 'bg-red-900/30 border border-red-700 text-red-400'
-    }`}>
-      {isSuccess
-        ? <CheckCircle size={15} className="mt-0.5 shrink-0" />
-        : <XCircle size={15} className="mt-0.5 shrink-0" />}
-      {feedback.text}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Telegram Panel
-// ---------------------------------------------------------------------------
-
-function TelegramPanel() {
-  const [botToken, setBotToken] = useState('');
-  const [config, setConfig] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const data = await telegramService.getConfig();
-        if (!cancelled) setConfig(data);
-      } catch (_err) {
-        if (!cancelled) setFeedback({ type: 'error', text: 'No se pudo cargar la configuración de Telegram.' });
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    load();
-    return () => { cancelled = true; };
-  }, []);
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    if (!botToken.trim()) { setFeedback({ type: 'error', text: 'El Bot Token es obligatorio.' }); return; }
-    setSaving(true);
-    setFeedback(null);
-    try {
-      const result = await telegramService.saveConfig({ botToken });
-      setConfig(result.config);
-      setBotToken('');
-      const botName = result.botInfo?.username ? `@${result.botInfo.username}` : '';
-      setFeedback({ type: 'success', text: `Bot ${botName} conectado. Webhook registrado automáticamente.` });
-    } catch (err) {
-      setFeedback({ type: 'error', text: err.response?.data?.error || err.message || 'Error al guardar.' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (loading) {
-    return <div className="flex items-center gap-2 text-gray-400 py-4"><Loader size={16} className="animate-spin" />Cargando...</div>;
-  }
-
-  return (
-    <div className="space-y-5">
-      <StatusBanner
-        isConnected={config?.isConnected}
-        primaryText={config?.isConnected ? `Conectado${config.botUsername ? ` — @${config.botUsername}` : ''}` : 'No configurado'}
-        secondaryText={config?.isConnected && config?.webhookUrl ? `Webhook: ${config.webhookUrl}` : undefined}
-        colorConnected="bg-green-900/20 border-green-700/50"
-        colorDisconnected="bg-gray-700/40 border-gray-600"
-      />
-      <FeedbackAlert feedback={feedback} />
-      <div className="p-4 bg-blue-900/20 border border-blue-700/40 rounded-xl text-sm text-blue-300 space-y-2">
-        <p className="font-semibold">Pasos para conectar</p>
-        <ol className="list-decimal list-inside space-y-1 text-blue-400 text-xs">
-          <li>Habla con <span className="font-mono bg-blue-900/40 px-1 rounded">@BotFather</span> → <span className="font-mono bg-blue-900/40 px-1 rounded">/newbot</span></li>
-          <li>Sigue las instrucciones y copia el Bot Token que te entrega BotFather</li>
-          <li>Pega el token aquí. El webhook se registra automáticamente.</li>
-        </ol>
-      </div>
-      <form onSubmit={handleSave} className="space-y-4">
-        <div>
-          <label className="block text-sm text-gray-300 mb-1.5">Bot Token <span className="text-red-400">*</span></label>
-          <input type="password" value={botToken} onChange={(e) => setBotToken(e.target.value)}
-            placeholder={config?.isConnected ? '(deja en blanco para conservar)' : '123456789:AABBcc...'}
-            className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
-        </div>
-        <button type="submit" disabled={saving}
-          className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
-          {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
-          {saving ? 'Guardando...' : 'Guardar y activar webhook'}
-        </button>
-      </form>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// WhatsApp Panel
-// ---------------------------------------------------------------------------
-
-function WhatsAppSetupGuide() {
-  return (
-    <div className="p-4 bg-green-900/20 border border-green-700/40 rounded-xl text-sm text-green-300 space-y-2">
-      <p className="font-semibold">Pasos para conectar</p>
-      <ol className="list-decimal list-inside space-y-1 text-green-400 text-xs">
-        <li>Entra a <a href="https://developers.facebook.com" target="_blank" rel="noreferrer" className="underline inline-flex items-center gap-0.5">Meta for Developers <ExternalLink size={10} /></a> y crea una App de tipo Business</li>
-        <li>Agrega el producto <strong>WhatsApp</strong> y obtén el Phone Number ID y Access Token</li>
-        <li>Expón el backend: <span className="font-mono bg-green-900/40 px-1 rounded">ngrok http 4000</span></li>
-        <li>URL del webhook: <span className="font-mono bg-green-900/40 px-1 rounded">https://TU_NGROK/api/whatsapp/webhook</span></li>
-        <li>Usa el Verify Token que definas abajo al configurar el webhook en Meta</li>
-      </ol>
-    </div>
-  );
-}
-
-function WhatsAppFormFields({ form, onChange, isConnected }) {
-  return (
-    <div className="space-y-4">
-      <div>
-        <label className="block text-sm text-gray-300 mb-1.5">Phone Number ID <span className="text-red-400">*</span></label>
-        <input type="text" name="phoneNumberId" value={form.phoneNumberId} onChange={onChange}
-          placeholder="123456789012345"
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
-        <p className="text-xs text-gray-500 mt-1">Lo encuentras en Meta → WhatsApp → API Setup</p>
-      </div>
-      <div>
-        <label className="block text-sm text-gray-300 mb-1.5">Business Account ID</label>
-        <input type="text" name="businessAccountId" value={form.businessAccountId} onChange={onChange}
-          placeholder="987654321098765 (opcional)"
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
-      </div>
-      <div>
-        <label className="block text-sm text-gray-300 mb-1.5">Access Token <span className="text-red-400">*</span></label>
-        <input type="password" name="accessToken" value={form.accessToken} onChange={onChange}
-          placeholder={isConnected ? '(deja en blanco para conservar)' : 'EAAx...'}
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
-      </div>
-      <div>
-        <label className="block text-sm text-gray-300 mb-1.5">App Secret</label>
-        <input type="password" name="appSecret" value={form.appSecret} onChange={onChange}
-          placeholder={isConnected ? '(deja en blanco para conservar)' : 'Clave secreta de tu app de Meta'}
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
-        <p className="text-xs text-gray-500 mt-1">
-          Requerido para verificar la firma HMAC-SHA256 de los webhooks de Meta. Lo encuentras en Meta → App → Configuración → Básica.
-        </p>
-      </div>
-      <div>
-        <label className="block text-sm text-gray-300 mb-1.5">Verify Token <span className="text-red-400">*</span></label>
-        <input type="text" name="verifyToken" value={form.verifyToken} onChange={onChange}
-          placeholder="mi_token_secreto_para_meta"
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm" />
-        <p className="text-xs text-gray-500 mt-1">Tú lo defines. Meta lo usará para verificar el webhook.</p>
-      </div>
-    </div>
-  );
-}
-
-function WhatsAppPanel() {
-  // appSecret is included so the backend receives it and can update HMAC-SHA256 verification.
-  // Leaving it blank on save preserves the previously stored value (backend merges with existing).
-  const EMPTY_FORM = { phoneNumberId: '', businessAccountId: '', accessToken: '', appSecret: '', verifyToken: '' };
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [config, setConfig] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const data = await whatsappService.getConfig();
-        if (!cancelled) {
-          setConfig(data);
-          setForm((prev) => ({ ...prev, phoneNumberId: data.phoneNumberId || '', businessAccountId: data.businessAccountId || '' }));
-        }
-      } catch (_err) {
-        if (!cancelled) setFeedback({ type: 'error', text: 'No se pudo cargar la configuración de WhatsApp.' });
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-    load();
-    return () => { cancelled = true; };
-  }, []);
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    if (!form.phoneNumberId.trim() || !form.verifyToken.trim()) {
-      setFeedback({ type: 'error', text: 'Phone Number ID y Verify Token son obligatorios.' });
-      return;
-    }
-    if (!config?.isConnected && !form.accessToken.trim()) {
-      setFeedback({ type: 'error', text: 'El Access Token es obligatorio para la primera conexión.' });
-      return;
-    }
-    setSaving(true);
-    setFeedback(null);
-    try {
-      const saved = await whatsappService.saveConfig(form);
-      setConfig(saved);
-      // Clear sensitive fields from state after a successful save — they should
-      // not linger in the DOM longer than necessary.
-      setForm((prev) => ({ ...prev, accessToken: '', appSecret: '' }));
-      setFeedback({ type: 'success', text: `Canal de WhatsApp configurado. Número: ${saved.phoneNumberId}` });
-    } catch (err) {
-      setFeedback({ type: 'error', text: err.response?.data?.error || err.message || 'Error al guardar.' });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (loading) {
-    return <div className="flex items-center gap-2 text-gray-400 py-4"><Loader size={16} className="animate-spin" />Cargando...</div>;
-  }
-
-  return (
-    <div className="space-y-5">
-      <StatusBanner
-        isConnected={config?.isConnected}
-        primaryText={config?.isConnected ? `Conectado — Número: ${config.phoneNumberId}` : 'No configurado'}
-        secondaryText={config?.isConnected ? 'Webhook activo' : null}
-        colorConnected="bg-green-900/20 border-green-700/50"
-        colorDisconnected="bg-gray-700/40 border-gray-600"
-      />
-      <FeedbackAlert feedback={feedback} />
-      <WhatsAppSetupGuide />
-      <form onSubmit={handleSave} className="space-y-4">
-        <WhatsAppFormFields form={form} onChange={handleChange} isConnected={config?.isConnected} />
-        <button type="submit" disabled={saving}
-          className="flex items-center gap-2 px-6 py-2.5 bg-green-600 hover:bg-green-500 disabled:bg-green-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
-          {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
-          {saving ? 'Guardando...' : 'Guardar configuración'}
-        </button>
-      </form>
     </div>
   );
 }
@@ -1728,33 +1460,7 @@ export default function Settings() {
 
           {/* INTEGRATIONS — R-03: only owner/admin can configure channels (§3.4, 3.5) */}
           {activeTab === 'integrations' && isAdminOrOwner && (
-            <div className="space-y-6">
-              <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-                <div className="flex items-center gap-3 mb-1">
-                  <div className="w-9 h-9 bg-green-500/20 rounded-lg flex items-center justify-center">
-                    <span className="text-green-400 font-bold text-sm">WA</span>
-                  </div>
-                  <h2 className="text-xl font-bold text-white">WhatsApp Business</h2>
-                </div>
-                <p className="text-gray-400 text-sm mb-6">
-                  Recibe y responde mensajes de WhatsApp directamente desde CONNEX.
-                </p>
-                <WhatsAppPanel />
-              </div>
-
-              <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-                <div className="flex items-center gap-3 mb-1">
-                  <div className="w-9 h-9 bg-blue-500/20 rounded-lg flex items-center justify-center">
-                    <span className="text-blue-400 font-bold text-sm">TG</span>
-                  </div>
-                  <h2 className="text-xl font-bold text-white">Telegram</h2>
-                </div>
-                <p className="text-gray-400 text-sm mb-6">
-                  Recibe y responde mensajes de Telegram directamente desde CONNEX.
-                </p>
-                <TelegramPanel />
-              </div>
-            </div>
+            <ChannelCatalogPage />
           )}
 
           {/* AI — R-03: only owner/admin can access AI config (§3.8) */}
