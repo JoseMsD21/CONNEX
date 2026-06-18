@@ -1,7 +1,7 @@
 # CONNEX — Security Model
 
-> **Version:** 2.1  
-> **Last updated:** 2026-06-13 — Sección "Sistema de invitaciones" agregada en Multi-Tenant Security (MT-10). Fase 5 Bloque 1 COMPLETO. 229/229 tests. Sin vulnerabilidades activas.  
+> **Version:** 2.2  
+> **Last updated:** 2026-06-17 — DT-SEC-17 resuelto: refreshTokenStore migrado a jerarquía Redis → DB → Map en memoria. 257/257 tests. Sin vulnerabilidades activas.  
 > **Owner:** seguridad--connex  
 > **Ante cualquier duda entre conveniencia y seguridad: elige seguridad.**
 
@@ -50,20 +50,28 @@ CONNEX usa **JWT stateless con cookies HttpOnly** — no hay sesiones en base de
 │                                                               │
 │  3. Si connex_access expira (401 + code: TOKEN_EXPIRED):      │
 │     → api.js interceptor llama POST /api/auth/refresh        │
-│     → servidor verifica connex_refresh contra refreshTokenStore│
+│     → servidor verifica connex_refresh (Redis→DB→Map)        │
 │     → emite nuevo connex_access (15 min) via Set-Cookie      │
 │     → api.js reintenta el request original — transparente    │
 │                                                               │
 │  4. POST /api/auth/logout                                     │
-│     → servidor elimina refreshTokenStore.delete(userId)       │
+│     → servidor revoca token en Redis + DB + Map (las 3 capas)│
 │     → Set-Cookie: connex_access="" Max-Age=0                 │
 │     → Set-Cookie: connex_refresh="" Max-Age=0                │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-### refreshTokenStore
+### Refresh token store — jerarquía Redis → DB → Map
 
-Los refresh tokens se guardan en un `Map` en memoria del proceso (`refreshTokenStore` en `authController.js`). Esto es aceptable para MVP — los tokens se pierden si el servidor reinicia (los usuarios deben hacer login de nuevo). Para escalar, reemplazar con una tabla DB o Redis.
+Los refresh tokens se persisten en tres capas, evaluadas en orden. Solo el hash SHA-256 se almacena; el token raw nunca toca disco ni logs.
+
+| Capa | Activa cuando | TTL | Nota |
+|------|--------------|-----|------|
+| **Redis** | `REDIS_URL` definido en `.env` | 7 días | Sobrevive reinicios; escala multi-instancia |
+| **SQL Server** | `MSSQL_*` configurado | Mientras exista en `users.refreshToken` | Sobrevive reinicios; un token por usuario |
+| **Map en memoria** | Siempre (fallback final) | Proceso vivo | Se pierde al reiniciar — solo para dev sin infraestructura |
+
+`tryInitRedis()` se invoca una sola vez al arrancar el servidor (`index.js → start()`). Si Redis no está disponible, falla silenciosamente y el sistema continúa con DB o memoria sin error visible.
 
 ### Startup validation
 
@@ -469,11 +477,11 @@ Deuda de seguridad conocida, ordenada por impacto. Solo incluye ítems abiertos.
 |----|-----------|-------------|---------|-----------------|
 | SEC-11 | Bajo | No hay HTTPS enforced en el backend | Tráfico HTTP en texto plano posible | Configurar en reverse proxy (nginx/caddy) |
 | SEC-15 | Bajo | Rate limiting solo en endpoints de auth | Otros endpoints sin protección anti-abuse | Agregar rate limiting global moderado en Fase 5 |
-| SEC-17-refresh | Baja | `refreshTokenStore` en memoria no sobrevive reinicios ni escala horizontalmente | Usuarios pierden sesión al reiniciar el servidor | Deuda documentada — aceptable para MVP. Migración a Redis planificada para Fase 5. `MAX_REFRESH_STORE_SIZE = 10000` limita crecimiento. |
 
 **Resueltos (referencia histórica):**
 | ID | Descripción | Fecha / Commit |
 |----|-------------|----------------|
+| ~~SEC-17-refresh~~ | `refreshTokenStore` en memoria no sobrevive reinicios ni escala horizontalmente | **RESUELTO 2026-06-17** — refresh token store migrado a jerarquía Redis → DB → Map. `tryInitRedis()` en startup. Activa con `REDIS_URL` en `.env`. |
 | ~~SEC-18~~ | `devConfigStore` podía persistir tokens reales en disco en producción; riesgo de exposición si `backend/data/` no estaba en `.gitignore` | **RESUELTO 2026-06-03** — `IS_PRODUCTION` guard en `loadDevConfig`/`saveDevConfig`. `backend/data/` confirmado en `.gitignore` línea 16. |
 | ~~SEC-17~~ | `joinConversation` en Socket.IO no validaba acceso a la conversación — cualquier usuario autenticado podía unirse a rooms arbitrarias | **RESUELTO 2026-06-03** — handler llama `chatService.getConversationById(id)` antes de `socket.join(room)`; emite `error` si no existe. 3 tests en `channels.test.js`. |
 | ~~SEC-16~~ | BullMQ worker no emitía Socket.IO — mensajes persistidos en DB nunca llegaban al frontend en tiempo real con Redis activo | **RESUELTO 2026-06-03** — `messageQueue.js` almacena ref `fastifyServer`; `emitChannelResult()` llama `emitToRoom`/`emitBroadcast` tras `processIncomingWebhook`. |
@@ -529,4 +537,4 @@ Antes de hacer cualquier deploy a producción, verificar:
 - [ ] `secretToken` de Telegram configurado para validación de webhook
 - [ ] `NODE_ENV=production` definido — activa flag `Secure` en cookies (`connex_access`, `connex_refresh`)
 - [ ] HTTPS configurado — las cookies `SameSite=Strict` + `Secure` requieren HTTPS para funcionar en producción
-- [ ] `refreshTokenStore` — evaluar migración a Redis o tabla DB antes de escalar horizontalmente (el Map en memoria se pierde al reiniciar)
+- [ ] `REDIS_URL` configurado en producción para activar la capa Redis del refresh token store (sin Redis, los tokens caen a SQL Server; ambos sobreviven reinicios)
