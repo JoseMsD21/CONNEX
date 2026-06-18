@@ -1,7 +1,267 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-17 (cuadragésima cuarta pasada — DT-SEC-17 resuelto: refreshTokenStore migrado a jerarquía Redis → DB → Map en memoria. `tryInitRedis()` invocada en startup. 257/257 tests.) — **257/257 tests**. **Sin deuda técnica diferida activa de prioridad MEDIA o superior. Sin bugs activos de severidad ALTA o superior. 1 vulnerabilidad moderada residual en uuid@9 (GHSA-w5hq-g745-h8pq) — no explotable con uso actual (solo v4 sin buf). Acción manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
+> Última actualización: 2026-06-17 (cuadragésima quinta pasada — FASE 2.5 UX CANALES registrada: rediseño de sección Integraciones como catálogo visual estilo respond.io. 257/257 tests sin cambios.) — **257/257 tests**. **Sin deuda técnica diferida activa de prioridad MEDIA o superior. Sin bugs activos de severidad ALTA o superior. 1 vulnerabilidad moderada residual en uuid@9 (GHSA-w5hq-g745-h8pq) — no explotable con uso actual (solo v4 sin buf). Acción manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## FASE 2.5 — UX CANALES: CATÁLOGO VISUAL (registrado 2026-06-17)
+
+> Especificación técnica completa en `docs/CHANNEL_CATALOG_SPEC.md`. Esta fase reemplaza la actual sección "Integraciones" de Settings.jsx (formularios planos) por una experiencia de catálogo visual tipo respond.io. No requiere cambios en el backend ni en la base de datos para la versión MVP.
+
+### CC-01 — Instalar react-icons y definir mapa de canales
+
+**ID:** CC-01
+**Estado:** PENDIENTE
+**Prioridad:** ALTA — prerequisito de todos los demás ítems
+**Agente:** `frontend--dev--connex`
+**Tiempo estimado:** 30 min
+
+**Qué se implementa:**
+Instalar `react-icons@5.x` en `frontend/package.json`. Crear el archivo `frontend/src/data/channelCatalog.js` con la definición estática de los canales disponibles en CONNEX.
+
+**Estructura del mapa:**
+```js
+// frontend/src/data/channelCatalog.js
+export const CHANNEL_CATALOG = [
+  {
+    id: 'whatsapp',
+    name: 'WhatsApp Business',
+    description: 'Conecta tu número de WhatsApp Business API para recibir y responder mensajes.',
+    category: 'messaging',
+    categoryLabel: 'Mensajería Empresarial',
+    iconLibrary: 'react-icons/si',   // SimpleIcons via react-icons
+    iconName: 'SiWhatsapp',
+    iconColor: '#25D366',
+    badge: 'Popular',
+    configTab: 'integrations',       // tab destino en Settings.jsx actual
+    docsUrl: '/docs/WHATSAPP_SETUP.md',
+    isAvailable: true,
+  },
+  {
+    id: 'telegram',
+    name: 'Telegram',
+    description: 'Conecta tu bot de Telegram para gestionar conversaciones desde CONNEX.',
+    category: 'messaging',
+    categoryLabel: 'Mensajería Empresarial',
+    iconLibrary: 'react-icons/si',
+    iconName: 'SiTelegram',
+    iconColor: '#26A5E4',
+    badge: null,
+    configTab: 'integrations',
+    docsUrl: '/docs/TELEGRAM_SETUP.md',
+    isAvailable: true,
+  },
+];
+
+export const CHANNEL_CATEGORIES = [
+  { id: 'all',       label: 'Todos' },
+  { id: 'messaging', label: 'Mensajería Empresarial' },
+];
+```
+
+**Criterio de éxito:** `import { SiWhatsapp } from 'react-icons/si'` funciona sin error. El archivo `channelCatalog.js` exporta el array correctamente.
+
+---
+
+### CC-02 — Componente ChannelCard
+
+**ID:** CC-02
+**Estado:** PENDIENTE
+**Prioridad:** ALTA — bloque de construcción del catálogo
+**Agente:** `frontend--dev--connex` (requiere diseño de `ux-ui--designer--connex` primero)
+**Tiempo estimado:** 1.5 horas
+**Archivo:** `frontend/src/components/channels/ChannelCard.jsx` (nuevo)
+
+**Props esperadas:**
+```js
+ChannelCard({ channel, isConnected, onConnect, onManage })
+```
+- `channel`: objeto de CHANNEL_CATALOG
+- `isConnected`: boolean — viene de `/api/channels/status`
+- `onConnect`: función — abre el wizard de conexión
+- `onManage`: función — redirige a la config existente
+
+**Qué renderiza:**
+- Tarjeta con fondo `bg-slate-800`, borde `border-slate-700`, rounded-2xl
+- Logo del canal (react-icons/si) con fondo circular de color de marca
+- Badge opcional ("Popular", "Beta") en esquina superior derecha
+- Nombre del canal en texto blanco bold
+- Descripción en `text-slate-400` de 2 líneas max (line-clamp-2)
+- Pill de estado: verde "Conectado" / gris "Sin conectar"
+- Botón primario: "Gestionar" si isConnected, "Conectar" si no
+
+**Criterio de éxito:** El componente renderiza correctamente con datos de WhatsApp y Telegram. El estado "Conectado/Sin conectar" se distingue visualmente. Los botones disparan las callbacks.
+
+---
+
+### CC-03 — Componente ChannelCatalogFilters
+
+**ID:** CC-03
+**Estado:** PENDIENTE
+**Prioridad:** MEDIA — UX de filtrado por categoría
+**Agente:** `frontend--dev--connex`
+**Tiempo estimado:** 45 min
+**Archivo:** `frontend/src/components/channels/ChannelCatalogFilters.jsx` (nuevo)
+
+**Props esperadas:**
+```js
+ChannelCatalogFilters({ categories, activeCategory, onCategoryChange })
+```
+
+**Qué renderiza:**
+- Fila de tabs pill: "Todos" | "Mensajería Empresarial"
+- Tab activo: fondo `bg-indigo-600` texto blanco
+- Tab inactivo: `bg-slate-800` texto `text-slate-400`, hover `bg-slate-700`
+- Las categorías se derivan dinámicamente de `CHANNEL_CATALOG` — solo se muestran categorías con al menos un canal `isAvailable: true`
+
+**Criterio de éxito:** Al hacer clic en "Mensajería Empresarial", solo se ven WhatsApp y Telegram. Al hacer clic en "Todos", se ven todos.
+
+---
+
+### CC-04 — Componente ChannelCatalogPage (vista principal)
+
+**ID:** CC-04
+**Estado:** PENDIENTE
+**Prioridad:** ALTA — orquesta todo el catálogo
+**Agente:** `frontend--dev--connex`
+**Tiempo estimado:** 2 horas
+**Archivo:** `frontend/src/components/channels/ChannelCatalogPage.jsx` (nuevo)
+
+**Qué implementa:**
+- Título "Catálogo de canales" + subtítulo descriptivo
+- `ChannelCatalogFilters` en la parte superior
+- Grid de `ChannelCard` (3 columnas en desktop, 2 en tablet, 1 en móvil)
+- Carga estado de canales desde `GET /api/channels/status` al montar
+- Muestra loading skeleton mientras carga (3 tarjetas con pulse)
+- Estado vacío si no hay canales en la categoría seleccionada
+
+**Hook interno:** `useChannelStatus` — llama `/api/channels/status`, retorna `{ whatsapp: { isConnected }, telegram: { isConnected } }`.
+
+**Criterio de éxito:** La página carga el estado real de los canales. El grid se ve correcto en los 3 breakpoints. El loading skeleton aparece durante la carga.
+
+---
+
+### CC-05 — Wizard de conexión Telegram (TelegramConnectWizard)
+
+**ID:** CC-05
+**Estado:** PENDIENTE
+**Prioridad:** MEDIA — mejora el flujo de onboarding
+**Agente:** `frontend--dev--connex` (requiere diseño de `ux-ui--designer--connex`)
+**Tiempo estimado:** 3 horas
+**Archivo:** `frontend/src/components/channels/TelegramConnectWizard.jsx` (nuevo)
+
+**Qué implementa:**
+Modal con 2 pasos:
+- **Paso 1:** Selección — "Crear bot nuevo" | "Conectar bot existente" (cards con radio implícito)
+- **Paso 2a (bot nuevo):** Instrucciones de BotFather con steps numerados: buscar @BotFather → /newbot → nombre → copiar token. Campo de token + botón "Conectar".
+- **Paso 2b (bot existente):** Campo directo de token + instrucciones de /mybots. Botón "Conectar".
+- Ambos pasos llaman a `telegramService.saveConfig({ botToken })` en el submit.
+- Loading state durante guardado. Toast de éxito/error.
+
+**Criterio de éxito:** El modal abre al hacer clic en "Conectar" de la card de Telegram. Los dos flujos funcionan. Tras guardar un token válido, la card pasa a estado "Conectado".
+
+---
+
+### CC-06 — Integrar ChannelCatalogPage en Settings.jsx
+
+**ID:** CC-06
+**Estado:** PENDIENTE
+**Prioridad:** ALTA — conecta el nuevo catálogo con la UI existente
+**Agente:** `frontend--dev--connex`
+**Tiempo estimado:** 1 hora
+**Archivo:** `frontend/src/components/Settings.jsx` (modificar)
+
+**Qué implementa:**
+- Reemplazar el bloque actual `activeTab === 'integrations'` (líneas 1437-1465 aprox.) por `<ChannelCatalogPage />`
+- La nueva página incluye internamente un botón "Configuración avanzada" en cada canal gestionado que abre el panel de formulario existente (WhatsAppPanel / TelegramPanel) como modal o drawer lateral
+- La pestaña de Settings sigue siendo "Integraciones" (sin cambio de routing)
+- El botón "Gestionar" de ChannelCard abre el panel de config existente en un modal `<Dialog>` overlay
+
+**Criterio de éxito:** Al ir a Settings → Integraciones, se ve el catálogo. Al hacer clic en "Gestionar" de WhatsApp, aparece el formulario actual de configuración.
+
+---
+
+### CC-07 — Actualizar channelsService frontend
+
+**ID:** CC-07
+**Estado:** PENDIENTE
+**Prioridad:** ALTA — prerequisito de CC-04
+**Agente:** `frontend--dev--connex`
+**Tiempo estimado:** 30 min
+**Archivo:** `frontend/src/services/channelsService.js` (nuevo)
+
+**Qué implementa:**
+```js
+// frontend/src/services/channelsService.js
+import apiClient from './api';
+const channelsService = {
+  getStatus: async () => {
+    const res = await apiClient.get('/api/channels/status');
+    return res.data.data;
+  },
+};
+export default channelsService;
+```
+
+**Criterio de éxito:** `channelsService.getStatus()` retorna `{ whatsapp: { isConnected, lastMessageAt, lastError }, telegram: { isConnected, ... }, sharedQueueDepth }` sin error.
+
+---
+
+### CC-08 — Diseño visual (UX/UI)
+
+**ID:** CC-08
+**Estado:** PENDIENTE
+**Prioridad:** ALTA — debe ir ANTES de CC-02 y CC-05
+**Agente:** `ux-ui--designer--connex`
+**Tiempo estimado:** 1 hora
+
+**Qué define:**
+- Especificación exacta de la ChannelCard: dimensiones, padding, tipografía, estados hover/active/connected
+- Layout del grid y breakpoints
+- Diseño del wizard de conexión: modal size, steps, colores de acción
+- Badge "Popular" y "Beta": colores, posición, tipografía
+- Pill de estado "Conectado" / "Sin conectar": colores exactos (verde esmeralda / slate)
+- Skeleton de carga: forma y animación pulse
+
+**Criterio de éxito:** El diseño está especificado con clases Tailwind exactas. El agente frontend puede implementar sin tomar decisiones estéticas.
+
+---
+
+### CC-09 — Code review y QA
+
+**ID:** CC-09
+**Estado:** PENDIENTE
+**Prioridad:** ALTA — cierre de la feature
+**Agente:** `code--reviewer--connex` + `qa--tester--connex`
+**Tiempo estimado:** 1 hora
+
+**Qué verifica:**
+- Todos los componentes nuevos usan functional components con hooks
+- El patrón `cancelled` está presente en todos los useEffect con async
+- No hay console.log de debug
+- Los iconos son de react-icons/si (no emojis)
+- El fallback de `/api/channels/status` funciona cuando el backend está en modo memoria
+- El catálogo se ve correcto en mobile (375px), tablet (768px) y desktop (1280px)
+
+**Criterio de éxito:** Code reviewer aprueba sin observaciones bloqueantes. QA confirma el happy path completo: ver catálogo → hacer clic en conectar → wizard → guardar → card muestra "Conectado".
+
+---
+
+### CC-10 — Documentación técnica
+
+**ID:** CC-10
+**Estado:** PENDIENTE
+**Prioridad:** MEDIA — siempre al final
+**Agente:** `tech--writer--connex`
+**Tiempo estimado:** 30 min
+
+**Qué actualiza:**
+- `docs/AGENTS_QUICK_REF.md`: agregar `channelsService.js` en la lista de services del frontend, agregar `ChannelCatalogPage`, `ChannelCard`, `ChannelCatalogFilters`, `TelegramConnectWizard` en componentes
+- `docs/FRONTEND_GUIDE.md`: patrón para agregar un nuevo canal al catálogo
+- Marcar CC-01..09 como COMPLETO en esta sección de PENDING.md cuando se terminen
+
+**Criterio de éxito:** Un developer nuevo puede agregar un tercer canal (ej. Facebook Messenger) leyendo solo la guía actualizada.
 
 ---
 

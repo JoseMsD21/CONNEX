@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 1.6  
-> **Last updated:** 2026-06-11 — TW-01: Documentados 3 endpoints Fase 5: GET /api/auth/tenants, PATCH /api/tenants/:tenantId/members/:membId/role (expandido con curl y errores), POST /api/tenants/invitations/accept. Corregido nombre de parámetro :membId en sección Tenant Members.  
+> **Version:** 1.7  
+> **Last updated:** 2026-06-17 — TW-02 Sprint 3 Fase 6A: Documentados 6 endpoints nuevos (quick replies + conversation statuses + PATCH /status), actualizado GET /conversations con query param filter=mine|unassigned.  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -394,6 +394,7 @@ Lista conversaciones con paginación y filtros opcionales.
 |-------|------|---------|-------------|
 | search | string | — | Filtra por name, participantId, o lastMessage |
 | status | string | — | `open` \| `resolved` \| `waiting` |
+| filter | string | — | `mine` = asignadas al usuario autenticado \| `unassigned` = sin asignar. Sin este param devuelve todas. |
 | page | number | 0 | Número de página (base 0) |
 | pageSize | number | 20 | Tamaño de página. Máximo: 100 |
 
@@ -672,6 +673,228 @@ curl -X PUT http://localhost:4000/api/chat/conversations/conv-uuid/status \
   -H "Authorization: Bearer TU_JWT" \
   -H "Content-Type: application/json" \
   -d '{"status":"resolved"}'
+```
+
+---
+
+### PATCH /api/chat/conversations/:id/status
+
+Asigna un estado personalizado (`statusId`) a una conversación. Independiente del campo `status` legacy (open/resolved/waiting).  
+**Requiere JWT.** Introducido en Fase 6A.
+
+**Request:**
+```json
+{ "statusId": "uuid-del-estado" }
+```
+
+`statusId` debe ser el `id` de un registro en `conversation_statuses` del mismo tenant. Enviar `null` limpia el estado personalizado.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": { "id": "conv-uuid", "statusId": "uuid-del-estado" }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 404 | "Conversation not found" |
+
+```bash
+curl -X PATCH http://localhost:4000/api/chat/conversations/conv-uuid/status \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"statusId":"estado-uuid"}'
+```
+
+---
+
+## Quick Replies
+
+**Prefijo:** `/api/chat/quick-replies`  
+Todos los endpoints **requieren JWT**.  
+**Descripción:** Frases pre-guardadas por el administrador del tenant. El agente las inserta en el campo de texto escribiendo `/` para activar el menú de búsqueda. Introducido en Fase 6A.
+
+---
+
+### GET /api/chat/quick-replies
+
+Lista todas las quick replies del tenant.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "tenantId": "default",
+      "shortcut": "saludo",
+      "content": "Hola, gracias por contactarnos. ¿En qué te puedo ayudar?",
+      "createdAt": "2026-06-17T10:00:00.000Z"
+    }
+  ]
+}
+```
+
+```bash
+curl http://localhost:4000/api/chat/quick-replies \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### POST /api/chat/quick-replies
+
+Crea una quick reply nueva.
+
+**Request:**
+```json
+{
+  "shortcut": "horario",
+  "content": "Atendemos de lunes a viernes de 8am a 6pm hora Colombia."
+}
+```
+
+Ambos campos son obligatorios. `shortcut` identifica la respuesta en el menú (máx. 50 chars). `content` es el texto que se inserta.
+
+**Response 201:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "tenantId": "default",
+    "shortcut": "horario",
+    "content": "Atendemos de lunes a viernes de 8am a 6pm hora Colombia.",
+    "createdAt": "2026-06-17T10:00:00.000Z"
+  }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "shortcut y content son requeridos" |
+
+```bash
+curl -X POST http://localhost:4000/api/chat/quick-replies \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"shortcut":"horario","content":"Atendemos de lunes a viernes de 8am a 6pm."}'
+```
+
+---
+
+### DELETE /api/chat/quick-replies/:id
+
+Elimina una quick reply permanentemente.
+
+**Response 200:**
+```json
+{ "success": true, "data": { "message": "Quick reply eliminada correctamente" } }
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 404 | "Quick reply not found" |
+
+```bash
+curl -X DELETE http://localhost:4000/api/chat/quick-replies/uuid \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+## Conversation Statuses
+
+**Prefijo:** `/api/chat/conversation-statuses`  
+Todos los endpoints **requieren JWT**.  
+**Descripción:** Estados de conversación configurables con color hexadecimal por tenant. Se muestran como indicadores de color en la lista del Inbox y como selector en el header de la conversación. El administrador los gestiona en Ajustes → Estados de Conversación. Introducido en Fase 6A.
+
+---
+
+### GET /api/chat/conversation-statuses
+
+Lista todos los estados del tenant ordenados por `sortOrder`.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "tenantId": "default",
+      "name": "Abierta",
+      "color": "#3B82F6",
+      "isDefault": true,
+      "sortOrder": 0,
+      "createdAt": "2026-06-17T10:00:00.000Z"
+    },
+    {
+      "id": "uuid-2",
+      "tenantId": "default",
+      "name": "En progreso",
+      "color": "#8B5CF6",
+      "isDefault": false,
+      "sortOrder": 1,
+      "createdAt": "2026-06-17T10:00:00.000Z"
+    }
+  ]
+}
+```
+
+```bash
+curl http://localhost:4000/api/chat/conversation-statuses \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### POST /api/chat/conversation-statuses
+
+Crea un estado nuevo para el tenant.
+
+**Request:**
+```json
+{
+  "name": "En revisión",
+  "color": "#F59E0B"
+}
+```
+
+`name` y `color` son obligatorios. `color` debe ser un valor hexadecimal de 7 caracteres (ej. `#F59E0B`).
+
+**Response 201:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "tenantId": "default",
+    "name": "En revisión",
+    "color": "#F59E0B",
+    "isDefault": false,
+    "sortOrder": 0,
+    "createdAt": "2026-06-17T10:00:00.000Z"
+  }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "name y color son requeridos" |
+
+```bash
+curl -X POST http://localhost:4000/api/chat/conversation-statuses \
+  -H "Authorization: Bearer TU_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"En revisión","color":"#F59E0B"}'
 ```
 
 ---

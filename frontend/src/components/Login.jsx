@@ -1,10 +1,52 @@
 import React, { useState, useEffect } from 'react';
-import { MessageCircle, Mail, Lock, Eye, EyeOff, ArrowLeft, AlertTriangle, Clock } from 'lucide-react';
+import { MessageCircle, Mail, Lock, Eye, EyeOff, ArrowLeft, AlertTriangle, Clock, CheckCircle2 } from 'lucide-react';
 import authService from '../services/authService';
 import { useToast } from '../hooks/useToast';
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const RATE_LIMIT_WINDOW_MINUTES = 15;
+
+const BRANDING_BENEFITS = [
+  'Atiende WhatsApp, Telegram y web desde un solo lugar',
+  'IA que sugiere respuestas y escala conversaciones urgentes',
+  'Reportes en tiempo real para tu equipo',
+];
+
+// ─── Left branding panel ────────────────────────────────────────────────────
+
+function BrandingPanel() {
+  return (
+    <div className="hidden sm:flex w-2/5 bg-indigo-700 flex-col items-center justify-center relative overflow-hidden px-10 py-12">
+      {/* Decorative pulse rings behind the logo */}
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+        <span className="pulse-ring absolute w-48 h-48 rounded-full border border-indigo-300" style={{ animationDelay: '0s' }} />
+        <span className="pulse-ring absolute w-64 h-64 rounded-full border border-indigo-300" style={{ animationDelay: '0.6s' }} />
+        <span className="pulse-ring absolute w-80 h-80 rounded-full border border-indigo-300" style={{ animationDelay: '1.2s' }} />
+      </div>
+
+      {/* Logo area */}
+      <div className="relative z-10 flex flex-col items-center mb-10">
+        <div className="w-16 h-16 bg-white/15 rounded-2xl flex items-center justify-center mb-5">
+          <MessageCircle size={36} className="text-white" />
+        </div>
+        <span className="text-4xl font-bold text-white tracking-tight">CONNEX</span>
+        <span className="mt-2 text-indigo-200 text-sm font-medium tracking-wide">Plataforma omnichannel</span>
+      </div>
+
+      {/* Benefit bullets */}
+      <ul className="relative z-10 space-y-4 w-full max-w-xs">
+        {BRANDING_BENEFITS.map((benefit) => (
+          <li key={benefit} className="flex items-start gap-3">
+            <CheckCircle2 size={16} className="text-indigo-300 flex-shrink-0 mt-0.5" />
+            <span className="text-slate-200 text-sm leading-snug">{benefit}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// ─── Main component ──────────────────────────────────────────────────────────
 
 export default function Login({ setIsAuthenticated, onBack }) {
   const [email, setEmail] = useState('');
@@ -108,227 +150,251 @@ export default function Login({ setIsAuthenticated, onBack }) {
   const attemptsLeft = MAX_LOGIN_ATTEMPTS - failedAttempts;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center px-4">
-      <div className="w-full max-w-md">
+    <>
+      {/* Pulse-ring keyframes — scoped to this component via a style tag */}
+      <style>{`
+        @keyframes pulse-ring {
+          0%   { opacity: 0.35; transform: scale(0.85); }
+          50%  { opacity: 0.12; transform: scale(1.35); }
+          100% { opacity: 0;    transform: scale(1.9);  }
+        }
+        .pulse-ring {
+          animation: pulse-ring 2.4s ease-out infinite;
+        }
+      `}</style>
 
-        {onBack && (
-          <button
-            type="button"
-            onClick={onBack}
-            className="flex items-center gap-2 text-gray-400 hover:text-white transition mb-6 group"
-          >
-            <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
-            <span className="text-sm">Volver al inicio</span>
-          </button>
-        )}
+      {/* Full-screen flex container */}
+      <div className="min-h-screen flex">
 
-        <div className="flex items-center justify-center gap-3 mb-8">
-          <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
-            <MessageCircle size={28} className="text-white" />
-          </div>
-          <span className="text-3xl font-bold bg-gradient-to-r from-blue-400 to-blue-600 bg-clip-text text-transparent">CONNEX</span>
-        </div>
+        {/* ── Left panel (branding) — hidden on mobile ── */}
+        <BrandingPanel />
 
-        <div className="bg-gray-800 border border-gray-700 rounded-2xl p-8 shadow-2xl">
-          <h1 className="text-2xl font-bold text-white mb-2 text-center">
-            {isSignup ? 'Crear Cuenta' : 'Bienvenido'}
-          </h1>
-          <p className="text-gray-400 text-center mb-8">
-            {isSignup ? 'Únete a CONNEX hoy' : 'Inicia sesión en tu cuenta'}
-          </p>
+        {/* ── Right panel (form) — 60% on sm+, full-width on mobile ── */}
+        <div className="flex-1 bg-slate-900 flex flex-col items-center justify-center px-6 py-10 overflow-y-auto">
+          <div className="w-full max-w-md">
 
-          {/* Blocked state — shown when rate limit is hit */}
-          {isBlocked && (
-            <div className="mb-5 p-4 bg-red-900/30 border border-red-700 rounded-lg">
-              <div className="flex items-center gap-2 mb-2">
-                <Clock size={16} className="text-red-400 flex-shrink-0" />
-                <p className="text-red-400 text-sm font-semibold">Acceso temporalmente bloqueado</p>
+            {/* Back button — only shown when onBack prop is provided */}
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="flex items-center gap-2 text-slate-400 hover:text-white transition mb-6 group"
+              >
+                <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
+                <span className="text-sm">Volver al inicio</span>
+              </button>
+            )}
+
+            {/* Mobile-only logo (hidden on sm+ because BrandingPanel covers it) */}
+            <div className="flex sm:hidden items-center justify-center gap-3 mb-8">
+              <div className="w-10 h-10 bg-indigo-600 rounded-lg flex items-center justify-center">
+                <MessageCircle size={22} className="text-white" />
               </div>
-              <p className="text-red-300 text-sm">
-                Demasiados intentos fallidos. Podrás volver a intentarlo en{' '}
-                <span className="font-bold text-red-200">{formatWaitTime(secondsRemaining)}</span>.
-              </p>
-              <div className="mt-3 pt-3 border-t border-red-800">
-                <p className="text-gray-400 text-sm">
-                  ¿No recuerdas tu contraseña?{' '}
+              <span className="text-2xl font-bold text-white">CONNEX</span>
+            </div>
+
+            {/* Form header */}
+            <h1 className="text-2xl font-bold text-slate-100 mb-1">
+              {isSignup ? 'Crear Cuenta' : 'Inicia sesión en tu cuenta'}
+            </h1>
+            <p className="text-slate-400 text-sm mb-8">
+              {isSignup ? 'Únete a CONNEX hoy' : 'Bienvenido de vuelta'}
+            </p>
+
+            {/* Blocked state — shown when rate limit is hit */}
+            {isBlocked && (
+              <div className="mb-5 p-4 bg-red-900/30 border border-red-700 rounded-lg">
+                <div className="flex items-center gap-2 mb-2">
+                  <Clock size={16} className="text-red-400 flex-shrink-0" />
+                  <p className="text-red-400 text-sm font-semibold">Acceso temporalmente bloqueado</p>
+                </div>
+                <p className="text-red-300 text-sm">
+                  Demasiados intentos fallidos. Podrás volver a intentarlo en{' '}
+                  <span className="font-bold text-red-200">{formatWaitTime(secondsRemaining)}</span>.
+                </p>
+                <div className="mt-3 pt-3 border-t border-red-800">
+                  <p className="text-slate-400 text-sm">
+                    ¿No recuerdas tu contraseña?{' '}
+                    <button
+                      type="button"
+                      onClick={() => toast.info('Recuperación de contraseña próximamente')}
+                      className="text-indigo-400 hover:text-indigo-300 font-semibold transition"
+                    >
+                      Haz clic aquí para restablecerla
+                    </button>
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Remaining attempts warning */}
+            {!isSignup && !isBlocked && failedAttempts > 0 && attemptsLeft > 0 && (
+              <div className="mb-4 p-3 bg-amber-900/30 border border-amber-700 rounded-lg flex items-start gap-2">
+                <AlertTriangle size={16} className="text-amber-400 flex-shrink-0 mt-0.5" />
+                <p className="text-amber-300 text-sm">
+                  Intento <span className="font-semibold">{failedAttempts}</span> de <span className="font-semibold">{MAX_LOGIN_ATTEMPTS}</span>.
+                  {' '}Tras {MAX_LOGIN_ATTEMPTS} intentos fallidos tu acceso se bloqueará por {RATE_LIMIT_WINDOW_MINUTES} minutos.
+                </p>
+              </div>
+            )}
+
+            {/* Regular error */}
+            {error && !isBlocked && (
+              <div className="mb-4 p-3 bg-red-900/30 border border-red-700 rounded-lg">
+                <p className="text-red-400 text-sm">{error}</p>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {isSignup && (
+                <div>
+                  <label className="block text-sm text-slate-300 mb-2">Nombre de la Empresa</label>
+                  <input
+                    type="text"
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="Tu empresa"
+                    className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
+                    required
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-sm text-slate-300 mb-2">Correo Electrónico</label>
+                <div className="relative">
+                  <Mail size={18} className="absolute left-3 top-3 text-slate-500" />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="tu@correo.com"
+                    disabled={isBlocked}
+                    className="w-full pl-10 pr-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm text-slate-300 mb-2">Contraseña</label>
+                <div className="relative">
+                  <Lock size={18} className="absolute left-3 top-3 text-slate-500" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    disabled={isBlocked}
+                    className="w-full pl-10 pr-10 py-3 bg-slate-700 border border-slate-600 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-3 text-slate-500 hover:text-slate-300"
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+              </div>
+
+              {!isSignup && (
+                <div className="flex items-center justify-between text-sm">
+                  <label className="flex items-center gap-2 text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="w-4 h-4 rounded accent-indigo-500"
+                    />
+                    Recuérdame
+                  </label>
                   <button
                     type="button"
                     onClick={() => toast.info('Recuperación de contraseña próximamente')}
-                    className="text-blue-400 hover:text-blue-300 font-semibold transition"
+                    className="text-indigo-400 hover:text-indigo-300 transition text-sm"
                   >
-                    Haz clic aquí para restablecerla
+                    ¿Olvidaste tu contraseña?
                   </button>
-                </p>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading || isBlocked}
+                className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:cursor-not-allowed rounded-lg text-white font-semibold transition mt-6"
+              >
+                {isBlocked
+                  ? `Bloqueado — espera ${formatWaitTime(secondsRemaining)}`
+                  : loading
+                    ? (isSignup ? 'Creando cuenta...' : 'Iniciando sesión...')
+                    : (isSignup ? 'Crear Cuenta' : 'Iniciar Sesión')}
+              </button>
+            </form>
+
+            <div className="relative my-6">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-slate-700" />
               </div>
-            </div>
-          )}
-
-          {/* Remaining attempts warning */}
-          {!isSignup && !isBlocked && failedAttempts > 0 && attemptsLeft > 0 && (
-            <div className="mb-4 p-3 bg-yellow-900/30 border border-yellow-700 rounded-lg flex items-start gap-2">
-              <AlertTriangle size={16} className="text-yellow-400 flex-shrink-0 mt-0.5" />
-              <p className="text-yellow-300 text-sm">
-                Intento <span className="font-semibold">{failedAttempts}</span> de <span className="font-semibold">{MAX_LOGIN_ATTEMPTS}</span>.
-                {' '}Tras {MAX_LOGIN_ATTEMPTS} intentos fallidos tu acceso se bloqueará por {RATE_LIMIT_WINDOW_MINUTES} minutos.
-              </p>
-            </div>
-          )}
-
-          {/* Regular error */}
-          {error && !isBlocked && (
-            <div className="mb-4 p-3 bg-red-900/30 border border-red-700 rounded-lg">
-              <p className="text-red-400 text-sm">{error}</p>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {isSignup && (
-              <div>
-                <label className="block text-sm text-gray-300 mb-2">Nombre de la Empresa</label>
-                <input
-                  type="text"
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="Tu empresa"
-                  className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 transition"
-                  required
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="block text-sm text-gray-300 mb-2">Correo Electrónico</label>
-              <div className="relative">
-                <Mail size={18} className="absolute left-3 top-3 text-gray-500" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="tu@correo.com"
-                  disabled={isBlocked}
-                  className="w-full pl-10 pr-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                  required
-                />
+              <div className="relative flex justify-center text-sm">
+                <span className="px-2 bg-slate-900 text-slate-500">O continúa con</span>
               </div>
             </div>
 
-            <div>
-              <label className="block text-sm text-gray-300 mb-2">Contraseña</label>
-              <div className="relative">
-                <Lock size={18} className="absolute left-3 top-3 text-gray-500" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  disabled={isBlocked}
-                  className="w-full pl-10 pr-10 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-3 text-gray-500 hover:text-gray-300"
-                >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
+            <div className="flex gap-3 mb-6">
+              <button
+                type="button"
+                onClick={() => toast.info('Login con Google próximamente')}
+                className="flex-1 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-white text-sm font-semibold transition"
+              >
+                Google
+              </button>
+              <button
+                type="button"
+                onClick={() => toast.info('Login con GitHub próximamente')}
+                className="flex-1 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-white text-sm font-semibold transition"
+              >
+                GitHub
+              </button>
             </div>
 
-            {!isSignup && (
-              <div className="flex items-center justify-between text-sm">
-                <label className="flex items-center gap-2 text-gray-300 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-4 h-4 rounded accent-blue-500"
-                  />
-                  Recuérdame
-                </label>
-                <button
-                  type="button"
-                  onClick={() => toast.info('Recuperación de contraseña próximamente')}
-                  className="text-blue-400 hover:text-blue-300 transition text-sm"
-                >
-                  ¿Olvidaste tu contraseña?
-                </button>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading || isBlocked}
-              className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 disabled:cursor-not-allowed rounded-lg text-white font-semibold transition mt-6"
-            >
-              {isBlocked
-                ? `Bloqueado — espera ${formatWaitTime(secondsRemaining)}`
-                : loading
-                  ? (isSignup ? 'Creando cuenta...' : 'Iniciando sesión...')
-                  : (isSignup ? 'Crear Cuenta' : 'Inicia Sesión')}
-            </button>
-          </form>
-
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-700"></div>
+            <div className="text-center text-slate-400 text-sm">
+              {isSignup ? '¿Ya tienes cuenta?' : '¿No tienes cuenta?'}{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSignup(!isSignup);
+                  setError(null);
+                }}
+                className="text-indigo-400 hover:text-indigo-300 font-semibold transition"
+              >
+                {isSignup ? 'Inicia sesión' : 'Regístrate'}
+              </button>
             </div>
-            <div className="relative flex justify-center text-sm">
-              <span className="px-2 bg-gray-800 text-gray-400">O continúa con</span>
-            </div>
-          </div>
 
-          <div className="flex gap-3 mb-6">
-            <button
-              type="button"
-              onClick={() => toast.info('Login con Google próximamente')}
-              className="flex-1 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm font-semibold transition"
-            >
-              Google
-            </button>
-            <button
-              type="button"
-              onClick={() => toast.info('Login con GitHub próximamente')}
-              className="flex-1 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm font-semibold transition"
-            >
-              GitHub
-            </button>
-          </div>
-
-          <div className="text-center text-gray-400 text-sm">
-            {isSignup ? '¿Ya tienes cuenta?' : '¿No tienes cuenta?'}{' '}
-            <button
-              type="button"
-              onClick={() => {
-                setIsSignup(!isSignup);
-                setError(null);
-              }}
-              className="text-blue-400 hover:text-blue-300 font-semibold transition"
-            >
-              {isSignup ? 'Inicia sesión' : 'Regístrate'}
-            </button>
+            <p className="text-center text-slate-500 text-xs mt-6">
+              Al continuar, aceptas nuestros{' '}
+              <button
+                type="button"
+                onClick={() => toast.info('Términos de Servicio próximamente')}
+                className="text-indigo-400 hover:text-indigo-300"
+              >
+                Términos de Servicio
+              </button>{' '}
+              y{' '}
+              <button
+                type="button"
+                onClick={() => toast.info('Política de Privacidad próximamente')}
+                className="text-indigo-400 hover:text-indigo-300"
+              >
+                Política de Privacidad
+              </button>
+            </p>
           </div>
         </div>
 
-        <p className="text-center text-gray-500 text-xs mt-6">
-          Al continuar, aceptas nuestros{' '}
-          <button
-            type="button"
-            onClick={() => toast.info('Términos de Servicio próximamente')}
-            className="text-blue-400 hover:text-blue-300"
-          >
-            Términos de Servicio
-          </button>{' '}
-          y{' '}
-          <button
-            type="button"
-            onClick={() => toast.info('Política de Privacidad próximamente')}
-            className="text-blue-400 hover:text-blue-300"
-          >
-            Política de Privacidad
-          </button>
-        </p>
       </div>
-    </div>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-17 (cuadragésima cuarta pasada — DT-SEC-17 resuelto: refreshTokenStore migrado a jerarquía Redis → DB → Map en memoria. `tryInitRedis()` invocada en startup. 257/257 tests.) — **257/257 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
+> **Última actualización:** 2026-06-17 (cuadragésima quinta pasada — Sprint 3 Fase 6A completo: Login split-screen, tabs filtro Inbox, respuestas rápidas "/", estados conversación con colores. 277/277 tests.) — **277/277 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
 
 ---
 
@@ -46,6 +46,8 @@ CONNEX/
 │   │   ├── authController.js         login, register, changePassword, refresh, switch-tenant
 │   │   ├── channelsController.js     GET /api/channels/status
 │   │   ├── chatController.js         conversations + messages
+│   │   ├── quickRepliesController.js GET/POST/DELETE /api/chat/quick-replies
+│   │   ├── conversationStatusesController.js GET /api/chat/conversation-statuses, POST, PATCH /conversations/:id/status
 │   │   ├── contactsController.js     CRUD /api/contacts + channels/conversations/stats — Fase 4
 │   │   ├── crmContactsController.js  CRUD campos custom /api/tenants/:id/contact-fields — Fase 4
 │   │   ├── exportController.js       GET /api/chat/conversations/export CSV
@@ -67,6 +69,8 @@ CONNEX/
 │   │   ├── assignmentService.js      asignación automática por carga de agente — Fase 4
 │   │   ├── channelStatusService.js   getChannelsStatus() — Fase 2
 │   │   ├── chatService.js            todas las funciones aceptan tenantId (Fase 5)
+│   │   ├── quickRepliesService.js    CRUD quick_replies con fallback en memoria — Fase 6A
+│   │   ├── conversationStatusesService.js CRUD conversation_statuses con fallback en memoria — Fase 6A
 │   │   ├── contactsService.js        todas las funciones aceptan tenantId (Fase 5)
 │   │   ├── crmContactsService.js     contact_channels + contact_custom_field_definitions — Fase 4
 │   │   ├── knowledgeBaseService.js   CRUD + search + searchRelevant() RAG — Fase 3
@@ -82,6 +86,8 @@ CONNEX/
 │   ├── routes/               ← Fastify route declarations
 │   │   ├── authRoutes.js             /api/auth (rate-limited; incluye /switch-tenant)
 │   │   ├── chatRoutes.js             /api/chat (usa [auth, resolveTenant])
+│   │   ├── quickRepliesRoutes.js     /api/chat/quick-replies — Fase 6A
+│   │   ├── conversationStatusesRoutes.js /api/chat/conversation-statuses — Fase 6A
 │   │   ├── contactsRoutes.js         /api/contacts (usa [auth, resolveTenant])
 │   │   ├── whatsappRoutes.js         /api/whatsapp
 │   │   ├── telegramRoutes.js         /api/telegram
@@ -155,7 +161,9 @@ CONNEX/
 │   │   ├── workflowsService.js   CRUD + toggle workflows — Fase 3
 │   │   ├── tagsService.js        getTags(), getConversationTags(), addTag(), removeTag() — FE-01
 │   │   ├── agentStatusService.js updateStatus(status), getStoredStatus() — FE-02
-│   │   └── pqrService.js         listTickets(), createTicket(), getTicket(), updateStatus() — FE-05
+│   │   ├── pqrService.js         listTickets(), createTicket(), getTicket(), updateStatus() — FE-05
+│   │   ├── quickRepliesService.js    getAll(), create(), remove() — Fase 6A
+│   │   └── conversationStatusesService.js getAll(), create(), updateConversationStatus() — Fase 6A
 │   ├── data/
 │   │   ├── mockConversations.js  datos demo para Inbox cuando el backend está vacío
 │   │   ├── i18n.js
@@ -321,14 +329,20 @@ useEffect(() => {
 | POST | /api/auth/logout | No (lee cookie) | Invalida `refreshTokenStore` y borra ambas cookies del cliente |
 | POST | /api/auth/change-password | JWT | Cambiar contraseña |
 | GET | /api/health | No | Estado del servidor |
-| GET | /api/chat/conversations | JWT | Listar conversaciones |
+| GET | /api/chat/conversations | JWT | Listar conversaciones — query params: `search`, `status`, `page`, `pageSize`, `filter=mine\|unassigned` |
 | GET | /api/chat/conversations/:id | JWT | Ver conversación + mensajes |
 | POST | /api/chat/conversations | JWT | Crear conversación |
 | POST | /api/chat/conversations/:id/messages | JWT | Enviar mensaje |
 | PUT | /api/chat/conversations/:id/assign | JWT | Asignar agente (legacy — tabla agents) |
 | PATCH | /api/chat/conversations/:id/assign | JWT | Asignar miembro tenant — body `{ memberId }` — emite `conversationAssigned` Socket.IO |
 | GET | /api/chat/conversations/export | JWT | Exportar CSV — query params opcionales: `from`, `to`, `channel`, `status` — BOM UTF-8, filename `conversaciones-YYYY-MM-DD.csv` |
-| PUT | /api/chat/conversations/:id/status | JWT | Cambiar estado |
+| PUT | /api/chat/conversations/:id/status | JWT | Cambiar estado de conversación — body `{ status }` — valores: open/resolved/waiting |
+| GET | /api/chat/quick-replies | JWT | Lista quick replies del tenant — Fase 6A |
+| POST | /api/chat/quick-replies | JWT | Crear quick reply — body `{ shortcut, content }` — Fase 6A |
+| DELETE | /api/chat/quick-replies/:id | JWT | Eliminar quick reply — Fase 6A |
+| GET | /api/chat/conversation-statuses | JWT | Lista estados configurables del tenant — Fase 6A |
+| POST | /api/chat/conversation-statuses | JWT | Crear estado — body `{ name, color }` — Fase 6A |
+| PATCH | /api/chat/conversations/:id/status | JWT | Cambiar statusId de conversación — body `{ statusId }` — Fase 6A |
 | GET | /api/contacts | JWT | Listar contactos |
 | GET | /api/contacts/:id | JWT | Ver contacto |
 | POST | /api/contacts | JWT | Crear contacto |
@@ -406,7 +420,9 @@ useEffect(() => {
 | users | id, username, email, passwordHash, role | roles: admin/subadmin/tester/user |
 | agents | id, name, email, status | status: available/busy/offline |
 | tenant_members | id, tenantId↑, userId↑, role, permissions | UNIQUE(tenantId,userId) |
-| conversations | id, name, channel, status, assignedTo↑, assignedToMember, tenantId, priority | assignedTo=legacy(agents); assignedToMember=activo(tenant_members) — DB-01 RESUELTO |
+| conversations | id, name, channel, status, statusId↑, assignedTo↑, assignedToMember, tenantId, priority | assignedTo=legacy(agents); assignedToMember=activo(tenant_members); statusId nullable → conversation_statuses — Fase 6A |
+| quick_replies | id, tenantId↑, shortcut, content, createdAt | Frases pre-guardadas para respuesta rápida con trigger "/" — Fase 6A |
+| conversation_statuses | id, tenantId↑, name, color, isDefault, sortOrder, createdAt | Estados configurables con color hex por tenant — Fase 6A |
 | messages | id, conversationId↑, senderId, content, messageType, deliveryStatus, metadata, tenantId | messageType: text/image/file/audio/video |
 | whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret, lastMessageAt, lastError | accessToken NUNCA en GET |
 | telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken, lastMessageAt, lastError | botToken NUNCA en GET |
