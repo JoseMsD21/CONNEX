@@ -856,6 +856,57 @@ Esquema de campos dinámicos del CRM por tenant. Los valores reales se guardan c
 
 ---
 
+### pqr_notes
+
+Notas internas de agentes sobre un ticket PQR. Se eliminan en cascada cuando se borra el ticket padre. `isInternal = 1` indica que la nota no se muestra al ciudadano.
+
+| Columna | Tipo SQL | Constraints | Default | Descripcion |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY NOT NULL | — | UUID de la nota |
+| ticketId | NVARCHAR(50) | NOT NULL, FK→pqr_tickets.id ON DELETE CASCADE | — | Ticket al que pertenece la nota |
+| tenantId | NVARCHAR(50) | NOT NULL | — | Tenant owner |
+| authorId | NVARCHAR(50) | NOT NULL | — | userId del agente que escribio la nota |
+| authorName | NVARCHAR(200) | NOT NULL | — | Nombre del agente al momento de escribir (desnormalizado) |
+| content | NVARCHAR(MAX) | NOT NULL | — | Contenido de la nota |
+| isInternal | BIT | NOT NULL | `1` | `1` = nota interna (solo agentes); `0` = nota visible al cliente |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha de creacion |
+
+**Constraints:**
+- `FK_PqrNotes_Ticket`: ticketId → pqr_tickets.id ON DELETE CASCADE
+- `IX_PqrNotes_Ticket`: INDEX en `(ticketId, createdAt)` — carga todas las notas de un ticket ordenadas cronologicamente
+
+**Endpoints:** `GET /api/pqr/:id/notes` · `POST /api/pqr/:id/notes`
+
+---
+
+### notifications
+
+Notificaciones individuales mostradas en el icono de campana del header. Distinta de `notification_prefs` (toggles booleanos por usuario). Una notificacion por evento; se marcan como leidas individualmente o en bloque.
+
+| Columna | Tipo SQL | Constraints | Default | Descripcion |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY NOT NULL | — | UUID de la notificacion |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
+| userId | NVARCHAR(50) | NOT NULL, FK→users.id | — | Usuario destinatario |
+| type | NVARCHAR(50) | NOT NULL | — | Tipo de evento: `new_conversation`, `message_received`, `agent_assigned`, etc. |
+| title | NVARCHAR(200) | NOT NULL | — | Titulo breve de la notificacion |
+| body | NVARCHAR(500) | NOT NULL | — | Texto descriptivo del evento |
+| isRead | BIT | NOT NULL | `0` | `0` = no leida; `1` = leida |
+| metadata | NVARCHAR(MAX) | NULL | — | JSON con datos extra del evento (conversationId, ticketId, etc.) |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Timestamp del evento |
+
+**Constraints:**
+- `FK_Notifications_Tenants`: tenantId → tenants.id
+- `FK_Notifications_Users`: userId → users.id
+- `IX_Notifications_User_Read`: INDEX en `(userId, isRead, createdAt DESC)` — carga rapida del badge de no leidas y la lista del dropdown
+- `IX_Notifications_Tenant`: INDEX en `(tenantId, createdAt DESC)` — consultas administrativas por tenant
+
+**Nota:** Las columnas `resourceId` y `resourceType` NO existen en el schema actual de `initDb.js`. El campo `metadata` (NVARCHAR MAX, JSON) cumple esa funcion almacenando datos del recurso relacionado.
+
+**Endpoints:** `GET /api/notifications` · `PATCH /api/notifications/:id/read` · `PATCH /api/notifications/read-all`
+
+---
+
 ## Indexes
 
 | Índice | Tabla | Columnas | Propósito |
@@ -879,6 +930,9 @@ Esquema de campos dinámicos del CRM por tenant. Los valores reales se guardan c
 | IX_ContactChannels_Contact | contact_channels | (contactId, isActive) | Acelerar carga de todos los canales de un contacto |
 | IX_Contacts_Tenant_Status_Created | contacts | (tenantId, status, createdAt) WHERE deletedAt IS NULL | Búsquedas paginadas de contactos activos |
 | IX_Conversations_Contact | conversations | (tenantId, primaryContactId, createdAt) WHERE primaryContactId IS NOT NULL | Historial 360° de conversaciones por contacto |
+| IX_PqrNotes_Ticket | pqr_notes | (ticketId, createdAt) | Carga de notas de un ticket ordenadas cronologicamente |
+| IX_Notifications_User_Read | notifications | (userId, isRead, createdAt DESC) | Badge de no leidas y lista del dropdown |
+| IX_Notifications_Tenant | notifications | (tenantId, createdAt DESC) | Consultas administrativas por tenant |
 
 ---
 

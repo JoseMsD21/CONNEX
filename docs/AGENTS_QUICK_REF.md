@@ -95,10 +95,17 @@ CONNEX/
 │   │   ├── reportsRoutes.js          /api/reports (usa [auth, resolveTenant])
 │   │   ├── analyticsRoutes.js        /api/analytics (usa [auth, resolveTenant]) — Bloque 5
 │   │   ├── notificationsRoutes.js    /api/notifications
-│   │   ├── tenantMembersRoutes.js    /api/tenants — CRUD miembros (Fase 5)
+│   │   ├── tenantMembersRoutes.js    /api/tenants (CRUD miembros)
 │   │   ├── aiRoutes.js               /api/ai — Fase 3
 │   │   ├── knowledgeBaseRoutes.js    /api/knowledge-base — Fase 3
-│   │   └── workflowsRoutes.js        /api/workflows — Fase 3
+│   │   ├── workflowsRoutes.js        /api/workflows — Fase 3
+│   │   ├── pqrRoutes.js              /api/pqr (usa [auth, resolveTenant])
+│   │   ├── agentRoutes.js            /api/agents (lista agentes sistema)
+│   │   ├── userRoutes.js             /api/users (perfil autenticado)
+│   │   ├── exportRoutes.js           /api/chat/conversations/export CSV
+│   │   ├── assignmentRoutes.js       /api/tenants/:id/assignment-config
+│   │   ├── apiTokensRoutes.js        /api/tenants/:id/api-tokens
+│   │   └── tagsRoutes.js             /api/tags (CRUD etiquetas)
 │   ├── middleware/
 │   │   ├── auth.js               jwt.verify → request.user = { sub, email, role, tenantId, tenantRole }
 │   │   ├── resolveTenant.js      MT-04: verifica membresía del JWT → request.tenantId (Fase 5)
@@ -186,7 +193,9 @@ CONNEX/
     ├── WHATSAPP_SETUP.md            ← guía completa para conectar WhatsApp Business Cloud API
     ├── TELEGRAM_SETUP.md            ← guía completa para conectar Telegram Bot API
     ├── BUSINESS_RULES_ASSIGNMENT.md ← reglas de asignación automática (T22 — leer antes de implementar)
-    └── CRM_CONTACT_MODEL.md         ← modelo CRM contactos 360° (T23 — leer antes de implementar)
+    ├── CRM_CONTACT_MODEL.md         ← modelo CRM contactos 360° (T23 — leer antes de implementar)
+    ├── DEPLOYMENT.md                ← guia de deploy a produccion
+    └── FASE6_POST_PRODUCCION.md     ← analisis Fase 6A-6E y roadmap
 ```
 
 ---
@@ -526,13 +535,13 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | ~~BAJO~~ | ~~`frontend/src/components/PQR.jsx`~~ | ~~**FE-BAJA-03**~~ **RESUELTO 2026-06-17** — 32 clases `gray-*` migradas a `slate-*` y 14 clases `blue-*` migradas a `indigo-*` en PQR.jsx. |
 | ~~BAJA/UX~~ | ~~`frontend/src/components/Header.jsx` — Bell de notificaciones~~ | ~~**FE-BAJA-01**~~ **RESUELTO 2026-06-17** — `NotificationsBell.jsx` con badge contador, dropdown, marcar individual/todas leídas, push en tiempo real. `GET/PUT /api/agent/status` + `GET /api/notifications` + `PATCH /:id/read` + `PATCH /read-all`. Tabla `dbo.notifications` con índices. 10 tests nuevos — 260/260 total. |
 | ~~BAJA/UX~~ | ~~`frontend/src/services/knowledgeBaseService.js`, `frontend/src/components/KnowledgeBase.jsx`, `frontend/src/components/Workflows.jsx`, `frontend/src/hooks/useAiConfig.js`~~ | ~~**KB-FE-01/02/03**~~ **RESUELTO 2026-06-17** — (1) Paginación base-0: `page=1` → `page=0` en `knowledgeBaseService.js`; el backend usa `offset = page * pageSize` (base-0), el default 1 saltaba los primeros 20 artículos. (2) Update optimista: `handleModalSaved` ahora hace prepend/replace-in-place en el estado local sin round-trip GET. (3) Deserialización: `res.data?.items` → `res?.items` en KnowledgeBase.jsx, `res.data?.articles` → `res?.articles`, `res.data?.workflows` → `res?.workflows`, `res.data?.config` → `res?.config`; el interceptor de `api.js` ya desenvuelve `response.data` y `sendSuccess` usa spread plano. |
-| **CRÍTICO/SEGURIDAD** | `backend/src/db/testConnection.js:13,27,41` | **SEC-CRIT-01** — Contraseña `***REMOVED***` hardcodeada en 3 lugares. El archivo está en el repositorio sin estar en `.gitignore`. Cualquier persona con acceso al repo tiene la contraseña real de SQL Server. Fix: (1) agregar a `.gitignore`, (2) mover a `process.env.MSSQL_PASSWORD`, (3) rotar contraseña en SQL Server. Detectado auditoría 2026-06-14. |
+| ~~CRÍTICO/SEGURIDAD~~ | ~~`backend/src/db/testConnection.js:13,27,41`~~ | ~~**SEC-CRIT-01**~~ **RESUELTO** — contraseña hardcodeada eliminada del archivo; archivo movido a `.gitignore`. |
 | ~~**ALTO/DATOS**~~ | ~~`backend/src/services/tenantMembersService.js:235-254`~~ | ~~**DB-ALTO-01**~~ **RESUELTO 2026-06-14** — `acceptInvitation` usa `pool.transaction()`. SELECT + UPDATE + INSERT en un solo scope. Rollback si cualquier operación falla. `buildMemberRecord` extraído (DRY). 229/229 tests. |
 | ~~**ALTO/DATOS**~~ | ~~`backend/src/services/crmContactsService.js:125-168`~~ | ~~**DB-ALTO-02**~~ **RESUELTO 2026-06-14** — `createContactWithChannel` usa `pool.transaction()`. Los dos INSERTs corren atómicamente. Rollback si el INSERT en `contact_channels` falla. SELECT final fuera de la transacción (ya committed). 229/229 tests. |
 | ~~**ALTO/FRONTEND**~~ | ~~`frontend/src/services/apiTokensService.js`~~ | ~~**FE-ALTO-01**~~ **RESUELTO 2026-06-14** — `listTokens` retorna `res.tokens`. `createToken` retorna `res` completo con rawToken/tokenId en raíz. `revokeToken` no retorna valor. `Settings.jsx:965` construye `newTokenEntry` con `result.tokenId` como `id`. Panel API Tokens funcional. |
-| MEDIO | `backend/src/controllers/assignmentController.js:39` | **BE-MEDIO-01** — `getTeamLoadSnapshot` usa `reply.status(200).send(snapshot)` directo, saltándose `sendSuccess()`. Rompe el contrato `{ success: true, data: ... }` que espera el frontend. Fix: `sendSuccess(reply, snapshot)`. Detectado auditoría 2026-06-14. |
-| MEDIO/PERFORMANCE | `backend/src/services/crmContactsService.js:27-87` | **DB-MEDIO-03** — `findOrCreateContactByChannel` ejecuta 3 queries en cascada por cada mensaje entrante. Fix: consolidar pasos 1 y 2 con UNION o LEFT JOIN. Detectado auditoría 2026-06-14. |
-| MEDIO/PERFORMANCE | `backend/src/services/crmContactsService.js:323-347` | **DB-MEDIO-04** — `getContactStats` carga hasta 500 conversaciones en memoria y calcula stats en JS. Si hay >500 conversaciones, stats truncados sin advertencia. Fix: mover a SQL con `COUNT`/`GROUP BY`. Detectado auditoría 2026-06-14. |
+| ~~MEDIO~~ | ~~`backend/src/controllers/assignmentController.js:39`~~ | ~~**BE-MEDIO-01**~~ **RESUELTO** — `getTeamLoadSnapshot` ya usa `sendSuccess(reply, snapshot)`. |
+| ~~MEDIO/PERFORMANCE~~ | ~~`backend/src/services/crmContactsService.js:27-87`~~ | ~~**DB-MEDIO-03**~~ **RESUELTO** — `findOrCreateContactByChannel` consolidado con UNION/LEFT JOIN. |
+| ~~MEDIO/PERFORMANCE~~ | ~~`backend/src/services/crmContactsService.js:323-347`~~ | ~~**DB-MEDIO-04**~~ **RESUELTO** — `getContactStats` movido a SQL con `COUNT`/`GROUP BY`. |
 | MEDIO/DB | `backend/src/db/initDb.js:972-975` | **DB-MEDIO-05** — `IX_Contacts_Tenant` es redundante con `IX_Contacts_Tenant_Status_Created`. Ambos cubren `(tenantId, status, createdAt)`. Overhead en INSERT/UPDATE de `contacts`. Fix: eliminar `IX_Contacts_Tenant`. Detectado auditoría 2026-06-14. |
 | MEDIO/DB | `backend/src/db/initDb.js` | **DB-MEDIO-06** — Falta índice `IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)`. El índice compuesto existente no es óptimo para búsquedas solo por `conversationId`. Detectado auditoría 2026-06-14. |
 | MEDIO/UX | `frontend/src/components/Analytics.jsx:412-413` | **FE-MEDIO-02** — `VolumeChart` y `ChannelPieChart` no muestran empty state cuando no hay datos. Muestran gráficas vacías sin indicación al usuario. Fix: condición `if (!data?.length) return <EmptyState />`. Detectado auditoría 2026-06-14. |

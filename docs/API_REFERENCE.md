@@ -2196,6 +2196,41 @@ curl http://localhost:4000/api/pqr/PQR-2026-DEFA-00001
 
 ---
 
+### GET /api/pqr/:id/notes
+
+Lista las notas internas de un ticket. **Requiere JWT.**
+
+- Auth: JWT requerido [auth, resolveTenant]
+- Response 200: `{ "success": true, "data": { "notes": [] } }`
+- Cada nota incluye: `id`, `ticketId`, `tenantId`, `authorId`, `authorName`, `content`, `isInternal`, `createdAt`
+- 404 si el ticket no existe en el tenant
+
+```bash
+curl http://localhost:4000/api/pqr/ticket-uuid/notes \
+  -b "connex_access=TU_ACCESS_TOKEN"
+```
+
+---
+
+### POST /api/pqr/:id/notes
+
+Agrega una nota interna a un ticket. **Requiere JWT.**
+
+- Auth: JWT requerido [auth, resolveTenant]
+- Body: `{ "content": "string (requerido)", "isInternal": boolean (opcional, default true) }`
+- Response 201: `{ "success": true, "data": { "note": {} } }`
+- 400 si `content` esta vacio
+- 404 si el ticket no existe en el tenant
+
+```bash
+curl -X POST http://localhost:4000/api/pqr/ticket-uuid/notes \
+  -b "connex_access=TU_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"content":"El cliente llamo por telefono confirmando el reclamo","isInternal":true}'
+```
+
+---
+
 ### PATCH /api/pqr/:id/status
 
 Cambia el estado de un ticket. **Requiere JWT.**
