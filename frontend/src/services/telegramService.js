@@ -8,9 +8,16 @@ const getConfig = async () => {
   return response.config;
 };
 
+// Uses a longer timeout because saveConfig calls the Telegram API twice
+// (getMe + setWebhook) over the public internet before responding.
+// The default 10s timeout in api.js is not enough for that round-trip.
+const TELEGRAM_SAVE_TIMEOUT_MS = 30000;
+
 // Returns body directly so caller can access both result.config and result.botInfo
-const saveConfig = async ({ botToken, webhookUrl, secretToken }) => {
-  const response = await apiClient.put('/telegram/config', { botToken, webhookUrl, secretToken });
+const saveConfig = async ({ botToken }) => {
+  const response = await apiClient.put('/telegram/config', { botToken }, {
+    timeout: TELEGRAM_SAVE_TIMEOUT_MS,
+  });
   return response;
 };
 

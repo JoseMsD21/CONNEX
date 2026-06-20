@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Save, Loader } from 'lucide-react';
+import { Save, Loader, Unlink } from 'lucide-react';
 import { StatusBanner, FeedbackAlert } from './panelHelpers';
 import telegramService from '../../services/telegramService';
 
@@ -8,6 +8,7 @@ export default function TelegramPanel() {
   const [config, setConfig] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
@@ -38,9 +39,29 @@ export default function TelegramPanel() {
       const botName = result.botInfo?.username ? `@${result.botInfo.username}` : '';
       setFeedback({ type: 'success', text: `Bot ${botName} conectado. Webhook registrado automáticamente.` });
     } catch (err) {
-      setFeedback({ type: 'error', text: err.response?.data?.error || err.message || 'Error al guardar.' });
+      const serverMessage = err.response?.data?.message || err.response?.data?.error;
+      const isTimeout = err.code === 'ECONNABORTED' || err.message?.includes('timeout');
+      const displayText = isTimeout
+        ? 'La operación tardó demasiado. Verifica tu conexión o que el token sea válido e intenta de nuevo.'
+        : serverMessage || err.message || 'Error al guardar.';
+      setFeedback({ type: 'error', text: displayText });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    setDisconnecting(true);
+    setFeedback(null);
+    try {
+      // Saving an empty botToken clears the connection in the backend
+      await telegramService.saveConfig({ botToken: ' ' });
+      setConfig((prev) => ({ ...prev, isConnected: false, botUsername: '', webhookUrl: '' }));
+      setFeedback({ type: 'success', text: 'Bot desconectado correctamente.' });
+    } catch (_err) {
+      setFeedback({ type: 'error', text: 'No se pudo desconectar el bot. Intenta de nuevo.' });
+    } finally {
+      setDisconnecting(false);
     }
   };
 
@@ -50,13 +71,27 @@ export default function TelegramPanel() {
 
   return (
     <div className="space-y-5">
-      <StatusBanner
-        isConnected={config?.isConnected}
-        primaryText={config?.isConnected ? `Conectado${config.botUsername ? ` — @${config.botUsername}` : ''}` : 'No configurado'}
-        secondaryText={config?.isConnected && config?.webhookUrl ? `Webhook: ${config.webhookUrl}` : undefined}
-        colorConnected="bg-green-900/20 border-green-700/50"
-        colorDisconnected="bg-gray-700/40 border-gray-600"
-      />
+      <div className="flex items-start justify-between gap-4">
+        <StatusBanner
+          isConnected={config?.isConnected}
+          primaryText={config?.isConnected ? `Conectado${config.botUsername ? ` — @${config.botUsername}` : ''}` : 'No configurado'}
+          secondaryText={config?.isConnected && config?.webhookUrl ? `Webhook: ${config.webhookUrl}` : undefined}
+          colorConnected="bg-green-900/20 border-green-700/50"
+          colorDisconnected="bg-gray-700/40 border-gray-600"
+        />
+        {config?.isConnected && (
+          <button
+            type="button"
+            onClick={handleDisconnect}
+            disabled={disconnecting}
+            title="Desconectar bot"
+            className="shrink-0 flex items-center gap-1.5 px-3 py-2 text-xs text-red-400 border border-red-800/60 rounded-lg hover:bg-red-900/20 disabled:opacity-50 disabled:cursor-not-allowed transition"
+          >
+            {disconnecting ? <Loader size={13} className="animate-spin" /> : <Unlink size={13} />}
+            Desconectar
+          </button>
+        )}
+      </div>
       <FeedbackAlert feedback={feedback} />
       <div className="p-4 bg-blue-900/20 border border-blue-700/40 rounded-xl text-sm text-blue-300 space-y-2">
         <p className="font-semibold">Pasos para conectar</p>

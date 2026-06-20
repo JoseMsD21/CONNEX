@@ -1157,22 +1157,24 @@ curl http://localhost:4000/api/telegram/config \
 
 ### PUT /api/telegram/config *(requiere JWT)*
 
-Guarda la config del bot. Valida el token con Telegram `getMe()` y registra el webhook automáticamente.
+Guarda la config del bot. Acepta solo `{ botToken }` — el backend auto-genera `secretToken` con `crypto.randomUUID()` (reutiliza el existente si ya había config) y auto-construye `webhookUrl` = `${APP_URL}/api/telegram/webhook`. Si `APP_URL` no está definida en el entorno, guarda el token pero no registra el webhook con Telegram (emite log warn).
 
 **Request:**
 ```json
 {
-  "botToken": "1234567890:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw",
-  "webhookUrl": "https://mi-dominio.com/api/telegram/webhook"
+  "botToken": "1234567890:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw"
 }
 ```
+
+**Variables de entorno requeridas:**
+- `APP_URL` — URL pública del backend (ej. `https://tu-ngrok.io`). Sin ella el webhook no se registra en Telegram.
 
 **Response 200:**
 ```json
 {
   "success": true,
   "data": {
-    "config": { "id": "default", "botUsername": "mi_bot", "isConnected": true },
+    "config": { "id": "default", "botUsername": "mi_bot", "webhookUrl": "https://tu-ngrok.io/api/telegram/webhook", "isConnected": true },
     "botInfo": { "id": 123456, "first_name": "Mi Bot", "username": "mi_bot" }
   }
 }
@@ -1182,7 +1184,7 @@ Guarda la config del bot. Valida el token con Telegram `getMe()` y registra el w
 curl -X PUT http://localhost:4000/api/telegram/config \
   -H "Authorization: Bearer TU_JWT" \
   -H "Content-Type: application/json" \
-  -d '{"botToken":"1234567890:AAH...","webhookUrl":"https://mi-dominio.com/api/telegram/webhook"}'
+  -d '{"botToken":"1234567890:AAH..."}'
 ```
 
 ---

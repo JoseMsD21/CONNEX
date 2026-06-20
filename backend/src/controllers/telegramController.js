@@ -63,6 +63,20 @@ exports.getConfig = async (request, reply) => {
   }
 };
 
+// Clears the Telegram bot connection and resets the channel to disconnected state
+const disconnectBot = async (reply, log) => {
+  const cleared = await telegramService.persistChannelConfig({
+    botToken: '',
+    botUsername: '',
+    webhookUrl: '',
+    secretToken: '',
+    isConnected: false,
+  });
+  log.info('Telegram bot disconnected — config cleared');
+  const { botToken: _omit, secretToken: _omitSecret, ...safeConfig } = cleared;
+  return sendSuccess(reply, { config: safeConfig, botInfo: null }, 200);
+};
+
 // Saves bot token + optionally registers the webhook with Telegram
 exports.saveConfig = async (request, reply) => {
   try {
@@ -71,10 +85,15 @@ exports.saveConfig = async (request, reply) => {
       return sendError(reply, 'botToken es requerido', 400);
     }
 
+    // Whitespace-only token signals a disconnect request from the UI
+    if (!botToken.trim()) {
+      return disconnectBot(reply, request.log);
+    }
+
     // Verify bot token is valid by calling getMe
     let botInfo;
     try {
-      botInfo = await telegramService.getBotInfo(botToken);
+      botInfo = await telegramService.getBotInfo(botToken.trim());
     } catch (err) {
       return sendError(reply, `Token inválido: ${err.message}`, 400);
     }
@@ -85,7 +104,7 @@ exports.saveConfig = async (request, reply) => {
     const autoWebhookUrl = appBaseUrl ? `${appBaseUrl}/api/telegram/webhook` : '';
 
     const saved = await telegramService.persistChannelConfig({
-      botToken,
+      botToken: botToken.trim(),
       botUsername: botInfo.username || '',
       webhookUrl: autoWebhookUrl,
       secretToken: autoSecret,
@@ -94,7 +113,7 @@ exports.saveConfig = async (request, reply) => {
     // Register webhook with Telegram if APP_URL is configured
     if (autoWebhookUrl) {
       try {
-        await telegramService.setWebhook(botToken, autoWebhookUrl, autoSecret);
+        await telegramService.setWebhook(botToken.trim(), autoWebhookUrl, autoSecret);
       } catch (err) {
         request.log.warn({ err: err.message }, 'setWebhook failed — config saved, webhook pending APP_URL');
       }

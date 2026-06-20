@@ -108,12 +108,17 @@ const initializeFromDb = () =>
 // Telegram Bot API helpers
 // ---------------------------------------------------------------------------
 
+// Allow enough time for Telegram API round-trip (getMe + setWebhook) under poor
+// network conditions. The frontend axios timeout is 30s for config saves.
+const TELEGRAM_API_TIMEOUT_MS = 25000;
+
 const callTelegramApi = (botToken, method, payload) => {
   const bodyStr = JSON.stringify(payload);
   const options = {
     hostname: TELEGRAM_API_HOST,
     path: `/bot${botToken}/${method}`,
     method: 'POST',
+    timeout: TELEGRAM_API_TIMEOUT_MS,
     headers: {
       'Content-Type': 'application/json',
       'Content-Length': Buffer.byteLength(bodyStr),
@@ -133,6 +138,9 @@ const callTelegramApi = (botToken, method, payload) => {
           reject(new Error(`Telegram API parse error: ${raw}`));
         }
       });
+    });
+    req.on('timeout', () => {
+      req.destroy(new Error(`Telegram API timeout after ${TELEGRAM_API_TIMEOUT_MS}ms`));
     });
     req.on('error', reject);
     req.write(bodyStr);
