@@ -7,6 +7,7 @@ import ChannelCatalogFilters from './ChannelCatalogFilters';
 import TelegramConnectWizard from './TelegramConnectWizard';
 import WhatsAppPanel from './WhatsAppPanel';
 import TelegramPanel from './TelegramPanel';
+import InstagramPanel from './InstagramPanel';
 
 function ChannelCardSkeleton() {
   return (
@@ -127,7 +128,7 @@ export default function ChannelCatalogPage() {
                           max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-white font-semibold text-lg">
-                {openPanel === 'whatsapp' ? 'WhatsApp Business' : 'Telegram'}
+                {openPanel === 'whatsapp' ? 'WhatsApp Business' : openPanel === 'telegram' ? 'Telegram' : 'Instagram Direct'}
               </h3>
               <button onClick={() => setOpenPanel(null)}
                       className="text-slate-400 hover:text-white transition-colors">
@@ -136,6 +137,7 @@ export default function ChannelCatalogPage() {
             </div>
             {openPanel === 'whatsapp' && <WhatsAppPanel />}
             {openPanel === 'telegram' && <TelegramPanel />}
+            {openPanel === 'instagram' && <InstagramPanel />}
           </div>
         </div>
       )}

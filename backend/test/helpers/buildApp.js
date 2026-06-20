@@ -52,6 +52,7 @@ function registerRoutes(app) {
   const channelsRoutes         = require('../../src/routes/channelsRoutes');
   const whatsappRoutes         = require('../../src/routes/whatsappRoutes');
   const telegramRoutes         = require('../../src/routes/telegramRoutes');
+  const instagramRoutes        = require('../../src/routes/instagramRoutes');
   const notificationsRoutes    = require('../../src/routes/notificationsRoutes');
   const tagsRoutes             = require('../../src/routes/tagsRoutes');
   const conversationTagsRoutes = require('../../src/routes/conversationTagsRoutes');
@@ -73,6 +74,7 @@ function registerRoutes(app) {
   app.register(channelsRoutes,         { prefix: '/api/channels' });
   app.register(whatsappRoutes,         { prefix: '/api/whatsapp' });
   app.register(telegramRoutes,         { prefix: '/api/telegram' });
+  app.register(instagramRoutes,        { prefix: '/api/instagram' });
   app.register(notificationsRoutes,    { prefix: '/api/notifications' });
   app.register(tagsRoutes,             { prefix: '/api/tags' });
   app.register(assignmentRoutes,       { prefix: '/api' });

@@ -16,11 +16,12 @@ import { getStatusConfig, CONVERSATION_STATUS_CONFIG } from '../data/conversatio
 
 // Channel display metadata
 const CHANNEL_META = {
-  telegram: { label: 'Telegram',  color: 'bg-blue-500/20 text-blue-300',    dot: 'bg-blue-400' },
-  whatsapp: { label: 'WhatsApp',  color: 'bg-green-500/20 text-green-300',  dot: 'bg-green-400' },
-  facebook: { label: 'Facebook',  color: 'bg-indigo-500/20 text-indigo-300', dot: 'bg-indigo-400' },
-  email:    { label: 'Email',     color: 'bg-yellow-500/20 text-yellow-300', dot: 'bg-yellow-400' },
-  web:      { label: 'Web',       color: 'bg-gray-500/20 text-gray-300',    dot: 'bg-gray-400' },
+  telegram:  { label: 'Telegram',  color: 'bg-blue-500/20 text-blue-300',    dot: 'bg-blue-400' },
+  whatsapp:  { label: 'WhatsApp',  color: 'bg-green-500/20 text-green-300',  dot: 'bg-green-400' },
+  instagram: { label: 'Instagram', color: 'bg-pink-500/20 text-pink-300',    dot: 'bg-pink-400' },
+  facebook:  { label: 'Facebook',  color: 'bg-indigo-500/20 text-indigo-300', dot: 'bg-indigo-400' },
+  email:     { label: 'Email',     color: 'bg-yellow-500/20 text-yellow-300', dot: 'bg-yellow-400' },
+  web:       { label: 'Web',       color: 'bg-gray-500/20 text-gray-300',    dot: 'bg-gray-400' },
 };
 
 // Built-in status → dot color (used when a conversation has no custom statusId)

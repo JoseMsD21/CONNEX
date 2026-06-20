@@ -1,10 +1,11 @@
-import { SiWhatsapp, SiTelegram } from 'react-icons/si';
+import { SiWhatsapp, SiTelegram, SiInstagram } from 'react-icons/si';
 
 // Static map of icon names to components — no eval, no dynamic require.
 // To add a channel icon: import it above and add it here.
 const ICON_MAP = {
   SiWhatsapp,
   SiTelegram,
+  SiInstagram,
 };
 
 const BADGE_STYLES = {

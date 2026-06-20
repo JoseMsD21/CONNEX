@@ -27,6 +27,19 @@ export const CHANNEL_CATALOG = [
     isAvailable: true,
     wizardType: 'wizard',
   },
+  {
+    id: 'instagram',
+    name: 'Instagram Direct',
+    description: 'Conecta tu cuenta de Instagram Business para gestionar mensajes directos desde CONNEX.',
+    category: 'messaging',
+    categoryLabel: 'Mensajería Empresarial',
+    iconName: 'SiInstagram',
+    iconColor: '#E1306C',
+    badge: null,
+    badgeColor: null,
+    isAvailable: true,
+    wizardType: 'form',
+  },
 ];
 
 export const CHANNEL_CATEGORIES = [

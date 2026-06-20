@@ -1,0 +1,135 @@
+const instagramService = require('../services/instagramService');
+const chatService = require('../services/chatService');
+const { sendSuccess, sendError } = require('../utils/response');
+const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
+const messageQueue = require('../queues/messageQueue');
+const { DEFAULT_TENANT_ID } = require('../config/constants');
+
+const INSTAGRAM_SIGNATURE_HEADER = 'x-hub-signature-256';
+
+exports.verifyWebhook = async (request, reply) => {
+  const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } = request.query;
+  // Must use getFullConfig — verifyToken is a sensitive field filtered out by fetchChannelConfig
+  const config = await instagramService.getFullConfig();
+
+  if (mode === 'subscribe' && token === config.verifyToken) {
+    reply.status(200).send(challenge);
+  } else {
+    reply.status(403).send('Webhook verification failed');
+  }
+};
+
+exports.receiveWebhook = async (request, reply) => {
+  const signature = request.headers[INSTAGRAM_SIGNATURE_HEADER];
+  const config = await instagramService.getFullConfig();
+
+  // If appSecret is configured, enforce HMAC-SHA256 verification.
+  // If appSecret is empty, skip verification and warn — allows testing without Meta App Secret.
+  if (config.appSecret) {
+    if (!instagramService.verifyInstagramSignature(request.rawBody, signature, config.appSecret)) {
+      request.log.warn('Instagram webhook rejected — invalid or missing HMAC signature');
+      return reply.status(403).send({ error: 'Invalid signature' });
+    }
+  } else {
+    request.log.warn('Instagram appSecret not configured — skipping HMAC verification (testing mode)');
+  }
+
+  // Reply 200 immediately — Meta retries on 5xx, not on 200
+  reply.status(200).send({ status: 'ok' });
+
+  const body = request.body || {};
+  const server = request.server;
+  const logger = request.log;
+  const webhookTenantId = config.tenantId || DEFAULT_TENANT_ID;
+
+  const jobFn = async () => {
+    try {
+      const result = await instagramService.processIncomingWebhook(body, webhookTenantId);
+      if (!result) return;
+      const tenantId = result.conversation.tenantId || webhookTenantId;
+      const room = `tenant:${tenantId}:conversation:${result.conversation.id}`;
+      emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: result.message });
+      emitBroadcast(server, 'newInstagramMessage', { conversation: result.conversation });
+    } catch (err) {
+      logger.error({ err }, 'instagram receiveWebhook job error');
+    }
+  };
+
+  const jobData = { channel: 'instagram', payload: body };
+
+  messageQueue.enqueue(jobFn, jobData).catch((err) => {
+    logger.error({ err }, 'instagram messageQueue.enqueue error');
+  });
+};
+
+exports.getConfig = async (request, reply) => {
+  try {
+    const config = await instagramService.fetchChannelConfig();
+    sendSuccess(reply, { config }, 200);
+  } catch (error) {
+    request.log.error({ err: error }, 'instagram getConfig error');
+    sendError(reply, 'Error al obtener configuración de Instagram', 500);
+  }
+};
+
+exports.saveConfig = async (request, reply) => {
+  try {
+    const { pageId, pageAccessToken, appSecret, verifyToken } = request.body || {};
+    if (!pageId || !pageAccessToken || !verifyToken) {
+      return sendError(reply, 'pageId, pageAccessToken y verifyToken son requeridos', 400);
+    }
+    const saved = await instagramService.persistChannelConfig({
+      pageId,
+      pageAccessToken,
+      appSecret: appSecret !== undefined ? appSecret : '',
+      verifyToken,
+    });
+    const { pageAccessToken: _omitToken, appSecret: _omitSecret, verifyToken: _omitVerify, ...safeConfig } = saved;
+    sendSuccess(reply, { config: safeConfig }, 200);
+  } catch (error) {
+    request.log.error({ err: error }, 'instagram saveConfig error');
+    sendError(reply, 'Error al guardar configuración de Instagram', 500);
+  }
+};
+
+exports.sendReply = async (request, reply) => {
+  try {
+    const { conversationId, recipientId, text } = request.body || {};
+    if (!conversationId || !recipientId || !text) {
+      return sendError(reply, 'conversationId, recipientId y text son requeridos', 400);
+    }
+    const config = await instagramService.getFullConfig();
+    if (!config.isConnected || !config.pageAccessToken) {
+      return sendError(reply, 'Canal de Instagram no configurado', 400);
+    }
+    // request.tenantId is injected by resolveTenant middleware — never fall back to user.tenantId
+    const replyTenantId = request.tenantId;
+    await instagramService.sendInstagramMessage(replyTenantId, recipientId, text);
+    const savedMessage = await chatService.addMessage(conversationId, { senderId: 'agent', content: text }, replyTenantId);
+    emitToRoom(request.server, `tenant:${replyTenantId}:conversation:${conversationId}`, 'message', {
+      conversationId,
+      message: savedMessage,
+    });
+    sendSuccess(reply, { message: savedMessage }, 201);
+  } catch (error) {
+    request.log.error({ err: error }, 'instagram sendReply error');
+    sendError(reply, 'Error al enviar mensaje de Instagram', 500);
+  }
+};
+
+/*
+ * curl de prueba — verificación de webhook (Meta llama esto al activar el webhook):
+ * curl "http://localhost:4000/api/instagram/webhook?hub.mode=subscribe&hub.verify_token=TU_VERIFY_TOKEN&hub.challenge=test123"
+ *
+ * curl de prueba — guardar config:
+ * curl -X PUT http://localhost:4000/api/instagram/config \
+ *   -H "Authorization: Bearer TU_JWT" \
+ *   -H "Content-Type: application/json" \
+ *   -d '{"pageId":"123","pageAccessToken":"EAAx...","verifyToken":"mi_token","appSecret":"TU_APP_SECRET"}'
+ *
+ * curl de prueba — enviar respuesta:
+ * curl -X POST http://localhost:4000/api/instagram/send \
+ *   -H "Authorization: Bearer TU_JWT" \
+ *   -H "Content-Type: application/json" \
+ *   -d '{"conversationId":"uuid","recipientId":"USER_PSID","text":"Hola desde CONNEX"}'
+ */

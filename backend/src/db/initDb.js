@@ -1072,6 +1072,33 @@ async function createQuickRepliesTable(pool) {
 // isDefault marks statuses that are pre-selected when a conversation is created.
 // sortOrder controls display order in the UI kanban / dropdown.
 // IX_ConvStatuses_Tenant covers the primary read path: all statuses sorted for a tenant.
+// instagram_channels: stores Instagram Page DM integration config per tenant.
+// pageAccessToken and appSecret are sensitive — never return in API responses.
+// verifyToken is used only to verify the webhook subscription with Meta.
+async function createInstagramChannelsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[instagram_channels]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[instagram_channels] (
+        id              UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        tenantId        NVARCHAR(50)     NOT NULL DEFAULT 'default',
+        pageId          NVARCHAR(100)    NULL,
+        pageAccessToken NVARCHAR(500)    NULL,
+        appSecret       NVARCHAR(255)    NULL,
+        verifyToken     NVARCHAR(255)    NULL,
+        isConnected     BIT              DEFAULT 0,
+        lastMessageAt   DATETIME2        NULL,
+        lastError       NVARCHAR(500)    NULL,
+        createdAt       DATETIME2        DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.instagram_channels') AND name = 'IX_InstagramChannels_Tenant')
+      CREATE INDEX IX_InstagramChannels_Tenant ON dbo.instagram_channels(tenantId)
+  `);
+}
+
 async function createConversationStatusesTable(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[conversation_statuses]') AND type = N'U')
@@ -1275,6 +1302,9 @@ async function initDb() {
     await createQuickRepliesTable(pool);
     await createConversationStatusesTable(pool);
     await migrateConversationsStatusId(pool);
+
+    // Instagram DM channel
+    await createInstagramChannelsTable(pool);
 
     // Run versioned migrations after all baseline tables exist
     await runMigrations();
