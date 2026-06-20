@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-17 (cuadragésima quinta pasada — FASE 2.5 UX CANALES registrada: rediseño de sección Integraciones como catálogo visual estilo respond.io. 257/257 tests sin cambios.) — **257/257 tests**. **Sin deuda técnica diferida activa de prioridad MEDIA o superior. Sin bugs activos de severidad ALTA o superior. 1 vulnerabilidad moderada residual en uuid@9 (GHSA-w5hq-g745-h8pq) — no explotable con uso actual (solo v4 sin buf). Acción manual requerida: rotar contraseña ***REMOVED*** en SQL Server (ya estuvo en git commit 103d271).**
+> Última actualización: 2026-06-19 (cuadragésima séptima pasada — Simplificación API Telegram: PUT /api/telegram/config acepta solo `{ botToken }`, backend auto-genera secretToken y webhookUrl; nueva var APP_URL. Sprint 2A refactor auth: authService.js creado con business logic extraída de authController.js. CC-01 a CC-07 implementados y cerrados. TelegramPanel simplificado a un solo campo. 277/277 tests sin cambios.) — **277/277 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-19.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -12,7 +12,7 @@
 ### CC-01 — Instalar react-icons y definir mapa de canales
 
 **ID:** CC-01
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-18
 **Prioridad:** ALTA — prerequisito de todos los demás ítems
 **Agente:** `frontend--dev--connex`
 **Tiempo estimado:** 30 min
@@ -67,7 +67,7 @@ export const CHANNEL_CATEGORIES = [
 ### CC-02 — Componente ChannelCard
 
 **ID:** CC-02
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-18
 **Prioridad:** ALTA — bloque de construcción del catálogo
 **Agente:** `frontend--dev--connex` (requiere diseño de `ux-ui--designer--connex` primero)
 **Tiempo estimado:** 1.5 horas
@@ -98,7 +98,7 @@ ChannelCard({ channel, isConnected, onConnect, onManage })
 ### CC-03 — Componente ChannelCatalogFilters
 
 **ID:** CC-03
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-18
 **Prioridad:** MEDIA — UX de filtrado por categoría
 **Agente:** `frontend--dev--connex`
 **Tiempo estimado:** 45 min
@@ -122,7 +122,7 @@ ChannelCatalogFilters({ categories, activeCategory, onCategoryChange })
 ### CC-04 — Componente ChannelCatalogPage (vista principal)
 
 **ID:** CC-04
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-18
 **Prioridad:** ALTA — orquesta todo el catálogo
 **Agente:** `frontend--dev--connex`
 **Tiempo estimado:** 2 horas
@@ -145,7 +145,7 @@ ChannelCatalogFilters({ categories, activeCategory, onCategoryChange })
 ### CC-05 — Wizard de conexión Telegram (TelegramConnectWizard)
 
 **ID:** CC-05
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-18
 **Prioridad:** MEDIA — mejora el flujo de onboarding
 **Agente:** `frontend--dev--connex` (requiere diseño de `ux-ui--designer--connex`)
 **Tiempo estimado:** 3 horas
@@ -166,7 +166,7 @@ Modal con 2 pasos:
 ### CC-06 — Integrar ChannelCatalogPage en Settings.jsx
 
 **ID:** CC-06
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-18
 **Prioridad:** ALTA — conecta el nuevo catálogo con la UI existente
 **Agente:** `frontend--dev--connex`
 **Tiempo estimado:** 1 hora
@@ -185,7 +185,7 @@ Modal con 2 pasos:
 ### CC-07 — Actualizar channelsService frontend
 
 **ID:** CC-07
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-18
 **Prioridad:** ALTA — prerequisito de CC-04
 **Agente:** `frontend--dev--connex`
 **Tiempo estimado:** 30 min
@@ -211,7 +211,7 @@ export default channelsService;
 ### CC-08 — Diseño visual (UX/UI)
 
 **ID:** CC-08
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-18
 **Prioridad:** ALTA — debe ir ANTES de CC-02 y CC-05
 **Agente:** `ux-ui--designer--connex`
 **Tiempo estimado:** 1 hora
@@ -231,7 +231,7 @@ export default channelsService;
 ### CC-09 — Code review y QA
 
 **ID:** CC-09
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-18
 **Prioridad:** ALTA — cierre de la feature
 **Agente:** `code--reviewer--connex` + `qa--tester--connex`
 **Tiempo estimado:** 1 hora
@@ -251,7 +251,7 @@ export default channelsService;
 ### CC-10 — Documentación técnica
 
 **ID:** CC-10
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-18
 **Prioridad:** MEDIA — siempre al final
 **Agente:** `tech--writer--connex`
 **Tiempo estimado:** 30 min
@@ -262,6 +262,51 @@ export default channelsService;
 - Marcar CC-01..09 como COMPLETO en esta sección de PENDING.md cuando se terminen
 
 **Criterio de éxito:** Un developer nuevo puede agregar un tercer canal (ej. Facebook Messenger) leyendo solo la guía actualizada.
+
+---
+
+## SPRINT 2A — REFACTOR AUTH Y SIMPLIFICACIÓN TELEGRAM (2026-06-19)
+
+> Commits: `2369579` (Telegram simplification), `2825a78` + `02dbe8b` (auth refactor Sprint 2A). 277/277 tests sin cambios.
+
+### Simplificación API Telegram
+
+**Estado:** COMPLETADO — 2026-06-19
+**Commit:** 2369579
+
+**Qué cambió:**
+- `PUT /api/telegram/config` ahora acepta **solo `{ botToken }`** en el body. Se eliminaron `webhookUrl` y `secretToken` del contrato de entrada.
+- El backend **auto-genera** `secretToken` con `crypto.randomUUID()` (o reutiliza el existente si ya había config guardada).
+- El backend **auto-construye** `webhookUrl` = `${APP_URL}/api/telegram/webhook`.
+- Si `APP_URL` no está definida en el entorno, el backend guarda el token pero **no registra el webhook** con Telegram y emite un log `warn`.
+- **Nueva variable de entorno:** `APP_URL` agregada a `backend/.env.example` en la sección Telegram.
+- `TelegramPanel` en `frontend/src/components/channels/TelegramPanel.jsx` simplificado: muestra solo el campo `botToken`. Los campos `webhookUrl` y `secretToken` fueron eliminados del formulario.
+
+**Archivos afectados:**
+- `backend/src/services/telegramService.js` — lógica de auto-generación de secretToken y webhookUrl
+- `backend/.env.example` — nueva variable `APP_URL=`
+- `frontend/src/components/channels/TelegramPanel.jsx` — formulario reducido a un campo
+
+---
+
+### Refactor Auth — Sprint 2A
+
+**Estado:** COMPLETADO — 2026-06-19
+**Commits:** 2825a78 + 02dbe8b
+
+**Qué cambió:**
+- `backend/src/services/authService.js` **CREADO** — extrae la business logic que estaba en `authController.js`:
+  - Generación y verificación de tokens JWT
+  - Operaciones bcrypt (hash y comparación de contraseñas)
+  - Lifecycle del refresh token (jerarquía Redis → DB → Map en memoria)
+  - Helpers de tenant (resolución de tenant activo)
+  - Validación de política de contraseñas (`validatePasswordPolicy`)
+  - Helpers de cookies (construcción de opciones `connex_access` y `connex_refresh`)
+- `backend/src/controllers/authController.js` **REDUCIDO** a 7 HTTP handlers (~342 líneas). Delega toda la lógica a `authService`.
+- `backend/src/index.js`, `backend/src/db/seed.js`, `backend/src/services/userService.js` actualizados para importar desde `authService` en lugar de `authController`.
+- `backend/test/helpers/buildApp.js` y `backend/test/helpers/buildAppPhase3.js` actualizados: importan `inMemoryUsers` desde `authService`.
+
+**Impacto en tests:** 277/277 en verde — sin cambios de comportamiento observable. El refactor es puramente estructural.
 
 ---
 

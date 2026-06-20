@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-17 (cuadragésima quinta pasada — Sprint 3 Fase 6A completo: Login split-screen, tabs filtro Inbox, respuestas rápidas "/", estados conversación con colores. 277/277 tests.) — **277/277 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-17.
+> **Última actualización:** 2026-06-19 (cuadragésima séptima pasada — Simplificación API Telegram: PUT /api/telegram/config acepta solo `{ botToken }`, backend auto-genera secretToken y webhookUrl desde APP_URL. Sprint 2A refactor auth: authService.js creado, authController.js reducido a 7 handlers. CC-01 a CC-07 cerrados. 277/277 tests.) — **277/277 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-19.
 
 ---
 
@@ -28,6 +28,9 @@ Plataforma omnichannel de atención al cliente. Los agentes humanos responden co
 | Router | React Router | 6.14 |
 | HTTP client | axios | 1.4 |
 | Icons | lucide-react | 0.575 |
+| Icons (logos marcas) | react-icons/si (Simple Icons) | 5.x |
+
+**Variable de entorno requerida para Telegram webhook:** `APP_URL` — URL pública del backend (ej. https://tu-ngrok-url.io). Se usa en telegramService para registrar el webhook automáticamente al guardar el botToken.
 
 ---
 
@@ -63,6 +66,7 @@ CONNEX/
 │   │   └── workflowsController.js    CRUD + toggle /api/workflows — Fase 3
 │   ├── services/             ← business logic + dual DB/memory
 │   │   ├── agentService.js
+│   │   ├── authService.js            JWT, bcrypt, refresh token lifecycle (Redis→DB→memory), tenant helpers, validatePasswordPolicy, cookie helpers — extraído de authController Sprint 2A
 │   │   ├── aiService.js              Claude API + ai_configs + ai_interactions — Fase 3
 │   │   ├── analyticsService.js       volume/responseTime/agentPerf/messageMetrics — Bloque 5
 │   │   ├── apiTokensService.js       CRUD api_tokens + hash SHA-256 — Fase 5
@@ -149,6 +153,14 @@ CONNEX/
 │   │   ├── PQR.jsx               lista + formulario + detalle de tickets PQR — FE-05
 │   │   ├── Sidebar.jsx + Header.jsx — items: BookOpen (KB), Zap (Automatizaciones), FileText (PQR); Header con AgentStatusDropdown
 │   │   ├── EmptyStateWithCTA.jsx componente reutilizable de estado vacío
+│   │   ├── channels/             ← catálogo visual de canales (Fase 2.5)
+│   │   │   ├── ChannelCatalogPage.jsx  orquestador principal (reemplaza bloque integrations en Settings.jsx)
+│   │   │   ├── ChannelCard.jsx         tarjeta individual de canal con estado conectado/no conectado
+│   │   │   ├── ChannelCatalogFilters.jsx tabs de filtro por categoría
+│   │   │   ├── TelegramConnectWizard.jsx wizard 2 pasos para conectar bot Telegram
+│   │   │   ├── WhatsAppPanel.jsx       formulario de config WhatsApp (extraído de Settings.jsx)
+│   │   │   ├── TelegramPanel.jsx       formulario de config Telegram (extraído de Settings.jsx)
+│   │   │   └── panelHelpers.jsx        StatusBanner + FeedbackAlert compartidos
 │   │   └── pages/                páginas públicas del landing
 │   ├── hooks/
 │   │   ├── useReportsStats.js    llama a /api/reports/stats
@@ -160,6 +172,7 @@ CONNEX/
 │   │   ├── chatService.js
 │   │   ├── contactsService.js
 │   │   ├── socketService.js
+│   │   ├── channelsService.js    getStatus() → GET /api/channels/status (Fase 2.5)
 │   │   ├── whatsappService.js
 │   │   ├── telegramService.js
 │   │   ├── reportsService.js     getStats(range) → res.data.data
@@ -175,7 +188,8 @@ CONNEX/
 │   │   ├── mockConversations.js  datos demo para Inbox cuando el backend está vacío
 │   │   ├── i18n.js
 │   │   ├── plans.js
-│   │   └── timezones.js
+│   │   ├── timezones.js
+│   │   └── channelCatalog.js     definición estática CHANNEL_CATALOG + CHANNEL_CATEGORIES (Fase 2.5)
 │   └── context/
 │       └── SettingsContext.jsx
 │
@@ -364,7 +378,7 @@ useEffect(() => {
 | POST | /api/whatsapp/send | JWT | Enviar mensaje WA |
 | POST | /api/telegram/webhook | No | Updates Telegram |
 | GET | /api/telegram/config | JWT | Config Telegram |
-| PUT | /api/telegram/config | JWT | Guardar config Telegram |
+| PUT | /api/telegram/config | JWT | Guardar config Telegram — body solo `{ botToken }`. Backend auto-genera secretToken y webhookUrl desde APP_URL |
 | GET | /api/telegram/info | JWT | Info del bot |
 | POST | /api/telegram/send | JWT | Enviar mensaje Telegram |
 | GET | /api/reports/stats | JWT | Métricas: totales, por canal, por día (query: `?range=day\|week\|month\|year`) |
@@ -542,27 +556,27 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | ~~MEDIO~~ | ~~`backend/src/controllers/assignmentController.js:39`~~ | ~~**BE-MEDIO-01**~~ **RESUELTO** — `getTeamLoadSnapshot` ya usa `sendSuccess(reply, snapshot)`. |
 | ~~MEDIO/PERFORMANCE~~ | ~~`backend/src/services/crmContactsService.js:27-87`~~ | ~~**DB-MEDIO-03**~~ **RESUELTO** — `findOrCreateContactByChannel` consolidado con UNION/LEFT JOIN. |
 | ~~MEDIO/PERFORMANCE~~ | ~~`backend/src/services/crmContactsService.js:323-347`~~ | ~~**DB-MEDIO-04**~~ **RESUELTO** — `getContactStats` movido a SQL con `COUNT`/`GROUP BY`. |
-| MEDIO/DB | `backend/src/db/initDb.js:972-975` | **DB-MEDIO-05** — `IX_Contacts_Tenant` es redundante con `IX_Contacts_Tenant_Status_Created`. Ambos cubren `(tenantId, status, createdAt)`. Overhead en INSERT/UPDATE de `contacts`. Fix: eliminar `IX_Contacts_Tenant`. Detectado auditoría 2026-06-14. |
-| MEDIO/DB | `backend/src/db/initDb.js` | **DB-MEDIO-06** — Falta índice `IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)`. El índice compuesto existente no es óptimo para búsquedas solo por `conversationId`. Detectado auditoría 2026-06-14. |
-| MEDIO/UX | `frontend/src/components/Analytics.jsx:412-413` | **FE-MEDIO-02** — `VolumeChart` y `ChannelPieChart` no muestran empty state cuando no hay datos. Muestran gráficas vacías sin indicación al usuario. Fix: condición `if (!data?.length) return <EmptyState />`. Detectado auditoría 2026-06-14. |
-| MEDIO/QA | `backend/src/middleware/checkUsageLimits.js` | **QA-MEDIO-01** — Middleware de billing con lógica compleja (lazy cycle reset, fail-open, audit events) sin ningún test. En modo in-memory el middleware se salta automáticamente, imposibilitando tests con el helper actual. Detectado auditoría 2026-06-14. |
-| MEDIO/QA | `backend/src/routes/` | **QA-MEDIO-02** — Endpoint `GET /api/tenants/:id/usage` documentado en BILLING-01/02 no existe en ningún archivo de rutas del backend. Verificar si debe crearse o si la documentación es incorrecta. Detectado auditoría 2026-06-14. |
-| BAJO/SEGURIDAD | `backend/src/services/telegramService.js:39` / `whatsappService.js:40` | **DB-BAJO-02** — `secretToken` (Telegram) y `verifyToken` (WhatsApp) no están en `SENSITIVE_FIELDS` de cada service. Estos tokens de webhook deben tratarse como sensibles. Verificar si `channelConfigBase.js` los filtra; si no, agregarlos. Detectado auditoría 2026-06-14. |
-| BAJO/DB | `backend/src/db/initDb.js:935` | **DB-BAJO-03** — `billing_events` usa `GETUTCDATE()` en lugar de `SYSUTCDATETIME()`. Inconsistencia de precisión con el resto del schema. Detectado auditoría 2026-06-14. |
-| BAJO/DB | `backend/src/db/initDb.js:936` | **DB-BAJO-04** — El `CREATE INDEX` de `billing_events` está dentro del bloque `IF NOT EXISTS` de la tabla. Si la tabla ya existe en un upgrade, el índice nunca se crea. Fix: extraer como sentencia `IF NOT EXISTS (SELECT FROM sys.indexes...)` independiente. Detectado auditoría 2026-06-14. |
-| BAJO | `backend/src/services/analyticsService.js:55-74` | **BE-BAJO-03** — `uuidv4()` inline en `buildFallbackResponseTime()` y `buildFallbackAgentPerf()` genera IDs distintos en cada request. Inestabilidad si el frontend usa `agentId` como key de React. Fix: usar constantes fijas. Detectado auditoría 2026-06-14. |
-| BAJO | `backend/src/services/userService.js:97-100` | **BE-BAJO-04** — Fallback de `updateProfile` crea perfil vacío para `userId` inexistente en lugar de retornar null/error. Comportamiento inconsistente con el path de DB. Fix: agregar guard antes del merge. Detectado auditoría 2026-06-14. |
-| BAJO/QA | `backend/test/` — 7 archivos | **QA-DEUDA-01** — La lógica de extracción de cookie (`extractCookieValue`) está duplicada en 7 archivos de test con 3 implementaciones diferentes. Fix: exportar desde `test/helpers/buildApp.js`. Detectado auditoría 2026-06-14. |
+| ~~MEDIO/DB~~ | ~~`backend/src/db/initDb.js:972-975`~~ | ~~**DB-MEDIO-05**~~ **RESUELTO 2026-06-15** — `migrateTenantPhase5Indexes` elimina `IX_Contacts_Tenant` con `DROP INDEX IF EXISTS`. Solo permanece `IX_Contacts_Tenant_Status_Created` (filtered). |
+| ~~MEDIO/DB~~ | ~~`backend/src/db/initDb.js`~~ | ~~**DB-MEDIO-06**~~ **RESUELTO 2026-06-15** — `migrateTenantPhase5Indexes` crea `IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)`. |
+| ~~MEDIO/UX~~ | ~~`frontend/src/components/Analytics.jsx:412-413`~~ | ~~**FE-MEDIO-02**~~ **RESUELTO 2026-06-15** — `VolumeChart` y `ChannelPieChart` renderizan `<ChartEmptyState>` cuando no hay datos. |
+| ~~MEDIO/QA~~ | ~~`backend/src/middleware/checkUsageLimits.js`~~ | ~~**QA-MEDIO-01**~~ **RESUELTO 2026-06-15** — `backend/test/billing.test.js` con 8 tests: in-memory skip, DB allow/block 429, fail-open, reset ciclo vencido. Mock pool sin SQL Server real. |
+| ~~MEDIO/QA~~ | ~~`backend/src/routes/`~~ | ~~**QA-MEDIO-02**~~ **RESUELTO 2026-06-15** — `GET /api/tenants/:id/usage` registrado en `tenantMembersRoutes.js:18`. `getTenantUsage` en `tenantMembersController.js` retorna `{ usage: {...} }` con fallback a `FREE_PLAN_USAGE_DEFAULTS`. |
+| ~~BAJO/SEGURIDAD~~ | ~~`backend/src/services/telegramService.js:39` / `whatsappService.js:40`~~ | ~~**DB-BAJO-02**~~ **RESUELTO 2026-06-14** — `secretToken` en `SENSITIVE_FIELDS` de `telegramService.js`; `verifyToken` en `SENSITIVE_FIELDS` de `whatsappService.js`. `fetchSafeConfig` los omite en todos los GET de config de canal. |
+| ~~BAJO/DB~~ | ~~`backend/src/db/initDb.js:935`~~ | ~~**DB-BAJO-03**~~ **RESUELTO 2026-06-14** — `createBillingEventsTable` corregido de `GETUTCDATE()` a `SYSUTCDATETIME()`. |
+| ~~BAJO/DB~~ | ~~`backend/src/db/initDb.js:936`~~ | ~~**DB-BAJO-04**~~ **RESUELTO 2026-06-14** — `CREATE INDEX IX_BillingEvents_Tenant_Date` extraído fuera del bloque `IF NOT EXISTS` de la tabla. Usa patrón `IF NOT EXISTS (SELECT FROM sys.indexes...)` independiente. |
+| ~~BAJO~~ | ~~`backend/src/services/analyticsService.js:55-74`~~ | ~~**BE-BAJO-03**~~ **RESUELTO 2026-06-14** — `buildFallbackResponseTime()` y `buildFallbackAgentPerf()` usan constantes fijas `DEMO_AGENT_ANA_ID`, `DEMO_AGENT_CARLOS_ID`, `DEMO_AGENT_MARIA_ID`. Import de `uuid` eliminado. IDs estables entre renders. |
+| ~~BAJO~~ | ~~`backend/src/services/userService.js:97-100`~~ | ~~**BE-BAJO-04**~~ **RESUELTO 2026-06-15** — `updateProfile` verifica existencia en `inMemoryProfileOverrides` y en `authController.inMemoryUsers`. Si el userId no existe en ninguno, retorna `null`. |
+| ~~BAJO/QA~~ | ~~`backend/test/` — 7 archivos~~ | ~~**QA-DEUDA-01**~~ **RESUELTO 2026-06-15** — `extractCookieValue` y `normalizeCookieHeaders` exportadas desde `test/helpers/buildApp.js`. Implementaciones inline eliminadas de 12 archivos de test. |
 
-> Auditoría integral 2026-06-14 (vigésimoctava pasada): 5 agentes especializados con lectura directa de código fuente. 229/229 tests. **1 bug CRÍTICO nuevo (SEC-CRIT-01 — contraseña hardcodeada), 3 bugs ALTOS nuevos (DB-ALTO-01, DB-ALTO-02, FE-ALTO-01)**. Ver detalle completo en `docs/PENDING.md` sección "AUDITORÍA INTEGRAL — 2026-06-14 (vigésimoquinta pasada)".
+> Auditoría integral 2026-06-14 (vigésimoctava pasada): 5 agentes especializados con lectura directa de código fuente. **Todos los bugs detectados en esa auditoría están RESUELTOS** (SEC-CRIT-01, DB-ALTO-01, DB-ALTO-02, FE-ALTO-01, DB-MEDIO-01..06, FE-MEDIO-01/02, QA-MEDIO-01/02, todos los BAJOS). Ver historial completo en `docs/PENDING.md`. **Sin bugs activos de severidad ALTA o superior.** Único ítem diferido: DB-BAJA-01 (consolidar contacts.channel con contact_channels — Fase 6). 277/277 tests.
 
 ---
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 5 — Empresarial/Multi-tenant OPERATIVA — Fases 1, 2, 3 y 4 CERRADAS y completas.
+**Fase actual:** Fase 5 — Empresarial/Multi-tenant COMPLETA — Fases 1, 2, 2.5, 3 y 4 CERRADAS y completas. Sprint 2A refactor auth completado 2026-06-19.
 
-**Fase 5 — Estado por bloque (actualizado 2026-06-13, MT-10 Documentación post-MT):**
+**Fase 5 — Estado por bloque (actualizado 2026-06-19, Sprint 2A refactor auth + Fase 2.5 catálogo canales):**
 
 | Bloque | Estado | Detalle |
 |--------|--------|---------|
