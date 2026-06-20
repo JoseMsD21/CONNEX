@@ -1,4 +1,5 @@
 require('dotenv').config();
+const http = require('http');
 const fastify = require('fastify')({ logger: true });
 const jwt = require('jsonwebtoken');
 const { parseCookieValue } = require('./utils/cookieParser');
@@ -62,6 +63,7 @@ const authRoutes = require('./routes/authRoutes');
 const contactsRoutes = require('./routes/contactsRoutes');
 const whatsappRoutes = require('./routes/whatsappRoutes');
 const telegramRoutes = require('./routes/telegramRoutes');
+const instagramRoutes = require('./routes/instagramRoutes');
 const reportsRoutes = require('./routes/reportsRoutes');
 const notificationsRoutes = require('./routes/notificationsRoutes');
 const channelsRoutes = require('./routes/channelsRoutes');
@@ -98,6 +100,7 @@ fastify.register(contactsRoutes,        { prefix: '/api/contacts' });
 fastify.register(crmContactsRoutes,     { prefix: '/api/contacts' });
 fastify.register(whatsappRoutes,        { prefix: '/api/whatsapp' });
 fastify.register(telegramRoutes,        { prefix: '/api/telegram' });
+fastify.register(instagramRoutes,       { prefix: '/api/instagram' });
 fastify.register(reportsRoutes,         { prefix: '/api/reports' });
 fastify.register(notificationsRoutes,   { prefix: '/api/notifications' });
 fastify.register(channelsRoutes,        { prefix: '/api/channels' });
@@ -268,6 +271,49 @@ const setupSocketIO = (server) => {
   return io;
 };
 
+// Queries the ngrok local API to get the active HTTPS tunnel URL.
+// Returns null if ngrok is not running or the tunnel is not yet ready.
+const detectNgrokUrl = (retries = 4, delayMs = 1500) =>
+  new Promise((resolve) => {
+    const attempt = (remaining) => {
+      const req = http.get('http://localhost:4040/api/tunnels', (res) => {
+        let raw = '';
+        res.on('data', (chunk) => { raw += chunk; });
+        res.on('end', () => {
+          try {
+            const tunnels = JSON.parse(raw).tunnels || [];
+            const tunnel = tunnels.find((t) => t.proto === 'https');
+            resolve(tunnel?.public_url || null);
+          } catch {
+            resolve(null);
+          }
+        });
+      });
+      req.on('error', () => {
+        if (remaining > 0) setTimeout(() => attempt(remaining - 1), delayMs);
+        else resolve(null);
+      });
+      req.end();
+    };
+    attempt(retries);
+  });
+
+// Re-registers the Telegram webhook with the given base URL.
+// Only runs if the bot is already connected and has a valid token.
+const autoRegisterTelegramWebhook = async (appBaseUrl, log) => {
+  const telegramService = require('./services/telegramService');
+  const config = await telegramService.getFullConfig();
+  if (!config?.isConnected || !config?.botToken) return;
+  const webhookUrl = `${appBaseUrl}/api/telegram/webhook`;
+  try {
+    await telegramService.setWebhook(config.botToken, webhookUrl, config.secretToken);
+    await telegramService.persistChannelConfig({ webhookUrl });
+    log.info(`Telegram webhook auto-registered: ${webhookUrl}`);
+  } catch (err) {
+    log.warn({ err: err.message }, 'Telegram webhook auto-registration failed — re-save config from the UI');
+  }
+};
+
 const start = async () => {
   try {
     const port = process.env.PORT || 4000;
@@ -315,13 +361,33 @@ const start = async () => {
     try {
       const telegramService = require('./services/telegramService');
       const whatsappService = require('./services/whatsappService');
+      const instagramService = require('./services/instagramService');
       await Promise.all([
         telegramService.initializeFromDb(),
         whatsappService.initializeFromDb(),
+        instagramService.initializeFromDb(),
       ]);
       fastify.log.info('Channel configs restored into memory');
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'Channel config restore failed — channels will show as disconnected until reconfigured');
+    }
+
+    // Auto-detect ngrok tunnel in development when APP_URL is not configured.
+    // Detects the active HTTPS tunnel URL from ngrok's local API and re-registers
+    // the Telegram webhook automatically so incoming messages reach the inbox.
+    if (!process.env.APP_URL && process.env.NODE_ENV !== 'production') {
+      try {
+        const ngrokUrl = await detectNgrokUrl();
+        if (ngrokUrl) {
+          process.env.APP_URL = ngrokUrl;
+          fastify.log.info(`ngrok detected — APP_URL auto-set to ${ngrokUrl}`);
+          await autoRegisterTelegramWebhook(ngrokUrl, fastify.log);
+        } else {
+          fastify.log.warn('APP_URL not set and ngrok not detected — Telegram/WhatsApp webhooks will not receive messages');
+        }
+      } catch (err) {
+        fastify.log.warn({ err: err.message }, 'ngrok auto-detect failed');
+      }
     }
 
     // AN-03: start SLA breach checker — runs immediately then every hour.

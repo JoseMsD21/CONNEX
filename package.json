@@ -4,7 +4,7 @@
   "description": "CONNEX — Plataforma Omnichannel de Atención al Cliente",
   "private": true,
   "scripts": {
-    "dev": "concurrently --names \"backend,frontend\" --prefix-colors \"cyan,magenta\" \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
+    "dev": "concurrently --names \"backend,frontend,ngrok\" --prefix-colors \"cyan,magenta,yellow\" \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\" \"ngrok http 4000\"",
     "install:all": "npm install --prefix backend && npm install --prefix frontend"
   },
   "devDependencies": {
