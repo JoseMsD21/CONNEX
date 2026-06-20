@@ -1177,6 +1177,39 @@ async function migrateTenantPhase5Indexes(pool) {
                   AND object_id=OBJECT_ID('dbo.conversation_tags'))
       CREATE INDEX IX_ConvTags_TagId ON dbo.conversation_tags(tagId)
   `);
+  // slaBreachChecker runs hourly and scans all open tickets to mark SLA violations.
+  // Without this index the job does a full table scan on every execution; with it,
+  // the engine seeks directly to rows where slaDeadline has passed and status is
+  // still open. INCLUDE columns avoid a key-lookup to satisfy the SELECT list.
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_PqrTickets_SlaDeadline'
+                  AND object_id = OBJECT_ID('dbo.pqr_tickets'))
+      CREATE INDEX IX_PqrTickets_SlaDeadline ON dbo.pqr_tickets(slaDeadline, status, slaBreached)
+      INCLUDE (id, tenantId, radicado, subject)
+  `);
+  // Covers admin queries that list internal notes scoped to a tenant ordered by time,
+  // e.g. audit dashboards or per-tenant note exports.
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_PqrNotes_Tenant'
+                  AND object_id = OBJECT_ID('dbo.pqr_notes'))
+      CREATE INDEX IX_PqrNotes_Tenant ON dbo.pqr_notes(tenantId, createdAt)
+  `);
+  // Covers the invitation lookup used during acceptance: find pending invitations
+  // by tenant + email filtered on acceptedAt IS NULL. Also speeds up duplicate
+  // invitation checks before issuing a new invite to the same address.
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_TenantInvitations_Email'
+                  AND object_id = OBJECT_ID('dbo.tenant_invitations'))
+      CREATE INDEX IX_TenantInvitations_Email ON dbo.tenant_invitations(tenantId, email, acceptedAt)
+  `);
+  // Covers the roles list endpoint which filters by tenant and separates system
+  // roles from custom ones (isSystem). Without this, every role list request
+  // scans all roles across all tenants.
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Roles_Tenant'
+                  AND object_id = OBJECT_ID('dbo.roles'))
+      CREATE INDEX IX_Roles_Tenant ON dbo.roles(tenantId, isSystem)
+  `);
 }
 
 async function initDb() {
