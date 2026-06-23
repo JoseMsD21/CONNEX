@@ -91,6 +91,8 @@ const analyticsRoutes        = require('./routes/analyticsRoutes');
 const quickRepliesRoutes      = require('./routes/quickRepliesRoutes');
 // Feature 3.4 — Conversation custom statuses
 const conversationStatusesRoutes = require('./routes/conversationStatusesRoutes');
+// Sprint 6 — Pipeline de ventas
+const pipelineRoutes = require('./routes/pipelineRoutes');
 
 fastify.register(authRoutes,            { prefix: '/api/auth' });
 fastify.register(chatRoutes,            { prefix: '/api/chat' });
@@ -122,6 +124,7 @@ fastify.register(apiTokensRoutes,     { prefix: '/api/tokens' });
 fastify.register(analyticsRoutes,     { prefix: '/api/analytics' });
 fastify.register(quickRepliesRoutes,          { prefix: '/api/chat' });
 fastify.register(conversationStatusesRoutes,  { prefix: '/api/chat' });
+fastify.register(pipelineRoutes,              { prefix: '/api/pipeline' });
 
 // Health check route
 fastify.get('/api/health', async (request, reply) => {

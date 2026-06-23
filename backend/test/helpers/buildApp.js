@@ -64,6 +64,7 @@ function registerRoutes(app) {
   const apiTokensRoutes            = require('../../src/routes/apiTokensRoutes');
   const quickRepliesRoutes         = require('../../src/routes/quickRepliesRoutes');
   const conversationStatusesRoutes = require('../../src/routes/conversationStatusesRoutes');
+  const pipelineRoutes             = require('../../src/routes/pipelineRoutes');
 
   app.register(authRoutes,             { prefix: '/api/auth' });
   app.register(chatRoutes,             { prefix: '/api/chat' });
@@ -85,6 +86,7 @@ function registerRoutes(app) {
   app.register(apiTokensRoutes,            { prefix: '/api/tokens' });
   app.register(quickRepliesRoutes,         { prefix: '/api/chat' });
   app.register(conversationStatusesRoutes, { prefix: '/api/chat' });
+  app.register(pipelineRoutes,             { prefix: '/api/pipeline' });
 
   app.get('/api/health', async () => ({
     status: 'OK',

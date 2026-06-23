@@ -1150,6 +1150,62 @@ async function migrateConversationsStatusId(pool) {
   `);
 }
 
+// pipeline_stages: per-tenant sales pipeline stages for CRM deal tracking.
+// sortOrder controls the left-to-right column order in the Kanban board.
+// isDefault marks the stage assigned automatically to new conversations.
+// color stores a hex value (#RRGGBB) used as the column header background.
+// IX_PipelineStages_Tenant covers the primary read path: all stages for a
+// tenant ordered by sortOrder for Kanban rendering.
+async function createPipelineStagesTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[pipeline_stages]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[pipeline_stages] (
+        id        NVARCHAR(36)  NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        tenantId  NVARCHAR(36)  NOT NULL,
+        name      NVARCHAR(100) NOT NULL,
+        color     NVARCHAR(7)   NOT NULL DEFAULT '#6B7280',
+        sortOrder INT           NOT NULL DEFAULT 0,
+        isDefault BIT           NOT NULL DEFAULT 0,
+        createdAt DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_PipelineStages_Tenant FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.pipeline_stages') AND name = 'IX_PipelineStages_Tenant')
+      CREATE INDEX IX_PipelineStages_Tenant ON dbo.pipeline_stages(tenantId, sortOrder)
+  `);
+  // Seed six default pipeline stages for the default tenant — only when table is empty.
+  // isDefault=1 for "Lead" to mark the entry stage for new conversations.
+  await pool.request().query(`
+    IF (SELECT COUNT(1) FROM dbo.pipeline_stages WHERE tenantId = 'default') = 0
+    BEGIN
+      INSERT INTO dbo.pipeline_stages (tenantId, name, color, sortOrder, isDefault) VALUES
+        ('default', 'Lead',        '#3B82F6', 0, 1),
+        ('default', 'Calificado',  '#8B5CF6', 1, 0),
+        ('default', 'Propuesta',   '#F59E0B', 2, 0),
+        ('default', 'Negociación', '#EF4444', 3, 0),
+        ('default', 'Ganado',      '#10B981', 4, 0),
+        ('default', 'Perdido',     '#6B7280', 5, 0)
+    END
+  `);
+}
+
+// migrateConversationsPipelineStageId: adds the pipelineStageId column to
+// conversations so that each conversation can be placed in a pipeline stage.
+// NULL is intentional — existing rows have no stage yet; the UI defaults to
+// the isDefault stage when pipelineStageId is NULL.
+// FK is logical, not implemented as a constraint: backfilling all existing rows
+// before adding a FK constraint is too risky in a production migration.
+// Relationship: conversations.pipelineStageId → pipeline_stages.id (logical only).
+async function migrateConversationsPipelineStageId(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'pipelineStageId')
+      ALTER TABLE dbo.conversations ADD pipelineStageId NVARCHAR(36) NULL
+  `);
+}
+
 // Phase 5 — Multi-tenant: performance indexes for channel and member lookups.
 // All indexes are created idempotently using IF NOT EXISTS guards.
 //
@@ -1302,6 +1358,10 @@ async function initDb() {
     await createQuickRepliesTable(pool);
     await createConversationStatusesTable(pool);
     await migrateConversationsStatusId(pool);
+
+    // Sprint 6 — Pipeline de ventas
+    await createPipelineStagesTable(pool);
+    await migrateConversationsPipelineStageId(pool);
 
     // Instagram DM channel
     await createInstagramChannelsTable(pool);

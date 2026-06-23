@@ -14,6 +14,7 @@ const es = {
   'nav.automations':  'Automatizaciones',
   'nav.analytics':    'Analytics',
   'nav.pqr':          'PQR',
+  'nav.pipeline':     'Pipeline',
   'nav.status.new':   'Nuevos',
   'nav.status.progress': 'En progreso',
   'nav.status.resolved': 'Resueltos',
@@ -112,6 +113,7 @@ const en = {
   'nav.automations':  'Automations',
   'nav.analytics':    'Analytics',
   'nav.pqr':          'PQR',
+  'nav.pipeline':     'Pipeline',
 
   'tab.general':       'General',
   'tab.security':      'Security',
@@ -198,6 +200,7 @@ const pt = {
   'nav.automations':  'Automações',
   'nav.analytics':    'Analytics',
   'nav.pqr':          'PQR',
+  'nav.pipeline':     'Pipeline',
 
   'tab.general':       'Geral',
   'tab.security':      'Segurança',

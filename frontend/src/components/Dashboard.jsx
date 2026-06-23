@@ -10,6 +10,7 @@ import WhatsAppSetup from './WhatsAppSetup';
 import ChannelStatusPanel from './ChannelStatusPanel';
 import KnowledgeBase from './KnowledgeBase';
 import Workflows from './Workflows';
+import Pipeline from './Pipeline';
 
 export default function Dashboard({ currentView = 'inbox', setCurrentView, onLogout, onMenuToggle }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -37,6 +38,8 @@ export default function Dashboard({ currentView = 'inbox', setCurrentView, onLog
         return <KnowledgeBase />;
       case 'automations':
         return <Workflows />;
+      case 'pipeline':
+        return <Pipeline />;
       default:
         return <Inbox searchTerm={searchTerm} filterStatus={filterStatus} />;
     }

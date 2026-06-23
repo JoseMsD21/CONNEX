@@ -497,4 +497,31 @@ module.exports = {
     }
     return { success: false, error: 'Conversation not found' };
   },
+
+  // Updates the pipelineStageId FK field (references pipeline_stages.id).
+  // stageId may be null to remove the conversation from the pipeline.
+  updateConversationPipelineStageId: async (conversationId, stageId, tenantId = DEFAULT_TENANT_ID) => {
+    if (db.isConfigured) {
+      try {
+        const pool = await db.connect();
+        await pool.request()
+          .input('conversationId', db.mssql.NVarChar(50), conversationId)
+          .input('stageId',        db.mssql.NVarChar(50), stageId ?? null)
+          .input('tenantId',       db.mssql.NVarChar(50), tenantId)
+          .query('UPDATE dbo.conversations SET pipelineStageId = @stageId WHERE id = @conversationId AND tenantId = @tenantId');
+        return { success: true };
+      } catch (err) {
+        console.error('Error updating conversation pipelineStageId:', err.message);
+        return { success: false, error: err.message };
+      }
+    }
+
+    const conv = conversations.find(c => c.id === conversationId && c.tenantId === tenantId);
+    if (conv) {
+      conv.pipelineStageId = stageId ?? null;
+      persistConversationsToDevStore();
+      return { success: true };
+    }
+    return { success: false, error: 'Conversation not found' };
+  },
 };

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MessageCircle, Users, Settings, BarChart3, TrendingUp, LogOut, Plus, AlertTriangle, X, BookOpen, Zap, FileText } from 'lucide-react';
+import { MessageCircle, Users, Settings, BarChart3, TrendingUp, LineChart, LogOut, Plus, AlertTriangle, X, BookOpen, Zap, FileText } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 
 // Sidebar renders as a permanent rail on md+ screens.
@@ -12,8 +12,9 @@ export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen,
     { id: 'inbox',          icon: MessageCircle, labelKey: 'nav.inbox' },
     { id: 'contacts',       icon: Users,         labelKey: 'nav.contacts' },
     { id: 'pqr',            icon: FileText,      labelKey: 'nav.pqr' },
+    { id: 'pipeline',       icon: TrendingUp,    labelKey: 'nav.pipeline' },
     { id: 'reports',        icon: BarChart3,     labelKey: 'nav.reports' },
-    { id: 'analytics',     icon: TrendingUp,    labelKey: 'nav.analytics' },
+    { id: 'analytics',      icon: LineChart,     labelKey: 'nav.analytics' },
     { id: 'knowledge-base', icon: BookOpen,      labelKey: 'nav.knowledge' },
     { id: 'automations',    icon: Zap,           labelKey: 'nav.automations' },
     { id: 'settings',       icon: Settings,      labelKey: 'nav.settings' },
