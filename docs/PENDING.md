@@ -1,7 +1,44 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-23 (quincuagésima primera pasada — Sprint 6: feat(pipeline) tablero Kanban de ventas — tabla pipeline_stages, columna pipelineStageId en conversations, 5 endpoints CRUD, pipelineService con fallback en memoria + 6 etapas predeterminadas, Pipeline.jsx con drag & drop HTML5 nativo, link en Sidebar, 7 tests nuevos — 329/329 tests.) — **329/329 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
+> Última actualización: 2026-06-23 (quincuagésima segunda pasada — Sprint 7 cierre: corrección vulnerabilidades residuales frontend — ws@8.21.0 + form-data@4.0.6 + engine.io-client@6.6.6 via package-lock.json. Frontend: 0 vulnerabilidades. Backend: 0 high/critical, 1 moderada diferida uuid@9 GHSA-w5hq-g745-h8pq.) — **329/329 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## SPRINT 7 — UPGRADE DE DEPENDENCIAS Y CORRECCIÓN DE VULNERABILIDADES (2026-06-17 / 2026-06-23)
+
+> **Estado: COMPLETADO — 329/329 tests en verde.**
+
+### Qué se implementó
+
+#### Sprint 7 base (2026-06-17)
+
+- `fastify@5.8.5` instalado junto con 7 plugins actualizados a versiones compatibles con Fastify 5: `@fastify/cookie@10`, `@fastify/cors@11`, `@fastify/helmet@13`, `@fastify/rate-limit@10`, `@fastify/swagger@9`, `@fastify/swagger-ui@5`. 3 CVEs eliminados: GHSA-mrq3, GHSA-jx2c, GHSA-444r.
+- `mssql@12.5.5` instalado. CVE GHSA-m5vv-6r4h-3vj9 eliminado. `engines.node` actualizado a `>=18.19.0` en `backend/package.json`.
+- 257/257 tests verdes tras el upgrade.
+
+#### Vulnerabilidades residuales del frontend corregidas (2026-06-23)
+
+Único archivo modificado: **`frontend/package-lock.json`** — sin cambios en código de aplicación ni en `package.json`.
+
+| Paquete | Versión anterior | Versión nueva | CVE resuelto |
+|---------|-----------------|--------------|--------------|
+| `ws` | 8.20.1 | 8.21.0 | GHSA-96hv-2xvq-fx4p (DoS por fragmentos) |
+| `form-data` | 4.0.5 | 4.0.6 | GHSA-hmw2-7cc7-3qxx (CRLF injection) |
+| `engine.io-client` | 6.6.5 | 6.6.6 | Dependencia transitiva de `ws` |
+
+**Estado de seguridad post-fix (2026-06-23):**
+- Frontend: **0 vulnerabilidades** (high / critical / moderadas)
+- Backend: **0 high / critical**. 1 moderada diferida (ver VULN-DIFERIDA-01 abajo)
+
+### VULN-DIFERIDA-01 — uuid@9 moderada en backend (diferida, no urgente)
+
+- **CVE:** GHSA-w5hq-g745-h8pq
+- **Severidad:** Moderada
+- **Paquete:** `uuid@9` en `backend/package.json`
+- **Por qué se difiere:** El vector de ataque solo aplica a `uuid.v3()`, `uuid.v5()` y `uuid.v6()` cuando se pasa un argumento `buf` externo controlado por el atacante. CONNEX usa exclusivamente `uuidv4()` — el vector de ataque no aplica al proyecto en su estado actual.
+- **Fix disponible:** Actualizar a `uuid@14`, que es ESM puro (breaking change — requiere migración del proyecto a ES Modules). Se difiere hasta la migración general a ESM, que no está planificada en ninguna fase activa.
+- **Agente responsable de reevaluar:** `seguridad--connex` antes de cualquier migración a ESM.
 
 ---
 
@@ -833,8 +870,8 @@ Ninguno.
 | Rate limiting en auth | VERIFICADO — authRoutes.js con config.rateLimit (5/15min prod) |
 | Stack traces no expuestos en producción | VERIFICADO — errorHandler.js usa mensaje genérico en prod |
 | passwordHash/tokenHash/botToken/accessToken no expuestos en GET | VERIFICADO — todos filtrados |
-| npm audit backend | 6 vulnerabilidades: 1 ALTA (fastify), 5 MODERADAS (@azure/identity, uuid) — todas diferidas ALTO-04/ALTO-05 |
-| npm audit frontend | 0 vulnerabilidades |
+| npm audit backend | 0 high/critical. 1 moderada diferida: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — ver VULN-DIFERIDA-01 en Sprint 7). ALTO-04 y ALTO-05 resueltos Sprint 7 (2026-06-17). |
+| npm audit frontend | 0 vulnerabilidades (post Sprint 7 cierre 2026-06-23: ws@8.21.0, form-data@4.0.6) |
 | refreshToken en texto plano en users tabla | NUEVO HALLAZGO — DB-MEDIO-01 registrado arriba |
 | encrypt:false en sqlServer.js | NUEVO HALLAZGO — BE-BAJO-01 registrado arriba |
 

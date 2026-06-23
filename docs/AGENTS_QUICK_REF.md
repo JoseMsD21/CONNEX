@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-23 (quincuagésima pasada — Sprint 4: feat(business-hours) horario comercial con respuesta automática — businessHoursHelper.js + businessHoursService.js + handleAfterHoursReply en whatsappController/telegramController + tab "Horario Comercial" en Settings.jsx + 18 tests unitarios. 295/295 tests.; feat(sprint-5): asistente IA en tiempo real — POST /api/ai/suggest-reply + AiSuggestionsPanel en Inbox.jsx + 3 tests — 329/329 tests.; Sprint 6: feat(pipeline) tablero Kanban de ventas — tabla pipeline_stages + pipelineStageId en conversations, pipelineService fallback memoria (6 etapas), 5 endpoints CRUD, Pipeline.jsx drag&drop HTML5, 7 tests.) — **329/329 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 3 casos edge de baja prioridad registrados (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
+> **Última actualización:** 2026-06-23 (quincuagésima segunda pasada — Sprint 7 cierre: corrección vulnerabilidades residuales frontend via package-lock.json — ws@8.21.0, form-data@4.0.6, engine.io-client@6.6.6. Frontend: 0 vulnerabilidades. Backend: 0 high/critical, 1 moderada diferida uuid@9 GHSA-w5hq-g745-h8pq. Stack: Node.js>=18.19.0, fastify@5.8.5, mssql@12.5.5.) — **329/329 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 3 casos edge de baja prioridad registrados (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
 
 ---
 
@@ -15,10 +15,10 @@ Plataforma omnichannel de atención al cliente. Los agentes humanos responden co
 
 | Componente | Tecnología | Versión |
 |------------|-----------|---------|
-| Backend runtime | Node.js | >= 16.x |
+| Backend runtime | Node.js | >= 18.19.0 |
 | HTTP server | Fastify | 5.8.5 |
 | Real-time | Socket.IO | 4.7 (server) / 4.8.3 (client) |
-| Base de datos | SQL Server (mssql) | 9.x |
+| Base de datos | SQL Server (mssql) | 12.x |
 | Auth | jsonwebtoken + bcryptjs | 9.x / 2.4.3 |
 | Rate limiting | @fastify/rate-limit | 10.x |
 | IDs | uuid v4 | 9.x |
