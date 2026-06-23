@@ -1,7 +1,78 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-19 (cuadragésima séptima pasada — Simplificación API Telegram: PUT /api/telegram/config acepta solo `{ botToken }`, backend auto-genera secretToken y webhookUrl; nueva var APP_URL. Sprint 2A refactor auth: authService.js creado con business logic extraída de authController.js. CC-01 a CC-07 implementados y cerrados. TelegramPanel simplificado a un solo campo. 277/277 tests sin cambios.) — **277/277 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-19.
+> Última actualización: 2026-06-22 (cuadragésima octava pasada — Sprint fixes: (1) fix(telegram): estado falso "conectado" + timeout resuelto — botón Desconectar, timeout 25s en callTelegramApi, timeout 30s en saveConfig frontend, disconnectBot() en controller; (2) feat(dev): ngrok auto-detectado al arrancar + webhook Telegram auto-registrado — detectNgrokUrl() + autoRegisterTelegramWebhook() en index.js, script raíz lanza ngrok en paralelo; (3) fix(inbox): mensajes Telegram/WhatsApp no aparecen en bandeja — chatService.addMessage actualiza lastMessageAt en memoria, fetchConversations ordena por lastMessageAt||createdAt DESC, Inbox.jsx handlers siempre mueven conversación al tope. 277/277 tests sin cambios.) — **277/277 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-22.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## SPRINT FIXES — 2026-06-22 (cuadragésima octava pasada)
+
+> Commits: `489dee3` (Instagram DM — Sprint 3), `919ffd6` (ngrok auto-detect + Telegram webhook auto-registro), `575f9d9` (fix Telegram estado falso + timeout). 277/277 tests sin cambios.
+
+### fix(telegram): Estado falso "conectado" + timeout al guardar config
+
+**Estado:** RESUELTO — 2026-06-22
+**Commit:** 575f9d9
+
+**Síntomas corregidos:**
+- El panel TelegramPanel mostraba estado "conectado" aunque el bot no estuviera activo.
+- Guardar la config colgaba indefinidamente si Telegram tardaba en responder.
+
+**Qué cambió:**
+- `TelegramPanel.jsx`: Botón "Desconectar" visible solo cuando `isConnected=true`. Mensaje de error descriptivo cuando el guardado falla por timeout.
+- `telegramController.js`: Función `disconnectBot()` que limpia todos los campos de la config (`botToken`, `botUsername`, `webhookUrl`, `secretToken`) y devuelve `isConnected: false`. Un `botToken` formado solo por espacios (`!botToken.trim()`) activa el flujo de desconexión.
+- `telegramService.js` (backend): `callTelegramApi` aplica timeout de 25s con `req.on('timeout')` para no colgar el proceso si la API de Telegram no responde.
+- `telegramService.js` (frontend): `saveConfig` aplica timeout de 30s en la llamada axios. Eliminados params legacy `webhookUrl` y `secretToken` del body — el body solo envía `{ botToken }`.
+
+**Archivos afectados:**
+- `frontend/src/components/channels/TelegramPanel.jsx`
+- `frontend/src/services/telegramService.js`
+- `backend/src/controllers/telegramController.js`
+- `backend/src/services/telegramService.js`
+
+---
+
+### feat(dev): ngrok auto-detectado al arrancar + webhook Telegram auto-registrado
+
+**Estado:** COMPLETADO — 2026-06-22
+**Commit:** 919ffd6
+
+**Qué cambió:**
+- `package.json` (raíz): el script `dev` ahora lanza `ngrok http 4000` en paralelo junto al backend y frontend usando `concurrently`. Ya no es necesario abrir ngrok en una terminal separada.
+- `backend/src/index.js`:
+  - `detectNgrokUrl(retries=4, delayMs=1500)`: consulta `localhost:4040/api/tunnels` al arrancar; extrae la URL HTTPS del primer túnel activo. Reintenta hasta 4 veces con delay para tolerar el tiempo de arranque de ngrok.
+  - `autoRegisterTelegramWebhook(appBaseUrl, log)`: si el bot ya tiene un `botToken` configurado y está marcado como conectado, registra automáticamente el webhook con Telegram apuntando a `${appBaseUrl}/api/telegram/webhook`.
+  - Al arrancar: si `APP_URL` no está definida en el entorno y `NODE_ENV !== 'production'`, ejecuta `detectNgrokUrl()` y si encuentra un túnel activo, setea `process.env.APP_URL` dinámicamente y llama `autoRegisterTelegramWebhook()`.
+
+**Impacto en flujo de desarrollo:** El agente solo necesita correr `npm run dev` desde la raíz para tener backend + frontend + ngrok + webhook de Telegram registrado automáticamente.
+
+**Archivos afectados:**
+- `package.json` (raíz)
+- `backend/src/index.js`
+
+---
+
+### fix(inbox): Mensajes Telegram/WhatsApp no aparecen en la bandeja
+
+**Estado:** RESUELTO — 2026-06-22
+
+**Síntoma:** Los mensajes entrantes de Telegram o WhatsApp creaban la conversación en DB pero no la movían al tope de la lista en la bandeja del Inbox.
+
+**Causas raíz:**
+1. `chatService.addMessage` (modo memoria): no actualizaba `conv.lastMessageAt` al agregar el mensaje — la conversación mantenía su posición de creación original.
+2. `chatService.fetchConversations` (modo memoria): no ordenaba por `lastMessageAt` — el orden era de inserción en el array.
+3. `Inbox.jsx`: los handlers `onNewTelegramMessage`/`onNewWhatsAppMessage` no movían la conversación al tope si ya existía en la lista.
+
+**Qué cambió:**
+- `backend/src/services/chatService.js`:
+  - `addMessage` en memoria: agrega `conv.lastMessageAt = newMsg.createdAt` al mutar el objeto de conversación.
+  - `fetchConversations` en memoria: ordena por `lastMessageAt || createdAt` descendente, espejando el `ORDER BY` del modo SQL Server.
+- `frontend/src/components/Inbox.jsx`:
+  - `onNewTelegramMessage` y `onNewWhatsAppMessage`: el handler filtra `c.id !== conversation.id` y luego antepone la conversación — siempre la mueve al tope independientemente de si ya estaba en la lista.
+
+**Archivos afectados:**
+- `backend/src/services/chatService.js`
+- `frontend/src/components/Inbox.jsx`
 
 ---
 
@@ -317,7 +388,7 @@ export default channelsService;
 ### UX Quick Win 1 — Login Split-Screen (diseño Rekindle)
 
 **ID:** UX-6A-01
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-19 (pre-existente, verificado)
 **Prioridad:** ALTA — primer impacto visual al abrir la aplicación
 **Tiempo estimado:** Medio día de frontend
 **Archivos:** `frontend/src/components/Login.jsx` + estilos asociados
@@ -339,7 +410,7 @@ Técnica de animación opcional: anillos CSS (`@keyframes pulse-ring`) alrededor
 ### UX Quick Win 2 — Tabs de filtro rápido en Inbox
 
 **ID:** UX-6A-02
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-19 (pre-existente, verificado)
 **Prioridad:** ALTA — reduce el tiempo de búsqueda para agentes con muchas conversaciones
 **Tiempo estimado:** 1 día (backend + frontend)
 **Archivos:** `frontend/src/components/Inbox.jsx` (o equivalente) + `backend/src/controllers/chatController.js`
@@ -364,7 +435,7 @@ Tres tabs encima de la lista de conversaciones: **Todas** / **Mis casos** / **Si
 ### UX Quick Win 3 — Respuestas rápidas con trigger "/"
 
 **ID:** UX-6A-03
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-19 (pre-existente, verificado con 9 tests, 289/289)
 **Prioridad:** ALTA — elimina el 60% del tiempo de escritura para respuestas repetitivas
 **Tiempo estimado:** 1 día backend + 1.5 días frontend
 **Archivos:** Backend: `chatController.js`, `initDb.js` · Frontend: componente de campo de texto del Inbox
@@ -400,7 +471,7 @@ DELETE /api/chat/quick-replies/:id      → eliminar (admin)
 ### UX Quick Win 4 — Estados de conversación con colores
 
 **ID:** UX-6A-04
-**Estado:** PENDIENTE
+**Estado:** COMPLETADO — 2026-06-19 (tabla conversation_statuses + statusId en initDb.js verificados; UI via constantes en Sprint 1D)
 **Prioridad:** MEDIA — mejora la supervisión del equipo
 **Tiempo estimado:** 2 días (tabla + backend + frontend)
 **Archivos:** Backend: `initDb.js`, `chatController.js`, `chatService.js` · Frontend: Inbox + Settings
