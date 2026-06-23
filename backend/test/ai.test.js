@@ -117,3 +117,47 @@ test('GET /api/ai/usage → 200 con JWT retorna estructura de uso', async () => 
   assert.ok(body.tokensUsed >= 0);
   assert.ok(body.percentage >= 0 && body.percentage <= 100);
 });
+
+// ─── POST /api/ai/suggest-reply ───────────────────────────────────────────────
+
+test('POST /api/ai/suggest-reply → 401 sin JWT', async () => {
+  // No cookie sent — auth middleware must reject before reaching the handler
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/ai/suggest-reply',
+    headers: { 'content-type': 'application/json' },
+    payload: { conversationId: '00000000-0000-0000-0000-000000000001' },
+  });
+  assert.equal(res.statusCode, 401);
+});
+
+test('POST /api/ai/suggest-reply → 400 sin conversationId', async () => {
+  // Body sent without conversationId — handler returns 400 before throttle check
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/ai/suggest-reply',
+    headers: { cookie: accessCookie, 'content-type': 'application/json' },
+    payload: {},
+  });
+  assert.equal(res.statusCode, 400);
+  const body = JSON.parse(res.body);
+  // sendError() serializes under 'error', not 'message'
+  assert.ok(body.error.includes('conversationId'));
+});
+
+test('POST /api/ai/suggest-reply → 200 con suggestions array (modo sin API key)', async () => {
+  // Wait for throttle window to clear before this call so the request is not suppressed
+  await new Promise((resolve) => setTimeout(resolve, 1600));
+
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/ai/suggest-reply',
+    headers: { cookie: accessCookie, 'content-type': 'application/json' },
+    payload: { conversationId: '00000000-0000-0000-0000-000000000001', currentDraft: 'Hola' },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.body);
+  assert.ok(body.success);
+  // Without ANTHROPIC_API_KEY the service returns an empty array — that is the expected fallback
+  assert.ok(Array.isArray(body.suggestions));
+});

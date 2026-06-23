@@ -6,7 +6,8 @@ const aiController  = require('../controllers/aiController');
 const preHandler = [auth, resolveTenant];
 
 module.exports = async (fastify) => {
-  fastify.get('/config', { preHandler }, aiController.getConfig);
-  fastify.put('/config', { preHandler }, aiController.updateConfig);
-  fastify.get('/usage',  { preHandler }, aiController.getUsage);
+  fastify.get('/config',        { preHandler }, aiController.getConfig);
+  fastify.put('/config',        { preHandler }, aiController.updateConfig);
+  fastify.get('/usage',         { preHandler }, aiController.getUsage);
+  fastify.post('/suggest-reply', { preHandler }, aiController.suggestReply);
 };

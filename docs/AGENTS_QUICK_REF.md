@@ -153,6 +153,7 @@ CONNEX/
 │   │   ├── KnowledgeBase.jsx     CRUD artículos + búsqueda debounced — Fase 3
 │   │   ├── Workflows.jsx         CRUD automatizaciones + toggle on/off — Fase 3
 │   │   ├── PQR.jsx               lista + formulario + detalle de tickets PQR — FE-05
+│   │   ├── Pipeline.jsx          tablero Kanban de ventas — columnas por etapa, tarjetas draggable (HTML5 nativo), columna `Sin etapa`, actualización optimista + revert en fallo — Sprint 6
 │   │   ├── Sidebar.jsx + Header.jsx — items: BookOpen (KB), Zap (Automatizaciones), FileText (PQR); Header con AgentStatusDropdown
 │   │   ├── EmptyStateWithCTA.jsx componente reutilizable de estado vacío
 │   │   ├── channels/             ← catálogo visual de canales (Fase 2.5)
@@ -187,7 +188,8 @@ CONNEX/
 │   │   ├── pqrService.js         listTickets(), createTicket(), getTicket(), updateStatus() — FE-05
 │   │   ├── quickRepliesService.js    getAll(), create(), remove() — Fase 6A
 │   │   ├── conversationStatusesService.js getAll(), create(), updateConversationStatus() — Fase 6A
-│   │   └── businessHoursService.js   getBusinessHoursConfig(tenantId), saveBusinessHoursConfig(tenantId, { businessHours, timezone, afterHoursMessage }) → GET/PUT config de horario comercial vía /api/tenants/:id/assignment-config. Exporta ORDERED_DAY_KEYS, DEFAULT_BUSINESS_HOURS, DEFAULT_TIMEZONE — Sprint 4
+│   │   ├── businessHoursService.js   getBusinessHoursConfig(tenantId), saveBusinessHoursConfig(tenantId, { businessHours, timezone, afterHoursMessage }) → GET/PUT config de horario comercial vía /api/tenants/:id/assignment-config. Exporta ORDERED_DAY_KEYS, DEFAULT_BUSINESS_HOURS, DEFAULT_TIMEZONE — Sprint 4
+│   │   └── pipelineService.js         getStages(), createStage(data), updateStage(id, data), deleteStage(id), assignConversationToStage(conversationId, stageId) — Sprint 6
 │   ├── data/
 │   │   ├── mockConversations.js  datos demo para Inbox cuando el backend está vacío
 │   │   ├── i18n.js
@@ -397,6 +399,11 @@ useEffect(() => {
 | PUT | /api/ai/config | JWT | Actualiza config IA — campos: isEnabled, autoReplyEnabled, escalationEnabled, escalationKeywords, systemPrompt, monthlyTokenLimit — Fase 3 |
 | GET | /api/ai/usage | JWT | Tokens usados en el mes: tokensUsed, limit, percentage, resetDate — Fase 3 |
 | POST | /api/ai/suggest-reply | JWT | Genera 3 sugerencias de respuesta IA — body: `{ conversationId, currentDraft? }` — res: `{ suggestions: string[] }` — throttle 1500ms/sesión — Fase 3 |
+| GET | /api/pipeline/stages | JWT | Listar etapas del pipeline del tenant — Sprint 6 |
+| POST | /api/pipeline/stages | JWT+admin/owner | Crear etapa — body: `{ name, color?, sortOrder?, isDefault? }` — Sprint 6 |
+| PUT | /api/pipeline/stages/:id | JWT+admin/owner | Actualizar etapa — body: `{ name, color?, sortOrder?, isDefault? }` — Sprint 6 |
+| DELETE | /api/pipeline/stages/:id | JWT+admin/owner | Eliminar etapa — 409 si tiene conversaciones asignadas — Sprint 6 |
+| PATCH | /api/pipeline/conversations/:id/stage | JWT | Mover conversación a etapa — body: `{ stageId }` (null = quitar del pipeline) — Sprint 6 |
 | GET | /api/workflows | JWT | Listar workflows del tenant — Fase 3 |
 | GET | /api/workflows/:id | JWT | Ver workflow por ID — Fase 3 |
 | POST | /api/workflows | JWT | Crear workflow — triggerType: keyword/channel/all, actionType: auto_reply/assign/tag — Fase 3 |
@@ -582,7 +589,7 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 5 — Empresarial/Multi-tenant COMPLETA — Fases 1, 2, 2.5, 3 y 4 CERRADAS y completas. Sprint 4 completado 2026-06-23: horario comercial con respuesta automática (businessHoursHelper.js, businessHoursService.js frontend, handleAfterHoursReply en ambos controllers, tab en Settings.jsx, 18 tests). 3 casos edge de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). Sprint 5 completado 2026-06-23: asistente IA en tiempo real — POST /api/ai/suggest-reply + AiSuggestionsPanel en Inbox.jsx + aiSuggestionsService.js (backend y frontend) + 3 tests. 310/310 tests.
+**Fase actual:** Fase 5 — Empresarial/Multi-tenant COMPLETA — Fases 1, 2, 2.5, 3 y 4 CERRADAS y completas. Sprint 4 completado 2026-06-23: horario comercial con respuesta automática (businessHoursHelper.js, businessHoursService.js frontend, handleAfterHoursReply en ambos controllers, tab en Settings.jsx, 18 tests). 3 casos edge de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). Sprint 5 completado 2026-06-23: asistente IA en tiempo real — POST /api/ai/suggest-reply + AiSuggestionsPanel en Inbox.jsx + aiSuggestionsService.js (backend y frontend) + 3 tests. Sprint 6 completado 2026-06-23: Pipeline de ventas Kanban — tabla pipeline_stages + pipelineStageId en conversations, pipelineService + pipelineController + pipelineRoutes, Pipeline.jsx drag&drop HTML5, 7 tests. 329/329 tests.
 
 **Fase 5 — Estado por bloque (actualizado 2026-06-22, Sprint fixes Telegram + ngrok + inbox):**
 

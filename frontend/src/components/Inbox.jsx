@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown } from 'lucide-react';
+import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown, Sparkles } from 'lucide-react';
 import { chatService } from '../services/chatService';
 import { socketService } from '../services/socketService';
 import telegramService from '../services/telegramService';
@@ -8,6 +8,7 @@ import agentService from '../services/agentService';
 import tagsService from '../services/tagsService';
 import quickRepliesService from '../services/quickRepliesService';
 import conversationStatusesService from '../services/conversationStatusesService';
+import aiSuggestionsService from '../services/aiSuggestionsService';
 import { useSettings } from '../context/SettingsContext';
 import authService from '../services/authService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
@@ -42,6 +43,12 @@ const STATUS_META = {
 // Thresholds for unanswered-time urgency badges (in minutes)
 const URGENCY_HIGH_MIN = 180;
 const URGENCY_MED_MIN  = 60;
+
+// Minimum draft length before requesting AI suggestions
+const AI_SUGGESTION_MIN_LENGTH = 3;
+
+// Debounce delay (ms) before calling the AI suggestions endpoint
+const AI_SUGGESTION_DEBOUNCE_MS = 1500;
 
 // Filter tab definitions
 const FILTER_TABS = [
@@ -100,6 +107,15 @@ const resolveStatusColor = (conversation, conversationStatuses) => {
   const builtinColor = BUILTIN_STATUS_COLORS[conversation.status] || BUILTIN_STATUS_COLORS.open;
   const builtinName  = STATUS_META[conversation.status]?.label || conversation.status || 'Abierta';
   return { color: builtinColor, name: builtinName };
+};
+
+// Returns true when at least one message in the conversation was sent by a client
+// (not the logged-in agent and not the AI system).
+const conversationHasClientMessage = (conversation, currentUserId) => {
+  const messages = conversation?.messages || [];
+  return messages.some(
+    (m) => m.senderId !== currentUserId && m.senderId !== 'ai' && m.senderId !== 'system' && m.senderId !== 'agent'
+  );
 };
 
 // ---------------------------------------------------------------------------
@@ -314,6 +330,54 @@ function BuiltinStatusSelector({ conversation, onStatusChange }) {
   );
 }
 
+// Panel that shows AI-generated reply suggestions above the message input.
+// Displays a skeleton loader while fetching and allows the agent to apply a suggestion.
+function AiSuggestionsPanel({ suggestions, loading, onApply, onDismiss }) {
+  if (!loading && suggestions.length === 0) return null;
+
+  return (
+    <div className="bg-slate-800 border border-indigo-500/30 rounded-lg p-3 mb-2">
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-1">
+          <Sparkles size={12} className="text-indigo-400" />
+          <span className="text-xs text-slate-400">Sugerencias de IA</span>
+        </div>
+        <button
+          onClick={onDismiss}
+          className="text-slate-500 hover:text-slate-300"
+          aria-label="Cerrar sugerencias"
+        >
+          <X size={12} />
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="space-y-2">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="bg-slate-700 animate-pulse rounded h-4 w-full" />
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {suggestions.map((suggestion, index) => (
+            <div key={index} className="flex items-start justify-between gap-2">
+              <span className="text-sm text-slate-200 line-clamp-2 flex-1">
+                {suggestion}
+              </span>
+              <button
+                onClick={() => onApply(suggestion)}
+                className="text-xs text-indigo-400 hover:text-indigo-300 whitespace-nowrap shrink-0"
+              >
+                Usar
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
@@ -346,6 +410,10 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
 
   // Feature 3.4 — conversation statuses
   const [conversationStatuses, setConversationStatuses] = useState([]);
+
+  // Sprint 5 — AI reply suggestions
+  const [suggestions, setSuggestions] = useState([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
 
   const messagesEndRef = useRef(null);
 
@@ -478,6 +546,42 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [selectedConversation?.messages]);
 
+  // Sprint 5 — request AI suggestions with debounce when the draft changes.
+  // Only fires when: draft has enough characters, the conversation is real,
+  // and at least one client message exists (to give the AI context).
+  useEffect(() => {
+    const currentUserId = authService.getUser()?.id;
+    const hasClientMessage = conversationHasClientMessage(selectedConversation, currentUserId);
+
+    if (
+      isMockData ||
+      !selectedConversation?.id ||
+      !messageText ||
+      messageText.length < AI_SUGGESTION_MIN_LENGTH ||
+      !hasClientMessage
+    ) {
+      setSuggestions([]);
+      return;
+    }
+
+    const debounceTimer = setTimeout(async () => {
+      setLoadingSuggestions(true);
+      try {
+        const result = await aiSuggestionsService.getSuggestions(
+          selectedConversation.id,
+          messageText
+        );
+        setSuggestions(result);
+      } catch {
+        setSuggestions([]);
+      } finally {
+        setLoadingSuggestions(false);
+      }
+    }, AI_SUGGESTION_DEBOUNCE_MS);
+
+    return () => clearTimeout(debounceTimer);
+  }, [messageText, selectedConversation?.id, isMockData]);
+
   // ---------------------------------------------------------------------------
   // Data loading
   // ---------------------------------------------------------------------------
@@ -534,6 +638,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     try {
       await dispatchSendMessage(selectedConversation, messageText);
       setMessageText('');
+      setSuggestions([]);
       setError(null);
     } catch (err) {
       setError(err.response?.data?.error || 'Error enviando mensaje');
@@ -630,6 +735,12 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     if (e.key === 'Enter' && !e.shiftKey && !isMockData && !showQuickReplies) {
       handleSendMessage();
     }
+  };
+
+  // Sprint 5 — apply an AI suggestion: fills the input and clears the panel
+  const handleApplySuggestion = (suggestion) => {
+    setMessageText(suggestion);
+    setSuggestions([]);
   };
 
   // Feature 3.4 — optimistic update for custom status change
@@ -1025,12 +1136,21 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Message input — Feature 3.3: quick reply menu */}
+            {/* Message input — Feature 3.3: quick reply menu, Sprint 5: AI suggestions */}
             <div className="p-4 border-t border-gray-700">
               {isMockData && (
                 <p className="text-xs text-blue-400/70 mb-2">Conversación de demostración — conecta un canal real para responder.</p>
               )}
               {error && <p className="text-red-400 text-sm mb-2">{error}</p>}
+
+              {/* Sprint 5 — AI suggestions panel */}
+              <AiSuggestionsPanel
+                suggestions={suggestions}
+                loading={loadingSuggestions}
+                onApply={handleApplySuggestion}
+                onDismiss={() => setSuggestions([])}
+              />
+
               <div className="flex gap-2 relative">
                 {showQuickReplies && !isMockData && (
                   <QuickReplyMenu

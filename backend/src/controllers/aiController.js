@@ -11,7 +11,11 @@
  */
 
 const aiService = require('../services/aiService');
+const aiSuggestionsService = require('../services/aiSuggestionsService');
 const { sendSuccess, sendError } = require('../utils/response');
+
+const suggestionThrottleMap = new Map();
+const SUGGESTION_THROTTLE_MS = 1500;
 
 const MONTHLY_RESET_DAY = 1;
 
@@ -121,4 +125,41 @@ const buildMonthResetDate = () => {
  *
  * GET usage:
  *   curl -s -b "connex_access=<token>" http://localhost:4000/api/ai/usage
+ *
+ * POST suggest-reply:
+ *   curl -s -X POST -b "connex_access=<token>" \
+ *     -H "Content-Type: application/json" \
+ *     -d '{"conversationId":"<id>","currentDraft":"Hola"}' \
+ *     http://localhost:4000/api/ai/suggest-reply
  */
+
+// ─── POST /api/ai/suggest-reply ───────────────────────────────────────────────
+
+exports.suggestReply = async (request, reply) => {
+  try {
+    const { conversationId, currentDraft = '' } = request.body || {};
+
+    if (!conversationId) {
+      return sendError(reply, 'conversationId es requerido', 400);
+    }
+
+    const throttleKey = `${request.tenantId}:${request.user.sub}`;
+    const lastCallTime = suggestionThrottleMap.get(throttleKey) || 0;
+    const now = Date.now();
+    if (now - lastCallTime < SUGGESTION_THROTTLE_MS) {
+      return sendSuccess(reply, { suggestions: [] });
+    }
+    suggestionThrottleMap.set(throttleKey, now);
+
+    const suggestions = await aiSuggestionsService.generateSuggestions(
+      conversationId,
+      request.tenantId,
+      currentDraft
+    );
+
+    return sendSuccess(reply, { suggestions });
+  } catch (error) {
+    request.log.error({ err: error }, 'aiController.suggestReply error');
+    return sendError(reply, 'Error al generar sugerencias', 500);
+  }
+};
