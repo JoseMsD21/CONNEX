@@ -395,10 +395,8 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       if (!conversation) return;
       setIsMockData(false);
       setConversations((prev) => {
-        const filteredPrev = prev.filter((c) => !c._isMock);
-        const alreadyExists = filteredPrev.some((c) => c.id === conversation.id);
-        if (alreadyExists) return filteredPrev;
-        return [conversation, ...filteredPrev];
+        const withoutThis = prev.filter((c) => !c._isMock && c.id !== conversation.id);
+        return [conversation, ...withoutThis];
       });
     });
 
@@ -406,10 +404,8 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       if (!conversation) return;
       setIsMockData(false);
       setConversations((prev) => {
-        const filteredPrev = prev.filter((c) => !c._isMock);
-        const alreadyExists = filteredPrev.some((c) => c.id === conversation.id);
-        if (alreadyExists) return filteredPrev;
-        return [conversation, ...filteredPrev];
+        const withoutThis = prev.filter((c) => !c._isMock && c.id !== conversation.id);
+        return [conversation, ...withoutThis];
       });
     });
 

@@ -168,6 +168,12 @@ module.exports = {
     if (search) filtered = filtered.filter(c => matchesSearch(c, search));
     if (status) filtered = filtered.filter(c => c.status === status);
     filtered = applyAssignmentFilterMemory(filtered, filter, currentUserId);
+    // Mirror DB ORDER BY createdAt DESC — conversations with recent activity appear first
+    filtered = filtered.slice().sort((a, b) => {
+      const dateA = a.lastMessageAt || a.createdAt || '';
+      const dateB = b.lastMessageAt || b.createdAt || '';
+      return dateB.localeCompare(dateA);
+    });
     const total = filtered.length;
     const items = filtered.slice(page * pageSize, page * pageSize + pageSize);
     return { total, items, page, pageSize };
@@ -266,6 +272,7 @@ module.exports = {
     if (!conv) return null;
     conv.messages.push(newMsg);
     conv.lastMessage = newMsg.content;
+    conv.lastMessageAt = newMsg.createdAt;
     persistConversationsToDevStore();
     return newMsg;
   },
