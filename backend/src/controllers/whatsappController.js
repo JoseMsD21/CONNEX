@@ -1,10 +1,14 @@
+'use strict';
+
 const crypto = require('crypto');
 const whatsappService = require('../services/whatsappService');
 const chatService = require('../services/chatService');
+const assignmentService = require('../services/assignmentService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 const messageQueue = require('../queues/messageQueue');
 const { runPipeline } = require('../utils/aiPipeline');
+const { isWithinBusinessHours } = require('../utils/businessHoursHelper');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 const WHATSAPP_SIGNATURE_HEADER = 'x-hub-signature-256';
@@ -17,6 +21,49 @@ const isValidWhatsAppSignature = (rawBody, signature, appSecret) => {
   const expected = computeHmacSignature(rawBody, appSecret);
   if (expected.length !== signature.length) return false;
   return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+};
+
+/**
+ * Sends an after-hours auto-reply via WhatsApp and persists it as a bot message.
+ * Returns true if the reply was sent and the pipeline should be skipped.
+ *
+ * @param {{ conversation: object, message: object }} result - processed webhook result
+ * @param {string} tenantId
+ * @param {object} channelConfig - full WhatsApp config including accessToken
+ * @param {object} server - Fastify server instance (for Socket.IO)
+ * @returns {Promise<boolean>}
+ */
+const handleAfterHoursReply = async (result, tenantId, channelConfig, server) => {
+  try {
+    const config = await assignmentService.getAssignmentConfig(tenantId);
+    if (!config?.afterHoursMessage) return false;
+    if (isWithinBusinessHours(config.businessHours, config.timezone)) return false;
+
+    await whatsappService.sendWhatsAppMessage(
+      result.conversation.participantId,
+      config.afterHoursMessage,
+      channelConfig,
+    );
+
+    const autoReply = await chatService.addMessage(
+      result.conversation.id,
+      { senderId: 'bot', content: config.afterHoursMessage },
+      tenantId,
+    );
+
+    if (autoReply) {
+      const room = `tenant:${tenantId}:conversation:${result.conversation.id}`;
+      emitToRoom(server, room, 'message', {
+        conversationId: result.conversation.id,
+        message: autoReply,
+      });
+    }
+
+    return true;
+  } catch (err) {
+    console.warn('businessHours check failed, continuing normally:', err.message);
+    return false;
+  }
 };
 
 exports.verifyWebhook = async (request, reply) => {
@@ -65,6 +112,10 @@ exports.receiveWebhook = async (request, reply) => {
       const room = `tenant:${tenantId}:conversation:${result.conversation.id}`;
       emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: result.message });
       emitBroadcast(server, 'newWhatsAppMessage', { conversation: result.conversation });
+
+      const skippedByAfterHours = await handleAfterHoursReply(result, tenantId, config, server);
+      if (skippedByAfterHours) return;
+
       await runPipeline({ conversation: result.conversation, message: result.message, server, tenantId });
     } catch (err) {
       logger.error({ err }, 'whatsapp receiveWebhook job error');
@@ -140,6 +191,11 @@ exports.sendReply = async (request, reply) => {
 /*
  * curl de prueba — verificación de webhook (Meta llama esto al activar el webhook):
  * curl "http://localhost:4000/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=TU_VERIFY_TOKEN&hub.challenge=test123"
+ *
+ * curl de prueba — simular mensaje entrante fuera de horario (requiere appSecret vacío para testing):
+ * curl -X POST http://localhost:4000/api/whatsapp/webhook \
+ *   -H "Content-Type: application/json" \
+ *   -d '{"object":"whatsapp_business_account","entry":[{"changes":[{"value":{"messages":[{"from":"5491100000000","type":"text","text":{"body":"Hola"}}],"contacts":[{"profile":{"name":"Test User"}}]}}]}]}'
  *
  * curl de prueba — guardar config con appSecret (reemplaza los valores):
  * curl -X PUT http://localhost:4000/api/whatsapp/config \

@@ -1,13 +1,60 @@
+'use strict';
+
 const crypto = require('crypto');
 const telegramService = require('../services/telegramService');
 const chatService = require('../services/chatService');
+const assignmentService = require('../services/assignmentService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 const messageQueue = require('../queues/messageQueue');
 const { runPipeline } = require('../utils/aiPipeline');
+const { isWithinBusinessHours } = require('../utils/businessHoursHelper');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 const TELEGRAM_SECRET_HEADER = 'x-telegram-bot-api-secret-token';
+
+/**
+ * Sends an after-hours auto-reply via Telegram and persists it as a bot message.
+ * Returns true if the reply was sent and the pipeline should be skipped.
+ *
+ * @param {{ conversation: object, message: object }} result - processed webhook result
+ * @param {string} tenantId
+ * @param {string} botToken - Telegram bot token for sending messages
+ * @param {object} server - Fastify server instance (for Socket.IO)
+ * @returns {Promise<boolean>}
+ */
+const handleAfterHoursReply = async (result, tenantId, botToken, server) => {
+  try {
+    const config = await assignmentService.getAssignmentConfig(tenantId);
+    if (!config?.afterHoursMessage) return false;
+    if (isWithinBusinessHours(config.businessHours, config.timezone)) return false;
+
+    await telegramService.sendTelegramMessage(
+      result.conversation.participantId,
+      config.afterHoursMessage,
+      botToken,
+    );
+
+    const autoReply = await chatService.addMessage(
+      result.conversation.id,
+      { senderId: 'bot', content: config.afterHoursMessage },
+      tenantId,
+    );
+
+    if (autoReply) {
+      const room = `tenant:${tenantId}:conversation:${result.conversation.id}`;
+      emitToRoom(server, room, 'message', {
+        conversationId: result.conversation.id,
+        message: autoReply,
+      });
+    }
+
+    return true;
+  } catch (err) {
+    console.warn('businessHours check failed, continuing normally:', err.message);
+    return false;
+  }
+};
 
 // Telegram sends updates to this endpoint. Secured by mandatory secret token header.
 exports.receiveWebhook = async (request, reply) => {
@@ -29,6 +76,8 @@ exports.receiveWebhook = async (request, reply) => {
   const logger = request.log;
   // MT-03: use config.tenantId when available; MT-04 will resolve from secretToken lookup.
   const webhookTenantId = config.tenantId || DEFAULT_TENANT_ID;
+  // Capture botToken before request object is recycled
+  const botToken = config.botToken;
 
   // jobFn: used in in-memory mode — processes message, emits Socket.IO, then runs AI pipeline
   const jobFn = async () => {
@@ -39,6 +88,10 @@ exports.receiveWebhook = async (request, reply) => {
       const room = `tenant:${tenantId}:conversation:${result.conversation.id}`;
       emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: result.message });
       emitBroadcast(server, 'newTelegramMessage', { conversation: result.conversation });
+
+      const skippedByAfterHours = await handleAfterHoursReply(result, tenantId, botToken, server);
+      if (skippedByAfterHours) return;
+
       await runPipeline({ conversation: result.conversation, message: result.message, server, tenantId });
     } catch (err) {
       logger.error({ err }, 'telegram receiveWebhook job error');
@@ -165,6 +218,12 @@ exports.sendReply = async (request, reply) => {
  *   -H "Authorization: Bearer TU_JWT" \
  *   -H "Content-Type: application/json" \
  *   -d '{"botToken":"123456:ABC..."}'
+ *
+ * curl de prueba — simular mensaje entrante fuera de horario:
+ * curl -X POST http://localhost:4000/api/telegram/webhook \
+ *   -H "Content-Type: application/json" \
+ *   -H "x-telegram-bot-api-secret-token: TU_SECRET_TOKEN" \
+ *   -d '{"message":{"chat":{"id":123456789},"from":{"id":123456789,"first_name":"Test"},"text":"Hola"}}'
  *
  * curl de prueba — enviar reply:
  * curl -X POST http://localhost:4000/api/telegram/send \
