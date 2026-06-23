@@ -1,7 +1,7 @@
 # CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-19 (cuadragésima séptima pasada — Simplificación API Telegram: PUT /api/telegram/config acepta solo `{ botToken }`, backend auto-genera secretToken y webhookUrl desde APP_URL. Sprint 2A refactor auth: authService.js creado, authController.js reducido a 7 handlers. CC-01 a CC-07 cerrados. 277/277 tests.) — **277/277 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-19.
+> **Última actualización:** 2026-06-22 (cuadragésima octava pasada — Sprint fixes: fix(telegram) estado falso + timeout resuelto — botón Desconectar + disconnectBot() + timeout 25s/30s; feat(dev) ngrok auto-detectado al arrancar + webhook Telegram auto-registrado — detectNgrokUrl() + autoRegisterTelegramWebhook() en index.js + script raíz actualizado; fix(inbox) mensajes Telegram/WhatsApp no aparecen en bandeja — chatService.addMessage actualiza lastMessageAt en memoria + fetchConversations ordena DESC + Inbox.jsx handlers mueven conversación al tope. 277/277 tests sin cambios.) — **277/277 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-22.
 
 ---
 
@@ -30,7 +30,7 @@ Plataforma omnichannel de atención al cliente. Los agentes humanos responden co
 | Icons | lucide-react | 0.575 |
 | Icons (logos marcas) | react-icons/si (Simple Icons) | 5.x |
 
-**Variable de entorno requerida para Telegram webhook:** `APP_URL` — URL pública del backend (ej. https://tu-ngrok-url.io). Se usa en telegramService para registrar el webhook automáticamente al guardar el botToken.
+**Variable de entorno para Telegram webhook:** `APP_URL` — URL pública del backend (ej. `https://tu-ngrok-url.io`). Se usa para registrar el webhook automáticamente al guardar el botToken. En desarrollo, si no está definida, `index.js` la auto-detecta desde ngrok al arrancar (`detectNgrokUrl()`) y registra el webhook con Telegram sin acción manual (`autoRegisterTelegramWebhook()`). En producción debe definirse explícitamente en `.env`.
 
 ---
 
@@ -568,15 +568,18 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | ~~BAJO~~ | ~~`backend/src/services/userService.js:97-100`~~ | ~~**BE-BAJO-04**~~ **RESUELTO 2026-06-15** — `updateProfile` verifica existencia en `inMemoryProfileOverrides` y en `authController.inMemoryUsers`. Si el userId no existe en ninguno, retorna `null`. |
 | ~~BAJO/QA~~ | ~~`backend/test/` — 7 archivos~~ | ~~**QA-DEUDA-01**~~ **RESUELTO 2026-06-15** — `extractCookieValue` y `normalizeCookieHeaders` exportadas desde `test/helpers/buildApp.js`. Implementaciones inline eliminadas de 12 archivos de test. |
 
+| ~~MEDIO/UX~~ | ~~`frontend/src/components/channels/TelegramPanel.jsx`, `frontend/src/services/telegramService.js`, `backend/src/controllers/telegramController.js`, `backend/src/services/telegramService.js`~~ | ~~**FIX-TG-01**~~ **RESUELTO 2026-06-22** (commit 575f9d9) — TelegramPanel: botón "Desconectar" visible solo con `isConnected=true`; mensaje de error descriptivo por timeout. `disconnectBot()` en controller limpia toda la config. `callTelegramApi` tiene timeout 25s. `saveConfig` frontend timeout 30s, body solo `{ botToken }` (eliminados `webhookUrl` y `secretToken` legacy). |
+| ~~MEDIO/UX~~ | ~~`backend/src/services/chatService.js`, `frontend/src/components/Inbox.jsx`~~ | ~~**FIX-INBOX-01**~~ **RESUELTO 2026-06-22** — `chatService.addMessage` en memoria actualiza `conv.lastMessageAt`. `fetchConversations` en memoria ordena por `lastMessageAt\|\|createdAt` DESC (espeja ORDER BY de SQL Server). `Inbox.jsx` handlers `onNewTelegramMessage`/`onNewWhatsAppMessage` siempre mueven la conversación al tope de la lista. |
+
 > Auditoría integral 2026-06-14 (vigésimoctava pasada): 5 agentes especializados con lectura directa de código fuente. **Todos los bugs detectados en esa auditoría están RESUELTOS** (SEC-CRIT-01, DB-ALTO-01, DB-ALTO-02, FE-ALTO-01, DB-MEDIO-01..06, FE-MEDIO-01/02, QA-MEDIO-01/02, todos los BAJOS). Ver historial completo en `docs/PENDING.md`. **Sin bugs activos de severidad ALTA o superior.** Único ítem diferido: DB-BAJA-01 (consolidar contacts.channel con contact_channels — Fase 6). 277/277 tests.
 
 ---
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 5 — Empresarial/Multi-tenant COMPLETA — Fases 1, 2, 2.5, 3 y 4 CERRADAS y completas. Sprint 2A refactor auth completado 2026-06-19.
+**Fase actual:** Fase 5 — Empresarial/Multi-tenant COMPLETA — Fases 1, 2, 2.5, 3 y 4 CERRADAS y completas. Sprint fixes 2026-06-22: Telegram estado/timeout, ngrok auto-detect, inbox orden.
 
-**Fase 5 — Estado por bloque (actualizado 2026-06-19, Sprint 2A refactor auth + Fase 2.5 catálogo canales):**
+**Fase 5 — Estado por bloque (actualizado 2026-06-22, Sprint fixes Telegram + ngrok + inbox):**
 
 | Bloque | Estado | Detalle |
 |--------|--------|---------|

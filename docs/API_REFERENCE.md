@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 1.7  
-> **Last updated:** 2026-06-17 — TW-02 Sprint 3 Fase 6A: Documentados 6 endpoints nuevos (quick replies + conversation statuses + PATCH /status), actualizado GET /conversations con query param filter=mine|unassigned.  
+> **Version:** 1.8  
+> **Last updated:** 2026-06-22 — PUT /api/telegram/config actualizado: documentado comportamiento de desconexión (botToken con solo espacios limpia la config) y timeouts (25s backend, 30s frontend).  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -1159,23 +1159,45 @@ curl http://localhost:4000/api/telegram/config \
 
 Guarda la config del bot. Acepta solo `{ botToken }` — el backend auto-genera `secretToken` con `crypto.randomUUID()` (reutiliza el existente si ya había config) y auto-construye `webhookUrl` = `${APP_URL}/api/telegram/webhook`. Si `APP_URL` no está definida en el entorno, guarda el token pero no registra el webhook con Telegram (emite log warn).
 
-**Request:**
+**Comportamiento de desconexión:** Si `botToken` es una cadena formada solo por espacios (ej. `"   "`), el controller interpreta esto como solicitud de desconexión — limpia todos los campos de la config (`botToken`, `botUsername`, `webhookUrl`, `secretToken`) y devuelve `isConnected: false`. El frontend usa este mecanismo cuando el usuario pulsa "Desconectar".
+
+**Timeouts:** La llamada a la API de Telegram (`getMe` + `setWebhook`) tiene timeout de 25s en el backend. El frontend aplica timeout de 30s en la llamada axios a este endpoint.
+
+**Request (conectar):**
 ```json
 {
   "botToken": "1234567890:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw"
 }
 ```
 
-**Variables de entorno requeridas:**
-- `APP_URL` — URL pública del backend (ej. `https://tu-ngrok.io`). Sin ella el webhook no se registra en Telegram.
+**Request (desconectar — desde el botón "Desconectar" del UI):**
+```json
+{
+  "botToken": "   "
+}
+```
 
-**Response 200:**
+**Variables de entorno:**
+- `APP_URL` — URL pública del backend (ej. `https://tu-ngrok.io`). Sin ella el webhook no se registra en Telegram. En desarrollo, `index.js` la auto-detecta desde ngrok al arrancar.
+
+**Response 200 (conectado):**
 ```json
 {
   "success": true,
   "data": {
     "config": { "id": "default", "botUsername": "mi_bot", "webhookUrl": "https://tu-ngrok.io/api/telegram/webhook", "isConnected": true },
     "botInfo": { "id": 123456, "first_name": "Mi Bot", "username": "mi_bot" }
+  }
+}
+```
+
+**Response 200 (desconectado):**
+```json
+{
+  "success": true,
+  "data": {
+    "config": { "id": "default", "botUsername": "", "webhookUrl": "", "isConnected": false },
+    "botInfo": null
   }
 }
 ```

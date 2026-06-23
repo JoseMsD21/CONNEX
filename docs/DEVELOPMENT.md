@@ -1,7 +1,7 @@
 # CONNEX — Development Setup Guide
 
-> **Version:** 1.5  
-> **Last updated:** 2026-06-14 — Tests actualizados a 229/229 (19+ suites). Node.js mínimo actualizado a 18.x. Docker disponible para producción (ver docs/DEPLOYMENT.md).  
+> **Version:** 1.6  
+> **Last updated:** 2026-06-22 — ngrok integrado en `npm run dev` (raíz): lanza backend, frontend y ngrok en paralelo. `APP_URL` auto-setteada desde el túnel ngrok al arrancar si no está definida en `.env`. Webhook de Telegram auto-registrado al detectar ngrok.  
 > **Tiempo estimado de setup:** 10 minutos (sin SQL Server), 20 minutos (con SQL Server)
 
 ---
@@ -148,6 +148,7 @@ npm run seed
 | `ANTHROPIC_API_KEY` | string | — | No | Claude API para IA. Sin esto: modo demo (Fase 3) |
 | `OPENAI_API_KEY` | string | — | No | Solo si un tenant usa provider='openai' (Fase 3) |
 | `AI_DEFAULT_MODEL` | string | `claude-sonnet-4-6` | No | Modelo Claude. Opciones: claude-haiku-4-5 / claude-sonnet-4-6 |
+| `APP_URL` | string | — | No | URL pública del backend (ej. `https://xxxx.ngrok.io`). Usada para registrar el webhook de Telegram. Si no se define, `index.js` la auto-detecta desde ngrok al arrancar en desarrollo. En producción debe definirse explícitamente. |
 | `REDIS_URL` | string | — | No | BullMQ. Sin esto: cola in-process |
 | `MULTI_TENANT_STRICT` | boolean | `false` | No | `true` en multi-tenant real (Fase 5) |
 
@@ -162,12 +163,30 @@ npm run seed
 
 ## Available Commands
 
+### Raíz del proyecto (recomendado para desarrollo)
+
+```bash
+# Desde el directorio raíz /CONNEX
+
+npm run dev
+# Lanza en paralelo (via concurrently):
+#   backend  → nodemon en http://localhost:4000
+#   frontend → Vite en http://localhost:5173
+#   ngrok    → túnel HTTPS en puerto 4000
+#
+# Al arrancar, index.js detecta el túnel ngrok activo y:
+#   1. Settea process.env.APP_URL con la URL HTTPS del túnel
+#   2. Registra el webhook de Telegram automáticamente si el bot ya está configurado
+#
+# Prerrequisito: ngrok debe estar instalado y autenticado (ngrok authtoken <tu_token>)
+```
+
 ### Backend
 
 ```bash
 # Desde el directorio /backend
 
-npm run dev          # Desarrollo con nodemon (hot-reload)
+npm run dev          # Desarrollo con nodemon (hot-reload) — solo backend, sin ngrok
 npm start            # Producción
 npm run db:init      # Crear/actualizar tablas en SQL Server
 npm run seed         # Poblar usuarios de prueba
@@ -339,6 +358,35 @@ cd backend
 npm install
 npm test
 ```
+
+---
+
+### ngrok no detectado — "APP_URL not set and ngrok not detected"
+
+**Causa A:** ngrok no está instalado o no está autenticado.
+
+**Solución:**
+```bash
+# Instalar ngrok (Windows, requiere cuenta gratuita en ngrok.com)
+choco install ngrok   # o descargar desde https://ngrok.com/download
+
+# Autenticar con tu token (una sola vez)
+ngrok authtoken <TU_TOKEN>
+
+# Luego correr desde la raíz:
+npm run dev
+```
+
+**Causa B:** ngrok tarda más de 6 segundos en arrancar y el backend ya terminó su startup antes de que el túnel estuviera listo.
+
+**Solución:** Definir `APP_URL` manualmente en `backend/.env` con la URL de un túnel ngrok permanente (plan pagado) o correr ngrok por separado primero y luego arrancar el backend.
+
+```env
+# backend/.env
+APP_URL=https://tu-subdominio.ngrok.io
+```
+
+**Nota:** Si `APP_URL` está definida en `.env`, la auto-detección de ngrok se omite completamente — el backend usa el valor definido.
 
 ---
 
