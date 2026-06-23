@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 1.8  
-> **Last updated:** 2026-06-22 — PUT /api/telegram/config actualizado: documentado comportamiento de desconexión (botToken con solo espacios limpia la config) y timeouts (25s backend, 30s frontend).  
+> **Version:** 1.9  
+> **Last updated:** 2026-06-23 — Sprint 4: GET y PUT /api/tenants/:id/assignment-config actualizados para documentar campos businessHours, timezone y afterHoursMessage.  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -2409,7 +2409,7 @@ Actualiza un campo personalizado existente.
 
 ### GET /api/tenants/:id/assignment-config
 
-Devuelve la configuración de asignación del tenant.
+Devuelve la configuración de asignación del tenant, incluyendo los campos de horario comercial.
 
 **Response 200:**
 ```json
@@ -2422,13 +2422,18 @@ Devuelve la configuración de asignación del tenant.
       "maxQueueSize": 50,
       "queueTimeoutMinutes": 30,
       "overflowMessage": "Todos los agentes están ocupados. Te atenderemos pronto.",
-      "afterHoursMessage": null,
-      "businessHours": null,
+      "afterHoursMessage": "Estamos fuera de horario. Te atendemos de lunes a viernes de 08:00 a 18:00.",
+      "businessHours": "{\"monday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":true},\"tuesday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":true},\"wednesday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":true},\"thursday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":true},\"friday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":true},\"saturday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":false},\"sunday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":false}}",
       "timezone": "America/Bogota"
     }
   }
 }
 ```
+
+**Notas:**
+- `businessHours` se devuelve como string JSON serializado (columna NVARCHAR en DB). El cliente debe hacer `JSON.parse()` antes de usarlo. Devuelve `null` cuando el tenant opera en modo 24/7.
+- `timezone`: identificador IANA (ej. `"America/Bogota"`, `"America/New_York"`).
+- `afterHoursMessage`: texto que se envía automáticamente cuando llega un mensaje fuera del horario configurado. `null` o cadena vacía deshabilita la respuesta automática.
 
 ---
 
@@ -2436,13 +2441,50 @@ Devuelve la configuración de asignación del tenant.
 
 Actualiza la configuración de asignación. Todos los campos son opcionales (merge parcial).
 
-**Request:**
+**Request — campos generales:**
 ```json
 {
   "assignmentMode": "automatic",
   "defaultMaxConcurrent": 8,
   "overflowMessage": "Todos los agentes están en línea. Tiempo de espera estimado: 5 minutos."
 }
+```
+
+**Request — campos de horario comercial (Sprint 4):**
+```json
+{
+  "businessHours": "{\"monday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":true},\"tuesday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":true},\"wednesday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":true},\"thursday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":true},\"friday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":true},\"saturday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":false},\"sunday\":{\"open\":\"08:00\",\"close\":\"18:00\",\"enabled\":false}}",
+  "timezone": "America/Bogota",
+  "afterHoursMessage": "Estamos fuera de horario. Te atendemos de lunes a viernes de 08:00 a 18:00."
+}
+```
+
+**Campos de horario comercial — detalle:**
+
+| Campo | Tipo | Descripción |
+|-------|------|-------------|
+| `businessHours` | string (JSON serializado) | Mapa de días en minúsculas (`monday`…`sunday`) → `{ open: "HH:MM", close: "HH:MM", enabled: boolean }`. Enviar `null` activa modo 24/7. Las keys deben estar en minúsculas — el backend usa `Intl.DateTimeFormat` que devuelve el nombre del día en minúsculas. |
+| `timezone` | string IANA | Zona horaria del tenant (ej. `"America/Bogota"`, `"America/New_York"`, `"UTC"`). El backend usa `Intl.DateTimeFormat` para evaluar la hora actual en esta zona. |
+| `afterHoursMessage` | string | Texto enviado automáticamente cuando llega un mensaje fuera del horario. Máximo 500 caracteres recomendado. Cadena vacía o `null` deshabilita la respuesta automática. |
+
+**Comportamiento del auto-reply (Sprint 4):** cuando llega un webhook de WhatsApp o Telegram y `isWithinBusinessHours()` retorna `false` y `afterHoursMessage` es no vacío, el controller:
+1. Envía `afterHoursMessage` al canal como respuesta inmediata.
+2. Persiste el mensaje con `senderId: 'bot'`.
+3. Emite el mensaje por Socket.IO al room del tenant.
+4. Detiene el procesamiento — el pipeline de IA no se ejecuta.
+
+Si la evaluación de horario falla por error interno, el sistema continúa normalmente (fail-open).
+
+```bash
+# Ejemplo: configurar horario L-V 09:00-17:00 en zona Colombia
+curl -s -X PUT -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "businessHours": "{\"monday\":{\"open\":\"09:00\",\"close\":\"17:00\",\"enabled\":true},\"tuesday\":{\"open\":\"09:00\",\"close\":\"17:00\",\"enabled\":true},\"wednesday\":{\"open\":\"09:00\",\"close\":\"17:00\",\"enabled\":true},\"thursday\":{\"open\":\"09:00\",\"close\":\"17:00\",\"enabled\":true},\"friday\":{\"open\":\"09:00\",\"close\":\"17:00\",\"enabled\":true},\"saturday\":{\"open\":\"09:00\",\"close\":\"17:00\",\"enabled\":false},\"sunday\":{\"open\":\"09:00\",\"close\":\"17:00\",\"enabled\":false}}",
+    "timezone": "America/Bogota",
+    "afterHoursMessage": "Nuestro horario de atención es L-V de 9am a 5pm (hora Colombia). Te responderemos pronto."
+  }' \
+  http://localhost:4000/api/tenants/default/assignment-config
 ```
 
 `assignmentMode`: `manual` | `automatic`

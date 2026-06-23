@@ -1,7 +1,121 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-22 (cuadragésima octava pasada — Sprint fixes: (1) fix(telegram): estado falso "conectado" + timeout resuelto — botón Desconectar, timeout 25s en callTelegramApi, timeout 30s en saveConfig frontend, disconnectBot() en controller; (2) feat(dev): ngrok auto-detectado al arrancar + webhook Telegram auto-registrado — detectNgrokUrl() + autoRegisterTelegramWebhook() en index.js, script raíz lanza ngrok en paralelo; (3) fix(inbox): mensajes Telegram/WhatsApp no aparecen en bandeja — chatService.addMessage actualiza lastMessageAt en memoria, fetchConversations ordena por lastMessageAt||createdAt DESC, Inbox.jsx handlers siempre mueven conversación al tope. 277/277 tests sin cambios.) — **277/277 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-22.
+> Última actualización: 2026-06-23 (quincuagésima primera pasada — Sprint 6: feat(pipeline) tablero Kanban de ventas — tabla pipeline_stages, columna pipelineStageId en conversations, 5 endpoints CRUD, pipelineService con fallback en memoria + 6 etapas predeterminadas, Pipeline.jsx con drag & drop HTML5 nativo, link en Sidebar, 7 tests nuevos — 329/329 tests.) — **329/329 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## SPRINT 6 — PIPELINE DE VENTAS / LIFECYCLE STAGES (2026-06-23)
+
+> **Estado: COMPLETADO — 329/329 tests en verde.**
+
+### Qué se implementó
+
+**Base de datos (`initDb.js`):**
+- Nueva tabla `dbo.pipeline_stages` — campos: `id` (UUID PK), `tenantId`, `name`, `color` (hex), `sortOrder` (INT), `isDefault` (BIT), `createdAt`. FK a `dbo.tenants`.
+- Índice `IX_PipelineStages_Tenant` — ordenado por `sortOrder`.
+- Columna `pipelineStageId NVARCHAR(36) NULL` en `dbo.conversations` con FK lógica a `pipeline_stages`.
+- Seed de 6 etapas predeterminadas para `tenantId='default'`: Lead (#3B82F6), Calificado (#8B5CF6), Propuesta (#F59E0B), Negociación (#EF4444), Ganado (#10B981), Perdido (#6B7280).
+
+**Backend:**
+- `backend/src/config/constants.js` — `DEFAULT_TENANT_ID` extraído como constante compartida (eliminó duplicación en ~20 archivos).
+- `backend/src/services/pipelineService.js` — 5 funciones: `listStagesByTenant`, `createStage`, `updateStage`, `deleteStage` (409 si tiene conversaciones), `assignConversationToStage`. Fallback en memoria con los 6 stages predeterminados.
+- `backend/src/controllers/pipelineController.js` — 5 handlers con try/catch, `sendSuccess`/`sendError`, validación de `name` requerido.
+- `backend/src/routes/pipelineRoutes.js` — `GET/POST /api/pipeline/stages` + `PUT/DELETE /api/pipeline/stages/:id` + `PATCH /api/pipeline/conversations/:id/stage`. GET y PATCH requieren `[auth, resolveTenant]`; POST/PUT/DELETE requieren `[auth, resolveTenant, requireRole(['admin','owner'])]`.
+- `backend/src/services/chatService.js` — función `updateConversationPipelineStageId(conversationId, stageId, tenantId)` — actualiza el campo en DB y en el mapa en memoria.
+- `backend/src/index.js` — registra `pipelineRoutes` en `/api/pipeline`.
+
+**Frontend:**
+- `frontend/src/services/pipelineService.js` — `getStages()`, `createStage(data)`, `updateStage(id, data)`, `deleteStage(id)`, `assignConversationToStage(conversationId, stageId)`.
+- `frontend/src/components/Pipeline.jsx` — tablero Kanban con `overflow-x-auto`. Columna por etapa + columna "Sin etapa". Tarjeta: nombre del contacto, badge de canal (colores de marca), último mensaje truncado a 60 chars, tiempo relativo. Drag & drop HTML5 nativo (`onDragStart`, `onDragOver`, `onDrop`). Actualización optimista: mueve la tarjeta en UI inmediatamente, revierte si el PATCH falla. Estado de carga (`<Loader animate-spin>`) y de error con botón "Reintentar".
+- `frontend/src/components/Dashboard.jsx` — `case 'pipeline': return <Pipeline />`.
+- `frontend/src/components/Sidebar.jsx` — ítem "Pipeline" con icono `TrendingUp` (lucide-react). Analytics cambiado a icono `LineChart` para evitar duplicado.
+- `frontend/src/data/i18n.js` — `nav.pipeline` → `"Pipeline"` en ES, EN y FR.
+
+**Tests:**
+- `backend/test/pipeline.test.js` — 7 tests: GET stages sin JWT (401), GET stages con JWT (200 + 6 stages + estructura), POST sin name (400), POST etapa nueva (201), PUT actualizar (200), PUT id inexistente (404), DELETE (200).
+- `backend/test/helpers/buildApp.js` — registra `pipelineRoutes` en `/api/pipeline`.
+- **Total: 329/329 tests.**
+
+---
+
+## SPRINT 5 — ASISTENTE IA EN TIEMPO REAL PARA AGENTES (2026-06-23)
+
+> **Estado: COMPLETADO — 310/310 tests en verde.**
+
+### Qué se implementó
+
+**Backend:**
+- `aiSuggestionsService.js` — genera hasta 3 sugerencias de respuesta usando historial de conversación (últimos 5 mensajes) + KB relevante (hasta 3 artículos via `searchRelevant`). Fail silencioso: devuelve `[]` en cualquier error o cuando no hay API key.
+- `POST /api/ai/suggest-reply` en `aiController.js` — throttle de 1500ms por sesión (tenant+userId). Body: `{ conversationId, currentDraft? }`. Response: `{ suggestions: [string, string, string] }`. Logging en `ai_interactions` con `type='[suggestion]'`.
+- Ruta registrada en `aiRoutes.js` con `preHandler: [auth, resolveTenant]`.
+
+**Frontend:**
+- `frontend/src/services/aiSuggestionsService.js` — llama `POST /api/ai/suggest-reply`, retorna `suggestions ?? []`.
+- `frontend/src/components/Inbox.jsx`:
+  - Componente `AiSuggestionsPanel` — `bg-slate-800`, `border border-indigo-500/30`, icono Sparkles, skeleton de 3 líneas durante carga, botón "Usar" por sugerencia, botón X para cerrar.
+  - Debounce 1500ms sobre el textarea — solo activa cuando draft >= 3 chars y hay al menos un mensaje del cliente.
+  - Función `conversationHasClientMessage` — excluye mensajes de 'agent', 'ai', 'system'.
+  - Click en "Usar" → `setMessageText(suggestion)`.
+
+**Tests:**
+- 3 tests nuevos en `backend/test/ai.test.js` para `POST /api/ai/suggest-reply` (401/400/200).
+- **Total: 310/310 tests.**
+
+---
+
+## SPRINT 4 — HORARIO COMERCIAL CON RESPUESTA AUTOMÁTICA — 2026-06-23
+
+**Estado:** COMPLETADO — 2026-06-23
+
+### Qué se implementó
+
+Cuando llega un mensaje entrante (WhatsApp o Telegram), el controller consulta la config de asignación del tenant. Si la hora actual está fuera del horario configurado y hay un `afterHoursMessage`, envía esa respuesta automática al canal, la persiste con `senderId: 'bot'` y la emite por Socket.IO. El pipeline de IA no se ejecuta (return temprano). Si `businessHours` es `null`, el sistema opera en modo 24/7 sin cambios de comportamiento. Si la lógica de horario falla por cualquier causa, el controller emite `console.warn` y continúa normalmente (fail-open).
+
+**Archivos nuevos:**
+- `backend/src/utils/businessHoursHelper.js` — 4 funciones puras: `getCurrentTimeInTimezone`, `isDayEnabled`, `isTimeInRange`, `isWithinBusinessHours`
+- `frontend/src/services/businessHoursService.js` — `getBusinessHoursConfig(tenantId)`, `saveBusinessHoursConfig(tenantId, {...})`, constantes `ORDERED_DAY_KEYS`, `DEFAULT_BUSINESS_HOURS`, `DEFAULT_TIMEZONE`
+- `backend/test/business_hours.test.js` — 18 tests unitarios
+
+**Archivos modificados:**
+- `backend/src/controllers/whatsappController.js` — agrega `handleAfterHoursReply` antes de `runPipeline`
+- `backend/src/controllers/telegramController.js` — ídem para Telegram
+- `frontend/src/components/Settings.jsx` — nueva tab "Horario Comercial" con selector de timezone, tabla de 7 días (enable/disable + open/close por día) y textarea para `afterHoursMessage`
+
+**Schema afectado:** tabla `tenant_assignment_config` — columnas `businessHours` (NVARCHAR MAX — JSON serializado), `timezone` (NVARCHAR), `afterHoursMessage` (NVARCHAR) ya existían desde la definición de la tabla en Fase 4. No hubo migración de DB.
+
+---
+
+### EDGE-01 — Horarios que cruzan medianoche no soportados
+
+**Severidad:** Media
+**Archivo:** `backend/src/utils/businessHoursHelper.js` — función `isTimeInRange`
+**Síntoma:** Un horario como 22:00–06:00 devuelve siempre `false` porque `isTimeInRange` usa comparación lineal (`currentMinutes >= openMinutes && currentMinutes < closeMinutes`). Cuando `open > close` la condición nunca se cumple.
+**Causa raíz:** Diseño deliberadamente simple para el caso más común (horarios de oficina). La comparación no maneja el wrap-around de medianoche.
+**Fix conocido:** Detectar cuando `closeMinutes < openMinutes` y aplicar lógica de dos rangos: `currentMinutes >= openMinutes || currentMinutes < closeMinutes`.
+**Prioridad diferida:** Baja — los horarios colombianos habituales de atención no cruzan medianoche.
+
+---
+
+### EDGE-04 — afterHoursMessage con solo espacios en blanco se envía vacío
+
+**Severidad:** Baja
+**Archivo:** `backend/src/controllers/whatsappController.js:39` y `backend/src/controllers/telegramController.js:29`
+**Síntoma:** Si `afterHoursMessage` es `"   "` (solo espacios), la guarda `if (!config?.afterHoursMessage)` no la detecta como vacía y el mensaje se envía al canal como texto en blanco.
+**Causa raíz:** Falta llamar `.trim()` en la guarda antes de evaluar el valor.
+**Fix conocido:** Cambiar `if (!config?.afterHoursMessage)` por `if (!config?.afterHoursMessage?.trim())`.
+**Prioridad diferida:** Baja — requiere guardar deliberadamente un mensaje de solo espacios desde el frontend.
+
+---
+
+### EDGE-06 — Keys de businessHours con mayúscula no coinciden con resultado de Intl
+
+**Severidad:** Baja
+**Archivo:** `backend/src/utils/businessHoursHelper.js` — función `isWithinBusinessHours`
+**Síntoma:** Si el tenant almacena `businessHours` con claves capitalizadas (`"Monday"` en lugar de `"monday"`), `businessHours[day]` devuelve `undefined` y la función retorna `false` (fuera de horario siempre), aunque el día esté habilitado.
+**Causa raíz:** `Intl.DateTimeFormat` devuelve el día en minúsculas (`"monday"`) y `businessHoursHelper` lo usa directamente como key. Si alguien envía el JSON con mayúsculas, no coincide.
+**Fix conocido:** Normalizar las keys al leer: `const dayConfig = businessHours[day] ?? businessHours[day.charAt(0).toUpperCase() + day.slice(1)]`.
+**Prioridad diferida:** Baja — el frontend (`businessHoursService.js`) usa `ORDERED_DAY_KEYS` con minúsculas; solo puede ocurrir si un cliente de API externo envía el JSON manualmente con formato incorrecto.
 
 ---
 

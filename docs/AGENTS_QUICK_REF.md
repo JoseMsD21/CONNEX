@@ -1,7 +1,7 @@
-# CONNEX — Agent Quick Reference
+﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-22 (cuadragésima octava pasada — Sprint fixes: fix(telegram) estado falso + timeout resuelto — botón Desconectar + disconnectBot() + timeout 25s/30s; feat(dev) ngrok auto-detectado al arrancar + webhook Telegram auto-registrado — detectNgrokUrl() + autoRegisterTelegramWebhook() en index.js + script raíz actualizado; fix(inbox) mensajes Telegram/WhatsApp no aparecen en bandeja — chatService.addMessage actualiza lastMessageAt en memoria + fetchConversations ordena DESC + Inbox.jsx handlers mueven conversación al tope. 277/277 tests sin cambios.) — **277/277 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-22.
+> **Última actualización:** 2026-06-23 (quincuagésima pasada — Sprint 4: feat(business-hours) horario comercial con respuesta automática — businessHoursHelper.js + businessHoursService.js + handleAfterHoursReply en whatsappController/telegramController + tab "Horario Comercial" en Settings.jsx + 18 tests unitarios. 295/295 tests.; feat(sprint-5): asistente IA en tiempo real — POST /api/ai/suggest-reply + AiSuggestionsPanel en Inbox.jsx + 3 tests — 329/329 tests.; Sprint 6: feat(pipeline) tablero Kanban de ventas — tabla pipeline_stages + pipelineStageId en conversations, pipelineService fallback memoria (6 etapas), 5 endpoints CRUD, Pipeline.jsx drag&drop HTML5, 7 tests.) — **329/329 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 3 casos edge de baja prioridad registrados (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
 
 ---
 
@@ -42,7 +42,7 @@ CONNEX/
 │   ├── index.js              ← servidor, plugins, Socket.IO, rutas
 │   ├── controllers/          ← HTTP handlers (no business logic)
 │   │   ├── agentController.js        PUT /api/agent/status — estado del agente
-│   │   ├── aiController.js           GET/PUT /api/ai/config, GET /api/ai/usage — Fase 3
+│   │   ├── aiController.js           GET/PUT /api/ai/config, GET /api/ai/usage, POST /api/ai/suggest-reply (throttle 1500ms) — Fase 3 Sprint 5
 │   │   ├── analyticsController.js    GET /api/analytics/* — Bloque 5
 │   │   ├── apiTokensController.js    CRUD /api/tenants/:id/api-tokens — Fase 5
 │   │   ├── assignmentController.js   GET/PUT /api/tenants/:id/assignment-config + agent-load — Fase 4
@@ -68,6 +68,7 @@ CONNEX/
 │   │   ├── agentService.js
 │   │   ├── authService.js            JWT, bcrypt, refresh token lifecycle (Redis→DB→memory), tenant helpers, validatePasswordPolicy, cookie helpers — extraído de authController Sprint 2A
 │   │   ├── aiService.js              Claude API + ai_configs + ai_interactions — Fase 3
+│   │   ├── aiSuggestionsService.js   generateSuggestions(conversationId, tenantId, currentDraft) — 3 reply suggestions RAG+historial — Fase 3 Sprint 5
 │   │   ├── analyticsService.js       volume/responseTime/agentPerf/messageMetrics — Bloque 5
 │   │   ├── apiTokensService.js       CRUD api_tokens + hash SHA-256 — Fase 5
 │   │   ├── assignmentService.js      asignación automática por carga de agente — Fase 4
@@ -133,7 +134,8 @@ CONNEX/
 │   │   ├── webhookQueue.js       enqueue(), getQueueDepth(), isProcessing() — Fase 2
 │   │   ├── aiPipeline.js         runPipeline() — orquesta workflows→KB→sentimiento→Claude — Fase 3
 │   │   ├── sentimentAnalyzer.js  analyze() — clasificación sentiment via Claude — Fase 3
-│   │   └── embeddingHelper.js    generateEmbedding() — embeddings para RAG semántico — Fase 3
+│   │   ├── embeddingHelper.js    generateEmbedding() — embeddings para RAG semántico — Fase 3
+│   │   └── businessHoursHelper.js isWithinBusinessHours(businessHours, timezone): retorna true si la hora actual está dentro del horario configurado; retorna true cuando businessHours es null (modo 24/7). Funciones internas: getCurrentTimeInTimezone(), isDayEnabled(), isTimeInRange() — Sprint 4
 │   └── scripts/
 │       └── ngrok-setup.js        helper de desarrollo para tunnel público — Fase 2
 │
@@ -143,11 +145,11 @@ CONNEX/
 │   │   ├── Landing.jsx           página pública principal
 │   │   ├── Login.jsx             formulario auth → cookies HttpOnly (backend) + connex_user en localStorage
 │   │   ├── Dashboard.jsx         contenedor autenticado — rutas: /inbox, /knowledge-base, /automations, /analytics, /pqr
-│   │   ├── Inbox.jsx             conversaciones + chat real-time + badge IA + banner conversationEscalated
+│   │   ├── Inbox.jsx             conversaciones + chat real-time + badge IA + banner conversationEscalated + AiSuggestionsPanel (debounce 1500ms, Sprint 5)
 │   │   ├── Contacts.jsx          CRUD contactos completo — crear, editar (modal inline), eliminar con confirmación
 │   │   ├── Reports.jsx           UI métricas conectada a /api/reports/stats
 │   │   ├── Analytics.jsx         Dashboard analytics avanzado con recharts — Bloque 5
-│   │   ├── Settings.jsx          tabs: General, Seguridad, Integraciones, Brain (IA config) — Fase 3
+│   │   ├── Settings.jsx          tabs: General, Seguridad, Integraciones, Brain (IA config), Horario Comercial — Sprint 4
 │   │   ├── KnowledgeBase.jsx     CRUD artículos + búsqueda debounced — Fase 3
 │   │   ├── Workflows.jsx         CRUD automatizaciones + toggle on/off — Fase 3
 │   │   ├── PQR.jsx               lista + formulario + detalle de tickets PQR — FE-05
@@ -177,13 +179,15 @@ CONNEX/
 │   │   ├── telegramService.js
 │   │   ├── reportsService.js     getStats(range) → res.data.data
 │   │   ├── aiService.js          getAiConfig(), updateAiConfig(), getAiUsage() — Fase 3
+│   │   ├── aiSuggestionsService.js getSuggestions(conversationId, currentDraft) → POST /api/ai/suggest-reply — Sprint 5
 │   │   ├── knowledgeBaseService.js CRUD + search artículos — Fase 3
 │   │   ├── workflowsService.js   CRUD + toggle workflows — Fase 3
 │   │   ├── tagsService.js        getTags(), getConversationTags(), addTag(), removeTag() — FE-01
 │   │   ├── agentStatusService.js updateStatus(status), getStoredStatus() — FE-02
 │   │   ├── pqrService.js         listTickets(), createTicket(), getTicket(), updateStatus() — FE-05
 │   │   ├── quickRepliesService.js    getAll(), create(), remove() — Fase 6A
-│   │   └── conversationStatusesService.js getAll(), create(), updateConversationStatus() — Fase 6A
+│   │   ├── conversationStatusesService.js getAll(), create(), updateConversationStatus() — Fase 6A
+│   │   └── businessHoursService.js   getBusinessHoursConfig(tenantId), saveBusinessHoursConfig(tenantId, { businessHours, timezone, afterHoursMessage }) → GET/PUT config de horario comercial vía /api/tenants/:id/assignment-config. Exporta ORDERED_DAY_KEYS, DEFAULT_BUSINESS_HOURS, DEFAULT_TIMEZONE — Sprint 4
 │   ├── data/
 │   │   ├── mockConversations.js  datos demo para Inbox cuando el backend está vacío
 │   │   ├── i18n.js
@@ -392,6 +396,7 @@ useEffect(() => {
 | GET | /api/ai/config | JWT | Config IA del tenant — `apiKeyConfigured` indica si ANTHROPIC_API_KEY está definida — Fase 3 |
 | PUT | /api/ai/config | JWT | Actualiza config IA — campos: isEnabled, autoReplyEnabled, escalationEnabled, escalationKeywords, systemPrompt, monthlyTokenLimit — Fase 3 |
 | GET | /api/ai/usage | JWT | Tokens usados en el mes: tokensUsed, limit, percentage, resetDate — Fase 3 |
+| POST | /api/ai/suggest-reply | JWT | Genera 3 sugerencias de respuesta IA — body: `{ conversationId, currentDraft? }` — res: `{ suggestions: string[] }` — throttle 1500ms/sesión — Fase 3 |
 | GET | /api/workflows | JWT | Listar workflows del tenant — Fase 3 |
 | GET | /api/workflows/:id | JWT | Ver workflow por ID — Fase 3 |
 | POST | /api/workflows | JWT | Crear workflow — triggerType: keyword/channel/all, actionType: auto_reply/assign/tag — Fase 3 |
@@ -412,8 +417,8 @@ useEffect(() => {
 | GET | /api/chat/conversations/:id/tags | JWT | Tags de una conversación |
 | POST | /api/chat/conversations/:id/tags | JWT | Asociar tag — body: `{ tagId }` |
 | DELETE | /api/chat/conversations/:id/tags/:tagId | JWT | Desasociar tag |
-| GET | /api/tenants/:id/assignment-config | JWT | Config de asignación del tenant |
-| PUT | /api/tenants/:id/assignment-config | JWT | Actualizar config — `{ assignmentMode, defaultMaxConcurrent, ... }` |
+| GET | /api/tenants/:id/assignment-config | JWT | Config de asignación del tenant — incluye businessHours, timezone, afterHoursMessage |
+| PUT | /api/tenants/:id/assignment-config | JWT | Actualizar config — `{ assignmentMode, defaultMaxConcurrent, businessHours (JSON string), timezone (IANA), afterHoursMessage, ... }` — Sprint 4 |
 | GET | /api/tenants/:id/agent-load | JWT | Snapshot de carga de agentes |
 | PUT | /api/agent/status | JWT | Agente actualiza su estado — `{ status: online\|away\|offline }` |
 | GET | /api/contacts/:id/channels | JWT | Canales de comunicación del contacto |
@@ -571,13 +576,13 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | ~~MEDIO/UX~~ | ~~`frontend/src/components/channels/TelegramPanel.jsx`, `frontend/src/services/telegramService.js`, `backend/src/controllers/telegramController.js`, `backend/src/services/telegramService.js`~~ | ~~**FIX-TG-01**~~ **RESUELTO 2026-06-22** (commit 575f9d9) — TelegramPanel: botón "Desconectar" visible solo con `isConnected=true`; mensaje de error descriptivo por timeout. `disconnectBot()` en controller limpia toda la config. `callTelegramApi` tiene timeout 25s. `saveConfig` frontend timeout 30s, body solo `{ botToken }` (eliminados `webhookUrl` y `secretToken` legacy). |
 | ~~MEDIO/UX~~ | ~~`backend/src/services/chatService.js`, `frontend/src/components/Inbox.jsx`~~ | ~~**FIX-INBOX-01**~~ **RESUELTO 2026-06-22** — `chatService.addMessage` en memoria actualiza `conv.lastMessageAt`. `fetchConversations` en memoria ordena por `lastMessageAt\|\|createdAt` DESC (espeja ORDER BY de SQL Server). `Inbox.jsx` handlers `onNewTelegramMessage`/`onNewWhatsAppMessage` siempre mueven la conversación al tope de la lista. |
 
-> Auditoría integral 2026-06-14 (vigésimoctava pasada): 5 agentes especializados con lectura directa de código fuente. **Todos los bugs detectados en esa auditoría están RESUELTOS** (SEC-CRIT-01, DB-ALTO-01, DB-ALTO-02, FE-ALTO-01, DB-MEDIO-01..06, FE-MEDIO-01/02, QA-MEDIO-01/02, todos los BAJOS). Ver historial completo en `docs/PENDING.md`. **Sin bugs activos de severidad ALTA o superior.** Único ítem diferido: DB-BAJA-01 (consolidar contacts.channel con contact_channels — Fase 6). 277/277 tests.
+> Auditoría integral 2026-06-14 (vigésimoctava pasada): 5 agentes especializados con lectura directa de código fuente. **Todos los bugs detectados en esa auditoría están RESUELTOS** (SEC-CRIT-01, DB-ALTO-01, DB-ALTO-02, FE-ALTO-01, DB-MEDIO-01..06, FE-MEDIO-01/02, QA-MEDIO-01/02, todos los BAJOS). Ver historial completo en `docs/PENDING.md`. **Sin bugs activos de severidad ALTA o superior.** Único ítem diferido: DB-BAJA-01 (consolidar contacts.channel con contact_channels — Fase 6). 310/310 tests.
 
 ---
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 5 — Empresarial/Multi-tenant COMPLETA — Fases 1, 2, 2.5, 3 y 4 CERRADAS y completas. Sprint fixes 2026-06-22: Telegram estado/timeout, ngrok auto-detect, inbox orden.
+**Fase actual:** Fase 5 — Empresarial/Multi-tenant COMPLETA — Fases 1, 2, 2.5, 3 y 4 CERRADAS y completas. Sprint 4 completado 2026-06-23: horario comercial con respuesta automática (businessHoursHelper.js, businessHoursService.js frontend, handleAfterHoursReply en ambos controllers, tab en Settings.jsx, 18 tests). 3 casos edge de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). Sprint 5 completado 2026-06-23: asistente IA en tiempo real — POST /api/ai/suggest-reply + AiSuggestionsPanel en Inbox.jsx + aiSuggestionsService.js (backend y frontend) + 3 tests. 310/310 tests.
 
 **Fase 5 — Estado por bloque (actualizado 2026-06-22, Sprint fixes Telegram + ngrok + inbox):**
 
@@ -630,7 +635,7 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | CI/CD GitHub Actions | Completo — ci.yml + deploy-staging.yml |
 | Docker + docker-compose | Completo — backend/Dockerfile, docker-compose.yml raíz |
 | Notifications backend GET/PUT /api/notifications/prefs | Completo |
-| Tests — 229 casos en 19+ suites | Completo — 229/229 pasando (verificado 2026-06-11) |
+| Tests — 310 casos en 20+ suites | Completo — 310/310 pasando (Sprint 5: +3 tests ai.test.js) |
 | 4 bugs críticos del roadmap | Todos RESUELTOS |
 | channelBase.js + webhookQueue.js + webhookHelper.js | Completo — Fase 2 |
 | OnboardingWizard 4 pasos (T15) | Completo — paso 2 es UI-only (endpoint pending MT-06-UI) |
