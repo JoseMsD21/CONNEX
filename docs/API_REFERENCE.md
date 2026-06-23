@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 1.9  
-> **Last updated:** 2026-06-23 — Sprint 4: GET y PUT /api/tenants/:id/assignment-config actualizados para documentar campos businessHours, timezone y afterHoursMessage.  
+> **Version:** 2.0  
+> **Last updated:** 2026-06-23 — Sprint 6: nueva sección Pipeline de Ventas — GET/POST /api/pipeline/stages, PUT/DELETE /api/pipeline/stages/:id, PATCH /api/pipeline/conversations/:id/stage.  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -1586,6 +1586,54 @@ Devuelve el consumo de tokens del mes en curso para el tenant.
 curl -s -b "connex_access=<token>" http://localhost:4000/api/ai/usage
 ```
 
+---
+
+## Pipeline de Ventas
+
+**Prefijo:**   
+**Auth:** JWT requerido. POST/PUT/DELETE de stages requieren rol  u .
+
+El pipeline es ortogonal al campo  (soporte).  significa que la conversación no está en el pipeline de ventas.
+
+---
+
+### GET /api/pipeline/stages
+
+Lista etapas del tenant del usuario autenticado, ordenadas por  ASC.
+
+**Response 200:**
+\
+---
+
+### POST /api/pipeline/stages
+
+Crea una etapa. Requiere rol admin/owner.
+
+**Body:**   
+**Response 201:** 
+---
+
+### PUT /api/pipeline/stages/:id
+
+Actualiza etapa. Requiere rol admin/owner.  es obligatorio.  
+**Response 404** si no existe o pertenece a otro tenant.
+
+---
+
+### DELETE /api/pipeline/stages/:id
+
+Elimina etapa. Requiere rol admin/owner.  
+**Response 409** si la etapa tiene conversaciones asignadas (moverlas primero).
+
+---
+
+### PATCH /api/pipeline/conversations/:id/stage
+
+Mueve conversación a etapa del pipeline. Enviar  quita la conversación del pipeline.
+
+**Body:**   
+**Response 200:** 
+\
 ---
 
 ## Workflows

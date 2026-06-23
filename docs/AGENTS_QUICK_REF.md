@@ -455,9 +455,10 @@ useEffect(() => {
 | users | id, username, email, passwordHash, role | roles: admin/subadmin/tester/user |
 | agents | id, name, email, status | status: available/busy/offline |
 | tenant_members | id, tenantId↑, userId↑, role, permissions | UNIQUE(tenantId,userId) |
-| conversations | id, name, channel, status, statusId↑, assignedTo↑, assignedToMember, tenantId, priority | assignedTo=legacy(agents); assignedToMember=activo(tenant_members); statusId nullable → conversation_statuses — Fase 6A |
+| conversations | id, name, channel, status, statusId↑, pipelineStageId↑, assignedTo↑, assignedToMember, tenantId, priority | pipelineStageId nullable → pipeline_stages (ventas); statusId nullable → conversation_statuses — Sprint 6 |
 | quick_replies | id, tenantId↑, shortcut, content, createdAt | Frases pre-guardadas para respuesta rápida con trigger "/" — Fase 6A |
 | conversation_statuses | id, tenantId↑, name, color, isDefault, sortOrder, createdAt | Estados configurables con color hex por tenant — Fase 6A |
+| pipeline_stages | id, tenantId↑, name, color, sortOrder, isDefault, createdAt | Etapas del pipeline de ventas Kanban. 6 etapas seed para tenant default. DELETE 409 si hay conversaciones asignadas — Sprint 6 |
 | messages | id, conversationId↑, senderId, content, messageType, deliveryStatus, metadata, tenantId | messageType: text/image/file/audio/video |
 | whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret, lastMessageAt, lastError | accessToken NUNCA en GET |
 | telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken, lastMessageAt, lastError | botToken NUNCA en GET |
