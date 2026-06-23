@@ -3,7 +3,7 @@ import {
   Save, User, Lock, Bell, Zap,
   CheckCircle, XCircle, Circle, Loader, Eye, EyeOff,
   AlertTriangle, Brain, Users, UserPlus, Trash2, ShieldOff, Key, Copy, Check,
-  MessageSquare, Activity, Plus, X,
+  MessageSquare, Activity, Plus, X, Clock,
 } from 'lucide-react';
 import authService from '../services/authService';
 import notificationsService from '../services/notificationsService';
@@ -12,6 +12,7 @@ import tenantMembersService from '../services/tenantMembersService';
 import apiTokensService from '../services/apiTokensService';
 import quickRepliesService from '../services/quickRepliesService';
 import conversationStatusesService from '../services/conversationStatusesService';
+import businessHoursService, { ORDERED_DAY_KEYS } from '../services/businessHoursService';
 import { useSettings } from '../context/SettingsContext';
 import { TIMEZONE_GROUPS } from '../data/timezones';
 import { useAiConfig } from '../hooks/useAiConfig';
@@ -35,15 +36,16 @@ const NOTIF_DEFAULTS = {
 
 // labelKey maps to i18n.js for translation
 const TABS = [
-  { id: 'general',        icon: User,           labelKey: 'tab.general' },
-  { id: 'security',       icon: Lock,           labelKey: 'tab.security' },
-  { id: 'notifications',  icon: Bell,           labelKey: 'tab.notifications' },
-  { id: 'integrations',   icon: Zap,            labelKey: 'tab.integrations' },
-  { id: 'ai',             icon: Brain,          labelKey: 'tab.ai' },
-  { id: 'quick-replies',  icon: MessageSquare,  label: 'Respuestas Rápidas' },
-  { id: 'conv-statuses',  icon: Activity,       label: 'Estados' },
-  { id: 'team',           icon: Users,          labelKey: 'tab.team' },
-  { id: 'api',            icon: Key,            labelKey: 'tab.api' },
+  { id: 'general',         icon: User,           labelKey: 'tab.general' },
+  { id: 'security',        icon: Lock,           labelKey: 'tab.security' },
+  { id: 'notifications',   icon: Bell,           labelKey: 'tab.notifications' },
+  { id: 'integrations',    icon: Zap,            labelKey: 'tab.integrations' },
+  { id: 'ai',              icon: Brain,          labelKey: 'tab.ai' },
+  { id: 'business-hours',  icon: Clock,          label: 'Horario Comercial' },
+  { id: 'quick-replies',   icon: MessageSquare,  label: 'Respuestas Rápidas' },
+  { id: 'conv-statuses',   icon: Activity,       label: 'Estados' },
+  { id: 'team',            icon: Users,          labelKey: 'tab.team' },
+  { id: 'api',             icon: Key,            labelKey: 'tab.api' },
 ];
 
 // Tabs that require owner or admin to be visible (per ROLES_AND_PERMISSIONS.md §3.4, 3.5, 3.8)
@@ -51,6 +53,20 @@ const ADMIN_ONLY_TABS = new Set(['integrations', 'ai', 'api']);
 
 // Tabs that require at least owner/admin to manage team members (§3.13)
 const TEAM_MANAGE_ROLES = new Set(['owner', 'admin']);
+
+// Spanish display names for each day key used by the backend
+const DAY_LABELS = {
+  monday:    'Lunes',
+  tuesday:   'Martes',
+  wednesday: 'Miércoles',
+  thursday:  'Jueves',
+  friday:    'Viernes',
+  saturday:  'Sábado',
+  sunday:    'Domingo',
+};
+
+// Maximum length for afterHoursMessage — mirrors the DB column limit
+const MAX_AFTER_HOURS_MSG_LENGTH = 500;
 
 /**
  * Returns the current user's tenant role from the auth context.
@@ -360,6 +376,248 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
         </div>
       </form>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Business Hours Tab
+// ---------------------------------------------------------------------------
+
+/**
+ * A single row in the business-hours table.
+ * Controls for open/close time are disabled when the day is toggled off.
+ */
+function BusinessHoursDayRow({ dayKey, dayConfig, onToggle, onTimeChange }) {
+  const { enabled, open, close } = dayConfig;
+
+  return (
+    <tr className="border-b border-gray-700/50">
+      <td className="py-3 pr-4 w-28">
+        <span className={`text-sm font-medium ${enabled ? 'text-white' : 'text-gray-500'}`}>
+          {DAY_LABELS[dayKey]}
+        </span>
+      </td>
+      <td className="py-3 px-4 w-24">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={enabled}
+            onChange={() => onToggle(dayKey)}
+            className="w-4 h-4 rounded accent-blue-500 cursor-pointer"
+            aria-label={`Habilitar ${DAY_LABELS[dayKey]}`}
+          />
+          <span className="text-xs text-gray-400">{enabled ? 'Abierto' : 'Cerrado'}</span>
+        </label>
+      </td>
+      <td className="py-3 px-4">
+        <input
+          type="time"
+          value={open}
+          disabled={!enabled}
+          onChange={(e) => onTimeChange(dayKey, 'open', e.target.value)}
+          aria-label={`Hora apertura ${DAY_LABELS[dayKey]}`}
+          className="w-full px-3 py-1.5 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm focus:outline-none focus:border-blue-500 disabled:opacity-40 disabled:cursor-not-allowed"
+        />
+      </td>
+      <td className="py-3 pl-4">
+        <input
+          type="time"
+          value={close}
+          disabled={!enabled}
+          onChange={(e) => onTimeChange(dayKey, 'close', e.target.value)}
+          aria-label={`Hora cierre ${DAY_LABELS[dayKey]}`}
+          className="w-full px-3 py-1.5 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm focus:outline-none focus:border-blue-500 disabled:opacity-40 disabled:cursor-not-allowed"
+        />
+      </td>
+    </tr>
+  );
+}
+
+function useBusinessHours(tenantId) {
+  const [businessHours, setBusinessHours] = useState(null);
+  const [timezone, setTimezone]           = useState('America/Bogota');
+  const [afterHoursMessage, setAfterHoursMessage] = useState('');
+  const [loading, setLoading]   = useState(true);
+  const [saving, setSaving]     = useState(false);
+  const [feedback, setFeedback] = useState(null);
+
+  useEffect(() => {
+    if (!tenantId) { setLoading(false); return; }
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const data = await businessHoursService.getBusinessHoursConfig(tenantId);
+        if (!cancelled) {
+          setBusinessHours(data.businessHours);
+          setTimezone(data.timezone);
+          setAfterHoursMessage(data.afterHoursMessage);
+        }
+      } catch (_err) {
+        if (!cancelled) setFeedback({ type: 'error', text: 'No se pudo cargar el horario comercial.' });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, [tenantId]);
+
+  const handleDayToggle = (dayKey) => {
+    setBusinessHours((prev) => ({
+      ...prev,
+      [dayKey]: { ...prev[dayKey], enabled: !prev[dayKey].enabled },
+    }));
+  };
+
+  const handleTimeChange = (dayKey, field, value) => {
+    setBusinessHours((prev) => ({
+      ...prev,
+      [dayKey]: { ...prev[dayKey], [field]: value },
+    }));
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await businessHoursService.saveBusinessHoursConfig(tenantId, {
+        businessHours,
+        timezone,
+        afterHoursMessage,
+      });
+      setFeedback({ type: 'success', text: 'Horario comercial guardado correctamente.' });
+    } catch (_err) {
+      setFeedback({ type: 'error', text: 'No se pudo guardar el horario comercial.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return {
+    businessHours, timezone, setTimezone,
+    afterHoursMessage, setAfterHoursMessage,
+    loading, saving, feedback,
+    handleDayToggle, handleTimeChange, handleSave,
+  };
+}
+
+function BusinessHoursTab() {
+  const user = authService.getUser();
+  const tenantId = user?.tenantId;
+
+  const {
+    businessHours, timezone, setTimezone,
+    afterHoursMessage, setAfterHoursMessage,
+    loading, saving, feedback,
+    handleDayToggle, handleTimeChange, handleSave,
+  } = useBusinessHours(tenantId);
+
+  if (!tenantId) {
+    return (
+      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+        <p className="text-gray-400 text-sm">No hay un tenant activo. Inicia sesión de nuevo.</p>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 text-gray-400 py-8">
+        <Loader size={16} className="animate-spin" /> Cargando horario comercial...
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSave} className="space-y-6">
+      <FeedbackAlert feedback={feedback} />
+
+      {/* Timezone selector */}
+      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
+        <h2 className="text-xl font-bold text-white flex items-center gap-2">
+          <Clock size={20} className="text-blue-400" />
+          Horario Comercial
+        </h2>
+
+        <div>
+          <label className="block text-sm text-gray-300 mb-1.5">Zona horaria</label>
+          <select
+            value={timezone}
+            onChange={(e) => setTimezone(e.target.value)}
+            className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500 text-sm"
+          >
+            {TIMEZONE_GROUPS.map((group) => (
+              <optgroup key={group.group} label={group.group}>
+                {group.zones.map((z) => (
+                  <option key={z.value} value={z.value}>{z.label}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <p className="text-xs text-gray-500 mt-1">
+            Zona activa: <span className="font-mono text-gray-400">{timezone}</span>
+          </p>
+        </div>
+      </div>
+
+      {/* Weekly schedule table */}
+      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+        <h3 className="font-bold text-white mb-4">Horario por día</h3>
+        {businessHours && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-gray-400 border-b border-gray-700 text-left">
+                  <th className="pb-3 pr-4 font-medium">Día</th>
+                  <th className="pb-3 px-4 font-medium">Estado</th>
+                  <th className="pb-3 px-4 font-medium">Apertura</th>
+                  <th className="pb-3 pl-4 font-medium">Cierre</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ORDERED_DAY_KEYS.map((dayKey) => (
+                  <BusinessHoursDayRow
+                    key={dayKey}
+                    dayKey={dayKey}
+                    dayConfig={businessHours[dayKey]}
+                    onToggle={handleDayToggle}
+                    onTimeChange={handleTimeChange}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* After-hours message */}
+      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-3">
+        <h3 className="font-bold text-white">Mensaje fuera de horario</h3>
+        <textarea
+          rows={4}
+          value={afterHoursMessage}
+          onChange={(e) => setAfterHoursMessage(e.target.value)}
+          maxLength={MAX_AFTER_HOURS_MSG_LENGTH}
+          placeholder="Ej: Gracias por contactarnos. Nuestro horario de atención es de lunes a viernes de 8:00 a 18:00. Te responderemos en cuanto estemos disponibles."
+          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm resize-none"
+        />
+        <p className="text-xs text-gray-500 text-right">
+          {afterHoursMessage.length}/{MAX_AFTER_HOURS_MSG_LENGTH} caracteres
+        </p>
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={saving}
+          className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
+        >
+          {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
+          {saving ? 'Guardando...' : 'Guardar horario'}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -1475,6 +1733,9 @@ export default function Settings() {
               onSave={saveAiConfig}
             />
           )}
+
+          {/* BUSINESS HOURS */}
+          {activeTab === 'business-hours' && <BusinessHoursTab />}
 
           {/* QUICK REPLIES — Feature 3.3 Parte B */}
           {activeTab === 'quick-replies' && <QuickRepliesPanel />}
