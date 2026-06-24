@@ -1,10 +1,15 @@
 const chatController  = require('../controllers/chatController');
 const auth            = require('../middleware/auth');
 const resolveTenant   = require('../middleware/resolveTenant');
+const requireRole     = require('../middleware/requireRole');
 
 // MT-04: all conversation routes now use [auth, resolveTenant] so that
 // request.tenantId is available in the controller without fallback logic.
 const preHandler = [auth, resolveTenant];
+
+// BUG-CRIT-02 fix: DELETE requires admin or owner role — agents are not allowed
+// to permanently delete conversations.
+const deletePreHandler = [auth, resolveTenant, requireRole(['admin', 'owner'])];
 
 module.exports = async function routes(fastify) {
   fastify.get('/conversations',                    { preHandler }, chatController.getConversations);
@@ -17,5 +22,5 @@ module.exports = async function routes(fastify) {
   // PUT status — changes conversation status (open / pending / closed)
   fastify.put('/conversations/:id/status',         { preHandler, schema: { body: { type: 'object' } } }, chatController.updateConversationStatus);
   // DELETE — permanently removes a conversation and its messages (admin/owner only)
-  fastify.delete('/conversations/:id',             { preHandler }, chatController.deleteConversation);
+  fastify.delete('/conversations/:id',             { preHandler: deletePreHandler }, chatController.deleteConversation);
 };

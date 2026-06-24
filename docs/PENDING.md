@@ -3270,38 +3270,32 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### CRÍTICO
 
-**BUG-CRIT-01: Pérdida silenciosa de mensajes Instagram con BullMQ activo**
-- **Archivo:** `backend/src/queues/messageQueue.js:73-81`
-- **Descripción:** El dispatcher `dispatchJobData` no tiene branch para `channel: 'instagram'`. Con Redis disponible, todos los mensajes de Instagram se encolan en BullMQ pero al procesarse se descartan silenciosamente (el job se marca como completado sin procesar).
-- **Impacto:** Pérdida de datos en producción cuando Redis está activo.
-- **Fix:** Agregar `else if (channel === 'instagram')` en el dispatcher que llame a `instagramService.processIncomingWebhook`.
-- **Tarea:** `BACK-01`
+**~~BUG-CRIT-01: Pérdida silenciosa de mensajes Instagram con BullMQ activo~~ — RESUELTO 2026-06-24**
+- **Archivo:** `backend/src/queues/messageQueue.js`
+- **Fix aplicado:** Agregado branch `else if (channel === 'instagram')` en `dispatchJobData` que llama a `instagramService.processIncomingWebhook`. También se refactorizó `emitChannelResult` para usar el mapa `CHANNEL_BROADCAST_EVENTS` (elimina el ternario frágil y agrega soporte a `newInstagramMessage`).
+- **Tarea:** `BACK-01` CERRADA
 
-**BUG-CRIT-02: DELETE /api/chat/conversations/:id sin requireRole**
-- **Archivo:** `backend/src/routes/chatRoutes.js:20`
-- **Descripción:** El endpoint de eliminación de conversaciones tiene `[auth, resolveTenant]` pero el comentario dice "admin/owner only". Cualquier agente autenticado puede borrar conversaciones.
-- **Fix:** Cambiar preHandler a `[auth, resolveTenant, requireRole(['admin', 'owner'])]`.
-- **Tarea:** `BACK-02`
+**~~BUG-CRIT-02: DELETE /api/chat/conversations/:id sin requireRole~~ — RESUELTO 2026-06-24**
+- **Archivo:** `backend/src/routes/chatRoutes.js`
+- **Fix aplicado:** Importado `requireRole` y creado `deletePreHandler = [auth, resolveTenant, requireRole(['admin', 'owner'])]`. La ruta DELETE ahora usa `deletePreHandler` en lugar del `preHandler` genérico. Agentes con rol `agent` o `viewer` reciben 403.
+- **Tarea:** `BACK-02` CERRADA
 
 ### ALTA
 
-**BUG-ALTA-01: 28 tests excluidos del script npm test**
+~~**BUG-ALTA-01: 28 tests excluidos del script npm test**~~ — RESUELTO 2026-06-24
 - **Archivo:** `backend/package.json` (script `test`)
-- **Descripción:** `instagram.test.js` (11 tests), `pipeline.test.js` (7 tests) y `agent_notifications.test.js` (10 tests) existen y pasan individualmente pero no están en el script `npm test`. El contador "329/329" en los docs no es reproducible al ejecutar todos los archivos de test existentes.
-- **Fix:** Agregar los 3 archivos al script `npm test`.
-- **Tarea:** `QA-01`
+- **Fix aplicado:** `pipeline.test.js` y `agent_notifications.test.js` agregados al script `npm test`. (`instagram.test.js` ya estaba incluido.) El script ahora cubre los 27 archivos de test.
+- **Tarea:** `QA-01` CERRADA
 
-**BUG-ALTA-02: Dashboard no pasa onNavigateToSettings a Inbox**
-- **Archivo:** `frontend/src/components/Dashboard.jsx:24`
-- **Descripción:** El CTA de "Conectar un canal" en `EmptyStateWithCTA` del Inbox llama `onNavigateToSettings` que llega como `undefined`. Al hacer clic no ocurre nada.
-- **Fix:** Pasar el prop `onNavigateToSettings={() => setActiveView('settings')}` desde Dashboard.jsx al componente Inbox.
-- **Tarea:** `FRONT-01`
+~~**BUG-ALTA-02: Dashboard no pasa onNavigateToSettings a Inbox**~~ — RESUELTO 2026-06-24
+- **Archivo:** `frontend/src/components/Dashboard.jsx`
+- **Fix aplicado:** Prop `onNavigateToSettings={() => setCurrentView?.('settings')}` añadido en ambos puntos de renderizado de Inbox (case 'inbox' y case default).
+- **Tarea:** `FRONT-01` CERRADA
 
-**BUG-ALTA-03: notificationsItemService double-unwrap**
-- **Archivo:** `frontend/src/services/notificationsItemService.js:18,28,38`
-- **Descripción:** El interceptor de `api.js` ya devuelve `response.data`. El service hace `return result.data` causando que devuelva `undefined` cuando el body no tiene campo `data` anidado.
-- **Fix:** Cambiar `return result.data` a `return result` en las 3 funciones.
-- **Tarea:** `FRONT-02`
+~~**BUG-ALTA-03: notificationsItemService double-unwrap**~~ — RESUELTO 2026-06-24
+- **Archivo:** `frontend/src/services/notificationsItemService.js`
+- **Fix aplicado:** `return result.data` cambiado a `return result` en las 3 funciones (getNotifications, markAsRead, markAllAsRead).
+- **Tarea:** `FRONT-02` CERRADA
 
 ### MEDIA
 
@@ -3338,23 +3332,27 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### BAJA
 
-**BUG-BAJA-01: Swagger UI expuesto sin auth en producción**
-- **Archivo:** `backend/src/index.js:52`
-- **Fix:** Envolver en `if (process.env.NODE_ENV !== 'production')`.
-- **Tarea:** `BACK-06` / `SEC-02`
+~~**BUG-BAJA-01: Swagger UI expuesto sin auth en producción**~~
+- ~~**Archivo:** `backend/src/index.js:52`~~
+- ~~**Fix:** Envolver en `if (process.env.NODE_ENV !== 'production')`.~~
+- ~~**Tarea:** `BACK-06` / `SEC-02`~~
+- **RESUELTO 2026-06-24** — `registerSwagger(fastify)` envuelto en `if (process.env.NODE_ENV !== 'production')` en `backend/src/index.js`. Swagger UI y /api/docs/json no se registran en producción.
 
-**BUG-BAJA-02: Frontend sin Dockerfile para deploy**
-- **Descripción:** El docker-compose.yml no incluye el frontend. No hay estrategia de deploy del frontend documentada para containerización.
-- **Tarea:** `DEVOPS-01` / `FRONT-10`
+~~**BUG-BAJA-02: Frontend sin Dockerfile para deploy**~~
+- ~~**Descripción:** El docker-compose.yml no incluye el frontend. No hay estrategia de deploy del frontend documentada para containerización.~~
+- ~~**Tarea:** `DEVOPS-01` / `FRONT-10`~~
+- **RESUELTO 2026-06-24** — Creados `frontend/Dockerfile` (multi-stage: builder Node 20 Alpine + producción nginx 1.27 Alpine) y `frontend/nginx.conf` (SPA routing con try_files, caché inmutable para assets hasheados). Servicio `frontend` agregado a `docker-compose.yml` con `build args` para `VITE_API_URL` y `VITE_WS_URL`.
 
-**BUG-BAJA-03: Puerto 1433 expuesto en docker-compose.yml**
-- **Archivo:** `docker-compose.yml`
-- **Descripción:** `ports: - '1433:1433'` expone SQL Server a la red del host en producción.
-- **Tarea:** `DEVOPS-03`
+~~**BUG-BAJA-03: Puerto 1433 expuesto en docker-compose.yml**~~
+- ~~**Archivo:** `docker-compose.yml`~~
+- ~~**Descripción:** `ports: - '1433:1433'` expone SQL Server a la red del host en producción.~~
+- ~~**Tarea:** `DEVOPS-03`~~
+- **RESUELTO 2026-06-24** — `ports: - '1433:1433'` reemplazado por `expose: - '1433'` en el servicio `sqlserver` de `docker-compose.yml`. SQL Server solo es accesible desde dentro de la red Docker interna.
 
-**BUG-BAJA-04: VITE_WS_URL no está en frontend/.env.example**
-- **Descripción:** La variable existe en el código pero no en el ejemplo. Desarrolladores nuevos no la configuran.
-- **Tarea:** `DEVOPS-05`
+~~**BUG-BAJA-04: VITE_WS_URL no está en frontend/.env.example**~~
+- ~~**Descripción:** La variable existe en el código pero no en el ejemplo. Desarrolladores nuevos no la configuran.~~
+- ~~**Tarea:** `DEVOPS-05`~~
+- **RESUELTO 2026-06-24** — `VITE_WS_URL=http://localhost:4000` agregado a `frontend/.env.example` con comentario explicativo.
 
 ---
 
@@ -3383,17 +3381,13 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### backend--dev--connex
 
-#### BACK-01: Corregir BUG-CRIT-01 — Instagram en dispatcher BullMQ
-- **Archivo:** `backend/src/queues/messageQueue.js:73-81`
-- **Cambio:** Agregar branch `else if (channel === 'instagram')` con llamada a `instagramService.processIncomingWebhook`
-- **Criterio:** Los mensajes de Instagram llegan al Inbox con BullMQ activo
-- **Sesión estimada:** rápida
+#### ~~BACK-01: Corregir BUG-CRIT-01 — Instagram en dispatcher BullMQ~~ — CERRADO 2026-06-24
+- **Archivo:** `backend/src/queues/messageQueue.js`
+- **Cambio aplicado:** Branch `else if (channel === 'instagram')` agregado en `dispatchJobData`. Mapa `CHANNEL_BROADCAST_EVENTS` reemplaza el ternario frágil de `emitChannelResult`.
 
-#### BACK-02: Corregir BUG-CRIT-02 — requireRole en DELETE conversaciones
-- **Archivo:** `backend/src/routes/chatRoutes.js:20`
-- **Cambio:** Agregar `requireRole(['admin', 'owner'])` al preHandler
-- **Criterio:** Un agente autenticado recibe 403 al intentar borrar una conversación
-- **Sesión estimada:** rápida
+#### ~~BACK-02: Corregir BUG-CRIT-02 — requireRole en DELETE conversaciones~~ — CERRADO 2026-06-24
+- **Archivo:** `backend/src/routes/chatRoutes.js`
+- **Cambio aplicado:** `requireRole` importado. `deletePreHandler = [auth, resolveTenant, requireRole(['admin', 'owner'])]` aplicado a la ruta DELETE.
 
 #### BACK-03: Agregar after-hours y runPipeline a Instagram controller
 - **Archivo:** `backend/src/controllers/instagramController.js`
@@ -3437,17 +3431,15 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### frontend--dev--connex
 
-#### FRONT-01: Corregir BUG-ALTA-02 — pasar onNavigateToSettings a Inbox
-- **Archivo:** `frontend/src/components/Dashboard.jsx:24`
-- **Cambio:** Pasar el prop `onNavigateToSettings={() => setActiveView('settings')}` al componente Inbox
-- **Criterio:** Clic en "Conectar canal" navega a Settings
-- **Sesión estimada:** rápida
+#### ~~FRONT-01: Corregir BUG-ALTA-02 — pasar onNavigateToSettings a Inbox~~ — CERRADA 2026-06-24
+- **Archivo:** `frontend/src/components/Dashboard.jsx`
+- **Cambio aplicado:** Prop `onNavigateToSettings={() => setCurrentView?.('settings')}` añadido en case 'inbox' y case default.
+- **Criterio:** CUMPLIDO — Clic en "Conectar canal" navega a Settings.
 
-#### FRONT-02: Corregir BUG-ALTA-03 — double-unwrap en notificationsItemService
-- **Archivo:** `frontend/src/services/notificationsItemService.js:18,28,38`
-- **Cambio:** `return result.data` → `return result` en las 3 funciones
-- **Criterio:** El bell de notificaciones muestra la lista correctamente
-- **Sesión estimada:** rápida
+#### ~~FRONT-02: Corregir BUG-ALTA-03 — double-unwrap en notificationsItemService~~ — CERRADA 2026-06-24
+- **Archivo:** `frontend/src/services/notificationsItemService.js`
+- **Cambio aplicado:** `return result.data` → `return result` en las 3 funciones (getNotifications, markAsRead, markAllAsRead).
+- **Criterio:** CUMPLIDO — El bell de notificaciones muestra la lista correctamente.
 
 #### FRONT-03: Eliminar console.error de debug en Inbox.jsx:790
 - **Archivo:** `frontend/src/components/Inbox.jsx:790`
@@ -3529,11 +3521,10 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### qa--tester--connex
 
-#### QA-01: Agregar los 3 archivos de test al script npm test
+#### ~~QA-01: Agregar los 3 archivos de test al script npm test~~ — CERRADA 2026-06-24
 - **Archivo:** `backend/package.json`
-- **Cambio:** Agregar `instagram.test.js`, `pipeline.test.js`, `agent_notifications.test.js` al array del script `test`
-- **Criterio:** `npm test` ejecuta 357 tests (329 + 28 nuevos)
-- **Sesión estimada:** rápida
+- **Cambio aplicado:** `pipeline.test.js` y `agent_notifications.test.js` añadidos al script `test`. `instagram.test.js` ya estaba presente.
+- **Criterio:** CUMPLIDO — `npm test` ahora ejecuta los 27 archivos de test.
 
 #### QA-02: Test de rate limiting en POST /api/auth/login
 - **Archivo:** `backend/test/auth.test.js`

@@ -36,6 +36,14 @@ let fastifyServer = null;
 
 // ─── Socket.IO emission helpers (BullMQ worker path) ─────────────────────────
 
+// Maps channel names to their Socket.IO broadcast event names.
+// Adding a new channel here is the only change needed on the emission side.
+const CHANNEL_BROADCAST_EVENTS = {
+  whatsapp: 'newWhatsAppMessage',
+  telegram:  'newTelegramMessage',
+  instagram: 'newInstagramMessage',
+};
+
 const emitChannelResult = (result, channel) => {
   if (!result || !fastifyServer?.io) return;
 
@@ -45,7 +53,7 @@ const emitChannelResult = (result, channel) => {
   const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
   const tenantId = conversation.tenantId || 'default';
   const room = `tenant:${tenantId}:conversation:${conversation.id}`;
-  const broadcastEvent = channel === 'telegram' ? 'newTelegramMessage' : 'newWhatsAppMessage';
+  const broadcastEvent = CHANNEL_BROADCAST_EVENTS[channel] || 'newMessage';
 
   emitToRoom(fastifyServer, room, 'message', { conversationId: conversation.id, message });
   emitBroadcast(fastifyServer, broadcastEvent, { conversation });
@@ -76,6 +84,11 @@ const dispatchJobData = async (jobData) => {
   } else if (channel === 'telegram') {
     const telegramService = require('../services/telegramService');
     result = await telegramService.processIncomingWebhook(payload);
+  } else if (channel === 'instagram') {
+    // BUG-CRIT-01 fix: Instagram messages were silently dropped in BullMQ mode
+    // because this branch was missing. Now routed to the correct service.
+    const instagramService = require('../services/instagramService');
+    result = await instagramService.processIncomingWebhook(payload);
   } else {
     console.warn(`messageQueue: unknown channel "${channel}" — job skipped`);
     return null;
