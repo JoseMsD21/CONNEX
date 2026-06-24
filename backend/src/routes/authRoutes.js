@@ -6,15 +6,80 @@ const auth = require('../middleware/auth');
 const MAX_AUTH_ATTEMPTS = process.env.NODE_ENV === 'production' ? 5 : 20;
 const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000;
 
+// Maximum field lengths — prevents processing of oversized inputs before they
+// reach the controller or the database (SEC-NEW-01).
+const MAX_EMAIL_LENGTH    = 254; // RFC 5321 limit
+const MAX_PASSWORD_LENGTH = 128;
+const MAX_NAME_LENGTH     = 100;
+const MAX_TENANT_ID_LENGTH = 50;
+
+// SEC-NEW-01: Full input schema for /register — rejects unknown fields and
+// enforces type + maxLength before the controller is ever invoked.
+// The controller uses `email`, `password`, and `name`; `role` and `companyName`
+// are optional extras accepted by the registration flow.
+const registerSchema = {
+  body: {
+    type: 'object',
+    required: ['email', 'password'],
+    additionalProperties: false,
+    properties: {
+      email:       { type: 'string', maxLength: MAX_EMAIL_LENGTH },
+      password:    { type: 'string', maxLength: MAX_PASSWORD_LENGTH },
+      name:        { type: 'string', maxLength: MAX_NAME_LENGTH },
+      companyName: { type: 'string', maxLength: MAX_NAME_LENGTH },
+      role:        { type: 'string', maxLength: 20 },
+    },
+  },
+};
+
+// SEC-NEW-01: Full input schema for /login — rejects oversized inputs early.
+const loginSchema = {
+  body: {
+    type: 'object',
+    required: ['email', 'password'],
+    additionalProperties: false,
+    properties: {
+      email:      { type: 'string', maxLength: MAX_EMAIL_LENGTH },
+      password:   { type: 'string', maxLength: MAX_PASSWORD_LENGTH },
+      rememberMe: { type: 'boolean' },
+    },
+  },
+};
+
+// SEC-NEW-01: Full input schema for /change-password.
+const changePasswordSchema = {
+  body: {
+    type: 'object',
+    required: ['currentPassword', 'newPassword'],
+    additionalProperties: false,
+    properties: {
+      currentPassword: { type: 'string', maxLength: MAX_PASSWORD_LENGTH },
+      newPassword:     { type: 'string', maxLength: MAX_PASSWORD_LENGTH },
+    },
+  },
+};
+
+// SEC-NEW-01: Full input schema for /switch-tenant.
+const switchTenantSchema = {
+  body: {
+    type: 'object',
+    required: ['tenantId'],
+    additionalProperties: false,
+    properties: {
+      tenantId: { type: 'string', maxLength: MAX_TENANT_ID_LENGTH },
+    },
+  },
+};
+
 module.exports = async function authRoutes(fastify, options) {
   fastify.post('/register', {
     config: { rateLimit: { max: MAX_AUTH_ATTEMPTS, timeWindow: AUTH_RATE_WINDOW_MS } },
-    schema: { body: { type: 'object' } },
+    schema: registerSchema,
   }, authController.register);
 
   fastify.post('/login', {
     config: { rateLimit: { max: MAX_AUTH_ATTEMPTS, timeWindow: AUTH_RATE_WINDOW_MS } },
-    schema: { body: { type: 'object' } },
+    schema: loginSchema,
   }, authController.login);
 
   // Refresh token uses the connex_refresh cookie as credential — no JWT middleware needed.
@@ -28,7 +93,7 @@ module.exports = async function authRoutes(fastify, options) {
 
   fastify.post('/change-password', {
     preHandler: auth,
-    schema: { body: { type: 'object' } },
+    schema: changePasswordSchema,
   }, authController.changePassword);
 
   // MT-02: switch-tenant — issues new cookies with the selected tenantId in the JWT.
@@ -36,7 +101,7 @@ module.exports = async function authRoutes(fastify, options) {
   // because this endpoint IS the one that resolves the tenant for the session.
   fastify.post('/switch-tenant', {
     preHandler: auth,
-    schema: { body: { type: 'object' } },
+    schema: switchTenantSchema,
   }, authController.switchTenant);
 
   // MT-07: GET /tenants — returns all active tenant memberships for the authenticated user.
