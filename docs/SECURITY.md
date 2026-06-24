@@ -561,18 +561,10 @@ La mayoría de endpoints tiene `schema: { body: { type: 'object' } }` sin `requi
 - **Acción pendiente:** Envolver el registro de Swagger en `if (process.env.NODE_ENV !== 'production')`.
 - **Tarea:** `SEC-02` en PENDING.md
 
-### SEC-NEW-03 (MEDIA) — CORS_ORIGIN no validada en startup de producción
+### ~~SEC-NEW-03 (MEDIA) — CORS_ORIGIN no validada en startup de producción~~
 
-Si `CORS_ORIGIN` no está definida en producción, el servidor arranca con el `LOCALHOST_PATTERN` RegExp como configuración CORS, permitiendo requests desde cualquier origen localhost en un entorno de producción.
+**RESUELTO 2026-06-24** — `validateStartupSecrets()` en `backend/src/index.js` verifica que `CORS_ORIGIN` esté definida y no sea `*` cuando `NODE_ENV === 'production'`. Si falta o es wildcard, llama `process.exit(1)` con mensaje descriptivo antes de instanciar Fastify.
 
-- **Archivo:** `backend/src/index.js:15-17`
-- **Acción pendiente:** Validar que `CORS_ORIGIN` esté definida cuando `NODE_ENV === 'production'`. Lanzar error de startup si falta.
-- **Tarea:** `SEC-03` en PENDING.md
+### ~~SEC-NEW-04 (BAJA) — JWT_SECRET con valor de ejemplo no rechazado en startup~~
 
-### SEC-NEW-04 (BAJA) — JWT_SECRET con valor de ejemplo no rechazado en startup
-
-El servidor arranca si `JWT_SECRET` tiene el valor del `.env.example`. El check de startup actual solo valida que la variable no sea `undefined` o vacía — no valida que no sea el valor por defecto de ejemplo.
-
-- **Archivo:** `backend/src/config/` o `backend/src/index.js`
-- **Acción pendiente:** En startup, verificar que `JWT_SECRET !== <valor del .env.example>`. Si coincide, lanzar error fatal antes de arrancar.
-- **Tarea:** `SEC-04` en PENDING.md
+**RESUELTO 2026-06-24** — La misma `validateStartupSecrets()` en `backend/src/index.js` compara `JWT_SECRET` contra el valor exacto del `.env.example` (`cambia_esto_por_una_clave_segura_de_al_menos_32_caracteres`). Si coincide o está ausente, el servidor llama `process.exit(1)` en todos los entornos (dev y prod).
