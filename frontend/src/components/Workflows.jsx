@@ -387,15 +387,23 @@ export default function Workflows() {
   };
 
   const handleToggle = async (id) => {
+    const previousWorkflows = workflows;
+    // Apply optimistic update before the PATCH so the toggle feels instant
+    setWorkflows((prev) =>
+      prev.map((w) => (w.id === id ? { ...w, isActive: !w.isActive } : w))
+    );
     try {
       const res = await toggleWorkflow(id);
       // Toggle endpoint returns { success, workflow: {...}, timestamp }
       // (sendSuccess spreads payload at top level — no .data wrapper).
       const updated = res?.workflow ?? null;
       if (updated) {
+        // Replace with server-confirmed value to stay in sync
         setWorkflows((prev) => prev.map((w) => (w.id === id ? updated : w)));
       }
     } catch (_err) {
+      // Rollback to previous state on failure
+      setWorkflows(previousWorkflows);
       setError('No se pudo cambiar el estado del workflow.');
     }
   };

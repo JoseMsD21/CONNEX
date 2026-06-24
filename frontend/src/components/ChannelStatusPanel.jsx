@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { MessageCircle, Send, AlertCircle } from 'lucide-react';
+import { MessageCircle, Send, AlertCircle, Instagram } from 'lucide-react';
 import channelsService from '../services/channelsService';
 
 const POLL_INTERVAL_MS = 30000;
@@ -8,11 +8,13 @@ const MAX_ERROR_LENGTH = 80;
 const CHANNEL_ICONS = {
   whatsapp: MessageCircle,
   telegram: Send,
+  instagram: Instagram,
 };
 
 const CHANNEL_LABELS = {
   whatsapp: 'WhatsApp',
   telegram: 'Telegram',
+  instagram: 'Instagram',
 };
 
 /**

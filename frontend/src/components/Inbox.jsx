@@ -787,7 +787,6 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       setConversations((prev) =>
         prev.map((c) => (c.id === selectedConversation.id ? { ...c, status: previousStatus } : c))
       );
-      console.error('[Inbox] Failed to update built-in status:', _err);
       setError('No se pudo actualizar el estado. Intenta de nuevo.');
     }
   };

@@ -1,11 +1,48 @@
 const instagramService = require('../services/instagramService');
 const chatService = require('../services/chatService');
+const assignmentService = require('../services/assignmentService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
+const { runPipeline } = require('../utils/aiPipeline');
+const { isWithinBusinessHours } = require('../utils/businessHoursHelper');
 const messageQueue = require('../queues/messageQueue');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 const INSTAGRAM_SIGNATURE_HEADER = 'x-hub-signature-256';
+
+/**
+ * Sends an after-hours auto-reply via Instagram and persists it as a bot message.
+ * Returns true if the reply was sent — callers should skip the AI pipeline in that case.
+ */
+const handleAfterHoursReply = async (result, tenantId, server) => {
+  try {
+    const config = await assignmentService.getAssignmentConfig(tenantId);
+    if (!config?.afterHoursMessage) return false;
+    if (isWithinBusinessHours(config.businessHours, config.timezone)) return false;
+
+    await instagramService.sendInstagramMessage(
+      tenantId,
+      result.conversation.participantId,
+      config.afterHoursMessage,
+    );
+
+    const autoReply = await chatService.addMessage(
+      result.conversation.id,
+      { senderId: 'bot', content: config.afterHoursMessage },
+      tenantId,
+    );
+
+    if (autoReply) {
+      const room = `tenant:${tenantId}:conversation:${result.conversation.id}`;
+      emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: autoReply });
+    }
+
+    return true;
+  } catch (err) {
+    console.warn('businessHours check failed (instagram), continuing normally:', err.message);
+    return false;
+  }
+};
 
 exports.verifyWebhook = async (request, reply) => {
   const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } = request.query;
@@ -50,6 +87,11 @@ exports.receiveWebhook = async (request, reply) => {
       const room = `tenant:${tenantId}:conversation:${result.conversation.id}`;
       emitToRoom(server, room, 'message', { conversationId: result.conversation.id, message: result.message });
       emitBroadcast(server, 'newInstagramMessage', { conversation: result.conversation });
+
+      const skippedByAfterHours = await handleAfterHoursReply(result, tenantId, server);
+      if (skippedByAfterHours) return;
+
+      await runPipeline({ conversation: result.conversation, message: result.message, server, tenantId });
     } catch (err) {
       logger.error({ err }, 'instagram receiveWebhook job error');
     }

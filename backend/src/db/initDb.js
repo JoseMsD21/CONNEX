@@ -1080,7 +1080,7 @@ async function createInstagramChannelsTable(pool) {
     IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[instagram_channels]') AND type = N'U')
     BEGIN
       CREATE TABLE [dbo].[instagram_channels] (
-        id              UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        id              NVARCHAR(50)     PRIMARY KEY,
         tenantId        NVARCHAR(50)     NOT NULL DEFAULT 'default',
         pageId          NVARCHAR(100)    NULL,
         pageAccessToken NVARCHAR(500)    NULL,

@@ -1,5 +1,6 @@
 const https = require('https');
 const crypto = require('crypto');
+const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const chatService = require('./chatService');
 const { findOrCreateConversationByParticipant, retryWithBackoff } = require('../utils/channelBase');
@@ -46,7 +47,10 @@ const runDbQuery = async (pool) => {
 };
 
 const upsertConfigToDb = async (pool, config) => {
+  // newId is only consumed by WHEN NOT MATCHED — updates preserve the existing PK
+  const newId = uuidv4();
   await pool.request()
+    .input('id',              db.mssql.NVarChar(50),  newId)
     .input('tenantId',        db.mssql.NVarChar(50),  DEFAULT_CHANNEL_ID)
     .input('pageId',          db.mssql.NVarChar(100), config.pageId)
     .input('pageAccessToken', db.mssql.NVarChar(500), config.pageAccessToken)
@@ -60,8 +64,8 @@ const upsertConfigToDb = async (pool, config) => {
         pageId = @pageId, pageAccessToken = @pageAccessToken,
         appSecret = @appSecret, verifyToken = @verifyToken,
         isConnected = @isConnected
-      WHEN NOT MATCHED THEN INSERT (tenantId, pageId, pageAccessToken, appSecret, verifyToken, isConnected)
-        VALUES (@tenantId, @pageId, @pageAccessToken, @appSecret, @verifyToken, @isConnected);
+      WHEN NOT MATCHED THEN INSERT (id, tenantId, pageId, pageAccessToken, appSecret, verifyToken, isConnected)
+        VALUES (@id, @tenantId, @pageId, @pageAccessToken, @appSecret, @verifyToken, @isConnected);
     `);
 };
 

@@ -16,7 +16,7 @@ const notificationsItemService = {
    */
   getNotifications: async (limit = DEFAULT_LIMIT) => {
     const result = await apiClient.get(`/notifications?limit=${limit}`);
-    return result.data;
+    return result;
   },
 
   /**
@@ -26,7 +26,7 @@ const notificationsItemService = {
    */
   markAsRead: async (id) => {
     const result = await apiClient.patch(`/notifications/${id}/read`);
-    return result.data;
+    return result;
   },
 
   /**
@@ -35,7 +35,7 @@ const notificationsItemService = {
    */
   markAllAsRead: async () => {
     const result = await apiClient.patch('/notifications/read-all');
-    return result.data;
+    return result;
   },
 };
 

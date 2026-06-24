@@ -21,7 +21,7 @@ export default function Dashboard({ currentView = 'inbox', setCurrentView, onLog
   const renderView = () => {
     switch (currentView) {
       case 'inbox':
-        return <Inbox searchTerm={searchTerm} filterStatus={filterStatus} />;
+        return <Inbox searchTerm={searchTerm} filterStatus={filterStatus} onNavigateToSettings={() => setCurrentView?.('settings')} />;
       case 'contacts':
         return <Contacts searchTerm={searchTerm} />;
       case 'settings':
@@ -41,7 +41,7 @@ export default function Dashboard({ currentView = 'inbox', setCurrentView, onLog
       case 'pipeline':
         return <Pipeline />;
       default:
-        return <Inbox searchTerm={searchTerm} filterStatus={filterStatus} />;
+        return <Inbox searchTerm={searchTerm} filterStatus={filterStatus} onNavigateToSettings={() => setCurrentView?.('settings')} />;
     }
   };
 

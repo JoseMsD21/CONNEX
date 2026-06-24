@@ -1155,13 +1155,14 @@ function ApiTokensPanel() {
 // ---------------------------------------------------------------------------
 
 function QuickRepliesPanel() {
-  const [items, setItems]             = useState([]);
-  const [loading, setLoading]         = useState(true);
-  const [showForm, setShowForm]       = useState(false);
-  const [newShortcut, setNewShortcut] = useState('');
-  const [newContent, setNewContent]   = useState('');
-  const [saving, setSaving]           = useState(false);
-  const [feedback, setFeedback]       = useState(null);
+  const [items, setItems]                 = useState([]);
+  const [loading, setLoading]             = useState(true);
+  const [showForm, setShowForm]           = useState(false);
+  const [newShortcut, setNewShortcut]     = useState('');
+  const [newContent, setNewContent]       = useState('');
+  const [saving, setSaving]               = useState(false);
+  const [feedback, setFeedback]           = useState(null);
+  const [deleteConfirm, setDeleteConfirm] = useState({ show: false, item: null });
 
   const loadItems = useCallback(async () => {
     let cancelled = false;
@@ -1205,12 +1206,15 @@ function QuickRepliesPanel() {
     }
   };
 
-  const handleDelete = async (id) => {
+  const handleDeleteConfirmed = async () => {
+    if (!deleteConfirm.item) return;
     try {
-      await quickRepliesService.remove(id);
-      setItems((prev) => prev.filter((item) => item.id !== id));
+      await quickRepliesService.remove(deleteConfirm.item.id);
+      setItems((prev) => prev.filter((i) => i.id !== deleteConfirm.item.id));
+      setDeleteConfirm({ show: false, item: null });
     } catch (_err) {
       setFeedback({ type: 'error', text: 'No se pudo eliminar la respuesta rápida.' });
+      setDeleteConfirm({ show: false, item: null });
     }
   };
 
@@ -1297,7 +1301,7 @@ function QuickRepliesPanel() {
                     </td>
                     <td className="py-3 pl-4 text-right">
                       <button
-                        onClick={() => handleDelete(item.id)}
+                        onClick={() => setDeleteConfirm({ show: true, item })}
                         className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-900/20 rounded-lg transition"
                         aria-label={`Eliminar /${item.shortcut}`}
                       >
@@ -1311,6 +1315,31 @@ function QuickRepliesPanel() {
           </div>
         )}
       </div>
+
+      {deleteConfirm.show && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+          <div className="bg-gray-800 border border-gray-700 rounded-xl p-6 w-full max-w-sm space-y-4">
+            <p className="text-white font-medium">¿Eliminar respuesta rápida?</p>
+            <p className="text-gray-400 text-sm">
+              La respuesta rápida <code className="text-indigo-400">/{deleteConfirm.item?.shortcut}</code> se eliminará permanentemente.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => setDeleteConfirm({ show: false, item: null })}
+                className="px-4 py-2 rounded-lg text-sm text-gray-300 hover:bg-gray-700 transition"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleDeleteConfirmed}
+                className="px-4 py-2 rounded-lg text-sm bg-red-600 hover:bg-red-700 text-white transition"
+              >
+                Eliminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
