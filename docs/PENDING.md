@@ -3560,22 +3560,22 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### seguridad--connex
 
-#### SEC-01: Implementar schemas Fastify completos en authRoutes y chatRoutes
-- **Archivos:** `backend/src/routes/authRoutes.js`, `backend/src/routes/chatRoutes.js`
-- **Cambio:** Schema con `required`, `maxLength` (email: 255, password: 128, content: 10000), `additionalProperties: false`
-- **Criterio:** Request con campo extra desconocido devuelve 400
-- **Sesión estimada:** media
+~~#### SEC-01: Implementar schemas Fastify completos en authRoutes y chatRoutes~~
+~~- **Archivos:** `backend/src/routes/authRoutes.js`, `backend/src/routes/chatRoutes.js`~~
+~~- **Cambio:** Schema con `required`, `maxLength` (email: 255, password: 128, content: 10000), `additionalProperties: false`~~
+~~- **Criterio:** Request con campo extra desconocido devuelve 400~~
+- **RESUELTO 2026-06-24** — Schemas completos implementados en commit cf030a4. `registerSchema`, `loginSchema`, `changePasswordSchema`, `switchTenantSchema` en authRoutes.js; `createConversationSchema`, `postMessageSchema`, `assignAgentSchema`, `assignMemberSchema`, `updateStatusSchema` en chatRoutes.js. Todos con `additionalProperties: false` y `maxLength`.
 
-#### SEC-02: Validar JWT_SECRET no sea el valor de ejemplo en startup
-- **Archivo:** `backend/src/index.js` o `backend/src/config/`
-- **Cambio:** Al startup, si `JWT_SECRET === <valor del .env.example>`, lanzar error y no arrancar
-- **Criterio:** El servidor no inicia en producción con el JWT_SECRET por defecto
-- **Sesión estimada:** rápida
+~~#### SEC-02: Validar JWT_SECRET no sea el valor de ejemplo en startup~~
+~~- **Archivo:** `backend/src/index.js` o `backend/src/config/`~~
+~~- **Cambio:** Al startup, si `JWT_SECRET === <valor del .env.example>`, lanzar error y no arrancar~~
+~~- **Criterio:** El servidor no inicia en producción con el JWT_SECRET por defecto~~
+- **RESUELTO 2026-06-24** — `validateStartupSecrets()` en `backend/src/index.js` lines 11-37. Compara contra el valor exacto del .env.example y llama `process.exit(1)` si coincide o si JWT_SECRET está ausente. Aplica en todos los entornos.
 
-#### SEC-03: Validar CORS_ORIGIN en startup de producción
-- **Archivo:** `backend/src/index.js:15-17`
-- **Cambio:** Si `NODE_ENV=production` y `CORS_ORIGIN` no está definida, lanzar error de inicio
-- **Sesión estimada:** rápida
+~~#### SEC-03: Validar CORS_ORIGIN en startup de producción~~
+~~- **Archivo:** `backend/src/index.js:15-17`~~
+~~- **Cambio:** Si `NODE_ENV=production` y `CORS_ORIGIN` no está definida, lanzar error de inicio~~
+- **RESUELTO 2026-06-24** — Incluido en `validateStartupSecrets()` en `backend/src/index.js`. En `NODE_ENV=production`, si `CORS_ORIGIN` es `*` o está ausente, llama `process.exit(1)` con mensaje descriptivo. 327/327 tests verdes.
 
 ---
 

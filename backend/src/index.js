@@ -1,5 +1,43 @@
 require('dotenv').config();
 const http = require('http');
+
+// SEC-02: Reject the example placeholder value so a developer who copies .env.example
+// without changing JWT_SECRET cannot accidentally run a production server with a known secret.
+// SEC-03: In production, CORS_ORIGIN must be set to an explicit origin. A wildcard '*' or
+// an absent value would allow any browser origin to make credentialed cross-site requests.
+const INSECURE_JWT_SECRET = 'cambia_esto_por_una_clave_segura_de_al_menos_32_caracteres';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+const validateStartupSecrets = () => {
+  const errors = [];
+
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret || jwtSecret === INSECURE_JWT_SECRET) {
+    errors.push(
+      'JWT_SECRET is missing or uses the example placeholder value. ' +
+      'Generate a secure secret with: ' +
+      'node -e "console.log(require(\'crypto\').randomBytes(48).toString(\'base64url\'))"'
+    );
+  }
+
+  if (IS_PRODUCTION) {
+    const corsOrigin = process.env.CORS_ORIGIN;
+    if (!corsOrigin || corsOrigin.trim() === '*') {
+      errors.push(
+        'CORS_ORIGIN must be set to the explicit frontend origin in production (e.g. https://app.example.com). ' +
+        'Wildcard "*" is not allowed with credentialed requests.'
+      );
+    }
+  }
+
+  if (errors.length > 0) {
+    errors.forEach((msg) => console.error(`[STARTUP ERROR] ${msg}`));
+    process.exit(1);
+  }
+};
+
+validateStartupSecrets();
+
 const fastify = require('fastify')({ logger: true });
 const jwt = require('jsonwebtoken');
 const { parseCookieValue } = require('./utils/cookieParser');
