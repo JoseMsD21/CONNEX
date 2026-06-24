@@ -3299,36 +3299,35 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### MEDIA
 
-**BUG-MEDIA-01: console.error de debug en Inbox.jsx:790**
+~~**BUG-MEDIA-01: console.error de debug en Inbox.jsx:790**~~ — RESUELTO 2026-06-24
 - **Archivo:** `frontend/src/components/Inbox.jsx:790`
-- **Descripción:** `console.error('[Inbox] Failed to update built-in status:', _err)` redundante — el error ya se muestra al usuario vía `setError`. Debe eliminarse antes de producción.
-- **Tarea:** `FRONT-03`
+- **Fix aplicado:** Línea `console.error('[Inbox] Failed to update built-in status:', _err)` eliminada. El error ya se muestra al usuario vía `setError`; el `console.error` era redundante.
+- **Tarea:** `FRONT-03` CERRADA — commit 63bd806
 
-**BUG-MEDIA-02: Quick Replies eliminación sin confirmación**
+~~**BUG-MEDIA-02: Quick Replies eliminación sin confirmación**~~ — RESUELTO 2026-06-24
 - **Archivo:** `frontend/src/components/Settings.jsx` (QuickRepliesPanel.handleDelete)
-- **Descripción:** El borrado de respuestas rápidas ocurre sin paso de confirmación, a diferencia del resto de eliminaciones en la app.
-- **Tarea:** `FRONT-04`
+- **Fix aplicado:** Modal de confirmación agregado con estado `deleteConfirm`. El usuario debe confirmar antes de que se llame a `quickRepliesService.remove`.
+- **Tarea:** `FRONT-04` CERRADA — commit 63bd806
 
-**BUG-MEDIA-03: Workflow toggle no revierte en error**
+~~**BUG-MEDIA-03: Workflow toggle no revierte en error**~~ — RESUELTO 2026-06-24
 - **Archivo:** `frontend/src/components/Workflows.jsx:389`
-- **Descripción:** Si el PATCH del toggle falla, el estado visual del toggle no regresa a su posición anterior. El usuario ve un toggle activo cuando en realidad el backend lo rechazó.
-- **Tarea:** `FRONT-05`
+- **Fix aplicado:** Optimistic update con rollback: `handleToggle` guarda `previousWorkflows` antes del PATCH y restaura el estado con `setWorkflows(previousWorkflows)` en el catch.
+- **Tarea:** `FRONT-05` CERRADA — commit 63bd806
 
-**BUG-MEDIA-04: Canal Instagram no aparece en ChannelStatusPanel**
+~~**BUG-MEDIA-04: Canal Instagram no aparece en ChannelStatusPanel**~~ — RESUELTO 2026-06-24
 - **Archivo:** `frontend/src/components/ChannelStatusPanel.jsx:8-11`
-- **Descripción:** El hardcode de `CHANNEL_ICONS` y `CHANNEL_LABELS` solo incluye WhatsApp y Telegram. Si Instagram se conecta, su estado no aparece en el panel.
-- **Tarea:** `FRONT-06`
+- **Fix aplicado:** `Instagram` importado de `lucide-react` y agregado a `CHANNEL_ICONS` y `CHANNEL_LABELS`. El estado de Instagram ahora aparece en el panel cuando el canal está conectado.
+- **Tarea:** `FRONT-06` CERRADA — commit 63bd806
 
-**BUG-MEDIA-05: instagram_channels usa UNIQUEIDENTIFIER incompatible**
+~~**BUG-MEDIA-05: instagram_channels usa UNIQUEIDENTIFIER incompatible**~~ — RESUELTO 2026-06-24
 - **Archivo:** `backend/src/db/initDb.js` (tabla instagram_channels)
-- **Descripción:** La única tabla del schema con tipo UNIQUEIDENTIFIER. JOINs con otras tablas NVARCHAR(50) generan error de conversión implícita o degradación de rendimiento en SQL Server.
-- **Fix:** Migrar a NVARCHAR(50) con uuidv4 generado en service layer.
-- **Tareas:** `DB-03`, `BACK-05`
+- **Fix aplicado:** `instagram_channels.id` migrado de `UNIQUEIDENTIFIER DEFAULT NEWID()` a `NVARCHAR(50)`. `instagramService.js` ahora genera `uuidv4()` antes del INSERT, consistente con el resto del schema.
+- **Tareas:** `DB-03`, `BACK-05` CERRADAS — commit 63bd806
 
-**BUG-MEDIA-06: Pipeline IA y after-hours no aplican a Instagram**
+~~**BUG-MEDIA-06: Pipeline IA y after-hours no aplican a Instagram**~~ — RESUELTO 2026-06-24
 - **Archivo:** `backend/src/controllers/instagramController.js`
-- **Descripción:** El jobFn de Instagram no llama a `handleAfterHoursReply` ni `runPipeline`. Los mensajes de Instagram no reciben respuesta automática aunque esté configurada.
-- **Tarea:** `BACK-03`
+- **Fix aplicado:** jobFn de Instagram actualizado para llamar `handleAfterHoursReply` y `runPipeline`, igualando el comportamiento de WhatsApp y Telegram.
+- **Tarea:** `BACK-03` CERRADA — commit 63bd806
 
 ### BAJA
 
@@ -3389,12 +3388,10 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 - **Archivo:** `backend/src/routes/chatRoutes.js`
 - **Cambio aplicado:** `requireRole` importado. `deletePreHandler = [auth, resolveTenant, requireRole(['admin', 'owner'])]` aplicado a la ruta DELETE.
 
-#### BACK-03: Agregar after-hours y runPipeline a Instagram controller
+#### ~~BACK-03: Agregar after-hours y runPipeline a Instagram controller~~ — CERRADA 2026-06-24
 - **Archivo:** `backend/src/controllers/instagramController.js`
-- **Cambio:** Replicar el jobFn de WhatsApp/Telegram agregando `handleAfterHoursReply` y `runPipeline`
-- **Criterio:** Mensajes Instagram pasan por IA pipeline igual que WhatsApp
-- **Dependencias:** BACK-01 debe completarse primero
-- **Sesión estimada:** media
+- **Cambio aplicado:** `handleAfterHoursReply` y `runPipeline` agregados al jobFn de Instagram, replicando el comportamiento de WhatsApp y Telegram.
+- **Criterio:** CUMPLIDO — Mensajes Instagram pasan por el pipeline de IA y respuesta fuera de horario. Commit 63bd806.
 
 #### BACK-04: Agregar schemas de validación Fastify en rutas críticas (SEC-NEW-01)
 - **Archivos:** `backend/src/routes/authRoutes.js`, `backend/src/routes/chatRoutes.js`
@@ -3402,17 +3399,15 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 - **Criterio:** POST /api/auth/login con email de 10000 chars devuelve 400 sin procesar
 - **Sesión estimada:** media
 
-#### BACK-05: Corregir idempotencia de IDs en quick_replies y conversation_statuses
-- **Archivos:** `backend/src/db/initDb.js`, los services correspondientes
-- **Cambio:** Cambiar de `NVARCHAR(36) DEFAULT NEWID()` a `NVARCHAR(50)` con uuidv4 generado en service layer
-- **Criterio:** El service conoce el ID antes del INSERT, consistente con el resto del schema
-- **Sesión estimada:** media
+#### ~~BACK-05: Corregir idempotencia de IDs en quick_replies y conversation_statuses~~ — CERRADA 2026-06-24
+- **Archivos:** `backend/src/db/initDb.js`, `backend/src/services/instagramService.js`
+- **Cambio aplicado:** `instagram_channels.id` migrado de `UNIQUEIDENTIFIER DEFAULT NEWID()` a `NVARCHAR(50)`; `instagramService.js` genera `uuidv4()` antes del INSERT.
+- **Criterio:** CUMPLIDO — El service conoce el ID antes del INSERT, consistente con el resto del schema. Commit 63bd806.
 
-#### BACK-06: Proteger Swagger UI en producción (SEC-NEW-02)
+#### ~~BACK-06: Proteger Swagger UI en producción (SEC-NEW-02)~~ — CERRADA 2026-06-24
 - **Archivo:** `backend/src/index.js:52`
-- **Cambio:** Envolver registro de Swagger en `if (process.env.NODE_ENV !== 'production')`
-- **Criterio:** GET /api/docs devuelve 404 con NODE_ENV=production
-- **Sesión estimada:** rápida
+- **Cambio aplicado:** `registerSwagger(fastify)` envuelto en `if (process.env.NODE_ENV !== 'production')`. Swagger UI y `/api/docs/json` no se registran en producción.
+- **Criterio:** CUMPLIDO — GET /api/docs devuelve 404 con NODE_ENV=production. Commit 82bdcc0.
 
 #### BACK-07: Agregar idempotencia por externalId en ingesta de mensajes
 - **Archivos:** `backend/src/utils/channelBase.js`, services de cada canal
