@@ -49,9 +49,12 @@ fastify.register(require('@fastify/rate-limit'), {
 
 // API-03: OpenAPI / Swagger — registered before routes so all route schemas are collected.
 // UI available at /api/docs; JSON spec at /api/docs/json.
-registerSwagger(fastify).catch((err) => {
-  fastify.log.warn({ err: err.message }, 'Swagger registration failed — docs will not be available');
-});
+// BUG-BAJA-01: Guard prevents Swagger UI from being exposed in production.
+if (process.env.NODE_ENV !== 'production') {
+  registerSwagger(fastify).catch((err) => {
+    fastify.log.warn({ err: err.message }, 'Swagger registration failed — docs will not be available');
+  });
+}
 
 const messageQueue = require('./queues/messageQueue');
 // Phase 5 — Bloque 5: SLA breach checker job (AN-03)

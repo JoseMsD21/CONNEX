@@ -39,14 +39,35 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # ─── Frontend (React + Vite → nginx) ─────────────────────────────────────
+  # BUG-BAJA-02: Add containerized frontend service using the multi-stage
+  # Dockerfile at frontend/Dockerfile. The build args bake VITE_* env vars
+  # into the bundle at compile time (runtime injection is not supported by Vite).
+  # Pass the correct URLs for your environment via docker-compose build args or
+  # override them in a docker-compose.override.yml file.
+  frontend:
+    build:
+      context: ./frontend
+      target: production
+      args:
+        VITE_API_URL: http://backend:4000/api
+        VITE_WS_URL: http://backend:4000
+    ports:
+      - '80:80'
+    depends_on:
+      - backend
+    restart: unless-stopped
+
   # ─── SQL Server Express ───────────────────────────────────────────────────
   # Image: ~1.5 GB on first pull. Subsequent starts use the local cache.
   # SA_PASSWORD is read from MSSQL_PASSWORD in backend/.env via the
   # MSSQL_PASSWORD variable mapped below.
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2019-latest
-    ports:
-      - '1433:1433'
+    # BUG-BAJA-03: Use expose instead of ports so SQL Server is only reachable
+    # by other containers on the Docker network, not from the host machine.
+    expose:
+      - '1433'
     environment:
       ACCEPT_EULA: 'Y'
       # Map the application's MSSQL_PASSWORD variable to the SA_PASSWORD
