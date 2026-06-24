@@ -205,7 +205,7 @@ Implementado con `@fastify/rate-limit 9.x`. Configurado globalmente con `global:
 |----------|--------|---------|------|
 | POST /api/auth/login | 5 req/IP | 15 minutos | Previene brute-force de contraseñas |
 | POST /api/auth/register | 5 req/IP | 15 minutos | Previene creación masiva de cuentas |
-| POST /api/auth/refresh | 5 req/IP | 15 minutos | Previene brute-force de refresh tokens |
+| POST /api/auth/refresh | 15 req/IP | 15 minutos | Previene abuso de refresh (límite más permisivo que login — rotaciones frecuentes de sesión son normales) |
 
 Respuesta al superar el límite (HTTP 429):
 ```json
@@ -538,3 +538,41 @@ Antes de hacer cualquier deploy a producción, verificar:
 - [ ] `NODE_ENV=production` definido — activa flag `Secure` en cookies (`connex_access`, `connex_refresh`)
 - [ ] HTTPS configurado — las cookies `SameSite=Strict` + `Secure` requieren HTTPS para funcionar en producción
 - [ ] `REDIS_URL` configurado en producción para activar la capa Redis del refresh token store (sin Redis, los tokens caen a SQL Server; ambos sobreviven reinicios)
+
+---
+
+## Hallazgos de Seguridad — Auditoría 2026-06-23
+
+Hallazgos identificados por 10 agentes especializados en auditoría integral. Pendientes de resolución.
+
+### SEC-NEW-01 (ALTA) — Schemas de Fastify vacíos en 14 rutas
+
+La mayoría de endpoints tiene `schema: { body: { type: 'object' } }` sin `required`, `maxLength`, ni `additionalProperties: false`. Sin restricción de longitud, un atacante puede enviar payloads masivos que degradan el rendimiento o causan timeout en las queries SQL.
+
+- **Archivos afectados:** `backend/src/routes/authRoutes.js`, `backend/src/routes/chatRoutes.js` (los más críticos)
+- **Acción pendiente:** Agregar schemas completos con `required`, `maxLength` (email: 255, password: 128, content: 10000) y `additionalProperties: false` comenzando por los endpoints de auth y chat.
+- **Tarea:** `SEC-01` en PENDING.md
+
+### SEC-NEW-02 (MEDIA) — Swagger UI accesible en producción sin autenticación
+
+`/api/docs` está disponible en todos los entornos. Expone la superficie completa de la API a cualquier usuario anónimo en producción.
+
+- **Archivo:** `backend/src/index.js:52`
+- **Acción pendiente:** Envolver el registro de Swagger en `if (process.env.NODE_ENV !== 'production')`.
+- **Tarea:** `SEC-02` en PENDING.md
+
+### SEC-NEW-03 (MEDIA) — CORS_ORIGIN no validada en startup de producción
+
+Si `CORS_ORIGIN` no está definida en producción, el servidor arranca con el `LOCALHOST_PATTERN` RegExp como configuración CORS, permitiendo requests desde cualquier origen localhost en un entorno de producción.
+
+- **Archivo:** `backend/src/index.js:15-17`
+- **Acción pendiente:** Validar que `CORS_ORIGIN` esté definida cuando `NODE_ENV === 'production'`. Lanzar error de startup si falta.
+- **Tarea:** `SEC-03` en PENDING.md
+
+### SEC-NEW-04 (BAJA) — JWT_SECRET con valor de ejemplo no rechazado en startup
+
+El servidor arranca si `JWT_SECRET` tiene el valor del `.env.example`. El check de startup actual solo valida que la variable no sea `undefined` o vacía — no valida que no sea el valor por defecto de ejemplo.
+
+- **Archivo:** `backend/src/config/` o `backend/src/index.js`
+- **Acción pendiente:** En startup, verificar que `JWT_SECRET !== <valor del .env.example>`. Si coincide, lanzar error fatal antes de arrancar.
+- **Tarea:** `SEC-04` en PENDING.md

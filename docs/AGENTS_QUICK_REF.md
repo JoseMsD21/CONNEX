@@ -1,13 +1,18 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-23 (quincuagésima segunda pasada — Sprint 7 cierre: corrección vulnerabilidades residuales frontend via package-lock.json — ws@8.21.0, form-data@4.0.6, engine.io-client@6.6.6. Frontend: 0 vulnerabilidades. Backend: 0 high/critical, 1 moderada diferida uuid@9 GHSA-w5hq-g745-h8pq. Stack: Node.js>=18.19.0, fastify@5.8.5, mssql@12.5.5.) — **329/329 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 3 casos edge de baja prioridad registrados (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
+> **Última actualización:** 2026-06-23 (quincuagésima cuarta pasada — Auditoría integral 6 agentes en paralelo: DB, seguridad, backend, calidad, QA, frontend.) — **329/329 tests**. **⚠️ Auditoría 2026-06-23 detectó 14 bugs ALTOS, 23 MEDIOS y 9 BAJOS — ver `docs/PENDING.md` sección AUDITORÍA INTEGRAL 2026-06-23. Los más urgentes: AUDIT-ALTO-03 (columna invitedBy→createdBy rompe invitaciones en DB), AUDIT-ALTO-02 (cualquier agente puede borrar conversaciones), AUDIT-ALTO-07 (senderId del body permite falsificar autoría), AUDIT-ALTO-05 (reportsService contadores siempre en 0).** 3 casos edge de baja prioridad registrados (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
 
 ---
 
 ## ¿Qué es CONNEX?
 
-Plataforma omnichannel de atención al cliente. Los agentes humanos responden conversaciones que llegan por WhatsApp, Telegram y web desde un único dashboard. Backend con fallback en memoria para desarrollar sin infraestructura.
+Plataforma omnichannel de atención al cliente. Los agentes humanos responden conversaciones que llegan por WhatsApp, Telegram, Instagram y web desde un único dashboard. Backend con fallback en memoria para desarrollar sin infraestructura.
+
+**Canales implementados:**
+- WhatsApp: webhook + config + send (HMAC-SHA256) — producción
+- Telegram: webhook + config + send (secretToken) — producción
+- Instagram: webhook + config + send (HMAC-SHA256) — implementado, pendiente de alta con Meta App Review y documentación completa
 
 ---
 
@@ -44,7 +49,7 @@ CONNEX/
 │   │   ├── agentController.js        PUT /api/agent/status — estado del agente
 │   │   ├── aiController.js           GET/PUT /api/ai/config, GET /api/ai/usage, POST /api/ai/suggest-reply (throttle 1500ms) — Fase 3 Sprint 5
 │   │   ├── analyticsController.js    GET /api/analytics/* — Bloque 5
-│   │   ├── apiTokensController.js    CRUD /api/tenants/:id/api-tokens — Fase 5
+│   │   ├── apiTokensController.js    CRUD /api/tokens — Fase 5 (prefix real registrado en index.js)
 │   │   ├── assignmentController.js   GET/PUT /api/tenants/:id/assignment-config + agent-load — Fase 4
 │   │   ├── authController.js         login, register, changePassword, refresh, switch-tenant
 │   │   ├── channelsController.js     GET /api/channels/status
@@ -109,7 +114,7 @@ CONNEX/
 │   │   ├── userRoutes.js             /api/users (perfil autenticado)
 │   │   ├── exportRoutes.js           /api/chat/conversations/export CSV
 │   │   ├── assignmentRoutes.js       /api/tenants/:id/assignment-config
-│   │   ├── apiTokensRoutes.js        /api/tenants/:id/api-tokens
+│   │   ├── apiTokensRoutes.js        /api/tokens (prefix real registrado en index.js — no /api/tenants/:id/api-tokens)
 │   │   └── tagsRoutes.js             /api/tags (CRUD etiquetas)
 │   ├── middleware/
 │   │   ├── auth.js               jwt.verify → request.user = { sub, email, role, tenantId, tenantRole }
@@ -363,7 +368,7 @@ useEffect(() => {
 | POST | /api/chat/conversations | JWT | Crear conversación |
 | POST | /api/chat/conversations/:id/messages | JWT | Enviar mensaje |
 | PUT | /api/chat/conversations/:id/assign | JWT | Asignar agente (legacy — tabla agents) |
-| PATCH | /api/chat/conversations/:id/assign | JWT | Asignar miembro tenant — body `{ memberId }` — emite `conversationAssigned` Socket.IO |
+| POST | /api/chat/conversations/:conversationId/assign-agent | JWT | Asignar miembro tenant — body `{ memberId }` — emite `conversationAssigned` Socket.IO |
 | GET | /api/chat/conversations/export | JWT | Exportar CSV — query params opcionales: `from`, `to`, `channel`, `status` — BOM UTF-8, filename `conversaciones-YYYY-MM-DD.csv` |
 | PUT | /api/chat/conversations/:id/status | JWT | Cambiar estado de conversación — body `{ status }` — valores: open/resolved/waiting |
 | GET | /api/chat/quick-replies | JWT | Lista quick replies del tenant — Fase 6A |
@@ -462,6 +467,7 @@ useEffect(() => {
 | messages | id, conversationId↑, senderId, content, messageType, deliveryStatus, metadata, tenantId | messageType: text/image/file/audio/video |
 | whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret, lastMessageAt, lastError | accessToken NUNCA en GET |
 | telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken, lastMessageAt, lastError | botToken NUNCA en GET |
+| instagram_channels | id (UNIQUEIDENTIFIER⚠️), tenantId, pageId, pageAccessToken⚠️, appSecret⚠️, verifyToken, isActive | pageAccessToken y appSecret NUNCA en GET. ALERTA: usa UNIQUEIDENTIFIER en lugar de NVARCHAR(50) — incompatible en JOINs. Pendiente migrar (BUG-MEDIA-05). |
 | contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId, company, tags, channel, channelUserId, lastName, jobTitle, leadScore, customerValue, sourceChannel, primaryContactId, deletedAt | status: lead/customer/churned/blocked — UQ_Contacts_ChannelIdentity |
 | ai_configs | id, tenantId↑ UNIQUE, isEnabled, provider, modelName, systemPrompt, autoReplyEnabled, escalationEnabled, escalationKeywords(JSON), monthlyTokenLimit | Config IA por tenant — 1 fila por tenant (upsert) — Fase 3 |
 | ai_interactions | id, tenantId↑, conversationId, messageId, prompt, response, tokensUsed, modelUsed, latencyMs, wasEscalated | Log de cada llamada IA — para usage tracking — Fase 3 |
@@ -499,6 +505,7 @@ useEffect(() => {
 | conversationAssigned | server→room | `{ conversationId, memberId }` |
 | newWhatsAppMessage | server→todos | `{ conversation }` |
 | newTelegramMessage | server→todos | `{ conversation }` |
+| newInstagramMessage | server→room + broadcast | `{ conversation }` | Nuevo mensaje por Instagram — room `tenant:{tenantId}:conversation:{id}` + broadcast `tenant:{tenantId}` |
 | conversationEscalated | server→room + todos | `{ conversationId, reason, sentiment, confidence }` — emitido por aiPipeline cuando sentimiento urgente o keyword de escalado — Fase 3 |
 
 Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes hacen `joinConversation` con este formato. El formato legacy `conversation:{id}` fue eliminado (verificado 2026-06-11).
@@ -591,6 +598,8 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 ## Estado del Proyecto
 
 **Fase actual:** Fase 5 — Empresarial/Multi-tenant COMPLETA — Fases 1, 2, 2.5, 3 y 4 CERRADAS y completas. Sprint 4 completado 2026-06-23: horario comercial con respuesta automática (businessHoursHelper.js, businessHoursService.js frontend, handleAfterHoursReply en ambos controllers, tab en Settings.jsx, 18 tests). 3 casos edge de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). Sprint 5 completado 2026-06-23: asistente IA en tiempo real — POST /api/ai/suggest-reply + AiSuggestionsPanel en Inbox.jsx + aiSuggestionsService.js (backend y frontend) + 3 tests. Sprint 6 completado 2026-06-23: Pipeline de ventas Kanban — tabla pipeline_stages + pipelineStageId en conversations, pipelineService + pipelineController + pipelineRoutes, Pipeline.jsx drag&drop HTML5, 7 tests. 329/329 tests.
+
+> **ALERTA SOBRE EL CONTADOR DE TESTS:** Los archivos `instagram.test.js` (11 tests), `pipeline.test.js` (7 tests) y `agent_notifications.test.js` (10 tests) existen en el repositorio y pasan individualmente, pero están **excluidos del script `npm test`** en `backend/package.json`. El contador "329/329" no incluye estos 28 tests. Pendiente agregarlos a la suite oficial (ver BUG-ALTA-01 en PENDING.md).
 
 **Fase 5 — Estado por bloque (actualizado 2026-06-22, Sprint fixes Telegram + ngrok + inbox):**
 

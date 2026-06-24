@@ -70,7 +70,7 @@ Todas las respuestas siguen este envelope:
 ## Authentication
 
 **Prefijo:** `/api/auth`  
-**Rate limit:** 5 solicitudes por IP cada 15 minutos en `login`, `register` y `refresh`
+**Rate limit:** 5 solicitudes/IP/15min en `login` y `register`. 15 solicitudes/IP/15min en `refresh`.
 
 ---
 
@@ -218,7 +218,7 @@ curl -X POST http://localhost:4000/api/auth/change-password \
 ### POST /api/auth/refresh
 
 Rota el access token usando el refresh token guardado en cookie. No requiere JWT en header.  
-**Rate limit:** 5 solicitudes por IP cada 15 minutos.
+**Rate limit:** 15 solicitudes por IP cada 15 minutos (configurado en `authRoutes.js`).
 
 **Credencial:** Cookie `connex_refresh` enviada automáticamente por el navegador (o con `--cookie` en curl).
 
@@ -594,10 +594,12 @@ curl -X PUT http://localhost:4000/api/chat/conversations/conv-uuid/assign \
 
 ---
 
-### PATCH /api/chat/conversations/:id/assign
+### POST /api/chat/conversations/:conversationId/assign-agent
 
 Asigna un miembro del tenant a la conversación (reemplaza el PUT legacy).  
 **Side effect:** Emite evento Socket.IO `conversationAssigned` al room con `{ conversationId, memberId }`.
+
+> **Nota de ruta:** El prefix registrado en `index.js` es `/api/chat` y el método es `POST`. El path usa `:conversationId` (no `:id`). Documentación anterior incorrecta como `PATCH /api/chat/conversations/:id/assign`.
 
 **Request:**
 ```json
@@ -1247,6 +1249,104 @@ curl -X POST http://localhost:4000/api/telegram/send \
 
 ---
 
+## Instagram
+
+**Prefijo:** `/api/instagram`
+
+---
+
+### GET /api/instagram/webhook *(público)*
+
+Verificación de webhook Meta. Meta llama a este endpoint al registrar el webhook de Instagram.
+
+**Auth:** Ninguna (endpoint público de webhook)
+
+---
+
+### POST /api/instagram/webhook *(público)*
+
+Recibe mensajes entrantes de Instagram Direct.  
+**Seguridad:** Valida firma HMAC-SHA256 en header `x-hub-signature-256` con `appSecret`.  
+**Side effects:** Crea/busca conversación, crea mensaje, emite eventos Socket.IO.
+
+**Eventos Socket.IO emitidos:**
+- `newInstagramMessage` en room `tenant:{tenantId}:conversation:{id}`
+- Broadcast a `tenant:{tenantId}`
+
+---
+
+### GET /api/instagram/config *(requiere JWT)*
+
+Obtiene la configuración del canal Instagram.  
+**Nota de seguridad:** Los campos `pageAccessToken` y `appSecret` nunca se devuelven en respuestas GET.
+
+---
+
+### PUT /api/instagram/config *(requiere JWT)*
+
+Guarda o actualiza la configuración del canal Instagram.
+
+**Request:**
+```json
+{
+  "pageId": "123456789",
+  "pageAccessToken": "EAAxxxxx...",
+  "appSecret": "mi_app_secret",
+  "verifyToken": "mi_verify_token"
+}
+```
+
+**Response 200:** Config guardada
+
+---
+
+### POST /api/instagram/send *(requiere JWT)*
+
+Envía un mensaje por Instagram Direct.
+
+**Request:**
+```json
+{
+  "recipientId": "instagram_user_id",
+  "message": "Hola desde CONNEX",
+  "conversationId": "conv-uuid"
+}
+```
+
+**Response 200:** Resultado del envío
+
+---
+
+## API Tokens
+
+**Prefijo:** `/api/tokens`  
+**Auth:** JWT requerido  
+**Descripción:** CRUD de tokens de API para acceso machine-to-machine. El raw token se devuelve solo una vez al crear. Solo se almacena el hash.
+
+> **Nota de ruta:** El prefix registrado en `index.js` es `/api/tokens`. No usar `/api/tenants/:id/api-tokens` (ruta incorrecta).
+
+### GET /api/tokens
+
+Lista los tokens de API activos del tenant.
+
+**Response 200:** `{ "success": true, "tokens": [ { "id", "name", "lastUsedAt", "expiresAt", "isActive", "createdAt" } ] }`
+
+### POST /api/tokens
+
+Crea un token nuevo. El `rawToken` se devuelve **una sola vez** en la respuesta.
+
+**Request:** `{ "name": "Token CI/CD" }`
+
+**Response 201:** `{ "success": true, "rawToken": "cnx_xxxxx", "tokenId": "uuid", "name": "Token CI/CD" }`
+
+### DELETE /api/tokens/:id
+
+Revoca (desactiva) un token de API.
+
+**Response 200:** `{ "success": true, "data": { "revoked": true } }`
+
+---
+
 ## Reports
 
 **Prefijo:** `/api/reports`  
@@ -1341,6 +1441,68 @@ curl http://localhost:4000/api/notifications/prefs \
 
 ---
 
+### GET /api/notifications
+
+Lista las notificaciones del usuario autenticado ordenadas por fecha descendente.
+
+**Query params:** `?limit=30` (default 30)
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "type": "new_conversation",
+      "title": "Nueva conversación",
+      "message": "Llegó un mensaje de WhatsApp",
+      "isRead": false,
+      "createdAt": "2026-06-23T10:00:00.000Z"
+    }
+  ]
+}
+```
+
+```bash
+curl http://localhost:4000/api/notifications \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### PATCH /api/notifications/:id/read
+
+Marca una notificación individual como leída.
+
+**Response 200:**
+```json
+{ "success": true, "data": { "id": "uuid", "isRead": true } }
+```
+
+```bash
+curl -X PATCH http://localhost:4000/api/notifications/uuid/read \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### PATCH /api/notifications/read-all
+
+Marca todas las notificaciones del usuario autenticado como leídas.
+
+**Response 200:**
+```json
+{ "success": true, "data": { "updated": 5 } }
+```
+
+```bash
+curl -X PATCH http://localhost:4000/api/notifications/read-all \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
 ### PUT /api/notifications/prefs
 
 Guarda las preferencias de notificación del usuario autenticado.  
@@ -1418,7 +1580,7 @@ Incluye el timestamp del último mensaje recibido, el último error de envío y 
 }
 ```
 
-**Nota:** A diferencia de otros endpoints, `channels` aparece en el nivel raíz del body (no anidado bajo `data`) porque `sendSuccess` hace spread del payload.
+**Nota:** El campo `channels` aparece en el nivel raíz del body (no anidado bajo `data`). Excepción documentada al envelope estándar — `sendSuccess` hace spread del payload en lugar de anidarlo bajo `data`.
 
 **Campos:**
 
@@ -1590,8 +1752,10 @@ curl -s -b "connex_access=<token>" http://localhost:4000/api/ai/usage
 
 ## Pipeline de Ventas
 
-**Prefijo:**   
-**Auth:** JWT requerido. POST/PUT/DELETE de stages requieren rol  u .
+> **NOTA:** La documentación de esta sección contiene errores de encoding en algunas líneas (caracteres renderizados vacíos). Revisión pendiente. La especificación técnica completa está en el Sprint 6 de `docs/PENDING.md`.
+
+**Prefijo:** `/api/pipeline`  
+**Auth:** JWT requerido. POST/PUT/DELETE de stages requieren rol `admin` u `owner`.
 
 El pipeline es ortogonal al campo  (soporte).  significa que la conversación no está en el pipeline de ventas.
 
@@ -2604,6 +2768,29 @@ curl -s -X PATCH -b "connex_access=<token>" \
 
 ---
 
+### GET /api/agent/status
+
+Obtiene el estado actual del agente autenticado.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "status": "online",
+    "activeConversations": 3,
+    "lastAssignedAt": "2026-06-23T10:00:00.000Z"
+  }
+}
+```
+
+```bash
+curl http://localhost:4000/api/agent/status \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
 ### PUT /api/agent/status
 
 El agente actualiza su propio estado de disponibilidad. Afecta la asignación automática de conversaciones.
@@ -2759,7 +2946,7 @@ Elimina un miembro del tenant (soft-delete `isActive=0`).
 |----------|--------|---------|
 | POST /api/auth/login | 5 solicitudes por IP | 15 minutos |
 | POST /api/auth/register | 5 solicitudes por IP | 15 minutos |
-| POST /api/auth/refresh | 5 solicitudes por IP | 15 minutos |
+| POST /api/auth/refresh | 15 solicitudes por IP | 15 minutos |
 | Todos los demás | Sin límite configurado actualmente | — |
 
 Respuesta al superar el límite:

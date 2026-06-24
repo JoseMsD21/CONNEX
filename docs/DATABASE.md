@@ -1,7 +1,7 @@
 # CONNEX — Database Reference
 
-> **Version:** 1.8  
-> **Last updated:** 2026-06-14 — Fase 5 Billing: tabla `billing_events` agregada. Columnas de billing en `tenants` (maxMessagesPerMonth, maxKnowledgeBaseItems, currentMonthMessages, billingCycleResetAt). Tablas de Fase 3-4 ya en referencia activa. In-Memory fallback IDs corregidos (UUIDs v4). Todas las fases 1-5 COMPLETAS.  
+> **Version:** 1.9  
+> **Last updated:** 2026-06-23 — Auditoría integral: 4 tablas nuevas documentadas (quick_replies, conversation_statuses, instagram_channels, pipeline_stages). Corrección en billing_events.createdAt: DEFAULT SYSUTCDATETIME() (no GETUTCDATE()). Sección de índices pendientes críticos agregada.  
 > **Engine:** SQL Server (mssql 9.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
@@ -1035,10 +1035,124 @@ Los siguientes campos **nunca** se devuelven en respuestas de la API:
 | eventType | NVARCHAR(50) | SÍ | message_sent / cycle_reset / limit_reached / plan_changed |
 | messageCount | INT DEFAULT 0 | No | Snapshot del contador al momento del evento |
 | metadata | NVARCHAR(MAX) | No | JSON libre con contexto adicional |
-| createdAt | DATETIME2 DEFAULT GETUTCDATE() | No | Timestamp UTC (inmutable — tabla append-only) |
+| createdAt | DATETIME2 DEFAULT SYSUTCDATETIME() | No | Timestamp UTC (inmutable — tabla append-only) |
 
 **Índice:** `IX_BillingEvents_Tenant_Date (tenantId, createdAt)`  
 **Nota:** Tabla de auditoría inmutable. No se eliminan registros. Ver `docs/BILLING.md` para detalle del modelo de facturación.
+
+---
+
+---
+
+### quick_replies
+
+Frases pre-guardadas por tenant para inserción rápida en el campo de texto del Inbox con el trigger `/`.
+
+| Columna | Tipo | Constraints | Descripción |
+|---------|------|-------------|-------------|
+| id | NVARCHAR(36) | PK NOT NULL | Generado con NEWID() en SQL Server |
+| tenantId | NVARCHAR(50) | NOT NULL | Tenant owner |
+| title | NVARCHAR(200) | NULL | Título descriptivo de la respuesta |
+| shortcut | NVARCHAR(50) | NOT NULL | Atajo de búsqueda (ej: `saludo`, `horario`) |
+| content | NVARCHAR(MAX) | NOT NULL | Texto completo que se inserta al seleccionar |
+| createdAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | Fecha de creación |
+
+**Índices:**
+- `IX_QuickReplies_Tenant`: INDEX en `(tenantId, shortcut)` — acelera búsqueda por atajo dentro del tenant
+
+**Constraints:**
+- `UQ_QuickReplies_TenantShortcut`: UNIQUE `(tenantId, shortcut)` — evita atajos duplicados por tenant
+
+**Nota:** Los IDs se generan con `NEWID()` en el servidor SQL (diverge de la convención `uuidv4()` del service layer — deuda técnica pendiente de normalizar a NVARCHAR(50) con UUID v4 generado en service layer).
+
+---
+
+### conversation_statuses
+
+Estados de conversación configurables con color hexadecimal por tenant. Se muestran como indicadores de color en la lista del Inbox y como selector en el header de la conversación.
+
+| Columna | Tipo | Constraints | Descripción |
+|---------|------|-------------|-------------|
+| id | NVARCHAR(36) | PK NOT NULL | Generado con NEWID() en SQL Server |
+| tenantId | NVARCHAR(50) | NOT NULL | Tenant owner |
+| name | NVARCHAR(100) | NOT NULL | Nombre del estado (ej: `Abierta`, `En progreso`) |
+| color | NVARCHAR(20) | NOT NULL | Color hexadecimal (ej: `#3B82F6`) |
+| isDefault | BIT | DEFAULT 0 | `1` si es el estado por defecto al crear conversaciones |
+| sortOrder | INT | DEFAULT 0 | Orden de aparición en la UI |
+| createdAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | Fecha de creación |
+
+**Índices:**
+- `IX_ConvStatuses_Tenant`: INDEX en `(tenantId, sortOrder)` — acelera listado ordenado por tenant
+
+**Constraints:**
+- `UQ_ConvStatuses_TenantName`: UNIQUE `(tenantId, name)` — evita nombres de estado duplicados por tenant
+
+**Nota:** FK lógica a `conversations.statusId` no tiene constraint declarado en DB — deuda documentada por migración zero-downtime.
+
+---
+
+### instagram_channels
+
+Configuración del canal Instagram (Direct Messages) por tenant.
+
+| Columna | Tipo | Constraints | Descripción |
+|---------|------|-------------|-------------|
+| id | UNIQUEIDENTIFIER | PRIMARY KEY DEFAULT NEWID() | UUID generado por SQL Server |
+| tenantId | NVARCHAR(50) | NOT NULL | Tenant owner |
+| pageId | NVARCHAR(100) | NULL | ID de la página de Facebook/Instagram |
+| pageAccessToken | NVARCHAR(500) | NULL | ⚠️ Token de acceso a la página — **NUNCA devolver en GET** |
+| appSecret | NVARCHAR(100) | NULL | ⚠️ App Secret para validación HMAC-SHA256 — **NUNCA devolver en GET** |
+| verifyToken | NVARCHAR(100) | NULL | Token de verificación del webhook |
+| isActive | BIT | DEFAULT 1 | Estado del canal |
+| createdAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | Última actualización |
+
+**Índices:**
+- `UQ_Instagram_Tenant`: UNIQUE INDEX en `(tenantId, pageId)`
+
+**ALERTA DE COMPATIBILIDAD DE TIPOS:** Esta es la única tabla del schema que usa `UNIQUEIDENTIFIER` en lugar de `NVARCHAR(50)`. Un JOIN con otras tablas requiere conversión explícita de tipos o produce error de conversión implícita en SQL Server. Pendiente normalizar a `NVARCHAR(50)` con `uuidv4()` generado en service layer (ver BUG-MEDIA-05 en PENDING.md).
+
+---
+
+### pipeline_stages
+
+Etapas del pipeline de ventas Kanban por tenant. Las conversaciones se mueven entre etapas arrastrando tarjetas en `Pipeline.jsx`.
+
+| Columna | Tipo | Constraints | Descripción |
+|---------|------|-------------|-------------|
+| id | NVARCHAR(36) | PK NOT NULL | UUID del stage |
+| tenantId | NVARCHAR(50) | NOT NULL | Tenant owner |
+| name | NVARCHAR(100) | NOT NULL | Nombre de la etapa (ej: `Lead`, `Propuesta`) |
+| color | NVARCHAR(20) | NULL | Color hexadecimal para la columna Kanban |
+| description | NVARCHAR(500) | NULL | Descripción opcional de la etapa |
+| sortOrder | INT | DEFAULT 0 | Orden de columnas de izquierda a derecha |
+| createdAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | Fecha de creación |
+| updatedAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | Última actualización |
+
+**Índices:**
+- `IX_PipelineStages_Tenant`: INDEX en `(tenantId, sortOrder)` — acelera listado ordenado por tenant
+
+**Constraints:**
+- `UQ_PipelineStages_TenantName`: UNIQUE `(tenantId, name)` — evita nombres de etapa duplicados por tenant
+
+**FK lógica:** `conversations.pipelineStageId → pipeline_stages.id` (sin constraint declarado en DB — deuda documentada para migración zero-downtime).
+
+**Seed:** El script `initDb.js` inserta 6 etapas predeterminadas para `tenantId='default'`: Lead, Calificado, Propuesta, Negociación, Ganado, Perdido.
+
+---
+
+### Índices pendientes de crear (prioridad alta)
+
+Los siguientes índices no existen en el schema actual y representan riesgos de rendimiento en producción con volumen de datos real:
+
+| Tabla | Columnas | Por qué es crítico |
+|-------|----------|--------------------|
+| conversations | `(tenantId, channel, participantId, status)` | `findOpenConversationByParticipant` se ejecuta en cada webhook entrante — actualmente full scan |
+| users | `refreshToken` | Cada renovación de sesión hace full scan en `dbo.users` |
+| conversations | `(assignedToMember, tenantId)` | Filtros `filter=mine` y `filter=unassigned` en el Inbox |
+| conversations | `pipelineStageId` | `deleteStage` valida conversaciones asignadas — full scan actualmente |
+
+**Agente responsable de crear estos índices:** `db--admin--connex` (ver tareas DB-01 a DB-04 en PENDING.md).
 
 ---
 

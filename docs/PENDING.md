@@ -1,7 +1,292 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-23 (quincuagésima segunda pasada — Sprint 7 cierre: corrección vulnerabilidades residuales frontend — ws@8.21.0 + form-data@4.0.6 + engine.io-client@6.6.6 via package-lock.json. Frontend: 0 vulnerabilidades. Backend: 0 high/critical, 1 moderada diferida uuid@9 GHSA-w5hq-g745-h8pq.) — **329/329 tests**. **Sin bugs activos de severidad ALTA o superior. Sin deuda técnica diferida activa de prioridad MEDIA o superior. 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf).** Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
+> Última actualización: 2026-06-23 (quincuagésima tercera pasada — Auditoría integral multidimensional: 6 agentes especializados auditaron DB, seguridad, backend, calidad de código, QA y frontend en paralelo.) — **329/329 tests**. **⚠️ Auditoría detectó 14 bugs de severidad ALTA, 23 MEDIOS y 9 BAJOS — ver sección AUDITORÍA INTEGRAL 2026-06-23 debajo.** 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## AUDITORÍA INTEGRAL — 2026-06-23 (quincuagésima tercera pasada — 6 agentes en paralelo)
+
+> 6 agentes especializados auditaron simultáneamente: `db--admin--connex`, `seguridad--connex`, `backend--dev--connex`, `code--reviewer--connex`, `qa--tester--connex`, `frontend--dev--connex`. Ningún cambio de código en esta pasada — solo análisis y documentación. Todos los hallazgos están pendientes de corrección.
+
+---
+
+### ALTOS — Funcionalidad rota o pérdida de datos (14 ítems)
+
+**AUDIT-ALTO-01 — `deleteConversation` no es atómica — mensajes huérfanos posibles**
+- **Archivo:** `backend/src/services/chatService.js:430-434`
+- **Síntoma:** El DELETE de mensajes y el DELETE de la conversación son dos `pool.request()` independientes sin transacción. Si el proceso muere entre ambos, quedan filas en `dbo.messages` con `conversationId` inexistente (no hay `ON DELETE CASCADE`).
+- **Fix:** Envolver ambas operaciones en `pool.transaction()` con rollback en el catch.
+
+**AUDIT-ALTO-02 — `deleteConversation` sin verificación de rol — cualquier agente puede borrar**
+- **Archivo:** `backend/src/routes/chatRoutes.js:20` y `backend/src/controllers/chatController.js:140`
+- **Síntoma:** El endpoint `DELETE /api/chat/conversations/:id` solo tiene `[auth, resolveTenant]`. El comentario dice "admin/owner only" pero no hay `requireRole(['admin', 'owner'])`. Cualquier agente autenticado puede eliminar conversaciones permanentemente.
+- **Fix:** Agregar `requireRole(['admin', 'owner'])` al preHandler de la ruta.
+
+**AUDIT-ALTO-03 — `insertInvitationInDb` usa columna `invitedBy` (debe ser `createdBy`) — rompe invitaciones en modo DB**
+- **Archivo:** `backend/src/services/tenantMembersService.js:62`
+- **Síntoma:** El INSERT usa la columna `invitedBy`, pero el schema en `initDb.js:467` define la columna como `createdBy`. En modo DB activo, crear cualquier invitación genera error SQL `"Invalid column name 'invitedBy'"`.
+- **Fix:** Cambiar `invitedBy` por `createdBy` en el INSERT.
+
+**AUDIT-ALTO-04 — `upsertCustomFieldDefinition` race condition sin transacción**
+- **Archivo:** `backend/src/services/crmContactsService.js:462-524`
+- **Síntoma:** Patrón SELECT + INSERT/UPDATE en dos requests separados. Dos requests concurrentes con el mismo `fieldKey` pueden chocar con constraint `UQ_ContactCustomField_TenantKey`, generando error 500.
+- **Fix:** Usar `MERGE` o envolver en transacción con nivel `SERIALIZABLE`.
+
+**AUDIT-ALTO-05 — `reportsService` usa estados inválidos — contadores siempre en 0 en producción**
+- **Archivos:** `backend/src/services/reportsService.js:36-42,53-54`
+- **Síntoma:** La query cuenta `WHERE status = 'resolved'` y `'waiting'`, pero el sistema solo tiene `open`, `pending`, `closed`. Esos contadores siempre son 0. El fallback retorna números inventados.
+- **Fix:** Cambiar a `SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) AS resolved` y `'pending' AS waiting`. Fallback debe retornar ceros.
+
+**AUDIT-ALTO-06 — `workflowsService` rama `auto_reply` no envía ningún mensaje**
+- **Archivo:** `backend/src/services/workflowsService.js:266-270`
+- **Síntoma:** Cuando `actionType === 'auto_reply'`, el service pone `executedReply = true` y retorna `'queued'` pero no envía ningún mensaje. Los workflows de tipo `auto_reply` son silenciosamente ignorados.
+- **Fix:** Implementar el envío del `actionValue` como mensaje, o documentar como stub y avisarlo en la UI.
+
+**AUDIT-ALTO-07 — `postMessage` acepta `senderId` del body — falsificación de autoría de mensajes**
+- **Archivo:** `backend/src/controllers/chatController.js:64`
+- **Síntoma:** `const { content, senderId } = request.body || {}`. El `senderId` viene del cliente, no del JWT. Un agente puede suplantar el `senderId` de otro agente.
+- **Fix:** Ignorar `senderId` del body. Usar `request.user.sub` como sender.
+
+**AUDIT-ALTO-08 — `assignConversationToAgent` y `assignConversationToMember` divergen en modo fallback**
+- **Archivo:** `backend/src/services/chatService.js:280-344`
+- **Síntoma:** Las dos funciones son casi idénticas pero la segunda omite la validación de tenant en el bloque de memoria. El comportamiento en modo fallback diverge silenciosamente.
+- **Fix:** Extraer `applyAssignmentToConversation(conversationId, assigneeId, tenantId)` compartido.
+
+**AUDIT-ALTO-09 — Interpolación DDL sin validar en `initDb.js` — patrón SQL injection latente**
+- **Archivo:** `backend/src/db/initDb.js:900,992`
+- **Síntoma:** `migrateCrmContactFields()` y `migrateTenantLimits()` interpolan `${col}` directamente en SQL sin whitelist. Los valores son hardcodeados hoy (bajo riesgo inmediato), pero si se alimentan de config dinámica, se convierte en ejecución DDL arbitraria.
+- **Fix:** Agregar whitelist de nombres de columna antes de interpolar, igual que la validación con `DB_NAME_PATTERN` en línea 24.
+
+**AUDIT-ALTO-10 — Datos de usuario en `localStorage` sin expiración — superficie XSS**
+- **Archivo:** `frontend/src/services/authService.js:10,17,41,57,68`
+- **Síntoma:** El objeto `connex_user` persiste indefinidamente en `localStorage` con campos `tenantId`, `tenantRole`, `sub`, `email`. Sin fecha de expiración, un script XSS puede leer esta información en cualquier momento futuro.
+- **Fix:** Agregar `expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000` al objeto guardado y verificarlo en `getUser()`.
+
+**AUDIT-ALTO-11 — Fallback silencioso a mock data oculta errores de API a agentes**
+- **Archivos:** `frontend/src/components/Contacts.jsx:228-233` y `frontend/src/components/Inbox.jsx:589-608`
+- **Síntoma:** Cuando la API falla, ambos componentes cargan datos de demo en silencio. Un agente puede tomar decisiones basadas en datos falsos sin saber que el backend está caído.
+- **Fix:** En el `catch`, llamar `setError('No se pudieron cargar los datos.')` en lugar de cargar mocks.
+
+**AUDIT-ALTO-12 — Schemas de Fastify sin `required`/`properties` en rutas de auth**
+- **Archivo:** `backend/src/routes/authRoutes.js:12,17`
+- **Síntoma:** `/register` y `/login` declaran `schema: { body: { type: 'object' } }` sin validación de campos. Fastify no rechaza payloads de 50 MB ni tipos incorrectos antes de que lleguen al controller.
+- **Fix:** Definir schema completo con `required: ['email','password']`, `format: 'email'`, `maxLength: 200`.
+
+**AUDIT-ALTO-13 — `reportsRoutes` no registrada en `buildApp.js` — imposible testear `/api/reports`**
+- **Archivo:** `backend/test/helpers/buildApp.js`
+- **Síntoma:** `GET /api/reports/stats` es inaccesible en el entorno de test. Cualquier regression en este endpoint pasaría desapercibida. Es el mismo endpoint que `Reports.jsx` muestra con datos mock.
+- **Fix:** Registrar `reportsRoutes` en `buildApp.js` y agregar tests de integración.
+
+**AUDIT-ALTO-14 — Rate limiting de auth no probado en suite de integración**
+- **Archivo:** `backend/test/helpers/buildApp.js:4`
+- **Síntoma:** El `buildApp.js` documenta explícitamente que no registra rate-limit. El comportamiento del 6to intento devolviendo 429 no tiene ningún test automatizado.
+- **Fix:** Agregar `backend/test/rate_limiting.test.js` con instancia de buildApp con rate-limit habilitado.
+
+---
+
+### MEDIOS — Comportamiento incorrecto no crítico (23 ítems)
+
+**AUDIT-MEDIO-01 — `findOpenConversationByParticipant` sin índice para `(tenantId, channel, participantId)`**
+- **Archivo:** `backend/src/services/chatService.js:404-410`
+- **Síntoma:** Esta función se llama en cada mensaje entrante de WhatsApp/Telegram. No existe índice que cubra el filtro, lo que genera scan en tablas de alto volumen.
+- **Fix:** `CREATE INDEX IX_Conversations_Participant ON dbo.conversations(tenantId, channel, participantId, status)` en `initDb.js`.
+
+**AUDIT-MEDIO-02 — `contacts.status` en fallback usa `'active'` — schema define `'lead'` como default**
+- **Archivo:** `backend/src/services/contactsService.js:27`
+- **Síntoma:** Contacto demo con `status: 'active'`, pero los valores válidos son `lead/customer/churned/blocked`. `'active'` no existe en el dominio.
+- **Fix:** Cambiar a `status: 'lead'` en el contacto demo.
+
+**AUDIT-MEDIO-03 — FK lógicas en `statusId` y `pipelineStageId` sin constraint real**
+- **Archivo:** `backend/src/db/initDb.js:1148,1203`
+- **Síntoma:** Si se borra un `conversation_status`, las conversaciones quedan con `statusId` huérfano sin detección. No hay validación en `deleteConversationStatus` equivalente a la de `deleteStage`.
+- **Fix:** Agregar validación en `deleteConversationStatus` que rechace si hay conversaciones con ese `statusId`.
+
+**AUDIT-MEDIO-04 — `conversation_audit` sin FK CASCADE y sin índice por `userId`**
+- **Archivo:** `backend/src/db/initDb.js:930`
+- **Síntoma:** FK sin `CASCADE` puede bloquear el DELETE de conversaciones silenciosamente. Sin índice por `userId`, no es posible consultar eficientemente las acciones de un agente.
+- **Fix:** Agregar `ON DELETE CASCADE` a la FK o limpiar auditoría dentro de la transacción. Agregar `CREATE INDEX IX_ConvAudit_User ON dbo.conversation_audit(userId, actionAt DESC)`.
+
+**AUDIT-MEDIO-05 — `createConversation` no valida campos obligatorios**
+- **Archivo:** `backend/src/controllers/chatController.js:49-58`
+- **Síntoma:** Se pueden crear conversaciones con `participantId: null` y `name: null`, rompiendo `findOrCreate` de canales.
+- **Fix:** Validar que al menos uno no sea nulo antes de llamar al service.
+
+**AUDIT-MEDIO-06 — Potencial IDOR en `assignmentController` (`tenantId` en URL vs JWT)**
+- **Archivo:** `backend/src/routes/assignmentRoutes.js:27`
+- **Síntoma:** Las rutas `/tenants/:tenantId/assignment-config` tienen `:tenantId` en la URL. Si el controller usa `request.params.tenantId` en lugar de `request.tenantId`, hay riesgo de acceso cross-tenant.
+- **Fix:** Verificar que el controller usa exclusivamente `request.tenantId` del JWT.
+
+**AUDIT-MEDIO-07 — Analytics muestra UUIDs en lugar de nombres de agentes**
+- **Archivo:** `backend/src/services/analyticsService.js:176,215`
+- **Síntoma:** `agentName: row.agentId` — el panel de analytics en producción muestra UUIDs en lugar de nombres de personas.
+- **Fix:** Agregar `LEFT JOIN dbo.users u ON u.id = agentId` para resolver el nombre.
+
+**AUDIT-MEDIO-08 — `console.warn` en `checkUsageLimits` fuera del logger Fastify**
+- **Archivo:** `backend/src/middleware/checkUsageLimits.js:91,105`
+- **Síntoma:** Los avisos de "SQL not configured" y "DB connection failed" usan `console.warn` directo — en producción se pierden sin request-id ni correlación.
+- **Fix:** Cambiar a `request.log.warn({ tenantId }, '...')`.
+
+**AUDIT-MEDIO-09 — `verifyWebhook` WhatsApp usa comparación `===` no timing-safe**
+- **Archivo:** `backend/src/controllers/whatsappController.js:73`
+- **Síntoma:** `token === config.verifyToken` con `===`, mientras que `receiveWebhook` ya usa `crypto.timingSafeEqual`. Inconsistencia que permite timing attack teórico.
+- **Fix:** `crypto.timingSafeEqual(Buffer.from(token), Buffer.from(config.verifyToken))`.
+
+**AUDIT-MEDIO-10 — CSP desactivado en dev sin mecanismo para garantizarlo en staging**
+- **Archivo:** `backend/src/index.js:33`
+- **Síntoma:** Si staging corre con `NODE_ENV=development`, no tiene CSP.
+- **Fix:** Documentar en `docs/DEVELOPMENT.md` que staging debe arrancar con `NODE_ENV=production`.
+
+**AUDIT-MEDIO-11 — `updateLastMessageAt` triplicada entre canales con divergencia en Instagram**
+- **Archivos:** `whatsappService.js:185`, `telegramService.js:194`, `instagramService.js:198`
+- **Síntoma:** Las tres implementaciones son idénticas. La duplicación ya produjo un bug real: `instagramService` usa `tenantId` como campo de lookup mientras los otros dos usan `id`.
+- **Fix:** Mover a `channelConfigBase.js` una función `updateLastMessageAtInDb(pool, tableName, lookupField, lookupValue)`.
+
+**AUDIT-MEDIO-12 — `RANGE_TO_DAYS` y `DEFAULT_RANGE_DAYS` duplicados entre reports y analytics**
+- **Archivos:** `reportsService.js:5-6`, `analyticsService.js:8-9`
+- **Síntoma:** Definición idéntica en dos archivos. Si se agrega un rango hay que actualizarlo en ambos.
+- **Fix:** Mover a `backend/src/config/constants.js`.
+
+**AUDIT-MEDIO-13 — `buildUpdatedConfig` triplicada entre servicios de canal**
+- **Archivos:** `whatsappService.js:88-99`, `telegramService.js:85-95`, `instagramService.js:85-95`
+- **Síntoma:** El patrón `incoming.field !== undefined ? incoming.field : memory.field` se repite para cada campo de cada canal.
+- **Fix:** Agregar `mergeChannelConfig(incoming, memory, fieldNames)` en `channelConfigBase.js`.
+
+**AUDIT-MEDIO-14 — Número mágico `86400000` en `analyticsService`**
+- **Archivo:** `backend/src/services/analyticsService.js:36`
+- **Fix:** `const MS_PER_DAY = 24 * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * 1000;`
+
+**AUDIT-MEDIO-15 — "Plan Profesional" hardcodeado en Sidebar para todos los tenants**
+- **Archivo:** `frontend/src/components/Sidebar.jsx:148`
+- **Fix:** Usar `settings.plan || 'Plan Free'` desde `SettingsContext`, o eliminar el campo.
+
+**AUDIT-MEDIO-16 — QuickReplies y ConversationStatuses sin confirmación al eliminar**
+- **Archivo:** `frontend/src/components/Settings.jsx:1208-1214`
+- **Síntoma:** Botón de eliminar ejecuta la acción directamente sin confirmación. Contrasta con `ApiTokensPanel` que sí tiene modal. Tres patrones distintos para la misma acción destructiva.
+- **Fix:** Agregar `pendingDeleteId` state + confirmación inline.
+
+**AUDIT-MEDIO-17 — `console.error` en `Inbox.jsx:790` sin condición DEV — expone info del backend**
+- **Archivo:** `frontend/src/components/Inbox.jsx:790`
+- **Fix:** `if (import.meta.env.DEV) { console.error(...) }` o eliminar.
+
+**AUDIT-MEDIO-18 — OnboardingWizard paso de invitaciones no conectado al endpoint real**
+- **Archivo:** `frontend/src/components/OnboardingWizard.jsx:50`
+- **Síntoma:** TODO explícito: el wizard marca el onboarding como completo sin llamar ningún endpoint. El endpoint `POST /api/tenants/:id/invitations` ya existe.
+- **Fix:** Conectar al paso a `tenantMembersService.inviteMember()`.
+
+**AUDIT-MEDIO-19 — Páginas legales con NIT/email placeholder — problema legal Ley 1581 Colombia**
+- **Archivos:** `frontend/src/components/pages/TerminosPage.jsx:6-9`, `PrivacidadPage.jsx:6-8`, `ContactoPage.jsx:5,64`
+- **Síntoma:** NIT falso `900.XXX.XXX-X`, email `legal@connex.io` no real, formulario sin endpoint.
+- **Fix:** Crear `frontend/src/data/companyInfo.js` con datos reales. Bloquear merge a producción hasta completar.
+
+**AUDIT-MEDIO-20 — `agentStatusService.getStatus()` doble desenvuelto frágil**
+- **Archivo:** `frontend/src/services/agentStatusService.js:27-31`
+- **Síntoma:** El interceptor de `api.js` ya retorna `response.data`. La función hace `result.data` sobre un valor ya desenvuelto — dependencia frágil del wrapper `{ success, data: {...} }`.
+- **Fix:** Verificar el contrato real del endpoint y usar el nivel de desenvuelto correcto.
+
+**AUDIT-MEDIO-21 — `filterStatus` del Header con valores que no coinciden con backend**
+- **Archivo:** `frontend/src/components/Header.jsx:173-179`
+- **Síntoma:** Opciones `'resolved'` y `'waiting'` en el selector, pero el backend usa `'closed'` y `'pending'`. Las opciones "Resueltas" y "En espera" nunca mostrarán resultados.
+- **Fix:** Alinear los valores con los estados reales del backend.
+
+**AUDIT-MEDIO-22 — Test de búsqueda de contactos es falso positivo potencial**
+- **Archivo:** `backend/test/contacts.test.js:47-61`
+- **Síntoma:** `[].every(predicate)` devuelve `true` en JavaScript. Si el store está vacío, el test pasa sin que el filtro funcione.
+- **Fix:** Crear el contacto de búsqueda antes del test, o afirmar `body.items.length > 0`.
+
+**AUDIT-MEDIO-23 — Tests de analytics con datos de fallback hardcodeados no detectarán regresiones**
+- **Archivo:** `backend/test/analytics.test.js`
+- **Síntoma:** Los tests verifican longitud del array pero los datos son siempre los mismos hardcodeados. Un cambio en la estructura del fallback no sería detectado.
+- **Fix:** Verificar también la estructura de los objetos, no solo la longitud.
+
+---
+
+### BAJOS — Deuda técnica (9 ítems)
+
+**AUDIT-BAJO-01 — `instagram_channels` usa `UNIQUEIDENTIFIER` en vez de `NVARCHAR(50)` como PK**
+- **Archivo:** `backend/src/db/initDb.js:1083` — inconsistencia con el estándar del proyecto.
+
+**AUDIT-BAJO-02 — `deleteConversation` no emite evento Socket.IO**
+- **Archivo:** `backend/src/controllers/chatController.js:140-150`
+- **Fix:** Emitir `'conversationDeleted'` tras el delete exitoso para actualizar el Inbox en tiempo real.
+
+**AUDIT-BAJO-03 — Bearer token activo en producción amplía superficie de ataque**
+- **Archivo:** `backend/src/middleware/auth.js:19-20`
+- **Fix:** En producción, aceptar solo la cookie. Mantener Bearer únicamente en dev/test.
+
+**AUDIT-BAJO-04 — `authApiToken` sin límite de candidatos en iteración bcrypt (DoS potencial en Fase 5)**
+- **Archivo:** `backend/src/middleware/authApiToken.js:117-125`
+
+**AUDIT-BAJO-05 — Frontend sin ningún test unitario o de componente**
+- **Síntoma:** No existe ningún archivo `.test.js` en `frontend/src/**`. Flujos críticos como `Inbox.jsx` y `authService.js` sin cobertura.
+
+**AUDIT-BAJO-06 — Toast local en `KnowledgeBase.jsx` duplica el sistema global `useToast()`**
+- **Archivo:** `frontend/src/components/KnowledgeBase.jsx:28-38`
+- **Fix:** Reemplazar por `const { toast } = useToast()`.
+
+**AUDIT-BAJO-07 — `Header.jsx` escribe directamente a `localStorage` bypass de `agentStatusService`**
+- **Archivo:** `frontend/src/components/Header.jsx:43,62`
+- **Fix:** Usar `agentStatusService.updateStatus(newStatus)` en lugar de `localStorage.setItem` directo.
+
+**AUDIT-BAJO-08 — `console.warn` para éxito de Redis (semántica incorrecta)**
+- **Archivo:** `backend/src/services/authService.js:109`
+- **Fix:** Eliminar o envolver en `if (process.env.NODE_ENV !== 'production')`.
+
+**AUDIT-BAJO-09 — `console.error` en chatService donde debería ser `console.warn` (fallback activo)**
+- **Archivo:** `backend/src/services/chatService.js:459,487,514`
+- **Fix:** Cambiar a `console.warn` en los catch que tienen fallback activo.
+
+---
+
+### Plan de acción — Prioridad de ejecución
+
+#### Resolver antes de cualquier avance (blockers inmediatos — cambios de 1-3 líneas)
+
+1. **AUDIT-ALTO-03** — `invitedBy` → `createdBy` en `tenantMembersService.js:62`
+2. **AUDIT-ALTO-02** — `requireRole(['admin', 'owner'])` en `DELETE /conversations/:id`
+3. **AUDIT-ALTO-07** — `senderId: request.user.sub` en `postMessage`
+4. **AUDIT-ALTO-05** — Corregir estados en `reportsService` a `'closed'`/`'pending'`
+5. **AUDIT-ALTO-06** — Implementar `auto_reply` o documentarlo claramente como stub en la UI
+
+#### Sprint de corrección por agente (en paralelo)
+
+| Agente | Ítems asignados |
+|--------|----------------|
+| `backend--dev--connex` | AUDIT-ALTO-12, AUDIT-MEDIO-05, AUDIT-MEDIO-07, AUDIT-MEDIO-08, AUDIT-BAJO-02 |
+| `db--admin--connex` | AUDIT-ALTO-01, AUDIT-ALTO-04, AUDIT-MEDIO-01, AUDIT-MEDIO-02, AUDIT-MEDIO-04 |
+| `frontend--dev--connex` | AUDIT-ALTO-10, AUDIT-ALTO-11, AUDIT-MEDIO-17, AUDIT-MEDIO-18, AUDIT-MEDIO-19, AUDIT-MEDIO-21 |
+| `seguridad--connex` | AUDIT-ALTO-09, AUDIT-MEDIO-09, AUDIT-BAJO-03 |
+| `code--reviewer--connex` | AUDIT-ALTO-08, AUDIT-MEDIO-11, AUDIT-MEDIO-12, AUDIT-MEDIO-13, AUDIT-MEDIO-14 |
+| `qa--tester--connex` | AUDIT-ALTO-13, AUDIT-ALTO-14, AUDIT-MEDIO-22 |
+
+#### Diferir a sprint de deuda técnica
+
+- AUDIT-MEDIO-13, AUDIT-MEDIO-15, AUDIT-MEDIO-16, AUDIT-MEDIO-20, AUDIT-MEDIO-23
+- AUDIT-BAJO-01 a AUDIT-BAJO-09
+
+---
+
+### Verificaciones confirmadas OK por esta auditoría
+
+| Ítem | Verificado por | Resultado |
+|------|---------------|-----------|
+| Bug `auth.js` (return faltante en catch) — BUG-SEC-01 | backend--dev--connex | ✅ RESUELTO — `return` existe en ambas ramas |
+| `accessToken` filtrado en `whatsappController.saveConfig` | backend--dev--connex | ✅ RESUELTO — destructuring explícito |
+| JWT_SECRET guard al startup | backend + seguridad | ✅ error fatal si no definido |
+| Cookies HttpOnly + SameSite=Strict en producción | seguridad--connex | ✅ `authService.js:51-53` |
+| SQL injection — queries parametrizadas con `.input()` | db + seguridad | ✅ sin concatenación de strings |
+| Stack traces nunca en respuesta HTTP en producción | backend--dev--connex | ✅ `errorHandler.js:30-33` |
+| CORS restringido al origen del frontend | seguridad--connex | ✅ sin `origin: '*'` |
+| Todos los endpoints privados con `preHandler: [auth]` | backend--dev--connex | ✅ lista de endpoints públicos justificados |
+| SENSITIVE_FIELDS cubre todos los campos de canales | seguridad--connex | ✅ accessToken, appSecret, verifyToken, botToken, secretToken |
+| Fallback dual DB/memoria en todos los services | backend--dev--connex | ✅ 12 services verificados |
+| `acceptInvitation` transaccional (DB-ALTO-01) | db--admin--connex | ✅ `pool.transaction()` correcto |
+| `createContactWithChannel` transaccional (DB-ALTO-02) | db--admin--connex | ✅ rollback correcto |
+| bcrypt 10 rounds en passwords | seguridad--connex | ✅ |
+| Socket.IO autenticado con JWT en handshake | seguridad--connex | ✅ |
+| Aislamiento multi-tenant en Socket.IO `joinConversation` | seguridad--connex | ✅ |
+| IDs con UUID v4 en todos los services | backend--dev--connex | ✅ |
+| 329/329 tests en verde — 27 archivos de test, ~340+ casos | qa--tester--connex | ✅ |
 
 ---
 
@@ -2978,3 +3263,416 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 **Segunda prioridad (paralelo con BE-04):** `BE-05` + `DB-01` + `DB-02` — son tareas independientes de bajo riesgo.
 
 **Agente que debe ejecutar primero:** `backend--dev--connex` con BE-04 porque el BUG-RT-02 residual es el único bug activo ALTO.
+
+---
+
+## Bugs identificados en Auditoría 2026-06-23
+
+### CRÍTICO
+
+**BUG-CRIT-01: Pérdida silenciosa de mensajes Instagram con BullMQ activo**
+- **Archivo:** `backend/src/queues/messageQueue.js:73-81`
+- **Descripción:** El dispatcher `dispatchJobData` no tiene branch para `channel: 'instagram'`. Con Redis disponible, todos los mensajes de Instagram se encolan en BullMQ pero al procesarse se descartan silenciosamente (el job se marca como completado sin procesar).
+- **Impacto:** Pérdida de datos en producción cuando Redis está activo.
+- **Fix:** Agregar `else if (channel === 'instagram')` en el dispatcher que llame a `instagramService.processIncomingWebhook`.
+- **Tarea:** `BACK-01`
+
+**BUG-CRIT-02: DELETE /api/chat/conversations/:id sin requireRole**
+- **Archivo:** `backend/src/routes/chatRoutes.js:20`
+- **Descripción:** El endpoint de eliminación de conversaciones tiene `[auth, resolveTenant]` pero el comentario dice "admin/owner only". Cualquier agente autenticado puede borrar conversaciones.
+- **Fix:** Cambiar preHandler a `[auth, resolveTenant, requireRole(['admin', 'owner'])]`.
+- **Tarea:** `BACK-02`
+
+### ALTA
+
+**BUG-ALTA-01: 28 tests excluidos del script npm test**
+- **Archivo:** `backend/package.json` (script `test`)
+- **Descripción:** `instagram.test.js` (11 tests), `pipeline.test.js` (7 tests) y `agent_notifications.test.js` (10 tests) existen y pasan individualmente pero no están en el script `npm test`. El contador "329/329" en los docs no es reproducible al ejecutar todos los archivos de test existentes.
+- **Fix:** Agregar los 3 archivos al script `npm test`.
+- **Tarea:** `QA-01`
+
+**BUG-ALTA-02: Dashboard no pasa onNavigateToSettings a Inbox**
+- **Archivo:** `frontend/src/components/Dashboard.jsx:24`
+- **Descripción:** El CTA de "Conectar un canal" en `EmptyStateWithCTA` del Inbox llama `onNavigateToSettings` que llega como `undefined`. Al hacer clic no ocurre nada.
+- **Fix:** Pasar el prop `onNavigateToSettings={() => setActiveView('settings')}` desde Dashboard.jsx al componente Inbox.
+- **Tarea:** `FRONT-01`
+
+**BUG-ALTA-03: notificationsItemService double-unwrap**
+- **Archivo:** `frontend/src/services/notificationsItemService.js:18,28,38`
+- **Descripción:** El interceptor de `api.js` ya devuelve `response.data`. El service hace `return result.data` causando que devuelva `undefined` cuando el body no tiene campo `data` anidado.
+- **Fix:** Cambiar `return result.data` a `return result` en las 3 funciones.
+- **Tarea:** `FRONT-02`
+
+### MEDIA
+
+**BUG-MEDIA-01: console.error de debug en Inbox.jsx:790**
+- **Archivo:** `frontend/src/components/Inbox.jsx:790`
+- **Descripción:** `console.error('[Inbox] Failed to update built-in status:', _err)` redundante — el error ya se muestra al usuario vía `setError`. Debe eliminarse antes de producción.
+- **Tarea:** `FRONT-03`
+
+**BUG-MEDIA-02: Quick Replies eliminación sin confirmación**
+- **Archivo:** `frontend/src/components/Settings.jsx` (QuickRepliesPanel.handleDelete)
+- **Descripción:** El borrado de respuestas rápidas ocurre sin paso de confirmación, a diferencia del resto de eliminaciones en la app.
+- **Tarea:** `FRONT-04`
+
+**BUG-MEDIA-03: Workflow toggle no revierte en error**
+- **Archivo:** `frontend/src/components/Workflows.jsx:389`
+- **Descripción:** Si el PATCH del toggle falla, el estado visual del toggle no regresa a su posición anterior. El usuario ve un toggle activo cuando en realidad el backend lo rechazó.
+- **Tarea:** `FRONT-05`
+
+**BUG-MEDIA-04: Canal Instagram no aparece en ChannelStatusPanel**
+- **Archivo:** `frontend/src/components/ChannelStatusPanel.jsx:8-11`
+- **Descripción:** El hardcode de `CHANNEL_ICONS` y `CHANNEL_LABELS` solo incluye WhatsApp y Telegram. Si Instagram se conecta, su estado no aparece en el panel.
+- **Tarea:** `FRONT-06`
+
+**BUG-MEDIA-05: instagram_channels usa UNIQUEIDENTIFIER incompatible**
+- **Archivo:** `backend/src/db/initDb.js` (tabla instagram_channels)
+- **Descripción:** La única tabla del schema con tipo UNIQUEIDENTIFIER. JOINs con otras tablas NVARCHAR(50) generan error de conversión implícita o degradación de rendimiento en SQL Server.
+- **Fix:** Migrar a NVARCHAR(50) con uuidv4 generado en service layer.
+- **Tareas:** `DB-03`, `BACK-05`
+
+**BUG-MEDIA-06: Pipeline IA y after-hours no aplican a Instagram**
+- **Archivo:** `backend/src/controllers/instagramController.js`
+- **Descripción:** El jobFn de Instagram no llama a `handleAfterHoursReply` ni `runPipeline`. Los mensajes de Instagram no reciben respuesta automática aunque esté configurada.
+- **Tarea:** `BACK-03`
+
+### BAJA
+
+**BUG-BAJA-01: Swagger UI expuesto sin auth en producción**
+- **Archivo:** `backend/src/index.js:52`
+- **Fix:** Envolver en `if (process.env.NODE_ENV !== 'production')`.
+- **Tarea:** `BACK-06` / `SEC-02`
+
+**BUG-BAJA-02: Frontend sin Dockerfile para deploy**
+- **Descripción:** El docker-compose.yml no incluye el frontend. No hay estrategia de deploy del frontend documentada para containerización.
+- **Tarea:** `DEVOPS-01` / `FRONT-10`
+
+**BUG-BAJA-03: Puerto 1433 expuesto en docker-compose.yml**
+- **Archivo:** `docker-compose.yml`
+- **Descripción:** `ports: - '1433:1433'` expone SQL Server a la red del host en producción.
+- **Tarea:** `DEVOPS-03`
+
+**BUG-BAJA-04: VITE_WS_URL no está en frontend/.env.example**
+- **Descripción:** La variable existe en el código pero no en el ejemplo. Desarrolladores nuevos no la configuran.
+- **Tarea:** `DEVOPS-05`
+
+---
+
+## PLAN DE TRABAJO — Sesión de Mesa de Trabajo 2026-06-23
+
+### arquitecto--connex
+
+#### ARQU-01: Definir plan de migración de DEFAULT_TENANT_ID sentinel
+- **Objetivo:** Auditar todos los fallbacks `|| DEFAULT_TENANT_ID` para verificar que ninguno pueda activarse con JWT de tenant real en modo `MULTI_TENANT_STRICT=true`
+- **Archivos:** `backend/src/config/constants.js`, todos los services que usan DEFAULT_TENANT_ID
+- **Criterio:** Documento de decisión en `docs/ARCHITECTURE.md` con los fallbacks seguros vs. los que requieren guard
+- **Sesión estimada:** media
+
+#### ARQU-02: Diseñar separación de colas incoming-messages vs. ai-pipeline
+- **Objetivo:** Definir arquitectura de dos colas BullMQ separadas para no bloquear ingesta durante llamadas a Claude API
+- **Criterio:** ADR documentado en `docs/ARCHITECTURE.md` con diagrama de flujo actualizado
+- **Dependencias:** Requiere decisión antes de que backend-dev implemente BullMQ obligatorio
+- **Sesión estimada:** media
+
+#### ARQU-03: Diseñar panel lateral derecho del Inbox para CRM 360°
+- **Objetivo:** Definir layout de 3 paneles (lista | chat | contexto-contacto) antes de que frontend lo implemente
+- **Criterio:** Mockup en texto + especificación de qué datos muestra el panel derecho
+- **Sesión estimada:** rápida
+
+---
+
+### backend--dev--connex
+
+#### BACK-01: Corregir BUG-CRIT-01 — Instagram en dispatcher BullMQ
+- **Archivo:** `backend/src/queues/messageQueue.js:73-81`
+- **Cambio:** Agregar branch `else if (channel === 'instagram')` con llamada a `instagramService.processIncomingWebhook`
+- **Criterio:** Los mensajes de Instagram llegan al Inbox con BullMQ activo
+- **Sesión estimada:** rápida
+
+#### BACK-02: Corregir BUG-CRIT-02 — requireRole en DELETE conversaciones
+- **Archivo:** `backend/src/routes/chatRoutes.js:20`
+- **Cambio:** Agregar `requireRole(['admin', 'owner'])` al preHandler
+- **Criterio:** Un agente autenticado recibe 403 al intentar borrar una conversación
+- **Sesión estimada:** rápida
+
+#### BACK-03: Agregar after-hours y runPipeline a Instagram controller
+- **Archivo:** `backend/src/controllers/instagramController.js`
+- **Cambio:** Replicar el jobFn de WhatsApp/Telegram agregando `handleAfterHoursReply` y `runPipeline`
+- **Criterio:** Mensajes Instagram pasan por IA pipeline igual que WhatsApp
+- **Dependencias:** BACK-01 debe completarse primero
+- **Sesión estimada:** media
+
+#### BACK-04: Agregar schemas de validación Fastify en rutas críticas (SEC-NEW-01)
+- **Archivos:** `backend/src/routes/authRoutes.js`, `backend/src/routes/chatRoutes.js`
+- **Cambio:** Reemplazar `schema: { body: { type: 'object' } }` con schemas completos con `required`, `maxLength` y `additionalProperties: false`
+- **Criterio:** POST /api/auth/login con email de 10000 chars devuelve 400 sin procesar
+- **Sesión estimada:** media
+
+#### BACK-05: Corregir idempotencia de IDs en quick_replies y conversation_statuses
+- **Archivos:** `backend/src/db/initDb.js`, los services correspondientes
+- **Cambio:** Cambiar de `NVARCHAR(36) DEFAULT NEWID()` a `NVARCHAR(50)` con uuidv4 generado en service layer
+- **Criterio:** El service conoce el ID antes del INSERT, consistente con el resto del schema
+- **Sesión estimada:** media
+
+#### BACK-06: Proteger Swagger UI en producción (SEC-NEW-02)
+- **Archivo:** `backend/src/index.js:52`
+- **Cambio:** Envolver registro de Swagger en `if (process.env.NODE_ENV !== 'production')`
+- **Criterio:** GET /api/docs devuelve 404 con NODE_ENV=production
+- **Sesión estimada:** rápida
+
+#### BACK-07: Agregar idempotencia por externalId en ingesta de mensajes
+- **Archivos:** `backend/src/utils/channelBase.js`, services de cada canal
+- **Cambio:** Verificar externalId del mensaje (WA: `messages[0].id`, TG: `update_id`, IG: `event.mid`) antes de `addMessage`
+- **Criterio:** El mismo webhook recibido dos veces no crea mensajes duplicados
+- **Sesión estimada:** larga
+
+#### BACK-08: Activar Redis como requerido para producción + agregar a docker-compose
+- **Archivos:** `backend/src/queues/messageQueue.js`, `docker-compose.yml`
+- **Cambio:** Agregar servicio Redis a docker-compose.yml, documentar `REDIS_URL` como variable obligatoria en producción
+- **Criterio:** Con REDIS_URL definida, BullMQ procesa correctamente los 3 canales
+- **Dependencias:** BACK-01, BACK-03
+- **Sesión estimada:** media
+
+---
+
+### frontend--dev--connex
+
+#### FRONT-01: Corregir BUG-ALTA-02 — pasar onNavigateToSettings a Inbox
+- **Archivo:** `frontend/src/components/Dashboard.jsx:24`
+- **Cambio:** Pasar el prop `onNavigateToSettings={() => setActiveView('settings')}` al componente Inbox
+- **Criterio:** Clic en "Conectar canal" navega a Settings
+- **Sesión estimada:** rápida
+
+#### FRONT-02: Corregir BUG-ALTA-03 — double-unwrap en notificationsItemService
+- **Archivo:** `frontend/src/services/notificationsItemService.js:18,28,38`
+- **Cambio:** `return result.data` → `return result` en las 3 funciones
+- **Criterio:** El bell de notificaciones muestra la lista correctamente
+- **Sesión estimada:** rápida
+
+#### FRONT-03: Eliminar console.error de debug en Inbox.jsx:790
+- **Archivo:** `frontend/src/components/Inbox.jsx:790`
+- **Cambio:** Eliminar la línea `console.error('[Inbox] Failed to update built-in status:', _err)`
+- **Criterio:** El error ya se muestra al usuario vía setError; no se necesita el console.error
+- **Sesión estimada:** rápida
+
+#### FRONT-04: Agregar confirmación de borrado en Quick Replies
+- **Archivo:** `frontend/src/components/Settings.jsx` (QuickRepliesPanel)
+- **Cambio:** Agregar modal de confirmación antes de llamar a `quickRepliesService.remove`
+- **Criterio:** Mismo patrón que Workflows y KnowledgeBase (modal centrado con overlay)
+- **Sesión estimada:** rápida
+
+#### FRONT-05: Revertir estado visual de toggle en Workflows cuando falla
+- **Archivo:** `frontend/src/components/Workflows.jsx:389`
+- **Cambio:** En el catch de `handleToggle`, revertir el estado del workflow con `setWorkflows`
+- **Criterio:** Un toggle que falla en el backend regresa a su posición original visualmente
+- **Sesión estimada:** rápida
+
+#### FRONT-06: Agregar Instagram a ChannelStatusPanel
+- **Archivo:** `frontend/src/components/ChannelStatusPanel.jsx:8-11`
+- **Cambio:** Agregar `instagram` a `CHANNEL_ICONS` y `CHANNEL_LABELS`
+- **Criterio:** Si Instagram está conectado, su estado aparece en el panel
+- **Sesión estimada:** rápida
+
+#### FRONT-07: Unificar sistema de toasts — migrar KnowledgeBase a useToast global
+- **Archivo:** `frontend/src/components/KnowledgeBase.jsx:28-38`
+- **Cambio:** Reemplazar el componente Toast local por el hook `useToast` del sistema global
+- **Criterio:** Los toasts de KnowledgeBase tienen el mismo estilo que Reports y Settings
+- **Sesión estimada:** rápida
+
+#### FRONT-08: Migración de paleta de colores gray→slate, blue→indigo
+- **Archivos:** `App.jsx`, `Dashboard.jsx`, `Header.jsx`, `Inbox.jsx`, `Sidebar.jsx`, `Reports.jsx`, `Contacts.jsx`, `KnowledgeBase.jsx`, `Workflows.jsx`
+- **Cambio:** replace_all de `gray-` → `slate-` y `blue-` → `indigo-` en los archivos de componentes
+- **Criterio:** La paleta visual es consistente en toda la app
+- **Nota:** Hacer primero en un archivo y verificar visualmente antes de aplicar a todos
+- **Sesión estimada:** larga
+
+#### FRONT-09: Crear ConfirmModal reutilizable
+- **Cambio:** Extraer el modal de confirmación a un componente `ConfirmModal.jsx` reutilizable y usarlo en todos los lugares que hoy tienen confirmación inline o modal propio
+- **Criterio:** Un solo componente para todas las confirmaciones destructivas
+- **Dependencias:** FRONT-04 puede usar este componente
+- **Sesión estimada:** media
+
+#### FRONT-10: Agregar Dockerfile y nginx.conf para el frontend
+- **Cambio:** Crear `frontend/Dockerfile` multi-stage (build Vite + nginx) y actualizar `docker-compose.yml` con servicio `frontend`
+- **Criterio:** `docker-compose up -d` levanta tanto backend como frontend servido por nginx
+- **Sesión estimada:** media
+
+---
+
+### db--admin--connex
+
+#### DB-01: Crear índice crítico conversations(tenantId, channel, participantId, status)
+- **Archivo:** `backend/src/db/initDb.js`
+- **Cambio:** `CREATE INDEX IX_Conversations_ParticipantChannel ON dbo.conversations(tenantId, channel, participantId, status)`
+- **Criterio:** La query findOpenConversationByParticipant deja de hacer full scan
+- **Sesión estimada:** rápida
+
+#### DB-02: Crear índice en users(refreshToken)
+- **Archivo:** `backend/src/db/initDb.js`
+- **Cambio:** `CREATE INDEX IX_Users_RefreshToken ON dbo.users(refreshToken) WHERE refreshToken IS NOT NULL`
+- **Criterio:** El lookup de refresh token deja de hacer full scan
+- **Sesión estimada:** rápida
+
+#### DB-03: Corregir tipo UNIQUEIDENTIFIER en instagram_channels
+- **Archivo:** `backend/src/db/initDb.js`
+- **Cambio:** Migrar `id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID()` a `id NVARCHAR(50)` con uuidv4 en service layer
+- **Criterio:** JOINs con otras tablas no generan conversión de tipos
+- **Dependencias:** Coordinado con BACK-05
+- **Sesión estimada:** media
+
+#### DB-04: Agregar índices en conversations(assignedToMember) y (pipelineStageId)
+- **Archivo:** `backend/src/db/initDb.js`
+- **Cambio:** Dos índices separados para los filtros de Inbox y deleteStage
+- **Sesión estimada:** rápida
+
+---
+
+### qa--tester--connex
+
+#### QA-01: Agregar los 3 archivos de test al script npm test
+- **Archivo:** `backend/package.json`
+- **Cambio:** Agregar `instagram.test.js`, `pipeline.test.js`, `agent_notifications.test.js` al array del script `test`
+- **Criterio:** `npm test` ejecuta 357 tests (329 + 28 nuevos)
+- **Sesión estimada:** rápida
+
+#### QA-02: Test de rate limiting en POST /api/auth/login
+- **Archivo:** `backend/test/auth.test.js`
+- **Cambio:** Agregar test que envía 6 requests a /api/auth/login, el 6to debe devolver 429
+- **Criterio:** Verifica la regla de seguridad documentada (5 intentos máx por IP/15min)
+- **Sesión estimada:** rápida
+
+#### QA-03: Test de DELETE /api/contacts/:id
+- **Archivo:** `backend/test/contacts.test.js`
+- **Cambio:** Agregar test de eliminación de contacto con auth y verificar 200, luego GET del contacto devuelve 404
+- **Sesión estimada:** rápida
+
+#### QA-04: Tests unitarios para aiSuggestionsService
+- **Archivo:** `backend/test/aiSuggestionsService.test.js` (nuevo)
+- **Cambio:** Tests para `parseSuggestionsFromResponse` con JSON malformado, JSON sin campo `suggestions`, array vacío
+- **Criterio:** La función no swallows errores silenciosamente ante inputs inesperados
+- **Sesión estimada:** media
+
+#### QA-05: Test de PATCH /api/pipeline/conversations/:id/stage
+- **Archivo:** `backend/test/pipeline.test.js`
+- **Cambio:** Agregar test de mover conversación entre etapas
+- **Sesión estimada:** rápida
+
+#### QA-06: Test de idempotencia de mensajes (externalId)
+- **Archivo:** `backend/test/channels.test.js` (nuevo test)
+- **Cambio:** Simular el mismo webhook dos veces y verificar que solo se crea 1 mensaje
+- **Dependencias:** BACK-07 debe completarse primero
+- **Sesión estimada:** media
+
+---
+
+### seguridad--connex
+
+#### SEC-01: Implementar schemas Fastify completos en authRoutes y chatRoutes
+- **Archivos:** `backend/src/routes/authRoutes.js`, `backend/src/routes/chatRoutes.js`
+- **Cambio:** Schema con `required`, `maxLength` (email: 255, password: 128, content: 10000), `additionalProperties: false`
+- **Criterio:** Request con campo extra desconocido devuelve 400
+- **Sesión estimada:** media
+
+#### SEC-02: Validar JWT_SECRET no sea el valor de ejemplo en startup
+- **Archivo:** `backend/src/index.js` o `backend/src/config/`
+- **Cambio:** Al startup, si `JWT_SECRET === <valor del .env.example>`, lanzar error y no arrancar
+- **Criterio:** El servidor no inicia en producción con el JWT_SECRET por defecto
+- **Sesión estimada:** rápida
+
+#### SEC-03: Validar CORS_ORIGIN en startup de producción
+- **Archivo:** `backend/src/index.js:15-17`
+- **Cambio:** Si `NODE_ENV=production` y `CORS_ORIGIN` no está definida, lanzar error de inicio
+- **Sesión estimada:** rápida
+
+---
+
+### devops--connex
+
+#### DEVOPS-01: Crear frontend/Dockerfile y agregar servicio al docker-compose
+- **Archivos:** `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`
+- **Cambio:** Multi-stage build Vite + nginx, servicio frontend en compose, proxy `/api` y `/socket.io` al backend
+- **Criterio:** `docker-compose up -d` levanta la app completa accesible en puerto 80
+- **Dependencias:** FRONT-10
+- **Sesión estimada:** media
+
+#### DEVOPS-02: Corregir healthcheck de SQL Server en docker-compose
+- **Archivo:** `docker-compose.yml`
+- **Cambio:** Verificar ruta correcta (`mssql-tools18` vs `mssql-tools`) y corregir
+- **Criterio:** `docker-compose up --wait` termina sin timeout
+- **Sesión estimada:** rápida
+
+#### DEVOPS-03: Remover puerto 1433 expuesto en docker-compose para producción
+- **Archivo:** `docker-compose.yml`
+- **Cambio:** Mover `ports: - '1433:1433'` a comentario con nota "solo para desarrollo local"
+- **Sesión estimada:** rápida
+
+#### DEVOPS-04: Implementar paso de deploy real en deploy-staging.yml
+- **Archivo:** `.github/workflows/deploy-staging.yml`
+- **Cambio:** Reemplazar el placeholder `echo "Add your deploy command here"` con el comando real de deploy (Railway CLI, SSH + docker-compose pull, o equivalente)
+- **Sesión estimada:** media
+
+#### DEVOPS-05: Agregar VITE_WS_URL a frontend/.env.example
+- **Archivo:** `frontend/.env.example`
+- **Cambio:** Agregar `VITE_WS_URL=http://localhost:4000`
+- **Sesión estimada:** rápida
+
+---
+
+### ux-ui--designer--connex
+
+#### UX-01: Definir spec de migración de paleta gray→slate antes de FRONT-08
+- **Cambio:** Crear mapa de tokens: qué `gray-N` se convierte en qué `slate-N`, qué `blue-N` en qué `indigo-N`
+- **Criterio:** El frontend-dev tiene un mapa exacto sin ambigüedad
+- **Sesión estimada:** rápida
+
+#### UX-02: Diseñar el panel lateral derecho del Inbox para CRM 360°
+- **Cambio:** Especificación de layout de 3 paneles (lista | chat | contexto) con los datos exactos a mostrar en el panel derecho
+- **Dependencias:** Requiere ARQU-03 primero
+- **Sesión estimada:** media
+
+#### UX-03: Diseñar workflow builder visual (reemplazo del modal actual)
+- **Cambio:** Especificación del builder de nodos "si X entonces Y" para reemplazar el WorkflowModal de formulario de texto
+- **Sesión estimada:** larga
+
+#### UX-04: Diseñar agrupación de Settings en categorías
+- **Cambio:** Propuesta de cómo agrupar los 10+ tabs de Settings cuando se agreguen más en Fase 3 (ej: Perfil, Automatización, Equipo, Integraciones)
+- **Sesión estimada:** rápida
+
+---
+
+### data--engineer--connex
+
+#### DATA-01: Agregar límite de tamaño a webhookQueue.js
+- **Archivo:** `backend/src/utils/webhookQueue.js`
+- **Cambio:** Constante `MAX_QUEUE_SIZE = 10000`, rechazo con log cuando se supere
+- **Criterio:** La cola no crece sin límite durante picos
+- **Sesión estimada:** rápida
+
+#### DATA-02: Agregar persistencia de rawPayload en messages
+- **Archivos:** `backend/src/db/initDb.js`, `backend/src/services/chatService.js`
+- **Cambio:** Columna `rawPayload NVARCHAR(MAX) NULL` en tabla `messages`, persistir en `addMessage`
+- **Criterio:** Mensajes de media o payloads especiales tienen el cuerpo completo persistido para auditoría
+- **Sesión estimada:** media
+
+#### DATA-03: Implementar verificación de externalId antes de addMessage
+- **Archivos:** `backend/src/utils/channelBase.js`, 3 controllers de canal
+- **Cambio:** Verificar que el externalId del mensaje no existe antes de insertar
+- **Dependencias:** Coordinar con BACK-07
+- **Sesión estimada:** media
+
+---
+
+### product-owner--architect-superior--connex
+
+#### PO-01: Definir reglas de negocio del canal Instagram
+- **Cambio:** Documentar qué features debe tener Instagram (after-hours, pipeline IA, status panel) y en qué orden activarlos antes del alta con Meta App Review
+- **Criterio:** Documento en `docs/AGENTS_QUICK_REF.md` sección Instagram
+- **Sesión estimada:** rápida
+
+#### PO-02: Definir criterios de activación de MULTI_TENANT_STRICT=true
+- **Cambio:** Especificar qué debe estar completo (MT-01 a MT-10) antes de activar el modo strict en producción, y cuál es el proceso de migración de datos del tenant `'default'`
+- **Sesión estimada:** media
+
+---
+
+*Plan generado en Mesa de Trabajo 2026-06-23. Revisión sugerida antes de iniciar cada sesión.*
