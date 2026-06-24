@@ -146,6 +146,18 @@ const updateLastMessage = async (pool, conversationId, content) => {
     .query('UPDATE dbo.conversations SET lastMessage = @lastMessage WHERE id = @conversationId');
 };
 
+// Shared memory fallback for assignment operations — used by both
+// assignConversationToAgent and assignConversationToMember to keep
+// tenant-validation behavior identical across both paths (AUDIT-ALTO-08).
+const applyAssignmentToConversation = (conversationId, assigneeId, tenantId) => {
+  const conv = conversations.find(c => c.id === conversationId && c.tenantId === tenantId);
+  if (!conv) return null;
+  conv.assignedToMember = assigneeId;
+  conv.assignedAt = new Date().toISOString();
+  persistConversationsToDevStore();
+  return conv;
+};
+
 module.exports = {
   fetchConversations: async ({ tenantId = DEFAULT_TENANT_ID, search, status, filter, currentUserId, page = 0, pageSize = 20 } = {}) => {
     if (db.isConfigured) {
@@ -312,14 +324,7 @@ module.exports = {
       }
     }
 
-    const convInMemory = conversations.find(c => c.id === conversationId && c.tenantId === tenantId);
-    if (convInMemory) {
-      convInMemory.assignedToMember = agentId;
-      convInMemory.assignedAt = assignedAt;
-      persistConversationsToDevStore();
-      return convInMemory;
-    }
-    return null;
+    return applyAssignmentToConversation(conversationId, agentId, tenantId);
   },
 
   // Assigns a conversation to a tenant member (assignedToMember column — DB-01 canonical field).
@@ -345,14 +350,7 @@ module.exports = {
       }
     }
 
-    const convInMemory = conversations.find(c => c.id === conversationId && c.tenantId === tenantId);
-    if (convInMemory) {
-      convInMemory.assignedToMember = memberId;
-      convInMemory.assignedAt = assignedAt;
-      persistConversationsToDevStore();
-      return convInMemory;
-    }
-    return null;
+    return applyAssignmentToConversation(conversationId, memberId, tenantId);
   },
 
   // Returns all conversations matching optional filters — used by the CSV export endpoint.
@@ -431,20 +429,29 @@ module.exports = {
 
   // Permanently removes a conversation and all its messages from the store.
   // Enforces tenant isolation: only deletes when tenantId matches.
+  // Both DELETEs run inside a single transaction so that orphan messages can
+  // never accumulate if the second statement fails (AUDIT-ALTO-01).
   // Returns true if a row was deleted, false if the conversation was not found.
   deleteConversation: async (conversationId, tenantId = DEFAULT_TENANT_ID) => {
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
-        await pool.request()
-          .input('conversationId', db.mssql.NVarChar(50), conversationId)
-          .input('tenantId', db.mssql.NVarChar(50), tenantId)
-          .query('DELETE FROM dbo.messages WHERE conversationId = @conversationId');
-        const result = await pool.request()
-          .input('conversationId', db.mssql.NVarChar(50), conversationId)
-          .input('tenantId', db.mssql.NVarChar(50), tenantId)
-          .query('DELETE FROM dbo.conversations WHERE id = @conversationId AND tenantId = @tenantId');
-        return (result.rowsAffected[0] ?? 0) > 0;
+        const transaction = pool.transaction();
+        await transaction.begin();
+        try {
+          await transaction.request()
+            .input('conversationId', db.mssql.NVarChar(50), conversationId)
+            .query('DELETE FROM dbo.messages WHERE conversationId = @conversationId');
+          const result = await transaction.request()
+            .input('conversationId', db.mssql.NVarChar(50), conversationId)
+            .input('tenantId',       db.mssql.NVarChar(50), tenantId)
+            .query('DELETE FROM dbo.conversations WHERE id = @conversationId AND tenantId = @tenantId');
+          await transaction.commit();
+          return (result.rowsAffected[0] ?? 0) > 0;
+        } catch (txErr) {
+          try { await transaction.rollback(); } catch (_rollbackErr) { /* already rolled back */ }
+          throw txErr;
+        }
       } catch (err) {
         console.warn('DB deleteConversation failed, falling back to memory:', err.message || err);
       }

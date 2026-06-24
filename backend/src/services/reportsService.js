@@ -35,7 +35,7 @@ const addPercentages = (byChannel) => {
 const buildFallbackStats = (daysBack, _tenantId) => {
   const dayLabels = buildDayLabels(daysBack);
   return {
-    totals: { conversations: 12, open: 5, resolved: 6, waiting: 1 },
+    totals: { conversations: 0, open: 0, resolved: 0, waiting: 0 },
     byChannel: addPercentages(STATIC_CHANNEL_FALLBACK),
     byDay: dayLabels.map((day) => ({ day, count: 0 })),
   };
@@ -49,8 +49,8 @@ const fetchStatsFromDb = async (pool, daysBack, tenantId) => {
       SELECT
         COUNT(*) AS conversations,
         SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open,
-        SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved,
-        SUM(CASE WHEN status = 'waiting' THEN 1 ELSE 0 END) AS waiting
+        SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) AS resolved,
+        SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS waiting
       FROM dbo.conversations
       WHERE tenantId = @tenantId AND createdAt >= DATEADD(day, -@daysBack, SYSUTCDATETIME())
     `);

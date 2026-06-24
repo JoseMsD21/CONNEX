@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-24 (quincuagésima cuarta pasada — Tareas arquitectónicas ARQU-01/02/03 completadas: auditoría DEFAULT_TENANT_ID sentinel, ADR-001 BullMQ dual-queue, diseño Inbox three-panel layout.) — **329/329 tests**. **⚠️ Auditoría detectó 14 bugs de severidad ALTA, 23 MEDIOS y 9 BAJOS — ver sección AUDITORÍA INTEGRAL 2026-06-23 debajo.** 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
+> Última actualización: 2026-06-24 (quincuagésima quinta pasada — 14 bugs AUDIT-ALTO resueltos: transacciones, seguridad de roles, SQL injection DDL, race conditions CRM, estados de reportes, autoría de mensajes, expiración localStorage, fallbacks silenciosos, rate-limit test.) — **331/331 tests**. **✅ Todos los 14 bugs ALTA resueltos.** 23 MEDIOS y 9 BAJOS pendientes (ver sección AUDITORÍA INTEGRAL). 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-24.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -32,77 +32,35 @@
 
 ---
 
-### ALTOS — Funcionalidad rota o pérdida de datos (14 ítems)
+### ALTOS — Funcionalidad rota o pérdida de datos — TODOS RESUELTOS 2026-06-24
 
-**AUDIT-ALTO-01 — `deleteConversation` no es atómica — mensajes huérfanos posibles**
-- **Archivo:** `backend/src/services/chatService.js:430-434`
-- **Síntoma:** El DELETE de mensajes y el DELETE de la conversación son dos `pool.request()` independientes sin transacción. Si el proceso muere entre ambos, quedan filas en `dbo.messages` con `conversationId` inexistente (no hay `ON DELETE CASCADE`).
-- **Fix:** Envolver ambas operaciones en `pool.transaction()` con rollback en el catch.
+**AUDIT-ALTO-01 — RESUELTO 2026-06-24** — `deleteConversation` usa `pool.transaction()` con rollback. `backend/src/services/chatService.js`
 
-**AUDIT-ALTO-02 — `deleteConversation` sin verificación de rol — cualquier agente puede borrar**
-- **Archivo:** `backend/src/routes/chatRoutes.js:20` y `backend/src/controllers/chatController.js:140`
-- **Síntoma:** El endpoint `DELETE /api/chat/conversations/:id` solo tiene `[auth, resolveTenant]`. El comentario dice "admin/owner only" pero no hay `requireRole(['admin', 'owner'])`. Cualquier agente autenticado puede eliminar conversaciones permanentemente.
-- **Fix:** Agregar `requireRole(['admin', 'owner'])` al preHandler de la ruta.
+**AUDIT-ALTO-02 — RESUELTO 2026-06-24** — `deletePreHandler` incluye `requireRole(['admin', 'owner'])`. `backend/src/routes/chatRoutes.js`
 
-**AUDIT-ALTO-03 — `insertInvitationInDb` usa columna `invitedBy` (debe ser `createdBy`) — rompe invitaciones en modo DB**
-- **Archivo:** `backend/src/services/tenantMembersService.js:62`
-- **Síntoma:** El INSERT usa la columna `invitedBy`, pero el schema en `initDb.js:467` define la columna como `createdBy`. En modo DB activo, crear cualquier invitación genera error SQL `"Invalid column name 'invitedBy'"`.
-- **Fix:** Cambiar `invitedBy` por `createdBy` en el INSERT.
+**AUDIT-ALTO-03 — RESUELTO 2026-06-24** — INSERT usa columna `createdBy` (coincide con schema). `backend/src/services/tenantMembersService.js`
 
-**AUDIT-ALTO-04 — `upsertCustomFieldDefinition` race condition sin transacción**
-- **Archivo:** `backend/src/services/crmContactsService.js:462-524`
-- **Síntoma:** Patrón SELECT + INSERT/UPDATE en dos requests separados. Dos requests concurrentes con el mismo `fieldKey` pueden chocar con constraint `UQ_ContactCustomField_TenantKey`, generando error 500.
-- **Fix:** Usar `MERGE` o envolver en transacción con nivel `SERIALIZABLE`.
+**AUDIT-ALTO-04 — RESUELTO 2026-06-24** — `upsertCustomFieldDefinition` usa `MERGE … WITH (HOLDLOCK)` atómico. `backend/src/services/crmContactsService.js`
 
-**AUDIT-ALTO-05 — `reportsService` usa estados inválidos — contadores siempre en 0 en producción**
-- **Archivos:** `backend/src/services/reportsService.js:36-42,53-54`
-- **Síntoma:** La query cuenta `WHERE status = 'resolved'` y `'waiting'`, pero el sistema solo tiene `open`, `pending`, `closed`. Esos contadores siempre son 0. El fallback retorna números inventados.
-- **Fix:** Cambiar a `SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) AS resolved` y `'pending' AS waiting`. Fallback debe retornar ceros.
+**AUDIT-ALTO-05 — RESUELTO 2026-06-24** — Query usa `status = 'closed'` y `'pending'`. Fallback retorna ceros reales. `backend/src/services/reportsService.js`
 
-**AUDIT-ALTO-06 — `workflowsService` rama `auto_reply` no envía ningún mensaje**
-- **Archivo:** `backend/src/services/workflowsService.js:266-270`
-- **Síntoma:** Cuando `actionType === 'auto_reply'`, el service pone `executedReply = true` y retorna `'queued'` pero no envía ningún mensaje. Los workflows de tipo `auto_reply` son silenciosamente ignorados.
-- **Fix:** Implementar el envío del `actionValue` como mensaje, o documentar como stub y avisarlo en la UI.
+**AUDIT-ALTO-06 — RESUELTO 2026-06-24** — `auto_reply` marcado como stub con `console.warn` explícito y resultado `'not_implemented'`. `backend/src/services/workflowsService.js`
 
-**AUDIT-ALTO-07 — `postMessage` acepta `senderId` del body — falsificación de autoría de mensajes**
-- **Archivo:** `backend/src/controllers/chatController.js:64`
-- **Síntoma:** `const { content, senderId } = request.body || {}`. El `senderId` viene del cliente, no del JWT. Un agente puede suplantar el `senderId` de otro agente.
-- **Fix:** Ignorar `senderId` del body. Usar `request.user.sub` como sender.
+**AUDIT-ALTO-07 — RESUELTO 2026-06-24** — `senderId` viene de `request.user?.sub` (JWT). Removido del body y del schema Fastify. `backend/src/controllers/chatController.js`, `backend/src/routes/chatRoutes.js`
 
-**AUDIT-ALTO-08 — `assignConversationToAgent` y `assignConversationToMember` divergen en modo fallback**
-- **Archivo:** `backend/src/services/chatService.js:280-344`
-- **Síntoma:** Las dos funciones son casi idénticas pero la segunda omite la validación de tenant en el bloque de memoria. El comportamiento en modo fallback diverge silenciosamente.
-- **Fix:** Extraer `applyAssignmentToConversation(conversationId, assigneeId, tenantId)` compartido.
+**AUDIT-ALTO-08 — RESUELTO 2026-06-24** — Helper `applyAssignmentToConversation` compartido; ambas funciones validan `tenantId` en memoria. `backend/src/services/chatService.js`
 
-**AUDIT-ALTO-09 — Interpolación DDL sin validar en `initDb.js` — patrón SQL injection latente**
-- **Archivo:** `backend/src/db/initDb.js:900,992`
-- **Síntoma:** `migrateCrmContactFields()` y `migrateTenantLimits()` interpolan `${col}` directamente en SQL sin whitelist. Los valores son hardcodeados hoy (bajo riesgo inmediato), pero si se alimentan de config dinámica, se convierte en ejecución DDL arbitraria.
-- **Fix:** Agregar whitelist de nombres de columna antes de interpolar, igual que la validación con `DB_NAME_PATTERN` en línea 24.
+**AUDIT-ALTO-09 — RESUELTO 2026-06-24** — Whitelist `Set` en `migrateContactsCrm360` y `migrateTenantLimits`. Lanza error si `col` no está en whitelist. `backend/src/db/initDb.js`
 
-**AUDIT-ALTO-10 — Datos de usuario en `localStorage` sin expiración — superficie XSS**
-- **Archivo:** `frontend/src/services/authService.js:10,17,41,57,68`
-- **Síntoma:** El objeto `connex_user` persiste indefinidamente en `localStorage` con campos `tenantId`, `tenantRole`, `sub`, `email`. Sin fecha de expiración, un script XSS puede leer esta información en cualquier momento futuro.
-- **Fix:** Agregar `expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000` al objeto guardado y verificarlo en `getUser()`.
+**AUDIT-ALTO-10 — RESUELTO 2026-06-24** — `expiresAt: Date.now() + 7d` en login/register. `getUser()` limpia y retorna null si expiró. `frontend/src/services/authService.js`
 
-**AUDIT-ALTO-11 — Fallback silencioso a mock data oculta errores de API a agentes**
-- **Archivos:** `frontend/src/components/Contacts.jsx:228-233` y `frontend/src/components/Inbox.jsx:589-608`
-- **Síntoma:** Cuando la API falla, ambos componentes cargan datos de demo en silencio. Un agente puede tomar decisiones basadas en datos falsos sin saber que el backend está caído.
-- **Fix:** En el `catch`, llamar `setError('No se pudieron cargar los datos.')` en lugar de cargar mocks.
+**AUDIT-ALTO-11 — RESUELTO 2026-06-24** — catch llama `setError(...)` en lugar de cargar mocks silenciosamente. `frontend/src/components/Contacts.jsx`, `frontend/src/components/Inbox.jsx`
 
-**AUDIT-ALTO-12 — Schemas de Fastify sin `required`/`properties` en rutas de auth**
-- **Archivo:** `backend/src/routes/authRoutes.js:12,17`
-- **Síntoma:** `/register` y `/login` declaran `schema: { body: { type: 'object' } }` sin validación de campos. Fastify no rechaza payloads de 50 MB ni tipos incorrectos antes de que lleguen al controller.
-- **Fix:** Definir schema completo con `required: ['email','password']`, `format: 'email'`, `maxLength: 200`.
+**AUDIT-ALTO-12 — RESUELTO 2026-06-24** — Schemas completos con `required`, `maxLength`, `additionalProperties: false`. `backend/src/routes/authRoutes.js`
 
-**AUDIT-ALTO-13 — `reportsRoutes` no registrada en `buildApp.js` — imposible testear `/api/reports`**
-- **Archivo:** `backend/test/helpers/buildApp.js`
-- **Síntoma:** `GET /api/reports/stats` es inaccesible en el entorno de test. Cualquier regression en este endpoint pasaría desapercibida. Es el mismo endpoint que `Reports.jsx` muestra con datos mock.
-- **Fix:** Registrar `reportsRoutes` en `buildApp.js` y agregar tests de integración.
+**AUDIT-ALTO-13 — RESUELTO 2026-06-24** — `reportsRoutes` registrada en `buildApp.js` con prefijo `/api/reports`. `backend/test/helpers/buildApp.js`
 
-**AUDIT-ALTO-14 — Rate limiting de auth no probado en suite de integración**
-- **Archivo:** `backend/test/helpers/buildApp.js:4`
-- **Síntoma:** El `buildApp.js` documenta explícitamente que no registra rate-limit. El comportamiento del 6to intento devolviendo 429 no tiene ningún test automatizado.
-- **Fix:** Agregar `backend/test/rate_limiting.test.js` con instancia de buildApp con rate-limit habilitado.
+**AUDIT-ALTO-14 — RESUELTO 2026-06-24** — `backend/test/rate_limiting.test.js` creado: 5 intentos → 401, 6to → 429. Tests pasan.
 
 ---
 

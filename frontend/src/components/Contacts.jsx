@@ -227,8 +227,7 @@ export default function Contacts({ searchTerm = '' }) {
         }
       } catch (err) {
         if (!cancelled) {
-          setContacts(MOCK_CONTACTS);
-          setIsMockData(true);
+          setError('No se pudieron cargar los datos.');
           console.error('Failed to load contacts from API:', err.message);
         }
       } finally {

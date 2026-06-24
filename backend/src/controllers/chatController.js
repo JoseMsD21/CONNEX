@@ -61,8 +61,9 @@ exports.createConversation = async (request, reply) => {
 exports.postMessage = async (request, reply) => {
   try {
     const { id } = request.params;
-    const { content, senderId } = request.body || {};
+    const { content } = request.body || {};
     if (!content) return sendError(reply, 'Mensaje vacío', 400);
+    const senderId = request.user?.sub;
 
     const tenantId = resolveTenantId(request);
     const msg = await chatService.addMessage(id, { content, senderId }, tenantId);

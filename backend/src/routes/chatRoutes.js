@@ -42,7 +42,6 @@ const postMessageSchema = {
     properties: {
       content:     { type: 'string', maxLength: MAX_CONTENT_LENGTH },
       messageType: { type: 'string', maxLength: 20 },
-      senderId:    { type: 'string', maxLength: MAX_ID_LENGTH },
     },
   },
 };

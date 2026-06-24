@@ -264,8 +264,9 @@ const evaluateWorkflows = async (tenantId, message, conversation) => {
     if (!matchesTrigger(workflow, message)) continue;
 
     if (workflow.actionType === 'auto_reply' && !executedReply) {
+      console.warn('[CONNEX] auto_reply workflow action is not yet implemented — no message will be sent');
       executedReply = true;
-      executedActions.push({ type: 'auto_reply', result: 'queued' });
+      executedActions.push({ type: 'auto_reply', result: 'not_implemented' });
       continue;
     }
 

@@ -56,11 +56,11 @@ const insertInvitationInDb = async (pool, invitation) => {
     .input('email',     db.mssql.NVarChar(100), invitation.email)
     .input('role',      db.mssql.NVarChar(50),  invitation.role)
     .input('token',     db.mssql.NVarChar(200), invitation.token)
-    .input('invitedBy', db.mssql.NVarChar(50),  invitation.invitedBy)
+    .input('createdBy', db.mssql.NVarChar(50),  invitation.invitedBy)
     .input('expiresAt', db.mssql.DateTime2,      new Date(invitation.expiresAt))
     .query(`
-      INSERT INTO dbo.tenant_invitations (id, tenantId, email, role, token, invitedBy, expiresAt)
-      VALUES (@id, @tenantId, @email, @role, @token, @invitedBy, @expiresAt)
+      INSERT INTO dbo.tenant_invitations (id, tenantId, email, role, token, createdBy, expiresAt)
+      VALUES (@id, @tenantId, @email, @role, @token, @createdBy, @expiresAt)
     `);
 };
 

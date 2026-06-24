@@ -897,6 +897,11 @@ async function createContactCustomFieldDefinitionsTable(pool) {
 // CRM migrations: new columns on contacts required by T23.
 // Each column is added idempotently; safe to run multiple times.
 async function migrateContactsCrm360(pool) {
+  const CONTACTS_CRM360_COLUMNS = new Set([
+    'lastName', 'jobTitle', 'industry', 'address', 'city', 'country',
+    'leadScore', 'customerValue', 'sourceChannel', 'primaryContactId',
+    'mergedAt', 'mergedBy', 'deletedAt',
+  ]);
   const columns = [
     ['lastName',         'NVARCHAR(200) NULL'],
     ['jobTitle',         'NVARCHAR(200) NULL'],
@@ -913,6 +918,7 @@ async function migrateContactsCrm360(pool) {
     ['deletedAt',        'DATETIME2     NULL'],
   ];
   for (const [col, typeDef] of columns) {
+    if (!CONTACTS_CRM360_COLUMNS.has(col)) throw new Error(`Column name not in whitelist: ${col}`);
     await pool.request().query(`
       IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = '${col}')
         ALTER TABLE dbo.contacts ADD ${col} ${typeDef}
@@ -998,6 +1004,9 @@ async function createBillingEventsTable(pool) {
 // Phase 5 — Multi-tenant: add billing-cycle limit columns to tenants table.
 // Each column is added idempotently; safe to run multiple times.
 async function migrateTenantLimits(pool) {
+  const TENANT_LIMITS_COLUMNS = new Set([
+    'maxMessagesPerMonth', 'maxKnowledgeBaseItems', 'currentMonthMessages', 'billingCycleResetAt',
+  ]);
   const columns = [
     ['maxMessagesPerMonth',  'INT DEFAULT 10000'],
     ['maxKnowledgeBaseItems','INT DEFAULT 100'],
@@ -1005,6 +1014,7 @@ async function migrateTenantLimits(pool) {
     ['billingCycleResetAt',  'DATETIME2 NULL'],
   ];
   for (const [col, typeDef] of columns) {
+    if (!TENANT_LIMITS_COLUMNS.has(col)) throw new Error(`Column name not in whitelist: ${col}`);
     await pool.request().query(`
       IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenants') AND name = '${col}')
         ALTER TABLE dbo.tenants ADD ${col} ${typeDef}

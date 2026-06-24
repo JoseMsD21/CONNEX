@@ -468,48 +468,33 @@ async function upsertCustomFieldDefinition(tenantId, definition) {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      // Check if it already exists to decide between INSERT and UPDATE
-      const existing = await pool.request()
-        .input('tenantId', db.mssql.NVarChar(50),  tenantId)
-        .input('fieldKey', db.mssql.NVarChar(100), fieldKey)
+      const newId = uuidv4();
+      const mergeResult = await pool.request()
+        .input('id',          db.mssql.NVarChar(50),           newId)
+        .input('tenantId',    db.mssql.NVarChar(50),           tenantId)
+        .input('fieldKey',    db.mssql.NVarChar(100),          fieldKey)
+        .input('label',       db.mssql.NVarChar(200),          label)
+        .input('fieldType',   db.mssql.NVarChar(50),           fieldType)
+        .input('options',     db.mssql.NVarChar(db.mssql.MAX), options ? JSON.stringify(options) : null)
+        .input('isRequired',  db.mssql.Bit,                    isRequired ? 1 : 0)
+        .input('displayOrder',db.mssql.Int,                    displayOrder)
         .query(`
-          SELECT id FROM dbo.contact_custom_field_definitions
-          WHERE tenantId = @tenantId AND fieldKey = @fieldKey
-        `);
-      let defId;
-      if (existing.recordset.length > 0) {
-        defId = existing.recordset[0].id;
-        await pool.request()
-          .input('id',          db.mssql.NVarChar(50),           defId)
-          .input('label',       db.mssql.NVarChar(200),          label)
-          .input('fieldType',   db.mssql.NVarChar(50),           fieldType)
-          .input('options',     db.mssql.NVarChar(db.mssql.MAX), options ? JSON.stringify(options) : null)
-          .input('isRequired',  db.mssql.Bit,                    isRequired ? 1 : 0)
-          .input('displayOrder',db.mssql.Int,                    displayOrder)
-          .query(`
-            UPDATE dbo.contact_custom_field_definitions
-            SET label=@label, fieldType=@fieldType, options=@options,
-                isRequired=@isRequired, displayOrder=@displayOrder,
-                updatedAt=SYSUTCDATETIME()
-            WHERE id=@id
-          `);
-      } else {
-        defId = uuidv4();
-        await pool.request()
-          .input('id',          db.mssql.NVarChar(50),           defId)
-          .input('tenantId',    db.mssql.NVarChar(50),           tenantId)
-          .input('fieldKey',    db.mssql.NVarChar(100),          fieldKey)
-          .input('label',       db.mssql.NVarChar(200),          label)
-          .input('fieldType',   db.mssql.NVarChar(50),           fieldType)
-          .input('options',     db.mssql.NVarChar(db.mssql.MAX), options ? JSON.stringify(options) : null)
-          .input('isRequired',  db.mssql.Bit,                    isRequired ? 1 : 0)
-          .input('displayOrder',db.mssql.Int,                    displayOrder)
-          .query(`
-            INSERT INTO dbo.contact_custom_field_definitions
-              (id, tenantId, fieldKey, label, fieldType, options, isRequired, displayOrder)
+          MERGE dbo.contact_custom_field_definitions WITH (HOLDLOCK) AS target
+          USING (SELECT @tenantId AS tenantId, @fieldKey AS fieldKey) AS source
+            ON (target.tenantId = source.tenantId AND target.fieldKey = source.fieldKey)
+          WHEN MATCHED THEN
+            UPDATE SET label        = @label,
+                       fieldType    = @fieldType,
+                       options      = @options,
+                       isRequired   = @isRequired,
+                       displayOrder = @displayOrder,
+                       updatedAt    = SYSUTCDATETIME()
+          WHEN NOT MATCHED THEN
+            INSERT (id, tenantId, fieldKey, label, fieldType, options, isRequired, displayOrder)
             VALUES (@id, @tenantId, @fieldKey, @label, @fieldType, @options, @isRequired, @displayOrder)
-          `);
-      }
+          OUTPUT inserted.id;
+        `);
+      const defId = mergeResult.recordset[0].id;
       const res = await pool.request()
         .input('id', db.mssql.NVarChar(50), defId)
         .query(`

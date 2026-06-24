@@ -599,9 +599,9 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
         setConversations(items);
         setIsMockData(false);
       }
-    } catch (_err) {
-      setConversations(MOCK_CONVERSATIONS);
-      setIsMockData(true);
+    } catch (err) {
+      setError('No se pudieron cargar los datos.');
+      console.error('Failed to load conversations from API:', err?.message);
     } finally {
       setLoading(false);
     }

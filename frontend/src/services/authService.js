@@ -7,14 +7,14 @@ const authService = {
     // Token is delivered as an HttpOnly cookie — only user metadata is returned in the body
     const data = await apiClient.post('/auth/login', { email, password, rememberMe });
     const user = data.user || null;
-    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+    if (user) localStorage.setItem(USER_KEY, JSON.stringify({ ...user, expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000 }));
     return { user };
   },
 
   async register(name, email, password) {
     const data = await apiClient.post('/auth/register', { name, email, password });
     const user = data.user || null;
-    if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+    if (user) localStorage.setItem(USER_KEY, JSON.stringify({ ...user, expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000 }));
     return { user };
   },
 
@@ -38,7 +38,13 @@ const authService = {
 
   getUser() {
     try {
-      return JSON.parse(localStorage.getItem(USER_KEY) || 'null');
+      const data = JSON.parse(localStorage.getItem(USER_KEY) || 'null');
+      if (!data) return null;
+      if (data.expiresAt && Date.now() > data.expiresAt) {
+        localStorage.removeItem(USER_KEY);
+        return null;
+      }
+      return data;
     } catch {
       return null;
     }
