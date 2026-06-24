@@ -17,12 +17,12 @@ import { getStatusConfig, CONVERSATION_STATUS_CONFIG } from '../data/conversatio
 
 // Channel display metadata
 const CHANNEL_META = {
-  telegram:  { label: 'Telegram',  color: 'bg-blue-500/20 text-blue-300',    dot: 'bg-blue-400' },
+  telegram:  { label: 'Telegram',  color: 'bg-indigo-500/20 text-indigo-300',    dot: 'bg-indigo-400' },
   whatsapp:  { label: 'WhatsApp',  color: 'bg-green-500/20 text-green-300',  dot: 'bg-green-400' },
   instagram: { label: 'Instagram', color: 'bg-pink-500/20 text-pink-300',    dot: 'bg-pink-400' },
   facebook:  { label: 'Facebook',  color: 'bg-indigo-500/20 text-indigo-300', dot: 'bg-indigo-400' },
   email:     { label: 'Email',     color: 'bg-yellow-500/20 text-yellow-300', dot: 'bg-yellow-400' },
-  web:       { label: 'Web',       color: 'bg-gray-500/20 text-gray-300',    dot: 'bg-gray-400' },
+  web:       { label: 'Web',       color: 'bg-slate-500/20 text-slate-300',    dot: 'bg-slate-400' },
 };
 
 // Built-in status → dot color (used when a conversation has no custom statusId)
@@ -37,7 +37,7 @@ const BUILTIN_STATUS_COLORS = {
 const STATUS_META = {
   open:    { label: 'Abierta',   color: 'bg-green-900/40 text-green-400 border border-green-700/50' },
   pending: { label: 'Pendiente', color: 'bg-yellow-900/40 text-yellow-400 border border-yellow-700/50' },
-  closed:  { label: 'Cerrada',   color: 'bg-gray-700/60 text-gray-400 border border-gray-600/50' },
+  closed:  { label: 'Cerrada',   color: 'bg-slate-700/60 text-slate-400 border border-slate-600/50' },
 };
 
 // Thresholds for unanswered-time urgency badges (in minutes)
@@ -124,10 +124,10 @@ const conversationHasClientMessage = (conversation, currentUserId) => {
 
 function DemoBanner({ onDismiss }) {
   return (
-    <div className="flex items-center gap-3 px-4 py-2.5 bg-blue-900/30 border-b border-blue-700/40 text-blue-300 text-xs">
-      <Zap size={14} className="shrink-0 text-blue-400" />
+    <div className="flex items-center gap-3 px-4 py-2.5 bg-indigo-900/30 border-b border-indigo-700/40 text-indigo-300 text-xs">
+      <Zap size={14} className="shrink-0 text-indigo-400" />
       <span className="flex-1">Vista de demostración — conecta un canal real en <strong>Configuración → Integraciones</strong> para ver conversaciones reales.</span>
-      <button onClick={onDismiss} className="text-blue-400 hover:text-white transition text-xs shrink-0">
+      <button onClick={onDismiss} className="text-indigo-400 hover:text-white transition text-xs shrink-0">
         <X size={14} />
       </button>
     </div>
@@ -152,7 +152,7 @@ function ResponseUrgencyBadge({ urgency }) {
 // Tabs for filtering conversations: Todas / Mis casos / Sin asignar
 function FilterTabs({ activeFilter, onFilterChange, count }) {
   return (
-    <div className="flex border-b border-gray-700">
+    <div className="flex border-b border-slate-700">
       {FILTER_TABS.map((tab) => {
         const isActive = activeFilter === tab.id;
         return (
@@ -162,7 +162,7 @@ function FilterTabs({ activeFilter, onFilterChange, count }) {
             className={`flex-1 px-3 py-2.5 text-xs font-medium transition border-b-2 ${
               isActive
                 ? 'text-indigo-400 border-indigo-500'
-                : 'text-gray-500 border-transparent hover:text-gray-300'
+                : 'text-slate-500 border-transparent hover:text-slate-300'
             }`}
           >
             {tab.label}
@@ -251,29 +251,29 @@ function StatusSelector({ conversation, conversationStatuses, onStatusChange }) 
     <div className="relative shrink-0">
       <button
         onClick={() => setOpen((prev) => !prev)}
-        className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded-lg text-sm transition"
+        className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 border border-slate-600 rounded-lg text-sm transition"
       >
         <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
-        <span className="text-gray-200 max-w-[100px] truncate">{name}</span>
-        <ChevronDown size={13} className="text-gray-400" />
+        <span className="text-slate-200 max-w-[100px] truncate">{name}</span>
+        <ChevronDown size={13} className="text-slate-400" />
       </button>
 
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div className="absolute right-0 top-full mt-1 w-48 bg-gray-800 border border-gray-700 rounded-lg shadow-xl z-40 overflow-hidden">
+          <div className="absolute right-0 top-full mt-1 w-48 bg-slate-800 border border-slate-700 rounded-lg shadow-xl z-40 overflow-hidden">
             {conversationStatuses.map((status) => (
               <button
                 key={status.id}
                 onClick={() => handleSelect(status.id)}
-                className="w-full flex items-center gap-2 px-3 py-2.5 text-sm hover:bg-gray-700 transition text-left"
+                className="w-full flex items-center gap-2 px-3 py-2.5 text-sm hover:bg-slate-700 transition text-left"
               >
                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: status.color }} />
-                <span className="text-gray-200 truncate">{status.name}</span>
+                <span className="text-slate-200 truncate">{status.name}</span>
               </button>
             ))}
             {conversationStatuses.length === 0 && (
-              <p className="px-3 py-2.5 text-xs text-gray-500">
+              <p className="px-3 py-2.5 text-xs text-slate-500">
                 Sin estados configurados. Agrégalos en Ajustes.
               </p>
             )}
@@ -824,20 +824,20 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   if (loading) {
     return (
       <div className="flex items-center justify-center h-full">
-        <p className="text-gray-400">{t('inbox.loading')}</p>
+        <p className="text-slate-400">{t('inbox.loading')}</p>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full bg-gray-900">
+    <div className="flex flex-col h-full bg-slate-900">
       {isMockData && showDemoBanner && (
         <DemoBanner onDismiss={() => setShowDemoBanner(false)} />
       )}
 
       <div className="flex flex-1 min-h-0">
         {/* Conversation list */}
-        <div className={`border-r border-gray-700 flex flex-col
+        <div className={`border-r border-slate-700 flex flex-col
           w-full md:w-96
           ${selectedConversation ? 'hidden md:flex' : 'flex'}
         `}>
@@ -850,8 +850,8 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
 
           {/* Unread counter header */}
           {totalUnread > 0 && (
-            <div className="px-4 py-2 border-b border-gray-700/50 flex items-center gap-2">
-              <span className="text-xs text-gray-400">Sin leer</span>
+            <div className="px-4 py-2 border-b border-slate-700/50 flex items-center gap-2">
+              <span className="text-xs text-slate-400">Sin leer</span>
               <span className="min-w-[22px] h-5 px-1.5 bg-red-600 text-white text-xs font-bold rounded-full flex items-center justify-center">
                 {totalUnread > 99 ? '99+' : totalUnread}
               </span>
@@ -880,17 +880,17 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                   <div
                     key={conv.id}
                     onClick={() => { setSelectedConversation(conv); setConfirmDeleteId(null); }}
-                    className={`relative group p-4 border-b border-gray-800 cursor-pointer transition ${
-                      selectedConversation?.id === conv.id ? 'bg-gray-800' : 'hover:bg-gray-800/50'
+                    className={`relative group p-4 border-b border-slate-800 cursor-pointer transition ${
+                      selectedConversation?.id === conv.id ? 'bg-slate-800' : 'hover:bg-slate-800/50'
                     }`}
                   >
                     <div className="flex items-start gap-3">
                       {/* Avatar with channel indicator dot */}
                       <div className="relative shrink-0">
-                        <div className="w-11 h-11 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
+                        <div className="w-11 h-11 bg-gradient-to-br from-indigo-400 to-indigo-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
                           {(conv.contactAvatar || conv.name || 'U').slice(0, 2).toUpperCase()}
                         </div>
-                        <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-900 ${meta.dot}`} />
+                        <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-slate-900 ${meta.dot}`} />
                       </div>
 
                       <div className="flex-1 min-w-0">
@@ -898,20 +898,20 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <StatusDot conversation={conv} conversationStatuses={conversationStatuses} />
-                            <h3 className={`font-semibold truncate ${unreadCount > 0 ? 'text-white' : 'text-gray-200'}`}>
+                            <h3 className={`font-semibold truncate ${unreadCount > 0 ? 'text-white' : 'text-slate-200'}`}>
                               {conv.contactName || conv.name || 'Sin nombre'}
                             </h3>
                           </div>
-                          <span className="shrink-0 text-xs text-gray-500">{displayTimestamp}</span>
+                          <span className="shrink-0 text-xs text-slate-500">{displayTimestamp}</span>
                         </div>
 
                         {/* Row 2: last message + unread badge */}
                         <div className="flex items-center gap-2 mt-0.5">
-                          <p className={`text-sm truncate flex-1 ${unreadCount > 0 ? 'text-gray-200 font-medium' : 'text-gray-400'}`}>
+                          <p className={`text-sm truncate flex-1 ${unreadCount > 0 ? 'text-slate-200 font-medium' : 'text-slate-400'}`}>
                             {conv.lastMessage || 'Sin mensajes'}
                           </p>
                           {unreadCount > 0 && (
-                            <span className="shrink-0 min-w-[20px] h-5 px-1.5 bg-blue-600 text-white text-xs font-bold rounded-full flex items-center justify-center">
+                            <span className="shrink-0 min-w-[20px] h-5 px-1.5 bg-indigo-600 text-white text-xs font-bold rounded-full flex items-center justify-center">
                               {unreadCount}
                             </span>
                           )}
@@ -942,7 +942,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                             </span>
                           ))}
                           {agentLabel && (
-                            <span className="flex items-center gap-0.5 text-xs text-gray-500 ml-auto">
+                            <span className="flex items-center gap-0.5 text-xs text-slate-500 ml-auto">
                               <User size={10} />
                               {agentLabel}
                             </span>
@@ -961,7 +961,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                             </button>
                             <button
                               onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(null); }}
-                              className="text-xs px-2 py-0.5 rounded bg-gray-600 hover:bg-gray-500 text-white transition"
+                              className="text-xs px-2 py-0.5 rounded bg-slate-600 hover:bg-slate-500 text-white transition"
                             >
                               No
                             </button>
@@ -974,7 +974,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                     {!isMockData && confirmDeleteId !== conv.id && (
                       <button
                         onClick={(e) => handleDeleteConversation(e, conv)}
-                        className="absolute top-3 right-3 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-900/40 text-gray-500 hover:text-red-400 transition"
+                        className="absolute top-3 right-3 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-900/40 text-slate-500 hover:text-red-400 transition"
                         aria-label="Eliminar conversación"
                       >
                         <Trash2 size={14} />
@@ -989,20 +989,20 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
 
         {/* Conversation detail */}
         {selectedConversation ? (
-          <div className="flex-1 flex flex-col bg-gray-800 w-full">
-            <div className="p-4 border-b border-gray-700 flex items-center gap-3">
+          <div className="flex-1 flex flex-col bg-slate-800 w-full">
+            <div className="p-4 border-b border-slate-700 flex items-center gap-3">
               <button
                 onClick={() => setSelectedConversation(null)}
-                className="md:hidden p-1.5 rounded-lg hover:bg-gray-700 text-gray-400 hover:text-white transition shrink-0"
+                className="md:hidden p-1.5 rounded-lg hover:bg-slate-700 text-slate-400 hover:text-white transition shrink-0"
                 aria-label="Volver a conversaciones"
               >
                 <ArrowLeft size={18} />
               </button>
               <div className="relative shrink-0">
-                <div className="w-10 h-10 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full flex items-center justify-center text-white font-semibold">
+                <div className="w-10 h-10 bg-gradient-to-br from-indigo-400 to-indigo-600 rounded-full flex items-center justify-center text-white font-semibold">
                   {(selectedConversation.contactAvatar || selectedConversation.name || 'U').slice(0, 2).toUpperCase()}
                 </div>
-                <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-gray-800 ${getChannelMeta(selectedConversation.channel).dot}`} />
+                <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-slate-800 ${getChannelMeta(selectedConversation.channel).dot}`} />
               </div>
               <div className="flex-1 min-w-0">
                 <h2 className="text-white font-semibold truncate">{selectedConversation.contactName || selectedConversation.name}</h2>
@@ -1023,7 +1023,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
               {/* Agent assignment selector */}
               {agents.length > 0 && !isMockData && (
                 <div className="shrink-0 flex flex-col items-end gap-1">
-                  <label className="flex items-center gap-1 text-xs text-gray-400">
+                  <label className="flex items-center gap-1 text-xs text-slate-400">
                     <UserCheck size={12} />
                     Agente
                   </label>
@@ -1031,7 +1031,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                     value={selectedConversation.assignedToMember || ''}
                     onChange={(e) => handleAssignAgent(e.target.value || null)}
                     disabled={assigningAgent}
-                    className="bg-gray-700 border border-gray-600 text-white text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-blue-500 transition disabled:opacity-50 min-w-[120px]"
+                    className="bg-slate-700 border border-slate-600 text-white text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-indigo-500 transition disabled:opacity-50 min-w-[120px]"
                   >
                     <option value="">Sin asignar</option>
                     {agents.map((agent) => (
@@ -1056,7 +1056,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
             {/* Tags panel */}
             {!isMockData && availableTags.length > 0 && (
               <div className="mx-4 mt-2 flex items-center gap-2 flex-wrap relative">
-                <Tag size={14} className="text-gray-500 shrink-0" />
+                <Tag size={14} className="text-slate-500 shrink-0" />
                 {conversationTags.map((tag) => (
                   <span
                     key={tag.id}
@@ -1071,7 +1071,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                 ))}
                 <button
                   onClick={() => setShowTagSelector((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-gray-700 hover:bg-gray-600 text-gray-400 transition"
+                  className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-slate-700 hover:bg-slate-600 text-slate-400 transition"
                   aria-label="Agregar tag"
                 >
                   <Plus size={10} />
@@ -1080,21 +1080,21 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                 {showTagSelector && (
                   <>
                     <div className="fixed inset-0 z-30" onClick={() => setShowTagSelector(false)} aria-hidden="true" />
-                    <div className="absolute left-0 top-full mt-1 w-48 bg-gray-800 border border-gray-700 rounded-lg shadow-xl z-40 overflow-hidden">
+                    <div className="absolute left-0 top-full mt-1 w-48 bg-slate-800 border border-slate-700 rounded-lg shadow-xl z-40 overflow-hidden">
                       {availableTags
                         .filter((t) => !conversationTags.some((ct) => ct.id === t.id))
                         .map((tag) => (
                           <button
                             key={tag.id}
                             onClick={() => handleAddTag(tag.id)}
-                            className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-gray-700 transition text-left"
+                            className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-slate-700 transition text-left"
                           >
                             <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: tag.color }} />
-                            <span className="text-gray-300">{tag.name}</span>
+                            <span className="text-slate-300">{tag.name}</span>
                           </button>
                         ))}
                       {availableTags.filter((t) => !conversationTags.some((ct) => ct.id === t.id)).length === 0 && (
-                        <p className="px-3 py-2 text-xs text-gray-500">Todos los tags asignados</p>
+                        <p className="px-3 py-2 text-xs text-slate-500">Todos los tags asignados</p>
                       )}
                     </div>
                   </>
@@ -1109,13 +1109,13 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                   <div key={msg.id} className={`flex ${msg.senderId === 'agent' ? 'justify-end' : 'justify-start'}`}>
                     <div className={`rounded-2xl px-4 py-2 max-w-xs shadow-sm ${
                       msg.senderId === 'agent'
-                        ? 'bg-blue-600 text-white rounded-br-sm'
+                        ? 'bg-indigo-600 text-white rounded-br-sm'
                         : msg.senderId === 'ai' || msg.senderId === 'system'
                           ? 'bg-purple-900/60 border border-purple-700/50 text-purple-100 rounded-bl-sm'
-                          : 'bg-gray-700 text-gray-100 rounded-bl-sm'
+                          : 'bg-slate-700 text-slate-100 rounded-bl-sm'
                     }`}>
                       {(msg.senderId === 'ai' || msg.senderId === 'system') && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs bg-blue-900/60 border border-blue-700/50 text-blue-300 font-medium mb-1">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs bg-indigo-900/60 border border-indigo-700/50 text-indigo-300 font-medium mb-1">
                           <Brain size={10} />
                           IA
                         </span>
@@ -1128,7 +1128,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                   </div>
                 ))
               ) : (
-                <div className="flex items-center justify-center h-full text-gray-500">
+                <div className="flex items-center justify-center h-full text-slate-500">
                   <p>{t('inbox.noMessages')}</p>
                 </div>
               )}
@@ -1136,9 +1136,9 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
             </div>
 
             {/* Message input — Feature 3.3: quick reply menu, Sprint 5: AI suggestions */}
-            <div className="p-4 border-t border-gray-700">
+            <div className="p-4 border-t border-slate-700">
               {isMockData && (
-                <p className="text-xs text-blue-400/70 mb-2">Conversación de demostración — conecta un canal real para responder.</p>
+                <p className="text-xs text-indigo-400/70 mb-2">Conversación de demostración — conecta un canal real para responder.</p>
               )}
               {error && <p className="text-red-400 text-sm mb-2">{error}</p>}
 
@@ -1170,12 +1170,12 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                       : `${t('inbox.replyVia')} ${getChannelMeta(selectedConversation.channel).label}... (escribe / para respuestas rápidas)`
                   }
                   disabled={isMockData}
-                  className="flex-1 bg-gray-700 text-white placeholder-gray-500 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-blue-500 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex-1 bg-slate-700 text-white placeholder-slate-500 rounded-xl px-4 py-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 />
                 <button
                   onClick={handleSendMessage}
                   disabled={!messageText.trim() || isMockData}
-                  className="bg-blue-600 hover:bg-blue-500 disabled:bg-gray-600 text-white rounded-xl px-4 py-2.5 transition"
+                  className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-600 text-white rounded-xl px-4 py-2.5 transition"
                 >
                   <Send size={18} />
                 </button>

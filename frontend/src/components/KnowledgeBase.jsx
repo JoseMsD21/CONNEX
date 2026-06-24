@@ -10,7 +10,7 @@
  *   - Empty state using the shared EmptyStateWithCTA component
  */
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Plus, Search, Edit2, Trash2, BookOpen, Loader, X, AlertTriangle, CheckCircle } from 'lucide-react';
+import { Plus, Search, Edit2, Trash2, BookOpen, Loader, X } from 'lucide-react';
 import {
   getArticles,
   createArticle,
@@ -19,42 +19,29 @@ import {
   searchArticles,
 } from '../services/knowledgeBaseService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
+import { useToast } from '../hooks/useToast';
+import ConfirmModal from './ConfirmModal';
 
 const DEBOUNCE_MS = 300;
-const TOAST_DURATION_MS = 3000;
-
-// ─── Toast notification ───────────────────────────────────────────────────────
-
-function Toast({ message, onDismiss }) {
-  return (
-    <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 bg-gray-800 border border-green-700 text-green-300 text-sm px-4 py-3 rounded-lg shadow-xl animate-in slide-in-from-bottom-2">
-      <CheckCircle size={16} className="shrink-0" />
-      <span>{message}</span>
-      <button onClick={onDismiss} className="ml-2 text-gray-400 hover:text-white transition">
-        <X size={14} />
-      </button>
-    </div>
-  );
-}
 
 // ─── Article card ─────────────────────────────────────────────────────────────
 
 function ArticleCard({ article, onEdit, onDelete }) {
   return (
-    <div className="bg-gray-800 rounded-lg p-4 border border-gray-700 flex flex-col gap-2">
+    <div className="bg-slate-800 rounded-lg p-4 border border-slate-700 flex flex-col gap-2">
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-white font-medium text-sm leading-snug flex-1">{article.title}</h3>
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={() => onEdit(article)}
-            className="p-1.5 rounded hover:bg-gray-700 text-gray-400 hover:text-white transition"
+            className="p-1.5 rounded hover:bg-slate-700 text-slate-400 hover:text-white transition"
             aria-label="Editar"
           >
             <Edit2 size={14} />
           </button>
           <button
             onClick={() => onDelete(article)}
-            className="p-1.5 rounded hover:bg-red-900/40 text-gray-400 hover:text-red-400 transition"
+            className="p-1.5 rounded hover:bg-red-900/40 text-slate-400 hover:text-red-400 transition"
             aria-label="Eliminar"
           >
             <Trash2 size={14} />
@@ -63,14 +50,14 @@ function ArticleCard({ article, onEdit, onDelete }) {
       </div>
 
       {article.category && (
-        <span className="self-start bg-blue-900 text-blue-300 text-xs px-2 py-0.5 rounded">
+        <span className="self-start bg-indigo-900 text-indigo-300 text-xs px-2 py-0.5 rounded">
           {article.category}
         </span>
       )}
 
-      <p className="text-gray-400 text-xs line-clamp-2">{article.content}</p>
+      <p className="text-slate-400 text-xs line-clamp-2">{article.content}</p>
 
-      <p className="text-gray-500 text-xs mt-auto">
+      <p className="text-slate-500 text-xs mt-auto">
         {article.updatedAt
           ? new Date(article.updatedAt).toLocaleDateString('es-CO')
           : new Date(article.createdAt).toLocaleDateString('es-CO')}
@@ -128,12 +115,12 @@ function ArticleModal({ article, onClose, onSaved }) {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-gray-800 border border-gray-700 rounded-xl w-full max-w-lg shadow-xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-700">
+      <div className="bg-slate-800 border border-slate-700 rounded-xl w-full max-w-lg shadow-xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-700">
           <h2 className="text-white font-semibold text-base">
             {isEditing ? 'Editar artículo' : 'Nuevo artículo'}
           </h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-white transition">
+          <button onClick={onClose} className="text-slate-400 hover:text-white transition">
             <X size={18} />
           </button>
         </div>
@@ -146,7 +133,7 @@ function ArticleModal({ article, onClose, onSaved }) {
           )}
 
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-1.5">
+            <label className="block text-sm font-medium text-slate-300 mb-1.5">
               Título <span className="text-red-400">*</span>
             </label>
             <input
@@ -155,12 +142,12 @@ function ArticleModal({ article, onClose, onSaved }) {
               value={form.title}
               onChange={handleChange}
               placeholder="Ej: Política de devoluciones"
-              className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+              className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-1.5">
+            <label className="block text-sm font-medium text-slate-300 mb-1.5">
               Contenido <span className="text-red-400">*</span>
             </label>
             <textarea
@@ -169,19 +156,19 @@ function ArticleModal({ article, onClose, onSaved }) {
               onChange={handleChange}
               rows={6}
               placeholder="Escribe el contenido del artículo aquí..."
-              className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm resize-none"
+              className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm resize-none"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-1.5">Categoría</label>
+            <label className="block text-sm font-medium text-slate-300 mb-1.5">Categoría</label>
             <input
               type="text"
               name="category"
               value={form.category}
               onChange={handleChange}
               placeholder="Ej: políticas, precios, soporte"
-              className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+              className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
             />
           </div>
 
@@ -189,14 +176,14 @@ function ArticleModal({ article, onClose, onSaved }) {
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-gray-700 rounded-lg transition"
+              className="px-4 py-2 text-sm text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg transition"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-semibold transition"
+              className="flex items-center gap-2 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-semibold transition"
             >
               {saving && <Loader size={14} className="animate-spin" />}
               {saving ? 'Guardando...' : isEditing ? 'Guardar cambios' : 'Crear artículo'}
@@ -208,42 +195,10 @@ function ArticleModal({ article, onClose, onSaved }) {
   );
 }
 
-// ─── Delete-confirmation modal ─────────────────────────────────────────────────
-
-function DeleteConfirmModal({ articleTitle, onConfirm, onCancel }) {
-  return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-gray-800 border border-gray-700 rounded-xl w-full max-w-sm shadow-xl p-6 space-y-4">
-        <div className="flex items-center gap-2 text-red-400">
-          <AlertTriangle size={18} />
-          <h2 className="text-white font-semibold text-base">Eliminar artículo</h2>
-        </div>
-        <p className="text-gray-300 text-sm">
-          ¿Estás seguro de eliminar <span className="text-white font-medium">"{articleTitle}"</span>?
-          Esta acción no se puede deshacer.
-        </p>
-        <div className="flex gap-3 pt-1">
-          <button
-            onClick={onCancel}
-            className="flex-1 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm font-semibold transition"
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={onConfirm}
-            className="flex-1 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg text-sm font-semibold transition"
-          >
-            Eliminar
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function KnowledgeBase() {
+  const { toast } = useToast();
   const [articles, setArticles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -251,9 +206,7 @@ export default function KnowledgeBase() {
   const [isSearching, setIsSearching] = useState(false);
   const [modalArticle, setModalArticle] = useState(undefined); // undefined = closed, null = new
   const [deleteConfirm, setDeleteConfirm] = useState({ show: false, article: null });
-  const [toast, setToast] = useState(null); // { message: string }
   const debounceRef = useRef(null);
-  const toastTimerRef = useRef(null);
 
   // Load articles with cancellation guard to prevent setState on unmounted component
   const loadArticles = useCallback(async (signal) => {
@@ -278,15 +231,6 @@ export default function KnowledgeBase() {
     loadArticles(signal);
     return () => { signal.cancelled = true; };
   }, [loadArticles]);
-
-  // Auto-dismiss toast after TOAST_DURATION_MS milliseconds
-  const showToast = useCallback((message) => {
-    clearTimeout(toastTimerRef.current);
-    setToast({ message });
-    toastTimerRef.current = setTimeout(() => setToast(null), TOAST_DURATION_MS);
-  }, []);
-
-  useEffect(() => () => clearTimeout(toastTimerRef.current), []);
 
   // Debounced search
   const handleSearchChange = (e) => {
@@ -325,7 +269,7 @@ export default function KnowledgeBase() {
     try {
       await deleteArticle(article.id);
       setArticles((prev) => prev.filter((a) => a.id !== article.id));
-      showToast('Artículo eliminado correctamente.');
+      toast.success('Artículo eliminado correctamente.');
     } catch (_err) {
       setError('No se pudo eliminar el artículo.');
     }
@@ -346,11 +290,11 @@ export default function KnowledgeBase() {
     if (wasEditing) {
       // Replace the updated article in the existing list without a network round-trip
       setArticles((prev) => prev.map((a) => (a.id === savedArticle.id ? savedArticle : a)));
-      showToast('Artículo actualizado correctamente.');
+      toast.success('Artículo actualizado correctamente.');
     } else {
       // Prepend the new article so it appears at the top immediately
       setArticles((prev) => [savedArticle, ...prev]);
-      showToast('Artículo creado correctamente.');
+      toast.success('Artículo creado correctamente.');
     }
   };
 
@@ -359,12 +303,12 @@ export default function KnowledgeBase() {
       {/* Header */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <BookOpen size={22} className="text-blue-400" />
+          <BookOpen size={22} className="text-indigo-400" />
           <h1 className="text-xl font-bold text-white">Base de conocimiento</h1>
         </div>
         <button
           onClick={() => setModalArticle(null)}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition"
+          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold transition"
         >
           <Plus size={16} />
           Nuevo artículo
@@ -373,16 +317,16 @@ export default function KnowledgeBase() {
 
       {/* Search */}
       <div className="relative">
-        <Search size={16} className="absolute left-3 top-2.5 text-gray-400" />
+        <Search size={16} className="absolute left-3 top-2.5 text-slate-400" />
         <input
           type="text"
           value={searchQuery}
           onChange={handleSearchChange}
           placeholder="Buscar artículos..."
-          className="w-full bg-gray-800 border border-gray-700 rounded-lg pl-9 pr-4 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg pl-9 pr-4 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
         />
         {isSearching && (
-          <Loader size={14} className="absolute right-3 top-2.5 text-gray-400 animate-spin" />
+          <Loader size={14} className="absolute right-3 top-2.5 text-slate-400 animate-spin" />
         )}
       </div>
 
@@ -395,7 +339,7 @@ export default function KnowledgeBase() {
 
       {/* Content */}
       {loading ? (
-        <div className="flex items-center gap-2 text-gray-400 py-10 justify-center">
+        <div className="flex items-center gap-2 text-slate-400 py-10 justify-center">
           <Loader size={18} className="animate-spin" />
           Cargando artículos...
         </div>
@@ -434,21 +378,20 @@ export default function KnowledgeBase() {
       )}
 
       {/* Delete confirmation modal */}
-      {deleteConfirm.show && (
-        <DeleteConfirmModal
-          articleTitle={deleteConfirm.article?.title}
-          onConfirm={handleDeleteConfirmed}
-          onCancel={handleDeleteCancelled}
-        />
-      )}
+      <ConfirmModal
+        isOpen={deleteConfirm.show}
+        title="Eliminar artículo"
+        message={
+          <>
+            ¿Estás seguro de eliminar{' '}
+            <span className="text-white font-medium">"{deleteConfirm.article?.title}"</span>?
+            Esta acción no se puede deshacer.
+          </>
+        }
+        onConfirm={handleDeleteConfirmed}
+        onCancel={handleDeleteCancelled}
+      />
 
-      {/* Toast notification */}
-      {toast && (
-        <Toast
-          message={toast.message}
-          onDismiss={() => { clearTimeout(toastTimerRef.current); setToast(null); }}
-        />
-      )}
     </div>
   );
 }

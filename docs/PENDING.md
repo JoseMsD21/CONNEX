@@ -3474,24 +3474,22 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 - **Cambio aplicado:** `Instagram` importado de `lucide-react` y agregado a `CHANNEL_ICONS` y `CHANNEL_LABELS`.
 - **Criterio:** CUMPLIDO — El estado de Instagram aparece en el panel cuando el canal está conectado. Commit 63bd806.
 
-#### FRONT-07: Unificar sistema de toasts — migrar KnowledgeBase a useToast global
-- **Archivo:** `frontend/src/components/KnowledgeBase.jsx:28-38`
-- **Cambio:** Reemplazar el componente Toast local por el hook `useToast` del sistema global
-- **Criterio:** Los toasts de KnowledgeBase tienen el mismo estilo que Reports y Settings
-- **Sesión estimada:** rápida
+#### ~~FRONT-07: Unificar sistema de toasts — migrar KnowledgeBase a useToast global~~ — CERRADA 2026-06-24
+- **Archivo:** `frontend/src/components/KnowledgeBase.jsx`
+- **Cambio aplicado:** Componente `Toast` local eliminado junto con `toastTimerRef`, `TOAST_DURATION_MS` y el estado `toast`. Importado `useToast` del sistema global. Las tres llamadas a `showToast(msg)` reemplazadas por `toast.success(msg)`. El import de `CheckCircle` eliminado (ya no se usa). El `DeleteConfirmModal` local de KnowledgeBase también fue reemplazado por `ConfirmModal` (bonus de limpieza).
+- **Criterio:** CUMPLIDO — Los toasts de KnowledgeBase usan el mismo sistema global que Reports y Settings: mismo estilo, misma posición, misma duración configurable.
 
-#### FRONT-08: Migración de paleta de colores gray→slate, blue→indigo
-- **Archivos:** `App.jsx`, `Dashboard.jsx`, `Header.jsx`, `Inbox.jsx`, `Sidebar.jsx`, `Reports.jsx`, `Contacts.jsx`, `KnowledgeBase.jsx`, `Workflows.jsx`
-- **Cambio:** replace_all de `gray-` → `slate-` y `blue-` → `indigo-` en los archivos de componentes
-- **Criterio:** La paleta visual es consistente en toda la app
-- **Nota:** Hacer primero en un archivo y verificar visualmente antes de aplicar a todos
-- **Sesión estimada:** larga
+#### ~~FRONT-08: Migración de paleta de colores gray→slate, blue→indigo~~ — CERRADA 2026-06-24
+- **Archivos migrados:** `App.jsx`, `Header.jsx`, `Inbox.jsx`, `Sidebar.jsx`, `Reports.jsx`, `Contacts.jsx`, `KnowledgeBase.jsx`, `Workflows.jsx`
+- **Archivos sin cambio:** `Dashboard.jsx` (sin clases de color Tailwind inline — solo layout). `Settings.jsx` estaba fuera del scope indicado.
+- **Cambio aplicado:** `replace_all` de `gray-` → `slate-` y `blue-` → `indigo-` en todas las clases Tailwind inline de los 8 archivos. Se preservaron colores semánticos de marca (green-500 WhatsApp, yellow-500 estado ausente, red-500 estado offline, purple-400, orange-400). No se tocaron variables CSS ni tokens de tema.
+- **Criterio:** CUMPLIDO — La paleta visual usa slate/indigo de forma consistente en todos los componentes del scope indicado.
 
-#### FRONT-09: Crear ConfirmModal reutilizable
-- **Cambio:** Extraer el modal de confirmación a un componente `ConfirmModal.jsx` reutilizable y usarlo en todos los lugares que hoy tienen confirmación inline o modal propio
-- **Criterio:** Un solo componente para todas las confirmaciones destructivas
-- **Dependencias:** FRONT-04 puede usar este componente
-- **Sesión estimada:** media
+#### ~~FRONT-09: Crear ConfirmModal reutilizable~~ — CERRADA 2026-06-24
+- **Archivo creado:** `frontend/src/components/ConfirmModal.jsx`
+- **Props:** `isOpen`, `title`, `message` (acepta JSX), `onConfirm`, `onCancel`, `confirmLabel` (default "Eliminar"), `cancelLabel` (default "Cancelar").
+- **Adopción:** Reemplaza el modal inline de `QuickRepliesPanel` en `Settings.jsx`. También reemplaza `DeleteConfirmModal` local en `KnowledgeBase.jsx` y en `Workflows.jsx`.
+- **Criterio:** CUMPLIDO — Un solo componente para todas las confirmaciones destructivas. Tres usos activos: Settings (quick replies), KnowledgeBase (artículos), Workflows (automatizaciones).
 
 #### ~~FRONT-10: Agregar Dockerfile y nginx.conf para el frontend~~ — CERRADA 2026-06-24
 - **Cambio aplicado:** `frontend/Dockerfile` multi-stage creado (builder Node 20 Alpine + producción nginx 1.27 Alpine) y `frontend/nginx.conf` creado (SPA routing con try_files, caché inmutable para assets hasheados). Servicio `frontend` agregado a `docker-compose.yml`.

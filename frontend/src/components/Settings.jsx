@@ -18,6 +18,7 @@ import { TIMEZONE_GROUPS } from '../data/timezones';
 import { useAiConfig } from '../hooks/useAiConfig';
 import { FeedbackAlert } from './channels/panelHelpers';
 import ChannelCatalogPage from './channels/ChannelCatalogPage';
+import ConfirmModal from './ConfirmModal';
 
 // Notification fields that are persisted in the backend
 const NOTIF_FIELDS = [
@@ -1316,30 +1317,19 @@ function QuickRepliesPanel() {
         )}
       </div>
 
-      {deleteConfirm.show && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-          <div className="bg-gray-800 border border-gray-700 rounded-xl p-6 w-full max-w-sm space-y-4">
-            <p className="text-white font-medium">¿Eliminar respuesta rápida?</p>
-            <p className="text-gray-400 text-sm">
-              La respuesta rápida <code className="text-indigo-400">/{deleteConfirm.item?.shortcut}</code> se eliminará permanentemente.
-            </p>
-            <div className="flex gap-3 justify-end">
-              <button
-                onClick={() => setDeleteConfirm({ show: false, item: null })}
-                className="px-4 py-2 rounded-lg text-sm text-gray-300 hover:bg-gray-700 transition"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleDeleteConfirmed}
-                className="px-4 py-2 rounded-lg text-sm bg-red-600 hover:bg-red-700 text-white transition"
-              >
-                Eliminar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        isOpen={deleteConfirm.show}
+        title="Eliminar respuesta rápida"
+        message={
+          <>
+            La respuesta rápida{' '}
+            <code className="text-indigo-400">/{deleteConfirm.item?.shortcut}</code>{' '}
+            se eliminará permanentemente.
+          </>
+        }
+        onConfirm={handleDeleteConfirmed}
+        onCancel={() => setDeleteConfirm({ show: false, item: null })}
+      />
     </div>
   );
 }

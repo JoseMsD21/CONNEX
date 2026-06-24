@@ -9,7 +9,7 @@
  *   - Empty state with explanation and CTA
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Zap, Edit2, Trash2, Loader, X, ArrowRight, AlertTriangle } from 'lucide-react';
+import { Plus, Zap, Edit2, Trash2, Loader, X, ArrowRight } from 'lucide-react';
 import {
   getWorkflows,
   createWorkflow,
@@ -18,6 +18,7 @@ import {
   toggleWorkflow,
 } from '../services/workflowsService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
+import ConfirmModal from './ConfirmModal';
 
 // ─── Display helpers ──────────────────────────────────────────────────────────
 
@@ -36,14 +37,14 @@ const ACTION_LABELS = {
 function TriggerBadge({ triggerType }) {
   const label = TRIGGER_LABELS[triggerType] || triggerType;
   return (
-    <span className="text-xs bg-gray-700 text-gray-300 px-2 py-0.5 rounded">{label}</span>
+    <span className="text-xs bg-slate-700 text-slate-300 px-2 py-0.5 rounded">{label}</span>
   );
 }
 
 function ActionBadge({ actionType }) {
   const label = ACTION_LABELS[actionType] || actionType;
   return (
-    <span className="text-xs bg-blue-900 text-blue-300 px-2 py-0.5 rounded">{label}</span>
+    <span className="text-xs bg-indigo-900 text-indigo-300 px-2 py-0.5 rounded">{label}</span>
   );
 }
 
@@ -66,13 +67,13 @@ function WorkflowCard({ workflow, onEdit, onDelete, onToggle }) {
     : TRIGGER_LABELS[workflow.triggerType] || workflow.triggerType;
 
   return (
-    <div className="bg-gray-800 rounded-lg p-4 border border-gray-700 flex items-center justify-between gap-4">
+    <div className="bg-slate-800 rounded-lg p-4 border border-slate-700 flex items-center justify-between gap-4">
       <div className="flex-1 min-w-0 space-y-1.5">
         <p className="text-white font-medium text-sm truncate">{workflow.name}</p>
         <div className="flex items-center gap-2 flex-wrap">
           <TriggerBadge triggerType={workflow.triggerType} />
-          <span className="text-xs text-gray-500">{triggerText}</span>
-          <ArrowRight size={12} className="text-gray-600" />
+          <span className="text-xs text-slate-500">{triggerText}</span>
+          <ArrowRight size={12} className="text-slate-600" />
           <ActionBadge actionType={workflow.actionType} />
         </div>
       </div>
@@ -83,7 +84,7 @@ function WorkflowCard({ workflow, onEdit, onDelete, onToggle }) {
           onClick={handleToggle}
           disabled={toggling}
           className={`relative w-10 h-5 rounded-full transition-colors ${
-            workflow.isActive ? 'bg-blue-600' : 'bg-gray-600'
+            workflow.isActive ? 'bg-indigo-600' : 'bg-slate-600'
           } disabled:opacity-50`}
           aria-label={workflow.isActive ? 'Desactivar' : 'Activar'}
         >
@@ -96,14 +97,14 @@ function WorkflowCard({ workflow, onEdit, onDelete, onToggle }) {
 
         <button
           onClick={() => onEdit(workflow)}
-          className="p-1.5 rounded hover:bg-gray-700 text-gray-400 hover:text-white transition"
+          className="p-1.5 rounded hover:bg-slate-700 text-slate-400 hover:text-white transition"
           aria-label="Editar"
         >
           <Edit2 size={14} />
         </button>
         <button
           onClick={() => onDelete(workflow)}
-          className="p-1.5 rounded hover:bg-red-900/40 text-gray-400 hover:text-red-400 transition"
+          className="p-1.5 rounded hover:bg-red-900/40 text-slate-400 hover:text-red-400 transition"
           aria-label="Eliminar"
         >
           <Trash2 size={14} />
@@ -174,12 +175,12 @@ function WorkflowModal({ workflow, onClose, onSaved }) {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-gray-800 border border-gray-700 rounded-xl w-full max-w-lg shadow-xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-700">
+      <div className="bg-slate-800 border border-slate-700 rounded-xl w-full max-w-lg shadow-xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-700">
           <h2 className="text-white font-semibold text-base">
             {isEditing ? 'Editar workflow' : 'Nuevo workflow'}
           </h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-white transition">
+          <button onClick={onClose} className="text-slate-400 hover:text-white transition">
             <X size={18} />
           </button>
         </div>
@@ -192,7 +193,7 @@ function WorkflowModal({ workflow, onClose, onSaved }) {
           )}
 
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-1.5">
+            <label className="block text-sm font-medium text-slate-300 mb-1.5">
               Nombre <span className="text-red-400">*</span>
             </label>
             <input
@@ -201,18 +202,18 @@ function WorkflowModal({ workflow, onClose, onSaved }) {
               value={form.name}
               onChange={handleChange}
               placeholder="Ej: Responder preguntas sobre precios"
-              className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+              className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1.5">Trigger</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Trigger</label>
               <select
                 name="triggerType"
                 value={form.triggerType}
                 onChange={handleChange}
-                className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500 text-sm"
               >
                 <option value="keyword">Palabra clave</option>
                 <option value="channel">Canal</option>
@@ -221,12 +222,12 @@ function WorkflowModal({ workflow, onClose, onSaved }) {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1.5">Acción</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Acción</label>
               <select
                 name="actionType"
                 value={form.actionType}
                 onChange={handleChange}
-                className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-blue-500 text-sm"
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500 text-sm"
               >
                 <option value="auto_reply">Respuesta automática</option>
                 <option value="assign">Asignar agente</option>
@@ -237,20 +238,20 @@ function WorkflowModal({ workflow, onClose, onSaved }) {
 
           {triggerNeedsValue && (
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1.5">Valor del trigger</label>
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Valor del trigger</label>
               <input
                 type="text"
                 name="triggerValue"
                 value={form.triggerValue}
                 onChange={handleChange}
                 placeholder={triggerPlaceholder}
-                className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
               />
             </div>
           )}
 
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-1.5">Valor de la acción</label>
+            <label className="block text-sm font-medium text-slate-300 mb-1.5">Valor de la acción</label>
             <textarea
               name="actionValue"
               value={form.actionValue}
@@ -263,7 +264,7 @@ function WorkflowModal({ workflow, onClose, onSaved }) {
                   ? 'ID del agente al que asignar'
                   : 'Nombre de la etiqueta'
               }
-              className="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm resize-none"
+              className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm resize-none"
             />
           </div>
 
@@ -273,62 +274,29 @@ function WorkflowModal({ workflow, onClose, onSaved }) {
               name="isActive"
               checked={form.isActive}
               onChange={handleChange}
-              className="w-4 h-4 rounded accent-blue-500"
+              className="w-4 h-4 rounded accent-indigo-500"
             />
-            <span className="text-sm text-gray-300">Activo desde el inicio</span>
+            <span className="text-sm text-slate-300">Activo desde el inicio</span>
           </label>
 
           <div className="flex justify-end gap-3 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-gray-700 rounded-lg transition"
+              className="px-4 py-2 text-sm text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg transition"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-semibold transition"
+              className="flex items-center gap-2 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-semibold transition"
             >
               {saving && <Loader size={14} className="animate-spin" />}
               {saving ? 'Guardando...' : isEditing ? 'Guardar cambios' : 'Crear workflow'}
             </button>
           </div>
         </form>
-      </div>
-    </div>
-  );
-}
-
-// ─── Delete-confirmation modal ─────────────────────────────────────────────────
-
-function DeleteConfirmModal({ workflowName, onConfirm, onCancel }) {
-  return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-gray-800 border border-gray-700 rounded-xl w-full max-w-sm shadow-xl p-6 space-y-4">
-        <div className="flex items-center gap-2 text-red-400">
-          <AlertTriangle size={18} />
-          <h2 className="text-white font-semibold text-base">Eliminar workflow</h2>
-        </div>
-        <p className="text-gray-300 text-sm">
-          ¿Estás seguro de eliminar <span className="text-white font-medium">"{workflowName}"</span>?
-          Esta acción no se puede deshacer.
-        </p>
-        <div className="flex gap-3 pt-1">
-          <button
-            onClick={onCancel}
-            className="flex-1 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm font-semibold transition"
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={onConfirm}
-            className="flex-1 py-2 bg-red-700 hover:bg-red-600 text-white rounded-lg text-sm font-semibold transition"
-          >
-            Eliminar
-          </button>
-        </div>
       </div>
     </div>
   );
@@ -418,12 +386,12 @@ export default function Workflows() {
       {/* Header */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Zap size={22} className="text-blue-400" />
+          <Zap size={22} className="text-indigo-400" />
           <h1 className="text-xl font-bold text-white">Automatizaciones</h1>
         </div>
         <button
           onClick={() => setModalWorkflow(null)}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition"
+          className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold transition"
         >
           <Plus size={16} />
           Nuevo workflow
@@ -439,7 +407,7 @@ export default function Workflows() {
 
       {/* Content */}
       {loading ? (
-        <div className="flex items-center gap-2 text-gray-400 py-10 justify-center">
+        <div className="flex items-center gap-2 text-slate-400 py-10 justify-center">
           <Loader size={18} className="animate-spin" />
           Cargando automatizaciones...
         </div>
@@ -475,13 +443,19 @@ export default function Workflows() {
       )}
 
       {/* Delete confirmation modal */}
-      {deleteConfirm.show && (
-        <DeleteConfirmModal
-          workflowName={deleteConfirm.workflow?.name}
-          onConfirm={handleDeleteConfirmed}
-          onCancel={handleDeleteCancelled}
-        />
-      )}
+      <ConfirmModal
+        isOpen={deleteConfirm.show}
+        title="Eliminar workflow"
+        message={
+          <>
+            ¿Estás seguro de eliminar{' '}
+            <span className="text-white font-medium">"{deleteConfirm.workflow?.name}"</span>?
+            Esta acción no se puede deshacer.
+          </>
+        }
+        onConfirm={handleDeleteConfirmed}
+        onCancel={handleDeleteCancelled}
+      />
     </div>
   );
 }

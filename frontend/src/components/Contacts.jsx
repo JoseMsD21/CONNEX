@@ -20,8 +20,8 @@ function ContactItem({ contact, isSelected, onSelect }) {
   return (
     <div
       onClick={() => onSelect(contact)}
-      className={`p-4 border-b border-gray-800 cursor-pointer transition ${
-        isSelected ? 'bg-gray-800' : 'hover:bg-gray-800/50'
+      className={`p-4 border-b border-slate-800 cursor-pointer transition ${
+        isSelected ? 'bg-slate-800' : 'hover:bg-slate-800/50'
       }`}
     >
       <div className="flex items-start gap-3">
@@ -30,8 +30,8 @@ function ContactItem({ contact, isSelected, onSelect }) {
         </div>
         <div className="flex-1 min-w-0">
           <h3 className="font-semibold text-white truncate">{contact.name}</h3>
-          <p className="text-sm text-gray-400 truncate">{contact.company || '—'}</p>
-          {contact.email && <p className="text-xs text-gray-500 truncate mt-0.5">{contact.email}</p>}
+          <p className="text-sm text-slate-400 truncate">{contact.company || '—'}</p>
+          {contact.email && <p className="text-xs text-slate-500 truncate mt-0.5">{contact.email}</p>}
         </div>
       </div>
     </div>
@@ -55,8 +55,8 @@ function ContactDetail({ contact, onEdit, onDelete, isDeleting }) {
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-gray-800">
-      <div className="p-6 border-b border-gray-700">
+    <div className="flex-1 flex flex-col bg-slate-800">
+      <div className="p-6 border-b border-slate-700">
         <div className="flex items-start gap-4">
           <div className="w-16 h-16 bg-gradient-to-br from-purple-400 to-purple-600 rounded-full flex items-center justify-center text-white font-bold text-xl shrink-0">
             {buildAvatar(contact.name)}
@@ -66,7 +66,7 @@ function ContactDetail({ contact, onEdit, onDelete, isDeleting }) {
               <h2 className="text-2xl font-bold text-white">{contact.name}</h2>
               {confirmingDelete ? (
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-sm text-gray-400">¿Eliminar contacto?</span>
+                  <span className="text-sm text-slate-400">¿Eliminar contacto?</span>
                   <button
                     onClick={handleConfirmDelete}
                     disabled={isDeleting}
@@ -76,7 +76,7 @@ function ContactDetail({ contact, onEdit, onDelete, isDeleting }) {
                   </button>
                   <button
                     onClick={() => setConfirmingDelete(false)}
-                    className="px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-gray-300 text-sm transition"
+                    className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-300 text-sm transition"
                   >
                     Cancelar
                   </button>
@@ -85,7 +85,7 @@ function ContactDetail({ contact, onEdit, onDelete, isDeleting }) {
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     onClick={onEdit}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-gray-300 text-sm transition"
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-300 text-sm transition"
                   >
                     <Pencil size={14} />Editar
                   </button>
@@ -98,15 +98,15 @@ function ContactDetail({ contact, onEdit, onDelete, isDeleting }) {
                 </div>
               )}
             </div>
-            {contact.company && <p className="text-gray-400 mb-3">{contact.company}</p>}
+            {contact.company && <p className="text-slate-400 mb-3">{contact.company}</p>}
             <div className="flex flex-wrap gap-2">
               {contact.email && (
-                <a href={`mailto:${contact.email}`} className="flex items-center gap-2 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm transition">
+                <a href={`mailto:${contact.email}`} className="flex items-center gap-2 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-white text-sm transition">
                   <Mail size={14} />{contact.email}
                 </a>
               )}
               {contact.phone && (
-                <a href={`tel:${contact.phone}`} className="flex items-center gap-2 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white text-sm transition">
+                <a href={`tel:${contact.phone}`} className="flex items-center gap-2 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-white text-sm transition">
                   <Phone size={14} />{contact.phone}
                 </a>
               )}
@@ -117,8 +117,8 @@ function ContactDetail({ contact, onEdit, onDelete, isDeleting }) {
       <div className="p-6 space-y-4">
         {fields.filter(f => f.value).map(({ label, value }) => (
           <div key={label}>
-            <p className="text-sm text-gray-400 mb-0.5">{label}</p>
-            <p className="text-gray-200">{value}</p>
+            <p className="text-sm text-slate-400 mb-0.5">{label}</p>
+            <p className="text-slate-200">{value}</p>
           </div>
         ))}
       </div>
@@ -150,7 +150,7 @@ function ContactForm({ title, initialValues, submitLabel, onCancel, onSubmit }) 
   };
 
   return (
-    <div className="flex-1 flex items-start justify-center bg-gray-800 p-8">
+    <div className="flex-1 flex items-start justify-center bg-slate-800 p-8">
       <div className="w-full max-w-md">
         <h2 className="text-2xl font-bold text-white mb-6">{title}</h2>
         {error && (
@@ -161,35 +161,35 @@ function ContactForm({ title, initialValues, submitLabel, onCancel, onSubmit }) 
         <form onSubmit={handleSubmit} className="space-y-4">
           {INPUT_FIELDS.map(({ name, label, type, placeholder }) => (
             <div key={name}>
-              <label className="block text-sm text-gray-300 mb-1.5">{label}</label>
+              <label className="block text-sm text-slate-300 mb-1.5">{label}</label>
               <input
                 type={type}
                 name={name}
                 value={form[name]}
                 onChange={handleChange}
                 placeholder={placeholder}
-                className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 transition"
+                className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 transition"
               />
             </div>
           ))}
           <div>
-            <label className="block text-sm text-gray-300 mb-1.5">Notas</label>
+            <label className="block text-sm text-slate-300 mb-1.5">Notas</label>
             <textarea
               name="notes"
               value={form.notes}
               onChange={handleChange}
               placeholder="Observaciones adicionales..."
               rows={3}
-              className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 transition resize-none"
+              className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-indigo-500 transition resize-none"
             />
           </div>
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={onCancel}
-              className="flex-1 px-4 py-2.5 bg-gray-700 hover:bg-gray-600 rounded-lg text-white font-semibold transition">
+              className="flex-1 px-4 py-2.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-white font-semibold transition">
               Cancelar
             </button>
             <button type="submit" disabled={saving}
-              className="flex-1 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold transition">
+              className="flex-1 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold transition">
               {saving ? 'Guardando...' : submitLabel}
             </button>
           </div>
@@ -297,7 +297,7 @@ export default function Contacts({ searchTerm = '' }) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-full text-gray-400 gap-3">
+      <div className="flex items-center justify-center h-full text-slate-400 gap-3">
         <Loader size={20} className="animate-spin" /><span>Cargando contactos...</span>
       </div>
     );
@@ -362,16 +362,16 @@ export default function Contacts({ searchTerm = '' }) {
   };
 
   return (
-    <div className="flex h-full bg-gray-900">
-      <div className="w-96 border-r border-gray-700 flex flex-col">
-        <div className="p-4 border-b border-gray-700">
+    <div className="flex h-full bg-slate-900">
+      <div className="w-96 border-r border-slate-700 flex flex-col">
+        <div className="p-4 border-b border-slate-700">
           <button onClick={openNewContactForm}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-white font-semibold transition">
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold transition">
             <Plus size={18} />Nuevo Contacto
           </button>
         </div>
         {isMockData && (
-          <p className="text-xs text-blue-400/70 px-4 py-2 border-b border-gray-800">
+          <p className="text-xs text-indigo-400/70 px-4 py-2 border-b border-slate-800">
             Contactos de demostración
           </p>
         )}

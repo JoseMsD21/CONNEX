@@ -5,7 +5,7 @@ import { useToast } from '../hooks/useToast';
 import reportsService from '../services/reportsService';
 
 const KPI_CONFIGS = [
-  { key: 'conversations', label: 'Conversaciones Totales', icon: MessageCircle, color: 'text-blue-400' },
+  { key: 'conversations', label: 'Conversaciones Totales', icon: MessageCircle, color: 'text-indigo-400' },
   { key: 'open',          label: 'Conversaciones Abiertas', icon: Clock,          color: 'text-green-400' },
   { key: 'resolved',      label: 'Resueltas',               icon: TrendingUp,     color: 'text-purple-400' },
   { key: 'waiting',       label: 'En Espera',               icon: BarChart3,      color: 'text-orange-400' },
@@ -13,23 +13,23 @@ const KPI_CONFIGS = [
 
 const CHANNEL_COLORS = {
   WhatsApp: 'from-green-500 to-green-400',
-  Telegram: 'from-blue-500 to-blue-400',
+  Telegram: 'from-indigo-500 to-indigo-400',
   Facebook: 'from-indigo-500 to-indigo-400',
   Email:    'from-yellow-500 to-yellow-400',
-  web:      'from-gray-500 to-gray-400',
+  web:      'from-slate-500 to-slate-400',
 };
 
-const DEFAULT_GRADIENT = 'from-blue-500 to-blue-400';
+const DEFAULT_GRADIENT = 'from-indigo-500 to-indigo-400';
 
 function SkeletonBar() {
-  return <div className="h-8 bg-gray-700 rounded animate-pulse" />;
+  return <div className="h-8 bg-slate-700 rounded animate-pulse" />;
 }
 
 function LoadingKPIs() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       {KPI_CONFIGS.map((kpi) => (
-        <div key={kpi.key} className="bg-gray-800 rounded-lg p-6 border border-gray-700">
+        <div key={kpi.key} className="bg-slate-800 rounded-lg p-6 border border-slate-700">
           <SkeletonBar />
         </div>
       ))}
@@ -49,10 +49,10 @@ function ErrorState({ message }) {
 function KPICard({ config, value }) {
   const Icon = config.icon;
   return (
-    <div className="bg-gray-800 rounded-lg p-6 border border-gray-700 hover:border-gray-600 transition">
+    <div className="bg-slate-800 rounded-lg p-6 border border-slate-700 hover:border-slate-600 transition">
       <div className="flex items-start justify-between mb-4">
         <div>
-          <p className="text-gray-400 text-sm mb-1">{config.label}</p>
+          <p className="text-slate-400 text-sm mb-1">{config.label}</p>
           <p className="text-3xl font-bold text-white">{value ?? '—'}</p>
         </div>
         <Icon size={24} className={config.color} />
@@ -67,16 +67,16 @@ function ChannelBars({ byChannel }) {
       {byChannel.map((item) => (
         <div key={item.channel}>
           <div className="flex justify-between mb-2">
-            <span className="text-gray-300">{item.channel}</span>
+            <span className="text-slate-300">{item.channel}</span>
             <span className="text-white font-semibold">{item.count}</span>
           </div>
-          <div className="w-full bg-gray-700 rounded-full h-2 overflow-hidden">
+          <div className="w-full bg-slate-700 rounded-full h-2 overflow-hidden">
             <div
               className={`bg-gradient-to-r ${CHANNEL_COLORS[item.channel] || DEFAULT_GRADIENT} h-full rounded-full transition-all`}
               style={{ width: `${item.percentage}%` }}
             />
           </div>
-          <div className="text-xs text-gray-500 mt-1">{item.percentage}%</div>
+          <div className="text-xs text-slate-500 mt-1">{item.percentage}%</div>
         </div>
       ))}
     </div>
@@ -93,13 +93,13 @@ function ActivityChart({ byDay }) {
         const label = item.day.slice(5);
         return (
           <div key={item.day} className="flex-1 flex flex-col items-center gap-2">
-            <span className="text-xs text-gray-500">{item.count}</span>
+            <span className="text-xs text-slate-500">{item.count}</span>
             <div
-              className={`w-full bg-gradient-to-t ${DEFAULT_GRADIENT} rounded-t-lg hover:from-blue-400 hover:to-blue-300 transition cursor-pointer`}
+              className={`w-full bg-gradient-to-t ${DEFAULT_GRADIENT} rounded-t-lg hover:from-indigo-400 hover:to-indigo-300 transition cursor-pointer`}
               style={{ height: `${heightPct}%` }}
               title={`${item.day}: ${item.count} conversaciones`}
             />
-            <span className="text-xs text-gray-400">{label}</span>
+            <span className="text-xs text-slate-400">{label}</span>
           </div>
         );
       })}
@@ -142,12 +142,12 @@ export default function Reports() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-white">Reportes y Analytics</h1>
-          <p className="text-gray-400 mt-1">Análisis de tu actividad</p>
+          <p className="text-slate-400 mt-1">Análisis de tu actividad</p>
         </div>
         <select
           value={dateRange}
           onChange={(e) => setDateRange(e.target.value)}
-          className="px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:border-blue-500"
+          className="px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500"
         >
           <option value="day">Hoy</option>
           <option value="week">Esta Semana</option>
@@ -169,9 +169,9 @@ export default function Reports() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-gray-800 rounded-lg p-6 border border-gray-700">
+        <div className="bg-slate-800 rounded-lg p-6 border border-slate-700">
           <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-            <BarChart3 size={20} className="text-blue-400" />
+            <BarChart3 size={20} className="text-indigo-400" />
             Conversaciones por Canal
           </h2>
           {loading ? (
@@ -183,14 +183,14 @@ export default function Reports() {
           )}
         </div>
 
-        <div className="bg-gray-800 rounded-lg p-6 border border-gray-700">
+        <div className="bg-slate-800 rounded-lg p-6 border border-slate-700">
           <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
             <TrendingUp size={20} className="text-green-400" />
             Actividad por Período
           </h2>
           {loading ? (
             <div className="h-48 flex items-center justify-center">
-              <Loader size={24} className="text-gray-500 animate-spin" />
+              <Loader size={24} className="text-slate-500 animate-spin" />
             </div>
           ) : (
             <ActivityChart byDay={stats?.byDay || []} />
@@ -202,7 +202,7 @@ export default function Reports() {
         <button
           onClick={handleExport}
           disabled={exporting}
-          className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-400 rounded-lg text-white font-semibold transition"
+          className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-400 rounded-lg text-white font-semibold transition"
         >
           {exporting
             ? <Loader size={16} className="animate-spin" />

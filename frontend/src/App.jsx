@@ -46,7 +46,7 @@ function AuthenticatedLayout({ currentView, setCurrentView, onLogout, showOnboar
 
   return (
     <>
-      <div className="flex h-screen bg-gray-900 text-white overflow-hidden">
+      <div className="flex h-screen bg-slate-900 text-white overflow-hidden">
         <Sidebar
           setCurrentView={handleSetCurrentView}
           currentView={currentView}
@@ -161,8 +161,8 @@ function AppRoutes() {
   // Pending session check — avoid flash of wrong content
   if (isAuthenticated === null) {
     return (
-      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
