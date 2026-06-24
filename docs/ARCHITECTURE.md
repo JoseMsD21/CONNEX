@@ -1029,3 +1029,509 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}`
 | MT-09: Activar `MULTI_TENANT_STRICT=true` en producción | Pendiente |
 | Facturación y planes (Stripe o similar) | Pendiente |
 | Mobile app (React Native o PWA) | Pendiente |
+
+---
+
+### ADR-001: BullMQ Dual-Queue Architecture
+
+**Estado:** PROPUESTO — implementación pendiente de que el volumen supere el threshold definido en la sección 5.
+**Fecha:** 2026-06-24
+**Autor:** arquitecto--connex
+**Contexto del sistema al momento de redacción:** `messageQueue.js` (en `backend/src/queues/`) ya implementa BullMQ con una sola cola `incoming-messages` y fallback automático a `webhookQueue.js`. Este ADR documenta la evolución a arquitectura de dos colas separadas y los criterios para activarla.
+
+---
+
+#### 1. Contexto y motivación
+
+**Estado actual (una sola cola)**
+
+`backend/src/queues/messageQueue.js` usa una única cola BullMQ llamada `incoming-messages` que procesa el ciclo completo de un mensaje entrante:
+1. `processIncomingWebhook()` — persiste conversación y mensaje en DB
+2. `emitChannelResult()` — emite al frontend via Socket.IO
+3. `runAiPipelineForResult()` — llama a Claude API, busca en KB, evalúa workflows
+
+Los pasos 1 y 2 son de latencia baja y predecible (SQL Server local o en red). El paso 3 puede tomar entre 200 ms y 8 segundos dependiendo de la carga en la Claude API. Cuando la IA está bajo presión, los trabajos siguientes en la cola esperan aunque no necesiten IA.
+
+**Problema que resuelve la separación**
+
+Con una sola cola, una ráfaga de llamadas lentas a la Claude API puede provocar que mensajes nuevos entrantes esperen varios segundos antes de ser persistidos y visibles en el dashboard. El webhook de Meta espera un 200 inmediato (ya implementado), pero el frontend experimenta retraso en `message` events de Socket.IO porque `emitChannelResult` ocurre en el mismo worker que espera por la IA.
+
+Separar en dos colas elimina este acoplamiento:
+- `incoming-messages`: Persiste y emite. Latencia objetivo < 100 ms por job. Nunca debe ser bloqueado por la IA.
+- `ai-pipeline`: Procesa la respuesta de la IA. Puede quedar pendiente o fallar sin afectar la visibilidad del mensaje en el dashboard.
+
+**Por qué no usar una sola cola con concurrencia alta**
+
+Aumentar la concurrencia del worker actual procesaría múltiples mensajes en paralelo, pero `findOrCreateConversationByParticipant` tiene una race condition inherente (SELECT + INSERT) que ya fue resuelta con procesamiento serial. La concurrencia paralela en `incoming-messages` requeriría un lock optimista o un `MERGE` en SQL antes de poder aumentarse. La separación de colas evita tocar esa lógica mientras resuelve el problema de latencia.
+
+---
+
+#### 2. Diagrama de flujo (ASCII)
+
+```
+External Provider (Meta / Telegram / Instagram)
+        |
+        | HTTPS POST /api/whatsapp/webhook
+        |             /api/telegram/webhook
+        |             /api/instagram/webhook
+        v
++------------------+
+| Controller layer |   <-- Auth/HMAC validation here, BEFORE enqueue
+| (per channel)    |   reply.status(200).send() immediately
++------------------+
+        |
+        | messageQueue.enqueue(jobFn, jobData)
+        |
+        +------ Redis available? -----+
+        |                              |
+       YES                            NO
+        |                              |
+        v                              v
++------------------+          +---------------------+
+|  BullMQ Queue    |          |  webhookQueue.js    |
+| "incoming-       |          |  (in-process FIFO)  |
+|  messages"       |          |  jobFn runs:        |
+| concurrency: 1   |          |  - processWebhook() |
++------------------+          |  - emitToRoom()     |
+        |                     |  - runPipeline()    |
+        | Worker picks job    +---------------------+
+        v
++------------------+
+| Worker A:        |
+| dispatchJobData()|
+|  1. processInco- |
+|     mingWebhook()|   <-- persist conversation + message to DB
+|  2. emitChannel- |
+|     Result()     |   <-- Socket.IO emit to room + broadcast
++------------------+
+        |
+        | result.aiEnabled == true?
+        |
+       YES
+        |
+        v
++------------------+
+|  BullMQ Queue    |
+| "ai-pipeline"    |
+| concurrency: 2   |
++------------------+
+        |
+        | Worker picks job
+        v
++------------------+
+| Worker B:        |
+| runAiPipeline()  |
+|  1. evaluateWork-|
+|     flows()      |   <-- match trigger → auto_reply or escalate
+|  2. searchKB()   |   <-- RAG context (LIKE keyword today)
+|  3. analyze()    |   <-- sentiment via Claude API
+|  4. generateRe-  |
+|     ply()        |   <-- Claude API call (200ms–8s)
+|  5. persistReply |
+|  6. emitToRoom() |   <-- Socket.IO emit (ai message)
+|  7. logInteract- |
+|     ion()        |
++------------------+
+        |
+        | AI disabled OR
+        | after-hours reply sent?
+        |
+       YES
+        |
+        v
+  (skip ai-pipeline enqueue entirely)
+```
+
+**Path de error por cola**
+
+```
+incoming-messages job fails:
+  Attempt 1 → wait 1 s → Attempt 2 → wait 2 s → Attempt 3 → mark failed
+  Message may not be persisted. Alert via worker 'failed' event.
+  Frontend never receives Socket.IO event for this message.
+
+ai-pipeline job fails:
+  Attempt 1 → wait 5 s → Attempt 2 → wait 30 s → Attempt 3 → wait 5 min → mark failed
+  Message IS already persisted (paso previo). Dashboard muestra el mensaje del cliente.
+  No AI reply is generated. Human agent takes over.
+  Alert via worker 'failed' event → Slack/email notification (future).
+```
+
+---
+
+#### 3. Estrategia de retry diferenciada
+
+**Cola `incoming-messages`**
+
+Objetivo: recuperarse de errores transitorios de DB (deadlock, timeout de pool) con mínima latencia.
+
+```
+Intento 1 → FALLA → espera 1 000 ms
+Intento 2 → FALLA → espera 2 000 ms
+Intento 3 → FALLA → marca failed
+```
+
+Configuración BullMQ:
+```js
+{
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 1000 }
+}
+```
+
+Este patrón es idéntico al `retryWithBackoff` que ya usa `channelBase.js` para el envío de mensajes salientes (MAX_SEND_RETRIES=3, RETRY_BASE_DELAY_MS=1000), manteniendo consistencia en el sistema.
+
+Justificación del delay corto: los errores esperados son deadlocks de SQL Server (resueltos en ~500 ms) y pool exhaustion (resueltos cuando otra conexión se libera). La IA no está involucrada, por lo que no necesita espera larga.
+
+**Cola `ai-pipeline`**
+
+Objetivo: tolerar indisponibilidad temporal de la Claude API (rate limits, mantenimiento, red).
+
+```
+Intento 1 → FALLA → espera 5 000 ms
+Intento 2 → FALLA → espera 30 000 ms
+Intento 3 → FALLA → espera 300 000 ms (5 min)
+Intento 4 → marca failed
+```
+
+Configuración BullMQ:
+```js
+{
+  attempts: 4,
+  backoff: { type: 'exponential', delay: 5000 }
+}
+```
+
+Justificación del delay largo y jitter: La API de Claude devuelve 429 (rate limit) o 529 (overloaded) con headers `Retry-After` entre 5 y 60 segundos. Un backoff con base de 5 s y exponencial alcanza valores que respetan esas ventanas. El jitter se implementa en el worker sumando `Math.random() * delay * 0.2` para evitar que múltiples tenants reintenten simultáneamente tras una recuperación de la API.
+
+Intento 4 vs 3: la IA puede estar caída varios minutos. Un cuarto intento a los 5 minutos cubre el escenario de mantenimiento breve de Anthropic sin acumular jobs indefinidamente.
+
+---
+
+#### 4. Fallback a cola in-process
+
+**Escenario:** Redis no está disponible al arrancar el servidor.
+
+**Detección:**
+
+Durante `startWorker(server)` en `messageQueue.js`, se ejecuta `tryInitBullMQ()` que:
+1. Crea una conexión ioredis con `lazyConnect: true` y `connectTimeout: 3000`.
+2. Llama `connection.connect()`.
+3. Si `connect()` lanza o timeout expira → `redisIsAvailable = false`, `bullQueue = null`.
+
+Este comportamiento ya está implementado. Con la arquitectura dual-queue, la detección cubre ambas colas: si Redis no está disponible, ninguna de las dos colas BullMQ se inicializa.
+
+**Comportamiento en fallback:**
+
+```
+enqueue(jobFn, jobData):
+  if (!redisIsAvailable) {
+    webhookQueue.enqueue(jobFn)   // jobFn incluye todo: persist + emit + runPipeline
+    return
+  }
+  // BullMQ path: enqueue to incoming-messages only
+  // ai-pipeline is enqueued by Worker A after successful processing
+```
+
+El `jobFn` que los controllers ya construyen hoy (visible en `whatsappController.js:107-120` y `telegramController.js:83-96`) incluye el ciclo completo: `processIncomingWebhook` + `emitToRoom` + `runPipeline`. Este diseño fue intencional: el fallback nunca necesita conocer la separación en dos colas porque ejecuta todo en serie in-process.
+
+**Funcionalidad que se mantiene en fallback:**
+- Ingesta de mensajes entrantes (persist + Socket.IO emit)
+- Pipeline de IA (workflows, KB, sentimiento, Claude reply)
+- After-hours auto-reply
+- Todos los endpoints REST (no dependen de Redis)
+
+**Funcionalidad que se pierde en fallback vs BullMQ:**
+- Persistencia de jobs entre reinicios del servidor (un crash en medio de un job lo pierde)
+- Métricas de cola visibles via `getWaitingCount()` (se reporta `getQueueDepth()` del array)
+- Concurrencia controlada en `ai-pipeline` (el fallback siempre es serial)
+- Panel de BullMQ Dashboard / Bull Board (herramienta de observabilidad)
+
+La pérdida es aceptable: el sistema fue diseñado desde el principio para funcionar sin Redis. La regla del fallback in-memory nunca se rompe.
+
+---
+
+#### 5. Threshold de activación
+
+**Criterio principal (volumen)**
+
+Migrar de `webhookQueue.js` a BullMQ dual-queue cuando se supere de forma sostenida:
+
+> 500 mensajes por minuto durante al menos 5 minutos consecutivos
+
+Este valor es el documentado en `webhookQueue.js` y en el roadmap. La justificación: con `setImmediate` y procesamiento serial, cada job tarda ~20-80 ms en la ruta no-IA (SQL + Socket.IO). A 60 jobs/minuto el array tiene latencia < 80 ms. A 500 jobs/minuto la latencia de cola supera 500 ms, degradando la experiencia en tiempo real.
+
+**Criterios secundarios (calidad de servicio)**
+
+Activar también si cualquiera de estos se cumple independientemente del volumen:
+
+| Indicador | Umbral de acción |
+|-----------|-----------------|
+| Latencia media de Socket.IO `message` event > 800 ms sostenida por 10 min | Activar BullMQ inmediatamente |
+| Jobs fallidos por timeout del pipeline de IA > 5% del total en 1 hora | Activar dual-queue (separar IA del ingress) |
+| Cola in-process acumula > 50 jobs pendientes (getQueueDepth) | Activar BullMQ |
+| Reinicio del servidor pierde > 3 mensajes en producción en 1 semana | Activar BullMQ (persistencia) |
+
+**Cómo medir la cola in-process actual**
+
+`GET /api/channels/status` ya expone `queueDepth` usando `messageQueue.getQueueDepth()`. Para instrumentar el volumen:
+
+```js
+// En el controller, antes de enqueue:
+const startMs = Date.now();
+await messageQueue.enqueue(jobFn, jobData);
+const waitMs = Date.now() - startMs; // tiempo hasta que el job empieza, no hasta que termina
+// Emitir a un endpoint de métricas internas o loguear con nivel 'warn' si > 200 ms
+```
+
+Para volumen por minuto, agregar un contador de ventana deslizante en `webhookQueue.js`:
+
+```js
+// Contar llamadas a enqueue() en los últimos 60 segundos
+// Exponer como getMessageRate() junto a getQueueDepth()
+// Consultar desde /api/channels/status o desde un cron de monitoreo
+```
+
+**Criterio de desactivación (vuelta a fallback)**
+
+Si Redis falla en producción después de estar activo, el servidor NO cae. `enqueue()` detecta `redisIsAvailable = false` y redirige al array in-process. Los jobs en cola en Redis no se procesan hasta que Redis vuelve — los mensajes de esa ventana se pierden. Esto es un trade-off aceptado y documentado.
+
+---
+
+#### 6. Impacto en el código existente
+
+**Archivos que NO cambian (diseño intencionalmente compatible)**
+
+Los controllers de canales ya usan la firma `messageQueue.enqueue(jobFn, jobData)` con ambos argumentos. Este diseño fue anticipado en la implementación actual. Migrar a dual-queue requiere cero cambios en:
+- `backend/src/controllers/whatsappController.js`
+- `backend/src/controllers/telegramController.js`
+- `backend/src/controllers/instagramController.js` (cuando se implemente)
+
+**Archivos que cambian**
+
+| Archivo | Cambio requerido |
+|---------|-----------------|
+| `backend/src/queues/messageQueue.js` | Agregar segunda cola `ai-pipeline`. `dispatchJobData()` termina con `emitChannelResult()` y luego `bullAiQueue.add(...)` en lugar de llamar `runAiPipelineForResult()` directamente. |
+| `backend/src/index.js` | Cambiar `messageQueue.startWorker(fastify)` para pasar también la instancia de `fastifyServer` al worker de IA. No hay nueva línea de registro — el worker de IA arranca dentro de `startWorker()`. |
+
+**Archivos nuevos que se crearían**
+
+```
+backend/src/queues/
+├── messageQueue.js        — EXISTE (modificar para dual-queue)
+├── aiPipelineQueue.js     — NUEVO: cola + worker para ai-pipeline
+│                             Exporta: { enqueueAiJob, startAiWorker, closeAiQueue }
+│                             Worker: llama runPipeline() con datos del job
+└── redisConnection.js     — NUEVO: conexión ioredis compartida entre ambas colas
+                              Exporta: { createConnection, isRedisAvailable }
+                              Elimina la duplicación de lógica de conexión
+```
+
+Separar `redisConnection.js` es importante: ambas colas deben compartir el mismo pool ioredis para no abrir dos conexiones a Redis innecesariamente y para que `isRedisAvailable` sea un estado global coherente.
+
+**Variables de entorno necesarias**
+
+| Variable | Valor por defecto (dev) | Descripción |
+|----------|------------------------|-------------|
+| `REDIS_URL` | `redis://localhost:6379` | URL de conexión a Redis. Si no alcanzable, activa fallback in-process. |
+| `BULLMQ_INCOMING_CONCURRENCY` | `1` | Concurrencia del worker `incoming-messages`. Mantener en 1 para preservar la serial processing que previene race conditions en `findOrCreate`. |
+| `BULLMQ_AI_CONCURRENCY` | `2` | Concurrencia del worker `ai-pipeline`. Permite procesar 2 respuestas de IA simultáneamente. Ajustar según rate limits de la cuenta de Anthropic. |
+| `BULLMQ_CONNECT_TIMEOUT_MS` | `3000` | Timeout de conexión inicial a Redis. Mantener bajo para que el servidor arranque rápido en desarrollo sin Redis. |
+
+**Variables que NO se agregan**
+
+`ANTHROPIC_API_KEY` ya existe. La cola `ai-pipeline` no necesita variable nueva — el worker llama `runPipeline()` que internamente llama `aiService.generateReply()` que ya lee `ANTHROPIC_API_KEY`.
+
+**Esquema del job en `ai-pipeline`**
+
+```js
+// Dato serializado al enqueue en incoming-messages worker:
+{
+  conversationId: string,   // UUID
+  messageId: string,        // UUID
+  tenantId: string,         // UUID o 'default'
+  channel: string           // 'whatsapp' | 'telegram' | 'instagram'
+}
+// El worker de ai-pipeline rehidrata conversation y message desde DB
+// usando chatService.getConversationById() y chatService.getMessageById()
+// No serializar objetos completos — son grandes y pueden estar desactualizados
+```
+
+**Consideración de orden de inicialización**
+
+```
+index.js arranque:
+  1. fastify.listen() → servidor HTTP listo
+  2. io = socketIo(fastify.server) → Socket.IO listo
+  3. fastify.decorate('io', io) → io accesible desde controllers
+  4. await messageQueue.startWorker(fastify)
+       └── await tryInitBullMQ()
+             ├── Redis OK → initIncomingQueue() + initAiQueue()
+             └── Redis FAIL → redisIsAvailable = false
+```
+
+El orden es idéntico al actual. Los workers de BullMQ solo arrancan si Redis está disponible, y acceden a `fastify.io` a través del `fastifyServer` capturado en `startWorker(server)`.
+
+---
+
+#### Decisiones técnicas y trade-offs documentados
+
+| Decisión | Alternativa descartada | Razón |
+|----------|------------------------|-------|
+| Concurrencia 1 en `incoming-messages` | Concurrencia 3-5 con MERGE SQL | La race condition en `findOrCreateConversationByParticipant` requiere trabajo adicional en SQL antes de paralelizar. Scope separado. |
+| Rehidratar conversation desde DB en worker `ai-pipeline` | Serializar conversation completa en el job | Un objeto conversation serializado puede estar desactualizado si otro job modifica la conversación entre el enqueue y el procesamiento. Leer desde DB garantiza consistencia. |
+| Shared `redisConnection.js` | Una conexión por cola | BullMQ requiere que cada Queue y Worker tengan su propia instancia de conexión (limitación de ioredis/BullMQ), pero pueden compartir las mismas credenciales y el mismo health check de disponibilidad. |
+| Fallback in-process corre todo el pipeline serial | Fallback sin IA | El fallback replica el comportamiento completo del sistema. Perder la IA en desarrollo sin Redis sería una sorpresa para quienes desarrollan features de IA localmente. |
+| Delay base 5 s en `ai-pipeline` | 1 s (como `incoming-messages`) | La Claude API en estado de rate limit devuelve headers `Retry-After: 30`. Un delay base de 1 s generaría ráfagas de reintentos que agravan el problema. 5 s es un punto de entrada razonable antes de la espera exponencial. |
+
+---
+
+### Multi-Tenant: DEFAULT_TENANT_ID Sentinel
+
+> Auditoría realizada: 2026-06-24. Revisados 26 archivos (25 consumidores + 1 definición).
+
+#### Qué es el centinela
+
+`DEFAULT_TENANT_ID = 'default'` se define en `backend/src/config/constants.js`. Su función es actuar como tenant de fallback durante las Fases 1–4 (operación single-tenant) y en desarrollo local sin SQL Server. Cuando `MULTI_TENANT_STRICT=true` se active (MT-09), ningún JWT real debe dejar activar este centinela — hacerlo abriría una brecha de aislamiento cross-tenant.
+
+#### Qué activa MULTI_TENANT_STRICT
+
+```
+process.env.MULTI_TENANT_STRICT === 'true'
+```
+
+Cuando es `true`, `resolveTenant.js` exige verificación de membresía activa en DB para TODOS los tenants, incluido `'default'`. Los servicios de webhook siguen siendo la única excepción legítima porque operan fuera del contexto JWT.
+
+#### Tabla de clasificación completa
+
+| Archivo | Línea aprox. | Patrón de uso | Clasificación | Motivo |
+|---------|-------------|--------------|--------------|--------|
+| `config/constants.js` | 14 | Definición del centinela | — | Fuente |
+| `controllers/whatsappController.js` | 104 | `config.tenantId \|\| DEFAULT_TENANT_ID` | **SEGURO** | Ruta `POST /api/whatsapp/webhook` sin JWT. Meta llama directamente. El fallback es el único tenant disponible. |
+| `controllers/telegramController.js` | 78 | `config.tenantId \|\| DEFAULT_TENANT_ID` | **SEGURO** | Ruta `POST /api/telegram/webhook` sin JWT. Telegram llama directamente. |
+| `controllers/instagramController.js` | 80 | `config.tenantId \|\| DEFAULT_TENANT_ID` | **SEGURO** | Ruta `POST /api/instagram/webhook` sin JWT. Meta llama directamente. |
+| `services/whatsappService.js` | 205 | `tenantId = DEFAULT_TENANT_ID` (default param) | **SEGURO** | Solo invocado desde `whatsappController.receiveWebhook`. El caller siempre pasa `webhookTenantId`. |
+| `services/telegramService.js` | 214 | `tenantId = DEFAULT_TENANT_ID` (default param) | **SEGURO** | Solo invocado desde `telegramController.receiveWebhook`. El caller siempre pasa `webhookTenantId`. |
+| `services/instagramService.js` | 221 | `tenantId = DEFAULT_TENANT_ID` (default param) | **SEGURO** | Solo invocado desde `instagramController.receiveWebhook`. El caller siempre pasa `webhookTenantId`. |
+| `controllers/authController.js` | 74, 100, 125 | `tenantId: DEFAULT_TENANT_ID` (literal) | **SEGURO** | Dentro del fallback en memoria de `register` y `loginWithMemory`. El JWT no existe aún — estas funciones crean la sesión inicial. |
+| `services/authService.js` | 20 | Solo `require` sin uso activo | **SEGURO** | Import sin uso con `\|\|`. |
+| `services/pipelineService.js` | 8–14 | Datos seed del array en memoria | **SEGURO** | Array de 6 stages hardcodeados para el tenant por defecto. Solo lectura en dev sin DB. |
+| `services/conversationStatusesService.js` | 9–15 | Datos seed del array en memoria | **SEGURO** | Array de 6 statuses hardcodeados. Solo lectura en dev sin DB. |
+| `services/quickRepliesService.js` | 11–25 | Datos seed del array en memoria | **SEGURO** | Array de 3 quick replies hardcodeados. Solo lectura en dev sin DB. |
+| `services/contactsService.js` | 23–43 | Datos seed del array en memoria | **SEGURO** | 3 contactos demo hardcodeados. Solo lectura en dev sin DB. |
+| `services/assignmentService.js` | 26 | Config de asignación en memoria | **SEGURO** | Objeto de configuración por defecto para dev. |
+| `services/pqrService.js` | 23 | Solo `require` sin uso activo | **SEGURO** | Import sin uso con `\|\|`. |
+| `services/crmContactsService.js` | 8 | Solo `require` sin uso activo | **SEGURO** | Import sin uso con `\|\|`. |
+| `controllers/chatController.js` | 18 | `request.tenantId ?? DEFAULT_TENANT_ID` | **REQUIERE GUARD** | Ver análisis abajo. |
+| `controllers/conversationStatusesController.js` | 8 | `request.tenantId ?? DEFAULT_TENANT_ID` | **REQUIERE GUARD** | Ver análisis abajo. |
+| `controllers/quickRepliesController.js` | 8 | `request.tenantId ?? DEFAULT_TENANT_ID` | **REQUIERE GUARD** | Ver análisis abajo. |
+| `controllers/pipelineController.js` | 11 | `request.tenantId ?? DEFAULT_TENANT_ID` | **REQUIERE GUARD** | Ver análisis abajo. |
+| `services/chatService.js` | 141, 182, 207, 243, 280, 316, 348, 396, 423, 448, 476, 503 | `tenantId = DEFAULT_TENANT_ID` (default param) | **REQUIERE GUARD** | Ver análisis abajo. |
+| `services/contactsService.js` | 92, 120, 139, 184, 204 | Default param + `tenantId \|\| DEFAULT_TENANT_ID` en línea 139 | **REQUIERE GUARD** | La línea 139 activa el centinela si el caller pasa `tenantId` vacío, no solo si lo omite. |
+| `services/reportsService.js` | 97 | `tenantId = DEFAULT_TENANT_ID` (default param) | **REQUIERE GUARD** | Ver análisis abajo. |
+| `services/tenantMembersService.js` | 107 | `tenantId = DEFAULT_TENANT_ID` (default param) | **REQUIERE GUARD** | Ver análisis abajo. |
+| `services/knowledgeBaseService.js` | 40, 86, 125, 164, 207, 236 | `tenantId = DEFAULT_TENANT_ID` (default param) | **REQUIERE GUARD** | Ver análisis abajo. |
+| `services/workflowsService.js` | 49, 71, 94, 159, 209, 235 | `tenantId = DEFAULT_TENANT_ID` (default param) | **REQUIERE GUARD** | Ver análisis abajo. |
+| `utils/aiPipeline.js` | 39 | `tenantId = DEFAULT_TENANT_ID` (default param) | **REQUIERE GUARD** | Invocado desde controllers de webhook (seguro hoy) y potencialmente desde rutas autenticadas en Fase 3. |
+
+#### Análisis de los REQUIERE GUARD
+
+**Patrón `resolveTenantId` en controllers**
+
+Los cuatro controllers (`chatController`, `conversationStatusesController`, `quickRepliesController`, `pipelineController`) definen esta función local:
+
+```js
+const resolveTenantId = (request) => request.tenantId ?? DEFAULT_TENANT_ID;
+```
+
+El operador `??` solo dispara cuando `request.tenantId` es `null` o `undefined`. `resolveTenant.js` inyecta `request.tenantId` cuando el middleware corre correctamente. El riesgo se activa en dos escenarios:
+
+1. Una ruta nueva usa uno de estos controllers pero olvida agregar `resolveTenant` al `preHandler` — el usuario tiene JWT válido con `tenantId` real, pero `request.tenantId` es `undefined`, y `resolveTenantId` devuelve `'default'`, exponiendo datos del tenant centinela a un usuario de otro tenant.
+2. Un bug en `resolveTenant.js` lleva el middleware a retornar sin asignar `request.tenantId` (actualmente no ocurre, pero es un riesgo en refactors futuros).
+
+**Fix propuesto para los cuatro controllers:**
+
+```js
+// Reemplazar el helper actual en los cuatro controllers:
+const IS_STRICT = process.env.MULTI_TENANT_STRICT === 'true';
+
+const resolveTenantId = (request) => {
+  if (request.tenantId) return request.tenantId;
+  if (IS_STRICT) {
+    // resolveTenant middleware must have set request.tenantId before this point.
+    // If missing, the route preHandler is misconfigured — fail fast instead of
+    // silently falling back to the default tenant and leaking cross-tenant data.
+    throw new Error('tenantId missing from request after resolveTenant — route misconfiguration');
+  }
+  return DEFAULT_TENANT_ID;
+};
+```
+
+**Patrón default param en services**
+
+Los servicios usan `tenantId = DEFAULT_TENANT_ID` como default parameter de JavaScript. El default solo se activa si el caller invoca la función sin pasar el argumento, o pasando `undefined` explícitamente. Los controllers actuales siempre pasan el tenantId que obtienen de `resolveTenantId(request)` — por eso esta cadena es segura hoy.
+
+El riesgo potencial es código futuro que invoque los services directamente sin tenantId: un job en background, un script de migración, o un test mal escrito.
+
+**Fix propuesto para services cuando `MULTI_TENANT_STRICT=true`:**
+
+Patrón a aplicar al inicio de cada función pública de service que reciba `tenantId`:
+
+```js
+// Al inicio de la función, antes de cualquier query:
+const IS_STRICT = process.env.MULTI_TENANT_STRICT === 'true';
+
+if (IS_STRICT && (!tenantId || tenantId === DEFAULT_TENANT_ID)) {
+  throw new Error(
+    `[chatService.fetchConversations] tenantId real requerido en modo strict. Recibido: ${tenantId}`
+  );
+}
+```
+
+**Caso especial: `contactsService.js:139`**
+
+Esta línea usa `||` dentro del cuerpo de la función (no como default param):
+
+```js
+tenantId: tenantId || DEFAULT_TENANT_ID,
+```
+
+Esto es más peligroso que un default param porque se activa cuando `tenantId` es una string vacía `''`, `null`, o `undefined` — cualquiera de los tres valores pasa el destructuring del argumento sin error JavaScript, pero lleva al centinela silenciosamente.
+
+**Fix propuesto:**
+
+```js
+async createContact({ name, email, phone, ..., tenantId }) {
+  // Validate tenantId before building the contact object.
+  // In strict mode, an empty tenantId is a bug in the caller, not a fallback scenario.
+  const IS_STRICT = process.env.MULTI_TENANT_STRICT === 'true';
+  if (IS_STRICT && !tenantId) {
+    throw new Error('contactsService.createContact: tenantId es requerido en modo strict');
+  }
+  const safeTenantId = tenantId || DEFAULT_TENANT_ID;
+
+  const contact = {
+    id: uuidv4(),
+    tenantId: safeTenantId,   // was: tenantId || DEFAULT_TENANT_ID
+    ...
+  };
+```
+
+#### Resumen de riesgo por escenario
+
+| Escenario | Riesgo con MULTI_TENANT_STRICT=false | Riesgo con MULTI_TENANT_STRICT=true | Condición de activación |
+|-----------|--------------------------------------|--------------------------------------|------------------------|
+| Webhook de canal entrante (WhatsApp/Telegram/Instagram) | Ninguno | Ninguno | Rutas sin JWT — diseño intencional |
+| Ruta autenticada con `[auth, resolveTenant]` bien configurada | Ninguno | Ninguno | El middleware garantiza `request.tenantId` |
+| Ruta autenticada con `auth` pero SIN `resolveTenant` | Bajo (tenant único, no hay fuga real) | **Alto** | Nueva ruta mal configurada |
+| Llamada directa a service sin tenantId desde job/script | Bajo | **Medio** | Solo si se escribe código nuevo sin pasar tenantId |
+| `createContact` con `tenantId: ''` explícito | Bajo | **Medio** | Caller pasa string vacía |
+
+#### Prerrequisitos para activar MT-09 (`MULTI_TENANT_STRICT=true`)
+
+Los siguientes cambios deben completarse antes de encender el flag en producción:
+
+1. Aplicar el guard `IS_STRICT` con `throw` en los cuatro helpers `resolveTenantId` de `chatController`, `conversationStatusesController`, `quickRepliesController` y `pipelineController`.
+2. Corregir `contactsService.createContact:139` para validar explícitamente `tenantId` en modo strict antes de usar el operador `||`.
+3. Añadir el guard de strict al inicio de cada función pública de `chatService`, `contactsService`, `reportsService`, `tenantMembersService`, `knowledgeBaseService`, `workflowsService` y `aiPipeline` que reciba `tenantId` como parámetro.
+4. Completar MT-08 (tests de aislamiento cross-tenant) para verificar que ninguna query devuelve datos de otro tenant bajo `MULTI_TENANT_STRICT=true`.

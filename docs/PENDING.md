@@ -1,7 +1,28 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-23 (quincuagésima tercera pasada — Auditoría integral multidimensional: 6 agentes especializados auditaron DB, seguridad, backend, calidad de código, QA y frontend en paralelo.) — **329/329 tests**. **⚠️ Auditoría detectó 14 bugs de severidad ALTA, 23 MEDIOS y 9 BAJOS — ver sección AUDITORÍA INTEGRAL 2026-06-23 debajo.** 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
+> Última actualización: 2026-06-24 (quincuagésima cuarta pasada — Tareas arquitectónicas ARQU-01/02/03 completadas: auditoría DEFAULT_TENANT_ID sentinel, ADR-001 BullMQ dual-queue, diseño Inbox three-panel layout.) — **329/329 tests**. **⚠️ Auditoría detectó 14 bugs de severidad ALTA, 23 MEDIOS y 9 BAJOS — ver sección AUDITORÍA INTEGRAL 2026-06-23 debajo.** 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-23.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
+
+---
+
+## TAREAS ARQUITECTÓNICAS — 2026-06-24
+
+> Tareas de diseño y documentación ejecutadas por `arquitecto--connex` y `ux-ui--designer--connex`. Sin cambios de código — solo entregables documentales.
+
+### ARQU-01 — Auditoría DEFAULT_TENANT_ID Sentinel — RESUELTO 2026-06-24
+- **Agente:** `arquitecto--connex`
+- **Entregable:** `docs/ARCHITECTURE.md` sección `### Multi-Tenant: DEFAULT_TENANT_ID Sentinel` (línea 1389)
+- **Resultado:** 25 consumidores auditados. 16 clasificados como SEGUROS (rutas públicas sin JWT). 10 clasificados como REQUIERE GUARD — controllers y services que pueden activar el fallback silenciosamente con JWT real si `MULTI_TENANT_STRICT=true`. Fixes propuestos con código exacto para cada uno. Pendiente de implementar por `backend--dev--connex`.
+
+### ARQU-02 — ADR-001: BullMQ Dual-Queue Architecture — RESUELTO 2026-06-24
+- **Agente:** `arquitecto--connex`
+- **Entregable:** `docs/ARCHITECTURE.md` sección `### ADR-001: BullMQ Dual-Queue Architecture` (línea 1035)
+- **Resultado:** ADR completo con diagrama ASCII, estrategia de retry diferenciada por cola (`incoming-messages`: 3 reintentos rápidos; `ai-pipeline`: backoff exponencial con jitter hasta 5min), fallback a cola in-process cuando Redis no está disponible, threshold de activación con 5 criterios medibles, e impacto en código existente. Descubierto: `backend/src/queues/messageQueue.js` ya existe con BullMQ implementado — lo que falta es la segunda cola `ai-pipeline`.
+
+### ARQU-03 — Inbox: Three-Panel Layout (CRM 360°) — RESUELTO 2026-06-24
+- **Agente:** `ux-ui--designer--connex`
+- **Entregable:** `docs/FRONTEND_GUIDE.md` sección `### Inbox: Three-Panel Layout` (línea 821)
+- **Resultado:** Diseño completo del panel derecho `ContactContextPanel` con 6 secciones especificadas (datos contacto, canales vinculados, conversaciones previas, etiquetas, notas internas, métricas rápidas), mockup ASCII del layout de 3 paneles, comportamiento responsive en 3 breakpoints (>=1280px / 1024-1279px / <1024px), estados de carga/vacío/sin-contacto, e interfaz de props del componente. Listo para implementar por `frontend--dev--connex`.
 
 ---
 
