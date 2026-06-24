@@ -13,6 +13,14 @@
 #   - backend/.env must exist (copy from backend/.env.example and fill in the values)
 #   - MSSQL_PASSWORD in backend/.env must satisfy SQL Server's password policy:
 #     at least 8 characters, uppercase, lowercase, digit and symbol.
+#
+# BACK-08 — Redis (OBLIGATORIO en producción):
+#   REDIS_URL is read from backend/.env.
+#   In this Compose file, the backend always points to the redis service below.
+#   The REDIS_URL override in the environment section ensures the backend uses
+#   the containerised Redis regardless of what is set in backend/.env.
+#   To disable Redis (in-process fallback), comment out the redis service and
+#   the REDIS_URL override — the backend will fall back silently.
 
 version: '3.9'
 
@@ -34,8 +42,12 @@ services:
       # Point the backend to the SQL Server service defined below.
       MSSQL_SERVER: sqlserver
       MSSQL_PORT: '1433'
+      # BACK-08: always use the containerised Redis — overrides any REDIS_URL in .env.
+      REDIS_URL: 'redis://redis:6379'
     depends_on:
       sqlserver:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
 
@@ -90,7 +102,36 @@ services:
       start_period: 30s
     restart: unless-stopped
 
+  # ─── Redis ───────────────────────────────────────────────────────────────
+  # BACK-08: Redis is required in production for BullMQ to persist and retry
+  # incoming webhook jobs. The backend falls back to the in-process queue when
+  # Redis is unreachable, but that fallback provides no persistence across
+  # restarts and no retry on failure.
+  #
+  # Security notes for production:
+  #   - Bind Redis to the Docker internal network only (no ports: mapping needed).
+  #   - Set requirepass in redis.conf and update REDIS_URL accordingly:
+  #       REDIS_URL=redis://:yourpassword@redis:6379
+  #   - Never expose Redis port 6379 to the public internet.
+  redis:
+    image: redis:7-alpine
+    # Expose port only within the Docker network — not to the host machine.
+    expose:
+      - '6379'
+    command: ['redis-server', '--save', '60', '1', '--loglevel', 'warning']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
 volumes:
   # Named volume for SQL Server data files.
   # Deleting this volume removes all persisted data — use with care.
   sqlserver-data:
+  # Named volume for Redis AOF/RDB persistence files.
+  redis-data:

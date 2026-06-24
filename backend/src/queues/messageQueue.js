@@ -118,8 +118,19 @@ const attachWorkerListeners = (worker) => {
   });
 };
 
+// BACK-08: REDIS_URL is REQUIRED in production.
+// Without it, BullMQ is disabled and the backend falls back to the in-process
+// queue which provides no persistence across restarts and no retry on failure.
+// In docker-compose, REDIS_URL is injected via the environment section pointing
+// to the containerised redis service (redis://redis:6379).
+// In bare-metal production, set REDIS_URL in the environment or in .env:
+//   REDIS_URL=redis://127.0.0.1:6379
+// With authentication:
+//   REDIS_URL=redis://:yourpassword@127.0.0.1:6379
+const REDIS_URL_DEFAULT_DEV = 'redis://localhost:6379';
+
 const tryInitBullMQ = async () => {
-  const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+  const redisUrl = process.env.REDIS_URL || REDIS_URL_DEFAULT_DEV;
   try {
     const { Queue, Worker } = require('bullmq');
     const IORedis = require('ioredis');

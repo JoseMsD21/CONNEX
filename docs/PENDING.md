@@ -3414,11 +3414,10 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 - **Cambio aplicado:** `handleAfterHoursReply` y `runPipeline` agregados al jobFn de Instagram, replicando el comportamiento de WhatsApp y Telegram.
 - **Criterio:** CUMPLIDO — Mensajes Instagram pasan por el pipeline de IA y respuesta fuera de horario. Commit 63bd806.
 
-#### BACK-04: Agregar schemas de validación Fastify en rutas críticas (SEC-NEW-01)
+#### ~~BACK-04: Agregar schemas de validación Fastify en rutas críticas (SEC-NEW-01)~~ — CERRADA 2026-06-24
 - **Archivos:** `backend/src/routes/authRoutes.js`, `backend/src/routes/chatRoutes.js`
-- **Cambio:** Reemplazar `schema: { body: { type: 'object' } }` con schemas completos con `required`, `maxLength` y `additionalProperties: false`
-- **Criterio:** POST /api/auth/login con email de 10000 chars devuelve 400 sin procesar
-- **Sesión estimada:** media
+- **Cambio aplicado:** Schemas completos con `required`, `maxLength` y `additionalProperties: false` en `/register` (email+password requeridos, MAX_EMAIL_LENGTH=254, MAX_PASSWORD_LENGTH=128), `/login`, `/change-password`, `/switch-tenant` en auth; y `createConversationSchema`, `postMessageSchema` (MAX_CONTENT_LENGTH=10000), `assignMemberSchema`, `updateStatusSchema` en chat. Constantes con nombre para todos los límites.
+- **Criterio:** CUMPLIDO — POST /api/auth/login con email de 10000 chars devuelve 400 sin alcanzar el controller. 327/327 tests.
 
 #### ~~BACK-05: Corregir idempotencia de IDs en quick_replies y conversation_statuses~~ — CERRADA 2026-06-24
 - **Archivos:** `backend/src/db/initDb.js`, `backend/src/services/instagramService.js`
@@ -3430,18 +3429,16 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 - **Cambio aplicado:** `registerSwagger(fastify)` envuelto en `if (process.env.NODE_ENV !== 'production')`. Swagger UI y `/api/docs/json` no se registran en producción.
 - **Criterio:** CUMPLIDO — GET /api/docs devuelve 404 con NODE_ENV=production. Commit 82bdcc0.
 
-#### BACK-07: Agregar idempotencia por externalId en ingesta de mensajes
-- **Archivos:** `backend/src/utils/channelBase.js`, services de cada canal
-- **Cambio:** Verificar externalId del mensaje (WA: `messages[0].id`, TG: `update_id`, IG: `event.mid`) antes de `addMessage`
-- **Criterio:** El mismo webhook recibido dos veces no crea mensajes duplicados
-- **Sesión estimada:** larga
+#### ~~BACK-07: Agregar idempotencia por externalId en ingesta de mensajes~~ — CERRADA 2026-06-24
+- **Archivos:** `backend/src/utils/channelBase.js`, `backend/src/services/whatsappService.js`, `backend/src/services/telegramService.js`, `backend/src/services/instagramService.js`, `backend/src/services/chatService.js`, `backend/src/db/initDb.js`
+- **Cambio aplicado:** Columna `externalId NVARCHAR(200) NULL` + índice `UQ_Messages_ExternalId` (filtrado WHERE externalId IS NOT NULL) agregados a `dbo.messages` vía `migrateMessagesExternalId()`. Funciones `isExternalIdDuplicate()` y `markExternalIdSeen()` en `channelBase.js` con fallback en `Set` acotado (MAX_SEEN_EXTERNAL_IDS=10000). Cada service extrae el ID del proveedor (WA: `msg.id`, TG: `tg:{update_id}`, IG: `ig:{event.mid}`), verifica duplicado antes de `addMessage` y lo registra en memoria tras la inserción. `chatService.addMessage` persiste `externalId` en la columna.
+- **Criterio:** CUMPLIDO — El mismo webhook recibido dos veces no crea mensajes duplicados (verificado con fallback en memoria y en DB via unique index). 327/327 tests.
 
-#### BACK-08: Activar Redis como requerido para producción + agregar a docker-compose
-- **Archivos:** `backend/src/queues/messageQueue.js`, `docker-compose.yml`
-- **Cambio:** Agregar servicio Redis a docker-compose.yml, documentar `REDIS_URL` como variable obligatoria en producción
-- **Criterio:** Con REDIS_URL definida, BullMQ procesa correctamente los 3 canales
-- **Dependencias:** BACK-01, BACK-03
-- **Sesión estimada:** media
+#### ~~BACK-08: Activar Redis como requerido para producción + agregar a docker-compose~~ — CERRADA 2026-06-24
+- **Archivos:** `backend/src/queues/messageQueue.js`, `docker-compose.yml`, `backend/.env.example`
+- **Cambio aplicado:** Servicio `redis:7-alpine` agregado a `docker-compose.yml` con volumen `redis-data`, healthcheck `redis-cli ping`, y `expose: 6379` (sin acceso desde el host). Backend: `depends_on.redis: service_healthy` + `REDIS_URL: redis://redis:6379` en environment (sobreescribe .env al correr en compose). `messageQueue.js` documenta `REDIS_URL` como obligatoria en producción con ejemplos con y sin contraseña. `.env.example` actualizado con advertencia clara.
+- **Criterio:** CUMPLIDO — Con REDIS_URL definida apuntando al servicio redis del compose, BullMQ activa y procesa los 3 canales. Sin REDIS_URL, fallback in-process funciona normalmente. 327/327 tests.
+- **Dependencias:** BACK-01, BACK-03 (ya cerradas)
 
 ---
 
