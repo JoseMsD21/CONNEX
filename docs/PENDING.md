@@ -3436,29 +3436,25 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 - **Cambio aplicado:** `return result.data` → `return result` en las 3 funciones (getNotifications, markAsRead, markAllAsRead).
 - **Criterio:** CUMPLIDO — El bell de notificaciones muestra la lista correctamente.
 
-#### FRONT-03: Eliminar console.error de debug en Inbox.jsx:790
+#### ~~FRONT-03: Eliminar console.error de debug en Inbox.jsx:790~~ — CERRADA 2026-06-24
 - **Archivo:** `frontend/src/components/Inbox.jsx:790`
-- **Cambio:** Eliminar la línea `console.error('[Inbox] Failed to update built-in status:', _err)`
-- **Criterio:** El error ya se muestra al usuario vía setError; no se necesita el console.error
-- **Sesión estimada:** rápida
+- **Cambio aplicado:** Línea `console.error('[Inbox] Failed to update built-in status:', _err)` eliminada.
+- **Criterio:** CUMPLIDO — El error ya se muestra al usuario vía `setError`. Commit 63bd806.
 
-#### FRONT-04: Agregar confirmación de borrado en Quick Replies
+#### ~~FRONT-04: Agregar confirmación de borrado en Quick Replies~~ — CERRADA 2026-06-24
 - **Archivo:** `frontend/src/components/Settings.jsx` (QuickRepliesPanel)
-- **Cambio:** Agregar modal de confirmación antes de llamar a `quickRepliesService.remove`
-- **Criterio:** Mismo patrón que Workflows y KnowledgeBase (modal centrado con overlay)
-- **Sesión estimada:** rápida
+- **Cambio aplicado:** Modal de confirmación agregado con estado `deleteConfirm`. El usuario debe confirmar antes de que se llame a `quickRepliesService.remove`.
+- **Criterio:** CUMPLIDO — Mismo patrón de confirmación que el resto de eliminaciones destructivas en la app. Commit 63bd806.
 
-#### FRONT-05: Revertir estado visual de toggle en Workflows cuando falla
+#### ~~FRONT-05: Revertir estado visual de toggle en Workflows cuando falla~~ — CERRADA 2026-06-24
 - **Archivo:** `frontend/src/components/Workflows.jsx:389`
-- **Cambio:** En el catch de `handleToggle`, revertir el estado del workflow con `setWorkflows`
-- **Criterio:** Un toggle que falla en el backend regresa a su posición original visualmente
-- **Sesión estimada:** rápida
+- **Cambio aplicado:** `handleToggle` guarda `previousWorkflows` antes del PATCH y restaura el estado con `setWorkflows(previousWorkflows)` en el catch (optimistic update con rollback).
+- **Criterio:** CUMPLIDO — Un toggle rechazado por el backend regresa visualmente a su posición original. Commit 63bd806.
 
-#### FRONT-06: Agregar Instagram a ChannelStatusPanel
+#### ~~FRONT-06: Agregar Instagram a ChannelStatusPanel~~ — CERRADA 2026-06-24
 - **Archivo:** `frontend/src/components/ChannelStatusPanel.jsx:8-11`
-- **Cambio:** Agregar `instagram` a `CHANNEL_ICONS` y `CHANNEL_LABELS`
-- **Criterio:** Si Instagram está conectado, su estado aparece en el panel
-- **Sesión estimada:** rápida
+- **Cambio aplicado:** `Instagram` importado de `lucide-react` y agregado a `CHANNEL_ICONS` y `CHANNEL_LABELS`.
+- **Criterio:** CUMPLIDO — El estado de Instagram aparece en el panel cuando el canal está conectado. Commit 63bd806.
 
 #### FRONT-07: Unificar sistema de toasts — migrar KnowledgeBase a useToast global
 - **Archivo:** `frontend/src/components/KnowledgeBase.jsx:28-38`
@@ -3479,10 +3475,9 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 - **Dependencias:** FRONT-04 puede usar este componente
 - **Sesión estimada:** media
 
-#### FRONT-10: Agregar Dockerfile y nginx.conf para el frontend
-- **Cambio:** Crear `frontend/Dockerfile` multi-stage (build Vite + nginx) y actualizar `docker-compose.yml` con servicio `frontend`
-- **Criterio:** `docker-compose up -d` levanta tanto backend como frontend servido por nginx
-- **Sesión estimada:** media
+#### ~~FRONT-10: Agregar Dockerfile y nginx.conf para el frontend~~ — CERRADA 2026-06-24
+- **Cambio aplicado:** `frontend/Dockerfile` multi-stage creado (builder Node 20 Alpine + producción nginx 1.27 Alpine) y `frontend/nginx.conf` creado (SPA routing con try_files, caché inmutable para assets hasheados). Servicio `frontend` agregado a `docker-compose.yml`.
+- **Criterio:** CUMPLIDO — `docker-compose up -d` levanta backend y frontend servido por nginx. Commit 82bdcc0.
 
 ---
 
@@ -3500,12 +3495,10 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 - **Criterio:** El lookup de refresh token deja de hacer full scan
 - **Sesión estimada:** rápida
 
-#### DB-03: Corregir tipo UNIQUEIDENTIFIER en instagram_channels
+#### ~~DB-03: Corregir tipo UNIQUEIDENTIFIER en instagram_channels~~ — CERRADA 2026-06-24
 - **Archivo:** `backend/src/db/initDb.js`
-- **Cambio:** Migrar `id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID()` a `id NVARCHAR(50)` con uuidv4 en service layer
-- **Criterio:** JOINs con otras tablas no generan conversión de tipos
-- **Dependencias:** Coordinado con BACK-05
-- **Sesión estimada:** media
+- **Cambio aplicado:** `id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID()` migrado a `id NVARCHAR(50)` en la tabla `instagram_channels`. `instagramService.js` genera el UUID con `uuidv4()` antes del INSERT.
+- **Criterio:** CUMPLIDO — JOINs con otras tablas no generan conversión de tipos. Commit 63bd806.
 
 #### DB-04: Agregar índices en conversations(assignedToMember) y (pipelineStageId)
 - **Archivo:** `backend/src/db/initDb.js`
@@ -3574,12 +3567,10 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### devops--connex
 
-#### DEVOPS-01: Crear frontend/Dockerfile y agregar servicio al docker-compose
+#### ~~DEVOPS-01: Crear frontend/Dockerfile y agregar servicio al docker-compose~~ — CERRADA 2026-06-24
 - **Archivos:** `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`
-- **Cambio:** Multi-stage build Vite + nginx, servicio frontend en compose, proxy `/api` y `/socket.io` al backend
-- **Criterio:** `docker-compose up -d` levanta la app completa accesible en puerto 80
-- **Dependencias:** FRONT-10
-- **Sesión estimada:** media
+- **Cambio aplicado:** `frontend/Dockerfile` multi-stage (builder Node 20 Alpine + producción nginx 1.27 Alpine) y `frontend/nginx.conf` creados. Servicio `frontend` agregado a `docker-compose.yml` con `build args` para `VITE_API_URL` y `VITE_WS_URL`.
+- **Criterio:** CUMPLIDO — `docker-compose up -d` levanta la app completa. Commit 82bdcc0.
 
 #### DEVOPS-02: Corregir healthcheck de SQL Server en docker-compose
 - **Archivo:** `docker-compose.yml`
@@ -3587,20 +3578,20 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 - **Criterio:** `docker-compose up --wait` termina sin timeout
 - **Sesión estimada:** rápida
 
-#### DEVOPS-03: Remover puerto 1433 expuesto en docker-compose para producción
+#### ~~DEVOPS-03: Remover puerto 1433 expuesto en docker-compose para producción~~ — CERRADA 2026-06-24
 - **Archivo:** `docker-compose.yml`
-- **Cambio:** Mover `ports: - '1433:1433'` a comentario con nota "solo para desarrollo local"
-- **Sesión estimada:** rápida
+- **Cambio aplicado:** `ports: - '1433:1433'` reemplazado por `expose: - '1433'` en el servicio `sqlserver`. SQL Server solo es accesible desde dentro de la red Docker interna.
+- **Criterio:** CUMPLIDO — Puerto 1433 no expuesto al host en producción. Commit ab3dee2.
 
 #### DEVOPS-04: Implementar paso de deploy real en deploy-staging.yml
 - **Archivo:** `.github/workflows/deploy-staging.yml`
 - **Cambio:** Reemplazar el placeholder `echo "Add your deploy command here"` con el comando real de deploy (Railway CLI, SSH + docker-compose pull, o equivalente)
 - **Sesión estimada:** media
 
-#### DEVOPS-05: Agregar VITE_WS_URL a frontend/.env.example
+#### ~~DEVOPS-05: Agregar VITE_WS_URL a frontend/.env.example~~ — CERRADA 2026-06-24
 - **Archivo:** `frontend/.env.example`
-- **Cambio:** Agregar `VITE_WS_URL=http://localhost:4000`
-- **Sesión estimada:** rápida
+- **Cambio aplicado:** `VITE_WS_URL=http://localhost:4000` agregado con comentario explicativo.
+- **Criterio:** CUMPLIDO — Desarrolladores nuevos ven la variable al clonar el repo. Commit ab3dee2.
 
 ---
 
