@@ -3571,23 +3571,21 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### ux-ui--designer--connex
 
-#### UX-01: Definir spec de migración de paleta gray→slate antes de FRONT-08
-- **Cambio:** Crear mapa de tokens: qué `gray-N` se convierte en qué `slate-N`, qué `blue-N` en qué `indigo-N`
-- **Criterio:** El frontend-dev tiene un mapa exacto sin ambigüedad
-- **Sesión estimada:** rápida
+#### ~~UX-01: Definir spec de migración de paleta gray→slate antes de FRONT-08~~ — RESUELTO 2026-06-24
+- **Cambio:** Mapa de tokens `gray-N` → `slate-N`, `blue-N` → `indigo-N` con excepciones por categoría semántica
+- **Criterio:** CUMPLIDO — Spec completo en `docs/UX_SPEC_PALETTE_MIGRATION.md`. 25 archivos priorizados, comandos de verificación PowerShell incluidos.
 
-#### UX-02: Diseñar el panel lateral derecho del Inbox para CRM 360°
-- **Cambio:** Especificación de layout de 3 paneles (lista | chat | contexto) con los datos exactos a mostrar en el panel derecho
-- **Dependencias:** Requiere ARQU-03 primero
-- **Sesión estimada:** media
+#### ~~UX-02: Diseñar el panel lateral derecho del Inbox para CRM 360°~~ — RESUELTO 2026-06-24
+- **Cambio:** Layout 3 paneles `w-[280px]` | `flex-1` | `w-[320px]` con 6 secciones de contexto (Contacto, Canales, Historial, Etiquetas, Notas, Métricas)
+- **Criterio:** CUMPLIDO — Spec completo en `docs/UX_SPEC_INBOX_CRM_PANEL.md`. Mockup ASCII, clases Tailwind exactas, 3 breakpoints, árbol de estados.
 
-#### UX-03: Diseñar workflow builder visual (reemplazo del modal actual)
-- **Cambio:** Especificación del builder de nodos "si X entonces Y" para reemplazar el WorkflowModal de formulario de texto
-- **Sesión estimada:** larga
+#### ~~UX-03: Diseñar workflow builder visual (reemplazo del modal actual)~~ — RESUELTO 2026-06-24
+- **Cambio:** Builder de nodos vertical con cards conectadas (TriggerNode amber + ActionNode indigo), overlay fullscreen, panel lateral de propiedades
+- **Criterio:** CUMPLIDO — Spec completo en `docs/UX_SPEC_WORKFLOW_BUILDER.md`. Decisión de arquitectura justificada (no canvas SVG libre), íconos lucide-react especificados.
 
-#### UX-04: Diseñar agrupación de Settings en categorías
-- **Cambio:** Propuesta de cómo agrupar los 10+ tabs de Settings cuando se agreguen más en Fase 3 (ej: Perfil, Automatización, Equipo, Integraciones)
-- **Sesión estimada:** rápida
+#### ~~UX-04: Diseñar agrupación de Settings en categorías~~ — RESUELTO 2026-06-24
+- **Cambio:** 4 grupos (Cuenta / Workspace / Automatización / Developer) con nav lateral fijo, responsive en 3 breakpoints
+- **Criterio:** CUMPLIDO — Spec completo en `docs/UX_SPEC_SETTINGS_CATEGORIES.md`. Clases Tailwind exactas para 4 estados, `business-hours` pasa a `adminOnly: true`.
 
 ---
 
