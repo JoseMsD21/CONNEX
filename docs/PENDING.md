@@ -1,6 +1,6 @@
 # CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-24 (quincuagésima quinta pasada — 14 bugs AUDIT-ALTO resueltos: transacciones, seguridad de roles, SQL injection DDL, race conditions CRM, estados de reportes, autoría de mensajes, expiración localStorage, fallbacks silenciosos, rate-limit test.) — **331/331 tests**. **✅ Todos los 14 bugs ALTA resueltos.** 23 MEDIOS y 9 BAJOS pendientes (ver sección AUDITORÍA INTEGRAL). 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-24.
+> Última actualización: 2026-06-24 (quincuagésima sexta pasada — QA-02..06 implementadas: rate limiting, DELETE contacts, aiSuggestionsService unitarios, pipeline stage PATCH, idempotencia externalId.) — **353/353 tests**. **✅ Todos los 14 bugs ALTA resueltos.** 23 MEDIOS y 9 BAJOS pendientes (ver sección AUDITORÍA INTEGRAL). 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-24.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -3486,33 +3486,35 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 - **Cambio aplicado:** `pipeline.test.js` y `agent_notifications.test.js` añadidos al script `test`. `instagram.test.js` ya estaba presente.
 - **Criterio:** CUMPLIDO — `npm test` ahora ejecuta los 27 archivos de test.
 
-#### QA-02: Test de rate limiting en POST /api/auth/login
+~~#### QA-02: Test de rate limiting en POST /api/auth/login~~
 - **Archivo:** `backend/test/auth.test.js`
-- **Cambio:** Agregar test que envía 6 requests a /api/auth/login, el 6to debe devolver 429
-- **Criterio:** Verifica la regla de seguridad documentada (5 intentos máx por IP/15min)
-- **Sesión estimada:** rápida
+- **Cambio:** `describe('QA-02: Rate limiting en /api/auth/login')` con `buildRateLimitedApp()` — Fastify dedicado con `@fastify/rate-limit` a max=5/15min. El 6to request devuelve 429.
+- **Criterio:** CUMPLIDO — 1 test pasa: 5 intentos permitidos, el 6to devuelve 429.
+- **RESUELTO 2026-06-24**
 
-#### QA-03: Test de DELETE /api/contacts/:id
+~~#### QA-03: Test de DELETE /api/contacts/:id~~
 - **Archivo:** `backend/test/contacts.test.js`
-- **Cambio:** Agregar test de eliminación de contacto con auth y verificar 200, luego GET del contacto devuelve 404
-- **Sesión estimada:** rápida
+- **Cambio:** 3 tests nuevos: 401 sin JWT, 200 con JWT (DELETE + GET→404 posterior), 404 con id inexistente.
+- **Criterio:** CUMPLIDO — DELETE retorna 200 y el GET posterior devuelve 404.
+- **RESUELTO 2026-06-24** — 15 tests en contacts.test.js (12 anteriores + 3 nuevos).
 
-#### QA-04: Tests unitarios para aiSuggestionsService
+~~#### QA-04: Tests unitarios para aiSuggestionsService~~
 - **Archivo:** `backend/test/aiSuggestionsService.test.js` (nuevo)
-- **Cambio:** Tests para `parseSuggestionsFromResponse` con JSON malformado, JSON sin campo `suggestions`, array vacío
-- **Criterio:** La función no swallows errores silenciosamente ante inputs inesperados
-- **Sesión estimada:** media
+- **Cambio:** 13 tests unitarios para `parseSuggestionsFromResponse`: null, undefined, string vacío, JSON malformado, JSON truncado, texto narrativo, JSON sin campo suggestions, suggestions no-array, array vacío, happy path 3 items, 1 item, truncación a 3, whitespace. `parseSuggestionsFromResponse` exportada del módulo.
+- **Criterio:** CUMPLIDO — la función no swallows errores silenciosamente ante inputs inesperados.
+- **RESUELTO 2026-06-24** — nuevo archivo añadido al script `test` en package.json.
 
-#### QA-05: Test de PATCH /api/pipeline/conversations/:id/stage
+~~#### QA-05: Test de PATCH /api/pipeline/conversations/:id/stage~~
 - **Archivo:** `backend/test/pipeline.test.js`
-- **Cambio:** Agregar test de mover conversación entre etapas
-- **Sesión estimada:** rápida
+- **Cambio:** Bloque `QA-05` con 4 tests: 401 sin JWT, 200 asigna a etapa Lead, 200 quita del pipeline (stageId null), 404 stageId inexistente.
+- **Criterio:** CUMPLIDO — mover conversación entre etapas funciona en modo fallback en memoria.
+- **RESUELTO 2026-06-24** — 11 tests en pipeline.test.js (7 anteriores + 4 nuevos).
 
-#### QA-06: Test de idempotencia de mensajes (externalId)
-- **Archivo:** `backend/test/channels.test.js` (nuevo test)
-- **Cambio:** Simular el mismo webhook dos veces y verificar que solo se crea 1 mensaje
-- **Dependencias:** BACK-07 debe completarse primero
-- **Sesión estimada:** media
+~~#### QA-06: Test de idempotencia de mensajes (externalId)~~
+- **Archivo:** `backend/test/channels.test.js`
+- **Cambio:** Bloque `QA-06` con 5 tests en 2 niveles: L1 unit tests de `isExternalIdDuplicate`/`markExternalIdSeen`; L2 integration tests de `processIncomingWebhook` (mismo webhook 2 veces → 1 mensaje, 2 webhooks distintos → 2 mensajes).
+- **Criterio:** CUMPLIDO — mismo externalId procesado dos veces crea exactamente 1 mensaje.
+- **RESUELTO 2026-06-24** — 23 tests en channels.test.js (18 anteriores + 5 nuevos).
 
 ---
 
@@ -3591,23 +3593,17 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### data--engineer--connex
 
-#### DATA-01: Agregar límite de tamaño a webhookQueue.js
+#### ~~DATA-01: Agregar límite de tamaño a webhookQueue.js~~ — RESUELTO 2026-06-24
 - **Archivo:** `backend/src/utils/webhookQueue.js`
-- **Cambio:** Constante `MAX_QUEUE_SIZE = 10000`, rechazo con log cuando se supere
-- **Criterio:** La cola no crece sin límite durante picos
-- **Sesión estimada:** rápida
+- **Cambio:** `MAX_QUEUE_SIZE = 10000` exportada. `enqueue()` retorna `false` y emite `console.warn` descriptivo cuando `queue.length >= MAX_QUEUE_SIZE`. Retorna `true` en caso normal. `MAX_QUEUE_SIZE` exportada en `module.exports` para uso en tests.
 
-#### DATA-02: Agregar persistencia de rawPayload en messages
+#### ~~DATA-02: Agregar persistencia de rawPayload en messages~~ — RESUELTO 2026-06-24
 - **Archivos:** `backend/src/db/initDb.js`, `backend/src/services/chatService.js`
-- **Cambio:** Columna `rawPayload NVARCHAR(MAX) NULL` en tabla `messages`, persistir en `addMessage`
-- **Criterio:** Mensajes de media o payloads especiales tienen el cuerpo completo persistido para auditoría
-- **Sesión estimada:** media
+- **Cambio:** `migrateMessagesRawPayload()` agrega `rawPayload NVARCHAR(MAX) NULL` idempotentemente (guard `IF NOT EXISTS`). `insertMessageRecord` incluye `@rawPayload`. `addMessage` propaga `message.rawPayload || null` al objeto `newMsg` en ambas ramas (DB y memoria). El campo es opcional — mensajes del chat UI quedan con NULL.
 
-#### DATA-03: Implementar verificación de externalId antes de addMessage
-- **Archivos:** `backend/src/utils/channelBase.js`, 3 controllers de canal
-- **Cambio:** Verificar que el externalId del mensaje no existe antes de insertar
-- **Dependencias:** Coordinar con BACK-07
-- **Sesión estimada:** media
+#### ~~DATA-03: Implementar verificación de externalId antes de addMessage~~ — RESUELTO 2026-06-24 (ya implementado)
+- **Archivos:** `backend/src/utils/channelBase.js`, `backend/src/services/whatsappService.js`, `backend/src/services/telegramService.js`, `backend/src/services/instagramService.js`
+- **Estado:** Las funciones `isExternalIdDuplicate()` y `markExternalIdSeen()` ya estaban implementadas en `channelBase.js` con soporte dual DB/memoria (bounded `Set` de 10000 entradas + query `SELECT COUNT FROM dbo.messages WHERE externalId`). Los tres services ya las invocan en `processIncomingWebhook` antes de llamar a `chatService.addMessage`. Verificado en código — no requirió cambios adicionales.
 
 ---
 

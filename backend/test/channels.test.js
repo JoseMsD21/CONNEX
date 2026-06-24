@@ -432,3 +432,143 @@ describe('Webhook signature validation (QA-ALTO-01)', () => {
     assert.equal(body.status, 'ok', 'debe incluir status "ok"');
   });
 });
+
+// ─── QA-06: Message idempotency via externalId (BACK-07) ─────────────────────
+//
+// BACK-07 implemented isExternalIdDuplicate() + markExternalIdSeen() in channelBase.js
+// and wired them into whatsappService and telegramService processIncomingMessage().
+//
+// These tests verify the idempotency guarantee at two levels:
+//
+//   Level 1 — Unit: channelBase functions directly (pure in-memory behaviour).
+//             Sending the same externalId twice must be detected as a duplicate
+//             and only one message must exist in the conversation.
+//
+//   Level 2 — Integration: full webhook flow via whatsappService.
+//             Injecting the same parsed webhook payload twice must result in
+//             exactly ONE message stored in the conversation.
+
+describe('QA-06: Message idempotency by externalId (BACK-07)', () => {
+  // ── Level 1: channelBase unit tests ────────────────────────────────────────
+
+  describe('channelBase — isExternalIdDuplicate + markExternalIdSeen', () => {
+    test('externalId null → isExternalIdDuplicate retorna false (no bloquea mensajes sin id)', async () => {
+      const { isExternalIdDuplicate } = require('../src/utils/channelBase');
+      const isDuplicate = await isExternalIdDuplicate(null);
+      assert.equal(isDuplicate, false, 'null externalId no debe considerarse duplicado');
+    });
+
+    test('externalId nuevo → isExternalIdDuplicate retorna false antes de markExternalIdSeen', async () => {
+      const { isExternalIdDuplicate } = require('../src/utils/channelBase');
+      const freshId = `qa06-fresh-${Date.now()}`;
+      const isDuplicate = await isExternalIdDuplicate(freshId);
+      assert.equal(isDuplicate, false, 'externalId no registrado no debe ser duplicado');
+    });
+
+    test('mismo externalId → false antes de mark, true después de mark', async () => {
+      const { isExternalIdDuplicate, markExternalIdSeen } = require('../src/utils/channelBase');
+      const testId = `qa06-idempotency-${Date.now()}`;
+
+      const beforeMark = await isExternalIdDuplicate(testId);
+      assert.equal(beforeMark, false, 'antes de registrar: no debe ser duplicado');
+
+      markExternalIdSeen(testId);
+
+      const afterMark = await isExternalIdDuplicate(testId);
+      assert.equal(afterMark, true, 'después de registrar: debe detectarse como duplicado');
+    });
+  });
+
+  // ── Level 2: full webhook flow via whatsappService.processIncomingWebhook ───
+  //
+  // WhatsApp webhook format (Meta at-least-once delivery):
+  // { object: 'whatsapp_business_account', entry: [{ changes: [{ value: {
+  //   messages: [{ id, from, type: 'text', text: { body } }],
+  //   contacts: [{ profile: { name } }]
+  // }}]}]}
+
+  describe('whatsappService — processIncomingWebhook idempotencia en memoria', () => {
+    /**
+     * Builds a WhatsApp-format webhook body for a text message.
+     * @param {string} messageId - Provider-assigned message ID (externalId)
+     * @param {string} fromPhone - Sender phone number
+     * @param {string} text      - Message text
+     * @param {string} name      - Sender display name
+     * @returns {object} WhatsApp webhook body
+     */
+    const buildWhatsAppWebhookBody = (messageId, fromPhone, text, name) => ({
+      object: 'whatsapp_business_account',
+      entry: [{
+        changes: [{
+          value: {
+            messages: [{ id: messageId, from: fromPhone, type: 'text', text: { body: text } }],
+            contacts: [{ profile: { name } }],
+          },
+        }],
+      }],
+    });
+
+    test('mismo webhook entregado dos veces → solo 1 mensaje en la conversación', async () => {
+      const chatService     = require('../src/services/chatService');
+      const whatsappService = require('../src/services/whatsappService');
+
+      // Each test run uses a unique messageId to avoid cross-test pollution
+      // with the global seenExternalIds Set in channelBase.js
+      const messageId = `wa-qa06-idem-${Date.now()}`;
+      const fromPhone  = '+573001234567';
+      const webhookBody = buildWhatsAppWebhookBody(messageId, fromPhone, 'Hola, mensaje duplicado', 'QA Tester 06');
+
+      // First delivery — must be accepted and stored
+      const firstResult = await whatsappService.processIncomingWebhook(webhookBody);
+      assert.ok(firstResult !== null,       'primer webhook debe ser aceptado');
+      assert.ok(firstResult.message,        'debe retornar el mensaje creado');
+      assert.ok(firstResult.conversation,   'debe retornar la conversación');
+
+      // Second delivery — same messageId, must be silently dropped
+      const secondResult = await whatsappService.processIncomingWebhook(webhookBody);
+      assert.equal(secondResult, null, 'webhook duplicado debe retornar null (ignorado)');
+
+      // Verify only 1 message with this externalId exists in the conversation
+      const updatedConv = await chatService.getConversationById(
+        firstResult.conversation.id,
+        firstResult.conversation.tenantId
+      );
+      const duplicateMessages = (updatedConv.messages || []).filter(m => m.externalId === messageId);
+      assert.equal(
+        duplicateMessages.length,
+        1,
+        `externalId=${messageId} debe aparecer exactamente 1 vez, encontrado: ${duplicateMessages.length}`
+      );
+    });
+
+    test('dos webhooks con messageId distintos → se crean 2 mensajes independientes', async () => {
+      const chatService     = require('../src/services/chatService');
+      const whatsappService = require('../src/services/whatsappService');
+
+      const ts = Date.now();
+      const messageId1 = `wa-qa06-msg1-${ts}`;
+      const messageId2 = `wa-qa06-msg2-${ts + 1}`;
+      const fromPhone   = '+573009876543';
+
+      const result1 = await whatsappService.processIncomingWebhook(
+        buildWhatsAppWebhookBody(messageId1, fromPhone, 'Mensaje uno', 'QA Tester Dos')
+      );
+      const result2 = await whatsappService.processIncomingWebhook(
+        buildWhatsAppWebhookBody(messageId2, fromPhone, 'Mensaje dos', 'QA Tester Dos')
+      );
+
+      assert.ok(result1 !== null, 'primer webhook con messageId1 debe ser aceptado');
+      assert.ok(result2 !== null, 'segundo webhook con messageId2 debe ser aceptado');
+
+      // Both messages land in the same conversation (same fromPhone)
+      const conv = await chatService.getConversationById(
+        result1.conversation.id,
+        result1.conversation.tenantId
+      );
+      const newMessages = (conv.messages || []).filter(
+        m => m.externalId === messageId1 || m.externalId === messageId2
+      );
+      assert.equal(newMessages.length, 2, 'deben existir exactamente 2 mensajes con externalIds distintos');
+    });
+  });
+});

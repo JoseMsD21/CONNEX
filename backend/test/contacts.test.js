@@ -174,3 +174,42 @@ test('PUT /api/contacts/:id → 401 sin JWT', async () => {
   });
   assert.equal(res.statusCode, 401);
 });
+
+// ─── DELETE contact (QA-03) ───────────────────────────────────────────────────
+
+test('DELETE /api/contacts/:id → 401 sin JWT', async () => {
+  const res = await app.inject({
+    method: 'DELETE',
+    url:    '/api/contacts/cualquier-id',
+  });
+  assert.equal(res.statusCode, 401);
+});
+
+test('DELETE /api/contacts/:id → 200 elimina el contacto y GET posterior devuelve 404', async () => {
+  assert.ok(createdContactId, 'requiere contacto creado previamente');
+
+  // Delete the contact
+  const deleteRes = await app.inject({
+    method:  'DELETE',
+    url:     `/api/contacts/${createdContactId}`,
+    headers: { authorization: `Bearer ${authToken}` },
+  });
+  assert.equal(deleteRes.statusCode, 200, 'DELETE debe retornar 200');
+
+  // Verify the contact no longer exists
+  const getRes = await app.inject({
+    method:  'GET',
+    url:     `/api/contacts/${createdContactId}`,
+    headers: { authorization: `Bearer ${authToken}` },
+  });
+  assert.equal(getRes.statusCode, 404, 'GET tras DELETE debe retornar 404');
+});
+
+test('DELETE /api/contacts/:id → 404 con id inexistente', async () => {
+  const res = await app.inject({
+    method:  'DELETE',
+    url:     '/api/contacts/id-que-no-existe-para-delete',
+    headers: { authorization: `Bearer ${authToken}` },
+  });
+  assert.equal(res.statusCode, 404);
+});

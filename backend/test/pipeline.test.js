@@ -7,6 +7,8 @@
  *
  * The default tenant runs in MULTI_TENANT_STRICT=false mode, so
  * request.tenantRole defaults to 'owner' — all stage mutations are allowed.
+ *
+ * QA-05: PATCH /api/pipeline/conversations/:id/stage
  */
 
 const { test, before, after, describe } = require('node:test');
@@ -16,6 +18,8 @@ const { buildApp, TEST_USER_EMAIL, TEST_USER_PASSWORD, extractCookieValue } = re
 let app;
 let authToken;
 let createdStageId;
+// Conversation created in before() for QA-05 stage assignment tests
+let testConversationId;
 
 before(async () => {
   app = await buildApp();
@@ -26,6 +30,15 @@ before(async () => {
   });
   authToken = extractCookieValue(res.headers['set-cookie'], 'connex_access');
   assert.ok(authToken, 'before(): login debe setear la cookie connex_access');
+
+  // Create a conversation in the in-memory store to use in QA-05 stage assignment tests.
+  const chatService = require('../src/services/chatService');
+  const conv = await chatService.createConversation({
+    name:          'QA-05 pipeline test conversation',
+    participantId: 'qa05-participant',
+    channel:       'web',
+  });
+  testConversationId = conv.id;
 });
 
 after(async () => { await app.close(); });
@@ -147,5 +160,75 @@ describe('DELETE /api/pipeline/stages/:id', () => {
     const body = JSON.parse(res.body);
     assert.equal(body.success, true);
     assert.equal(body.id, createdStageId, 'body.id debe ser el id eliminado');
+  });
+});
+
+// ─── QA-05: PATCH /api/pipeline/conversations/:id/stage ──────────────────────
+//
+// Verifies that a conversation can be moved between pipeline stages.
+// Uses the 'Lead' stage (ps-default-001) that is always present in the
+// in-memory seed — no prior stage creation required.
+//
+// Strategy: the in-memory pipelineService always returns a successful result
+// when the stage exists; chatService.updateConversationPipelineStageId updates
+// the conversation record. A GET on the conversation after PATCH confirms the
+// pipelineStageId was persisted in the in-memory store.
+
+describe('QA-05: PATCH /api/pipeline/conversations/:id/stage', () => {
+  const SEED_LEAD_STAGE_ID = 'ps-default-001'; // hardcoded in pipelineService inMemoryStages
+
+  test('→ 401 sin JWT', async () => {
+    const res = await app.inject({
+      method:  'PATCH',
+      url:     '/api/pipeline/conversations/some-id/stage',
+      payload: { stageId: SEED_LEAD_STAGE_ID },
+    });
+    assert.equal(res.statusCode, 401);
+  });
+
+  test('→ 200 asigna conversación a etapa Lead; respuesta incluye conversationId y stageId', async () => {
+    assert.ok(testConversationId, 'testConversationId debe estar definido en before()');
+
+    const res = await app.inject({
+      method:  'PATCH',
+      url:     `/api/pipeline/conversations/${testConversationId}/stage`,
+      headers: { Authorization: `Bearer ${authToken}` },
+      payload: { stageId: SEED_LEAD_STAGE_ID },
+    });
+
+    assert.equal(res.statusCode, 200, 'PATCH debe retornar 200');
+    const body = JSON.parse(res.body);
+    assert.equal(body.success, true,                       'success debe ser true');
+    assert.equal(body.conversationId, testConversationId,  'conversationId debe coincidir');
+    assert.equal(body.stageId, SEED_LEAD_STAGE_ID,         'stageId debe coincidir con el solicitado');
+  });
+
+  test('→ 200 quita conversación del pipeline (stageId: null)', async () => {
+    assert.ok(testConversationId, 'testConversationId debe estar definido en before()');
+
+    const res = await app.inject({
+      method:  'PATCH',
+      url:     `/api/pipeline/conversations/${testConversationId}/stage`,
+      headers: { Authorization: `Bearer ${authToken}` },
+      payload: { stageId: null },
+    });
+
+    assert.equal(res.statusCode, 200, 'PATCH con stageId null debe retornar 200');
+    const body = JSON.parse(res.body);
+    assert.equal(body.success, true,         'success debe ser true');
+    assert.equal(body.stageId, null,         'stageId debe ser null al quitar del pipeline');
+  });
+
+  test('→ 404 cuando stageId no existe en el tenant', async () => {
+    assert.ok(testConversationId, 'testConversationId debe estar definido en before()');
+
+    const res = await app.inject({
+      method:  'PATCH',
+      url:     `/api/pipeline/conversations/${testConversationId}/stage`,
+      headers: { Authorization: `Bearer ${authToken}` },
+      payload: { stageId: 'etapa-que-no-existe-qa05' },
+    });
+
+    assert.equal(res.statusCode, 404, 'stageId inexistente debe retornar 404');
   });
 });

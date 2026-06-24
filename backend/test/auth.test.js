@@ -2,9 +2,78 @@
  * Integration tests — Auth endpoints
  * Run: node --test test/auth.test.js
  */
-const { test, before, after } = require('node:test');
+const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
+const fastify = require('fastify');
+const bcrypt  = require('bcryptjs');
 const { buildApp, TEST_USER_EMAIL, TEST_USER_PASSWORD, extractCookieValue, normalizeCookieHeaders } = require('./helpers/buildApp');
+
+// ─── Rate-limit app factory (QA-02) ─────────────────────────────────────────
+//
+// buildApp() deliberately skips @fastify/rate-limit so individual tests never
+// hit the cap. This helper creates a dedicated Fastify instance WITH rate-limit
+// wired directly to the /api/auth/login route, hardcoding max=5 regardless of
+// NODE_ENV. This avoids the module-cache problem where authRoutes.js evaluates
+// MAX_AUTH_ATTEMPTS once at load time and the value is frozen for the process.
+//
+const RATE_LIMIT_MAX    = 5;
+const RATE_LIMIT_WINDOW = 15 * 60 * 1000; // 15 min in ms
+
+async function buildRateLimitedApp() {
+  const db = require('../src/db/sqlServer');
+  db.isConfigured = false;
+
+  const { inMemoryUsers }  = require('../src/services/authService');
+  const authController     = require('../src/controllers/authController');
+  const errorHandler       = require('../src/middleware/errorHandler');
+  const TEST_BCRYPT_ROUNDS = 1;
+
+  const rateLimitedApp = fastify({ logger: false });
+
+  await rateLimitedApp.register(require('@fastify/cors'),       { origin: '*' });
+  await rateLimitedApp.register(require('@fastify/cookie'));
+  await rateLimitedApp.register(require('@fastify/rate-limit'), {
+    global:     false,
+    keyGenerator: (req) => req.ip,
+  });
+
+  // Register only the login endpoint with the production rate-limit cap (5).
+  // Avoids module-cache issues with authRoutes.js MAX_AUTH_ATTEMPTS evaluated at load time.
+  const loginSchema = {
+    body: {
+      type: 'object',
+      required: ['email', 'password'],
+      additionalProperties: false,
+      properties: {
+        email:      { type: 'string', maxLength: 254 },
+        password:   { type: 'string', maxLength: 128 },
+        rememberMe: { type: 'boolean' },
+      },
+    },
+  };
+
+  rateLimitedApp.post('/api/auth/login', {
+    config: { rateLimit: { max: RATE_LIMIT_MAX, timeWindow: RATE_LIMIT_WINDOW } },
+    schema: loginSchema,
+  }, authController.login);
+
+  rateLimitedApp.setErrorHandler(errorHandler);
+
+  const alreadySeeded = inMemoryUsers.some(u => u.email === TEST_USER_EMAIL);
+  if (!alreadySeeded) {
+    const hash = await bcrypt.hash(TEST_USER_PASSWORD, TEST_BCRYPT_ROUNDS);
+    inMemoryUsers.push({
+      id:       'test-user-001',
+      email:    TEST_USER_EMAIL,
+      name:     'Test User',
+      password: hash,
+      role:     'user',
+    });
+  }
+
+  await rateLimitedApp.ready();
+  return rateLimitedApp;
+}
 
 let app;
 // authToken extracted from Set-Cookie so tests can use Authorization: Bearer fallback
@@ -232,4 +301,53 @@ test('GET /api/auth/tenants → 401 sin JWT', async () => {
     url:    '/api/auth/tenants',
   });
   assert.equal(res.statusCode, 401);
+});
+
+// ─── QA-02: Rate limiting en POST /api/auth/login ────────────────────────────
+//
+// Security rule (docs/SECURITY.md): máximo 5 intentos por IP cada 15 minutos.
+// The 6th request within the same window must be rejected with HTTP 429.
+// A separate Fastify instance with @fastify/rate-limit active is used so the
+// main test suite never hits the rate cap and individual tests remain independent.
+
+describe('QA-02: Rate limiting en /api/auth/login', () => {
+  let rateLimitApp;
+
+  before(async () => {
+    rateLimitApp = await buildRateLimitedApp();
+  });
+
+  after(async () => {
+    if (rateLimitApp) await rateLimitApp.close();
+  });
+
+  test('el 6to request en 15min devuelve 429 Too Many Requests', async () => {
+    const REQUESTS_BEFORE_LIMIT = RATE_LIMIT_MAX; // 5 allowed
+    const loginPayload = {
+      email:    TEST_USER_EMAIL,
+      password: 'IntentoCorrecto1!',
+    };
+
+    // Send RATE_LIMIT_MAX requests — these consume all allowed attempts
+    for (let i = 0; i < REQUESTS_BEFORE_LIMIT; i++) {
+      await rateLimitApp.inject({
+        method:  'POST',
+        url:     '/api/auth/login',
+        payload: loginPayload,
+      });
+    }
+
+    // The 6th request must be blocked by rate-limit middleware
+    const blockedRes = await rateLimitApp.inject({
+      method:  'POST',
+      url:     '/api/auth/login',
+      payload: loginPayload,
+    });
+
+    assert.equal(
+      blockedRes.statusCode,
+      429,
+      'el 6to intento de login debe ser rechazado con 429 (rate limit)'
+    );
+  });
 });

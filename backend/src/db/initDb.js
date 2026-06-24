@@ -265,6 +265,15 @@ async function migrateMessagesExternalId(pool) {
   `);
 }
 
+// DATA-02: add rawPayload column to persist the full provider payload for audit and
+// media message reconstruction. NULL for messages originating from the CONNEX chat UI.
+async function migrateMessagesRawPayload(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'rawPayload')
+      ALTER TABLE dbo.messages ADD rawPayload NVARCHAR(MAX) NULL
+  `);
+}
+
 async function createWhatsAppChannelsTable(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[whatsapp_channels]') AND type = N'U')
@@ -1382,6 +1391,7 @@ async function initDb() {
     await migrateMessagesCore(pool);
     await migrateMessagesMedia(pool);
     await migrateMessagesExternalId(pool);
+    await migrateMessagesRawPayload(pool);
     await createWhatsAppChannelsTable(pool);
     await createTelegramChannelsTable(pool);
     await migrateWhatsAppAppSecret(pool);

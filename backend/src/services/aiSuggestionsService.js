@@ -178,4 +178,4 @@ const generateSuggestions = async (conversationId, tenantId, currentDraft = '') 
   }
 };
 
-module.exports = { generateSuggestions };
+module.exports = { generateSuggestions, parseSuggestionsFromResponse };

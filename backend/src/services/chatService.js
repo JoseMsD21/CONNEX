@@ -122,7 +122,9 @@ const buildFilteredRequests = (pool, { tenantId, search, status, filter, current
 
 // BACK-07: externalId is persisted alongside each message so the unique index
 // UQ_Messages_ExternalId prevents duplicate rows when the same webhook fires twice.
-// The column is nullable — messages created via the chat UI have no externalId.
+// DATA-02: rawPayload stores the full provider payload (JSON string) for audit and
+// media reconstruction. Both columns are nullable — messages from the CONNEX chat UI
+// have no externalId or rawPayload.
 const insertMessageRecord = async (pool, msg, tenantId) => {
   await pool.request()
     .input('id',             db.mssql.NVarChar(50),  msg.id)
@@ -131,11 +133,12 @@ const insertMessageRecord = async (pool, msg, tenantId) => {
     .input('content',        db.mssql.NVarChar(db.mssql.MAX), msg.content)
     .input('tenantId',       db.mssql.NVarChar(50),  tenantId)
     .input('externalId',     db.mssql.NVarChar(200), msg.externalId || null)
+    .input('rawPayload',     db.mssql.NVarChar(db.mssql.MAX), msg.rawPayload || null)
     .query(`
       INSERT INTO dbo.messages
-        (id, conversationId, senderId, content, tenantId, externalId, createdAt)
+        (id, conversationId, senderId, content, tenantId, externalId, rawPayload, createdAt)
       VALUES
-        (@id, @conversationId, @senderId, @content, @tenantId, @externalId, SYSUTCDATETIME())
+        (@id, @conversationId, @senderId, @content, @tenantId, @externalId, @rawPayload, SYSUTCDATETIME())
     `);
 };
 
@@ -270,6 +273,10 @@ module.exports = {
       // BACK-07: externalId is the provider-assigned message ID (WA, TG, IG).
       // Undefined/null when the message originates from the CONNEX chat UI.
       externalId: message.externalId || null,
+      // DATA-02: rawPayload stores the full JSON payload from the channel provider.
+      // Enables audit trails and reconstruction of media/rich messages.
+      // Undefined/null for messages originating from the CONNEX chat UI.
+      rawPayload: message.rawPayload || null,
       createdAt: new Date().toISOString(),
     };
 
