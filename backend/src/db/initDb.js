@@ -1223,6 +1223,48 @@ async function migrateConversationsPipelineStageId(pool) {
   `);
 }
 
+// DB-01: composite index for findOpenConversationByParticipant — eliminates full
+// scan on conversations when looking up an open conversation by channel participant.
+// Column order matches the WHERE clause: tenantId → channel → participantId → status.
+//
+// DB-02: filtered index on users(refreshToken) — eliminates full scan on every
+// refresh-token lookup. WHERE refreshToken IS NOT NULL keeps index compact by
+// excluding rows that have never been issued a refresh token.
+//
+// DB-04 (two indexes): assignedToMember covers Inbox queries that filter by agent
+// assignment; pipelineStageId covers the deleteStage cascade check that finds all
+// conversations in a stage before reassigning them.
+//
+// All four indexes are created idempotently — safe to run on every server start.
+async function migratePerformanceIndexes(pool) {
+  // DB-01
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Conversations_ParticipantChannel'
+                  AND object_id = OBJECT_ID('dbo.conversations'))
+      CREATE INDEX IX_Conversations_ParticipantChannel
+        ON dbo.conversations(tenantId, channel, participantId, status)
+  `);
+  // DB-02
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Users_RefreshToken'
+                  AND object_id = OBJECT_ID('dbo.users'))
+      CREATE INDEX IX_Users_RefreshToken ON dbo.users(refreshToken)
+      WHERE refreshToken IS NOT NULL
+  `);
+  // DB-04 (a): Inbox filter by assigned agent member
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Conversations_AssignedToMember'
+                  AND object_id = OBJECT_ID('dbo.conversations'))
+      CREATE INDEX IX_Conversations_AssignedToMember ON dbo.conversations(assignedToMember)
+  `);
+  // DB-04 (b): deleteStage / Kanban filter by pipeline stage
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Conversations_PipelineStageId'
+                  AND object_id = OBJECT_ID('dbo.conversations'))
+      CREATE INDEX IX_Conversations_PipelineStageId ON dbo.conversations(pipelineStageId)
+  `);
+}
+
 // Phase 5 — Multi-tenant: performance indexes for channel and member lookups.
 // All indexes are created idempotently using IF NOT EXISTS guards.
 //
@@ -1380,6 +1422,10 @@ async function initDb() {
     // Sprint 6 — Pipeline de ventas
     await createPipelineStagesTable(pool);
     await migrateConversationsPipelineStageId(pool);
+
+    // DB-01 / DB-02 / DB-04 — performance indexes for participant lookup,
+    // refresh-token lookup, Inbox assignment filter and pipeline stage filter.
+    await migratePerformanceIndexes(pool);
 
     // Instagram DM channel
     await createInstagramChannelsTable(pool);

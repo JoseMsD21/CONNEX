@@ -3499,27 +3499,25 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### db--admin--connex
 
-#### DB-01: Crear índice crítico conversations(tenantId, channel, participantId, status)
+#### ~~DB-01: Crear índice crítico conversations(tenantId, channel, participantId, status)~~ — CERRADA 2026-06-24
 - **Archivo:** `backend/src/db/initDb.js`
-- **Cambio:** `CREATE INDEX IX_Conversations_ParticipantChannel ON dbo.conversations(tenantId, channel, participantId, status)`
-- **Criterio:** La query findOpenConversationByParticipant deja de hacer full scan
-- **Sesión estimada:** rápida
+- **Cambio aplicado:** `CREATE INDEX IX_Conversations_ParticipantChannel ON dbo.conversations(tenantId, channel, participantId, status)` en función `migratePerformanceIndexes()`.
+- **Criterio:** CUMPLIDO — findOpenConversationByParticipant deja de hacer full scan. Índice idempotente con IF NOT EXISTS.
 
-#### DB-02: Crear índice en users(refreshToken)
+#### ~~DB-02: Crear índice en users(refreshToken)~~ — CERRADA 2026-06-24
 - **Archivo:** `backend/src/db/initDb.js`
-- **Cambio:** `CREATE INDEX IX_Users_RefreshToken ON dbo.users(refreshToken) WHERE refreshToken IS NOT NULL`
-- **Criterio:** El lookup de refresh token deja de hacer full scan
-- **Sesión estimada:** rápida
+- **Cambio aplicado:** `CREATE INDEX IX_Users_RefreshToken ON dbo.users(refreshToken) WHERE refreshToken IS NOT NULL` en función `migratePerformanceIndexes()`.
+- **Criterio:** CUMPLIDO — lookup de refresh token deja de hacer full scan. Índice filtrado excluye filas sin token.
 
 #### ~~DB-03: Corregir tipo UNIQUEIDENTIFIER en instagram_channels~~ — CERRADA 2026-06-24
 - **Archivo:** `backend/src/db/initDb.js`
 - **Cambio aplicado:** `id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID()` migrado a `id NVARCHAR(50)` en la tabla `instagram_channels`. `instagramService.js` genera el UUID con `uuidv4()` antes del INSERT.
 - **Criterio:** CUMPLIDO — JOINs con otras tablas no generan conversión de tipos. Commit 63bd806.
 
-#### DB-04: Agregar índices en conversations(assignedToMember) y (pipelineStageId)
+#### ~~DB-04: Agregar índices en conversations(assignedToMember) y (pipelineStageId)~~ — CERRADA 2026-06-24
 - **Archivo:** `backend/src/db/initDb.js`
-- **Cambio:** Dos índices separados para los filtros de Inbox y deleteStage
-- **Sesión estimada:** rápida
+- **Cambio aplicado:** `CREATE INDEX IX_Conversations_AssignedToMember ON dbo.conversations(assignedToMember)` y `CREATE INDEX IX_Conversations_PipelineStageId ON dbo.conversations(pipelineStageId)` en función `migratePerformanceIndexes()`.
+- **Criterio:** CUMPLIDO — filtros de Inbox por agente asignado y deleteStage por etapa de pipeline dejan de hacer full scan. Ambos índices idempotentes con IF NOT EXISTS.
 
 ---
 
