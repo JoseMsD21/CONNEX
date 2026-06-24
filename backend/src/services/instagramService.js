@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const chatService = require('./chatService');
-const { findOrCreateConversationByParticipant, retryWithBackoff } = require('../utils/channelBase');
+const { findOrCreateConversationByParticipant, retryWithBackoff, isExternalIdDuplicate, markExternalIdSeen } = require('../utils/channelBase');
 const {
   fetchSafeConfig,
   getFullConfig: getFullConfigBase,
@@ -218,13 +218,24 @@ const updateLastMessageAt = async () => {
 
 // Processes a validated Instagram DM webhook body.
 // Returns { conversation, message } or null if the payload has no usable message.
+// BACK-07: event.mid is the Meta-assigned message ID used for idempotency.
+// Prefix with 'ig:' to avoid collisions with IDs from other channels.
 const processIncomingWebhook = async (webhookBody, tenantId = DEFAULT_TENANT_ID) => {
   const event = extractMessagingEvents(webhookBody);
   if (!event?.message?.text) return null;
   const senderId = event.sender?.id;
   if (!senderId) return null;
+
+  const externalId = event.message.mid ? `ig:${event.message.mid}` : null;
+
+  if (await isExternalIdDuplicate(externalId)) {
+    console.warn(`instagramService: duplicate webhook ignored (externalId=${externalId})`);
+    return null;
+  }
+
   const conversation = await findOrCreateConversationByParticipant(senderId, senderId, 'instagram', tenantId);
-  const message = await chatService.addMessage(conversation.id, { senderId, content: event.message.text }, tenantId);
+  const message = await chatService.addMessage(conversation.id, { senderId, content: event.message.text, externalId }, tenantId);
+  markExternalIdSeen(externalId);
   await updateLastMessageAt();
   return { conversation, message };
 };

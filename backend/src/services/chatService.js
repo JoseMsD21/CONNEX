@@ -120,14 +120,23 @@ const buildFilteredRequests = (pool, { tenantId, search, status, filter, current
   return { countReq, dataReq, whereClause };
 };
 
+// BACK-07: externalId is persisted alongside each message so the unique index
+// UQ_Messages_ExternalId prevents duplicate rows when the same webhook fires twice.
+// The column is nullable — messages created via the chat UI have no externalId.
 const insertMessageRecord = async (pool, msg, tenantId) => {
   await pool.request()
-    .input('id', db.mssql.NVarChar(50), msg.id)
-    .input('conversationId', db.mssql.NVarChar(50), msg.conversationId)
-    .input('senderId', db.mssql.NVarChar(100), msg.senderId)
-    .input('content', db.mssql.NVarChar(db.mssql.MAX), msg.content)
-    .input('tenantId', db.mssql.NVarChar(50), tenantId)
-    .query('INSERT INTO dbo.messages (id, conversationId, senderId, content, tenantId, createdAt) VALUES (@id, @conversationId, @senderId, @content, @tenantId, SYSUTCDATETIME())');
+    .input('id',             db.mssql.NVarChar(50),  msg.id)
+    .input('conversationId', db.mssql.NVarChar(50),  msg.conversationId)
+    .input('senderId',       db.mssql.NVarChar(100), msg.senderId)
+    .input('content',        db.mssql.NVarChar(db.mssql.MAX), msg.content)
+    .input('tenantId',       db.mssql.NVarChar(50),  tenantId)
+    .input('externalId',     db.mssql.NVarChar(200), msg.externalId || null)
+    .query(`
+      INSERT INTO dbo.messages
+        (id, conversationId, senderId, content, tenantId, externalId, createdAt)
+      VALUES
+        (@id, @conversationId, @senderId, @content, @tenantId, @externalId, SYSUTCDATETIME())
+    `);
 };
 
 const updateLastMessage = async (pool, conversationId, content) => {
@@ -246,6 +255,9 @@ module.exports = {
       conversationId,
       senderId: message.senderId || 'system',
       content: message.content || '',
+      // BACK-07: externalId is the provider-assigned message ID (WA, TG, IG).
+      // Undefined/null when the message originates from the CONNEX chat UI.
+      externalId: message.externalId || null,
       createdAt: new Date().toISOString(),
     };
 

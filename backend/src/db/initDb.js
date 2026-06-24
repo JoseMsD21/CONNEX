@@ -248,6 +248,23 @@ async function migrateMessagesMedia(pool) {
   `);
 }
 
+// BACK-07: add externalId column and a filtered unique index to prevent duplicate
+// messages when the same webhook is delivered more than once by the provider.
+// The index is filtered (WHERE externalId IS NOT NULL) so existing rows with
+// NULL externalId are not affected.
+async function migrateMessagesExternalId(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'externalId')
+      ALTER TABLE dbo.messages ADD externalId NVARCHAR(200) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.messages') AND name = 'UQ_Messages_ExternalId')
+      CREATE UNIQUE INDEX UQ_Messages_ExternalId
+        ON dbo.messages(externalId)
+        WHERE externalId IS NOT NULL
+  `);
+}
+
 async function createWhatsAppChannelsTable(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[whatsapp_channels]') AND type = N'U')
@@ -1312,6 +1329,7 @@ async function initDb() {
     await migrateConversationsAssignedMember(pool);
     await migrateMessagesCore(pool);
     await migrateMessagesMedia(pool);
+    await migrateMessagesExternalId(pool);
     await createWhatsAppChannelsTable(pool);
     await createTelegramChannelsTable(pool);
     await migrateWhatsAppAppSecret(pool);

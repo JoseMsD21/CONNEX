@@ -1,7 +1,7 @@
 const https = require('https');
 const db = require('../db/sqlServer');
 const chatService = require('./chatService');
-const { findOrCreateConversationByParticipant, retryWithBackoff } = require('../utils/channelBase');
+const { findOrCreateConversationByParticipant, retryWithBackoff, isExternalIdDuplicate, markExternalIdSeen } = require('../utils/channelBase');
 const {
   fetchSafeConfig,
   getFullConfig: getFullConfigBase,
@@ -176,9 +176,11 @@ const extractWebhookPayload = (webhookBody) => {
   const msg = value.messages[0];
   if (msg.type !== 'text') return null;
   return {
-    fromPhone: msg.from,
+    fromPhone:   msg.from,
     textContent: msg.text?.body || '',
     contactName: value.contacts?.[0]?.profile?.name || msg.from,
+    // BACK-07: msg.id is the WhatsApp-assigned message ID used for idempotency.
+    externalId:  msg.id || null,
   };
 };
 
@@ -202,12 +204,21 @@ const updateLastMessageAt = async () => {
 // MT-03: tenantId added so conversations and messages are created in the correct tenant.
 // In single-tenant mode (MULTI_TENANT_STRICT=false) the caller passes DEFAULT_TENANT_ID.
 // MT-04 will resolve tenantId from phoneNumberId for true multi-tenant webhook routing.
+// BACK-07: check externalId before inserting — prevents duplicate messages when
+// Meta delivers the same webhook twice (their delivery guarantee is at-least-once).
 const processIncomingWebhook = async (webhookBody, tenantId = DEFAULT_TENANT_ID) => {
   const payload = extractWebhookPayload(webhookBody);
   if (!payload) return null;
-  const { fromPhone, textContent, contactName } = payload;
+  const { fromPhone, textContent, contactName, externalId } = payload;
+
+  if (await isExternalIdDuplicate(externalId)) {
+    console.warn(`whatsappService: duplicate webhook ignored (externalId=${externalId})`);
+    return null;
+  }
+
   const conversation = await findOrCreateConversationByParticipant(fromPhone, contactName, 'whatsapp', tenantId);
-  const message = await chatService.addMessage(conversation.id, { senderId: fromPhone, content: textContent }, tenantId);
+  const message = await chatService.addMessage(conversation.id, { senderId: fromPhone, content: textContent, externalId }, tenantId);
+  markExternalIdSeen(externalId);
   await updateLastMessageAt();
   return { conversation, message };
 };
