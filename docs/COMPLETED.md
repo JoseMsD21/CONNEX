@@ -1,0 +1,397 @@
+# CONNEX — Historial de Implementación
+
+> **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
+> No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
+> **Última actualización:** 2026-06-24
+
+---
+
+## Fase 1 — Estabilización (Completada)
+
+Fase cerrada. 100% completa. Verificada en auditoría 2026-06-14.
+
+### Qué se implementó
+
+- Auth completo: register, login, refresh, logout, change-password, rate limiting (5/15min)
+- JWT via cookies HttpOnly: `connex_access` (15 min) + `connex_refresh` (7 días)
+- Chat: conversaciones CRUD + mensajes + Socket.IO real-time autenticado
+- WhatsApp: webhook + config + send con HMAC-SHA256
+- Telegram: webhook + config + send con secretToken
+- Landing + Login + Dashboard UI
+- Reports backend (`GET /api/reports/stats`) + frontend conectado
+- Notifications backend (`GET/PUT /api/notifications/prefs`)
+- Tests de integración: 52/52 en la época de cierre
+- `@fastify/helmet` headers de seguridad HTTP
+- Socket.IO autenticado: verifica JWT en handshake, persiste mensajes antes de broadcast
+- Fallback in-memory en todos los services del backend
+
+### Bugs resueltos en Fase 1
+
+| ID | Componente | Descripción | Resuelto |
+|----|-----------|-------------|---------|
+| BUG-MIN01..04 | Login.jsx | Recuérdame funcional (30d cookie), links toast, OAuth toast, companyName persistido | 2026-06-03 |
+| SEC-01 | .env / git history | JWT_SECRET y MSSQL_PASSWORD rotados; backend/.env nunca commiteado | 2026-06-03 |
+| SEC-05 | whatsappController | accessToken nunca llega a respuesta HTTP | 2026-06-03 |
+| SEC-08 | api.js | JWT ya no vive en localStorage; withCredentials: true; interceptor silencioso de refresh | 2026-06-01 |
+| SEC-09 | App.jsx | readStoredToken() valida expiración del JWT antes de marcar isAuthenticated=true | 2026-06-03 |
+| SEC-10 | errorHandler.js | Errores 5xx devuelven mensaje genérico en producción | 2026-06-03 |
+| SEC-14 | authController | POST /api/auth/refresh implementado; access token 15 min; refresh token 7 días en cookie HttpOnly | 2026-06-01 |
+| Bug A | backend/src/index.js | CORS methods incluye PATCH; preflight no bloquea PATCH /api/chat/conversations/:id/assign | 2026-06-02 |
+| Bug B | authController.js | refresh() hace lookup del usuario completo antes de firmar; email y role no quedan undefined tras refresh | 2026-06-02 |
+| BUG-RT-01 | socketService.js + Inbox.jsx | on* acumulaba listeners sin cleanup; reconexión del socket perdía membresía de rooms | 2026-06-02 |
+| SEC-NUEVO-01 | index.js + socketService.js | Socket.IO autentica conexiones via cookie connex_access en handshake | 2026-06-03 |
+| SEC-NUEVO-02 | index.js | handleSendMessage() persiste en DB antes del broadcast | 2026-06-03 |
+| SEC-NUEVO-03 | authController.js | MAX_REFRESH_STORE_SIZE = 10000 + evictOldestRefreshToken() | 2026-06-03 |
+| SEC-NUEVO-04/05/06 | index.js | CORS RegExp, helmet@11, TLS condicional | 2026-06-03 |
+| START-01..04 | index.js, messageQueue.js | Socket.IO antes de listen, ioredis sin retry, helmet v11, CORS cualquier puerto localhost | 2026-06-03 |
+
+---
+
+## Fase 2 — Canales (Completada)
+
+Fase cerrada. 100% completa. Verificada en auditoría 2026-06-14.
+
+### Qué se implementó
+
+- `webhookQueue.js` — cola in-process FIFO para mensajes entrantes de canales
+- `channelBase.js` — findOrCreateConversationByParticipant + normalizeIncomingMessage + retryWithBackoff
+- `channelConfigBase.js` — fetchSafeConfig + getFullConfig + persistConfig + initializeConfigFromDb + hasRealCredentials
+- `webhookHelper.js` — emitToRoom + emitBroadcast
+- `GET /api/channels/status` con panel de estado (lastMessageAt, lastError, sharedQueueDepth)
+- lastMessageAt + lastError en tablas whatsapp_channels y telegram_channels
+- Asignación de conversaciones: `POST /api/chat/conversations/:conversationId/assign-agent` + Socket.IO `conversationAssigned`
+- Exportación CSV `GET /api/chat/conversations/export` con BOM UTF-8 y filtros
+- OnboardingWizard modal 4 pasos
+- Rooms Socket.IO tenant-scoped: `tenant:{tenantId}:conversation:{conversationId}` (formato legacy eliminado)
+
+### Bugs resueltos en Fase 2
+
+| ID | Componente | Descripción | Resuelto |
+|----|-----------|-------------|---------|
+| BUG-CRITICO-RT-02 | whatsappController, telegramController, messageQueue, chatController | Todos los archivos usan tenant-scoped rooms. 0 instancias del formato legacy | 2026-06-11 |
+| BUG-M04 | reportsService.js | getStats ya devuelve { totals, byChannel, byDay } sin doble res.data.data | 2026-06-03 |
+| BUG-M05 | chatService.js | chatService ya es objeto literal con doble export | 2026-06-03 |
+| BUG-M06 | contactsService.js | updateContact hace SELECT tras UPDATE; devuelve registro completo | 2026-06-03 |
+| BUG-M07 | channelStatusService.js | queueDepth → sharedQueueDepth; nombre comunica que la cola in-process es global | 2026-06-03 |
+| SEC-16/SEC-11 | messageQueue.js | messageQueue.js guarda fastifyServer en startWorker; emitChannelResult() emite tras processIncomingWebhook | 2026-06-03 |
+| SEC-17/SEC-13 | index.js | joinConversation llama chatService.getConversationById antes de socket.join; emite error si no existe | 2026-06-03 |
+| SEC-15 | devConfigStore.js | guard IS_PRODUCTION en loadDevConfig/saveDevConfig; backend/data/ en .gitignore | 2026-06-03 |
+| FIX-TG-01 | TelegramPanel, telegramController, telegramService | Botón "Desconectar" visible solo con isConnected=true; disconnectBot() limpia config; timeout 25s | 2026-06-22 |
+| FIX-INBOX-01 | chatService.js, Inbox.jsx | addMessage actualiza lastMessageAt; fetchConversations ordena; handlers mueven conversación al tope | 2026-06-22 |
+
+---
+
+## Fase 2.5 — UX Canales: Catálogo Visual (Completada)
+
+Completada 2026-06-18/2026-06-19.
+
+### Qué se implementó
+
+- `react-icons@5.x` instalado en frontend
+- `frontend/src/data/channelCatalog.js` — definición estática CHANNEL_CATALOG + CHANNEL_CATEGORIES
+- `frontend/src/components/channels/ChannelCard.jsx` — tarjeta visual por canal
+- `frontend/src/components/channels/ChannelCatalogFilters.jsx` — tabs de filtro por categoría
+- `frontend/src/components/channels/ChannelCatalogPage.jsx` — orquestador principal
+- `frontend/src/components/channels/TelegramConnectWizard.jsx` — wizard 2 pasos
+- `frontend/src/components/channels/WhatsAppPanel.jsx` — extraído de Settings.jsx
+- `frontend/src/components/channels/TelegramPanel.jsx` — extraído de Settings.jsx
+- `frontend/src/components/channels/panelHelpers.jsx` — StatusBanner + FeedbackAlert
+- `frontend/src/services/channelsService.js` — getStatus() → GET /api/channels/status
+
+---
+
+## Fase 3 — IA y Automatización (Completada)
+
+Fase cerrada. 100% completa. Verificada en auditoría 2026-06-14.
+
+### Qué se implementó
+
+- `aiService.js` — integración Claude API + OpenAI + ai_configs + ai_interactions
+- `aiSuggestionsService.js` (backend y frontend) — genera 3 sugerencias de respuesta RAG+historial
+- `knowledgeBaseService.js` — CRUD + search + searchRelevant() RAG
+- `workflowsService.js` — CRUD + evaluateWorkflows() + cache TTL 60s
+- `aiPipeline.js` — orquesta workflows → KB → sentimiento → Claude
+- `sentimentAnalyzer.js` — clasificación sentiment via Claude
+- `embeddingHelper.js` — embeddings para RAG semántico
+- Endpoints: GET/PUT /api/ai/config, GET /api/ai/usage, POST /api/ai/suggest-reply (throttle 1500ms)
+- `KnowledgeBase.jsx`, `Workflows.jsx`, `useAiConfig.js` — frontend Fase 3
+- Eventos Socket.IO: `conversationEscalated`
+
+### Decisión ADR-001: Proveedor de IA
+
+**Decisión:** Claude API (Anthropic) via `@anthropic-ai/sdk`. Modelo: `claude-sonnet-4-6` (configurable via `AI_DEFAULT_MODEL`).
+- Prompt caching obligatorio (`cache_control: { type: 'ephemeral' }`) para reducir costos 50-80%
+- IA nunca bloquea la entrega del mensaje al agente humano
+- Workflows tienen prioridad absoluta sobre respuesta automática de IA
+- Multi-proveedor: `aiService.js` soporta `provider='openai'` con `OPENAI_API_KEY`
+
+### Decisión: BullMQ (IA-04 — 2026-06-07)
+
+**Decisión aprobada:** Stay in-process sin migración a BullMQ mientras volumen < 180 msg/min sostenido.
+- Umbral real de saturación: ~180 msg/min (con IA pipeline promedio 2s/msg)
+- `messageQueue.js` con BullMQ ya existe y es activo si `REDIS_URL` está definido
+- Segunda cola `ai-pipeline` se evalúa cuando volumen supere el umbral
+- ADR completo en `docs/ARCHITECTURE.md` sección `### ADR-001: BullMQ Dual-Queue Architecture`
+
+---
+
+## Fase 4 — CRM Avanzado (Completada)
+
+Fase cerrada. 100% completa. Verificada en auditoría 2026-06-14.
+
+### Qué se implementó
+
+- **F4-1 — Asignación automática (T22):** `assignmentService.js` — selección por carga de agente, overflow message, `agent_capacity` table, `tenant_assignment_config` table — 11 tests
+- **F4-2 — CRM Contactos 360° (T23):** `crmContactsService.js` — `contact_channels` + `contact_custom_field_definitions` — unificación por canal, historial 360°, campos custom — 11 tests
+- **F4-3 — PQR colombiano:** `pqrService.js` — radicado único, SLA por tipo, notas internas — endpoints CRUD + consulta pública por radicado — 18 tests
+- **F4-4 — Tags y segmentación:** `tagsService.js` — CRUD tags + conversation_tags N:M — 13 tests
+- Frontend: `PQR.jsx`, `pqrService.js`, `tagsService.js`, `agentStatusService.js`
+
+---
+
+## Fase 5 — Empresarial/Multi-tenant (Completada)
+
+Fase completada 2026-06-13 y verificada en auditorías 2026-06-14/2026-06-24.
+
+### Qué se implementó por bloque
+
+**Bloque 1 — Multi-tenant core (MT-01..10):**
+- MT-01: Migraciones DB + middleware `resolveTenant.js` + índices Phase5
+- MT-02: JWT incluye `tenantId` + `tenantRole`; `POST /api/auth/switch-tenant`
+- MT-03: Todos los services aceptan `tenantId` como parámetro
+- MT-04: Todos los controllers con `[auth, resolveTenant]` usan `request.tenantId`
+- MT-05: Socket.IO tenant-scoped rooms; `joinConversation` verifica pertenencia
+- MT-06: CRUD miembros del tenant: list/invite/remove/updateRole/acceptInvitation; `AcceptInvitation.jsx`
+- MT-07: `TenantSwitcher.jsx` con fetch dinámico + switch funcional; oculto si < 2 membresías
+- MT-08: `multitenant.test.js` con tests de aislamiento cross-tenant
+- MT-09: Code review aprobado con 3 fixes: resolveTenant en /send WhatsApp/Telegram; `??` en chatController
+- MT-10: Documentación post-MT actualizada
+
+**Bloque 2 — Roles y permisos:**
+- R-01: `ROLES_AND_PERMISSIONS.md` — 4 roles: owner/admin/agent/viewer
+- R-02: `requireRole.js` middleware — preHandler factory; 8 tests
+- R-03: `RoleSelector` + `MemberRow` con `canChangeRole` en Settings.jsx
+
+**Bloque 3 — API pública REST + Swagger:**
+- `authApiToken.js` — autenticación por Bearer token para clientes externos
+- `apiTokensService.js` — CRUD api_tokens + hash SHA-256
+- Swagger UI en `/api/docs`
+- Rate limiting por plan en endpoints de API pública
+
+**Bloque 4 — CI/CD:**
+- `ci.yml`, `deploy-staging.yml` — GitHub Actions
+- `backend/Dockerfile`, `docker-compose.yml` raíz
+
+**Bloque 5 — Analytics avanzado:**
+- `analyticsService.js` — 4 endpoints: volume, response-time, agent-perf, messages
+- `Analytics.jsx` — dashboard con recharts, 4 gráficos
+- `slaBreachChecker.js` — setInterval que detecta PQR con SLA vencido
+
+**Bloque 6 — Mejoras IA:**
+- IA-01: `embeddingHelper.js` integrado en knowledgeBaseService.js (RAG semántico)
+- IA-02: `aiService.js` soporta `provider='openai'` con OPENAI_API_KEY
+- IA-03: Workflow actions assign/tag integradas en assignmentService + tagsService
+- IA-04: Decisión BullMQ aprobada — stay in-process (ver Decisión ADR-001 arriba)
+
+**Bloque 7 — Frontend Fase 5:**
+- FE-01: Tags en Inbox — `tagsService.js`, chips en lista, selector en detalle
+- FE-02: Estado agente en Header — `agentStatusService.js`, `AgentStatusDropdown`
+- FE-03: Panel API tokens en Settings — `apiTokensService.js`, tab `api`
+- FE-04: Dashboard analytics — `Analytics.jsx` con recharts
+- FE-05: Panel PQR — `PQR.jsx`, `pqrService.js`, ítem Sidebar
+- FE-07: `AcceptInvitation.jsx` — ruta `/accept-invitation` en App.jsx
+
+### Bugs resueltos en Fase 5 (selección de los más relevantes)
+
+| ID | Descripción | Resuelto |
+|----|-------------|---------|
+| ALTO-04 | mssql@9 → mssql@12.5.5; CVE GHSA-m5vv-6r4h-3vj9 eliminado | 2026-06-17 |
+| ALTO-05 | fastify@4.24 → fastify@5.8.5; 3 CVEs eliminados; 7 plugins actualizados | 2026-06-17 |
+| ALTO-06 | vite@4.3 → vite@8.0.16; 0 vulnerabilidades en npm audit frontend | 2026-06-14 |
+| DT-SEC-17 | refreshTokenStore migrado a jerarquía Redis → DB → Map en memoria | 2026-06-17 |
+| DB-ALTO-01 | acceptInvitation usa pool.transaction() con rollback | 2026-06-14 |
+| DB-ALTO-02 | createContactWithChannel usa pool.transaction() con rollback | 2026-06-14 |
+| FE-ALTO-01 | apiTokensService.js + Settings.jsx: panel API Tokens funcional | 2026-06-14 |
+| SEC-CRIT-01 | Contraseña hardcodeada eliminada de testConnection.js | 2026-06-14 |
+| DB-MEDIO-01 | refreshToken hasheado con SHA-256 en authController.js | 2026-06-15 |
+| FIX-MT09-1/2 | resolveTenant en /send de WhatsApp y Telegram | 2026-06-13 |
+| BE-MEDIO-02 | findUserByIdInDb filtra (isActive = 1 OR isActive IS NULL) | 2026-06-16 |
+| QA-ALTO-01 | 6 tests de firma HMAC/secretToken en channels.test.js | 2026-06-15 |
+| QA-ALTO-02 | 7 tests Socket.IO reales en socketio.test.js | 2026-06-16 |
+| BILLING-01 | billing_events table + checkUsageLimits.js + GET /api/tenants/:id/usage | 2026-06-14 |
+
+---
+
+## Sprint 4 — Horario Comercial (Completado 2026-06-23)
+
+- `businessHoursHelper.js` — 4 funciones puras: getCurrentTimeInTimezone, isDayEnabled, isTimeInRange, isWithinBusinessHours
+- `businessHoursService.js` (frontend) — getBusinessHoursConfig, saveBusinessHoursConfig, ORDERED_DAY_KEYS, DEFAULT_BUSINESS_HOURS, DEFAULT_TIMEZONE
+- `handleAfterHoursReply` en whatsappController.js y telegramController.js
+- Tab "Horario Comercial" en Settings.jsx con selector timezone, tabla 7 días y afterHoursMessage
+- 18 tests en `business_hours.test.js`
+- **Edge cases diferidos (baja prioridad):** EDGE-01 (horarios que cruzan medianoche), EDGE-04 (afterHoursMessage con solo espacios), EDGE-06 (keys businessHours con mayúscula)
+
+---
+
+## Sprint 5 — Asistente IA en Tiempo Real (Completado 2026-06-23)
+
+- `aiSuggestionsService.js` (backend) — genera hasta 3 sugerencias usando historial + KB relevante; fail silencioso devuelve []
+- `POST /api/ai/suggest-reply` — throttle 1500ms por sesión (tenant+userId); logging en ai_interactions con type='[suggestion]'
+- `aiSuggestionsService.js` (frontend) — llama al endpoint, retorna suggestions ?? []
+- `AiSuggestionsPanel` en Inbox.jsx — debounce 1500ms, skeleton, botón "Usar"
+- 3 tests nuevos en ai.test.js. Total: 310/310 tests tras este sprint.
+
+---
+
+## Sprint 6 — Pipeline de Ventas Kanban (Completado 2026-06-23)
+
+- Tabla `pipeline_stages` + columna `pipelineStageId` en `conversations`
+- Seed de 6 etapas para tenant default: Lead, Calificado, Propuesta, Negociación, Ganado, Perdido
+- `pipelineService.js`, `pipelineController.js`, `pipelineRoutes.js` — 5 endpoints CRUD + PATCH
+- `Pipeline.jsx` — tablero Kanban drag&drop HTML5, actualización optimista, columna "Sin etapa"
+- `pipelineService.js` (frontend) — 5 funciones
+- Ítems Sidebar: "Pipeline" con icono TrendingUp
+- 7 tests en pipeline.test.js. Total: 329/329 tests tras este sprint.
+
+---
+
+## Sprint 7 — Upgrade de Dependencias y Corrección de Vulnerabilidades (Completado 2026-06-17/2026-06-23)
+
+### Sprint 7 base (2026-06-17)
+
+- `fastify@5.8.5` + 7 plugins: @fastify/cookie@10, @fastify/cors@11, @fastify/helmet@13, @fastify/rate-limit@10, @fastify/swagger@9, @fastify/swagger-ui@5. 3 CVEs eliminados.
+- `mssql@12.5.5`. CVE GHSA-m5vv-6r4h-3vj9 eliminado.
+
+### Frontend vulnerabilities (2026-06-23)
+
+- `ws@8.20.1` → 8.21.0 (GHSA-96hv-2xvq-fx4p)
+- `form-data@4.0.5` → 4.0.6 (GHSA-hmw2-7cc7-3qxx)
+- Frontend: 0 vulnerabilidades post-fix.
+
+### Vulnerabilidad diferida
+
+- `uuid@9` — GHSA-w5hq-g745-h8pq (moderada, no explotable — proyecto usa solo uuidv4())
+- Fix requiere migrar a uuid@14 (ESM puro). Diferido hasta migración general a ESM.
+
+---
+
+## Auditoría Integral 2026-06-23/24 — Todos los Bugs Resueltos
+
+> 6 agentes especializados en paralelo. 353/353 tests.
+
+**Resultado:** Todos los 14 bugs ALTA resueltos. Todos los 23 bugs MEDIO resueltos. Todos los 9 bugs BAJO resueltos.
+
+### Resumen ALTOS resueltos (2026-06-24)
+
+- AUDIT-ALTO-01: deleteConversation usa pool.transaction() con rollback
+- AUDIT-ALTO-02: deletePreHandler incluye requireRole(['admin', 'owner'])
+- AUDIT-ALTO-03: INSERT usa columna createdBy (coincide con schema)
+- AUDIT-ALTO-04: upsertCustomFieldDefinition usa MERGE … WITH (HOLDLOCK) atómico
+- AUDIT-ALTO-05: Query usa status = 'closed' y 'pending'; fallback retorna ceros reales
+- AUDIT-ALTO-06: auto_reply marcado como stub con console.warn explícito
+- AUDIT-ALTO-07: senderId viene de request.user?.sub (JWT), removido del body
+- AUDIT-ALTO-08: applyAssignmentToConversation compartido; ambas funciones validan tenantId
+- AUDIT-ALTO-09: Whitelist Set en migrateContactsCrm360 y migrateTenantLimits
+- AUDIT-ALTO-10: expiresAt: Date.now() + 7d en login/register; getUser() limpia si expiró
+- AUDIT-ALTO-11: catch llama setError() en lugar de cargar mocks silenciosamente
+- AUDIT-ALTO-12: Schemas completos con required, maxLength, additionalProperties: false
+- AUDIT-ALTO-13: reportsRoutes registrada en buildApp.js
+- AUDIT-ALTO-14: rate_limiting.test.js — 5 intentos → 401, 6to → 429
+
+### Resumen BAJOS resueltos (2026-06-24)
+
+- AUDIT-BAJO-01: instagram_channels PK es NVARCHAR(50) — verificado correcto en código
+- AUDIT-BAJO-02: deleteConversation emite conversationDeleted por Socket.IO
+- AUDIT-BAJO-03: Bearer token bloqueado en NODE_ENV=production (solo cookie HttpOnly)
+- AUDIT-BAJO-04: MAX_TOKEN_CANDIDATES = 10 en authApiToken.js
+- AUDIT-BAJO-05: Vitest configurado; 19/19 tests frontend (authService + Inbox)
+- AUDIT-BAJO-06: KnowledgeBase.jsx ya usa useToast() — no había toast local
+- AUDIT-BAJO-07: agentStatusService.cacheStatus() centraliza escritura a localStorage
+- AUDIT-BAJO-08: console.warn Redis envuelto en if (NODE_ENV !== 'production')
+- AUDIT-BAJO-09: console.error → console.warn en chatService fallbacks
+
+---
+
+## Tareas Arquitectónicas 2026-06-24 (ARQU-01..03)
+
+### ARQU-01 — Auditoría DEFAULT_TENANT_ID Sentinel
+
+25 consumidores auditados. 16 SEGUROS. 10 clasificados REQUIERE GUARD (controllers que pueden activar fallback silenciosamente con JWT real si `MULTI_TENANT_STRICT=true`). Fixes propuestos en `docs/ARCHITECTURE.md` sección `### Multi-Tenant: DEFAULT_TENANT_ID Sentinel`.
+
+### ARQU-02 — ADR-001: BullMQ Dual-Queue Architecture
+
+ADR completo en `docs/ARCHITECTURE.md` sección `### ADR-001: BullMQ Dual-Queue Architecture`. `backend/src/queues/messageQueue.js` ya existe con BullMQ implementado — falta segunda cola `ai-pipeline`.
+
+### ARQU-03 — Inbox: Three-Panel Layout (CRM 360°)
+
+Diseño completo de `ContactContextPanel` en `docs/FRONTEND_GUIDE.md` sección `### Inbox: Three-Panel Layout`. 6 secciones especificadas, mockup ASCII, 3 breakpoints. Listo para implementar. Spec detallada en `docs/UX_SPEC_INBOX_CRM_PANEL.md`.
+
+---
+
+## Decisiones de Arquitectura Tomadas
+
+> Estas decisiones NO se cambian sin aprobación del arquitecto.
+
+| Decisión | Valor elegido | Alternativas descartadas |
+|----------|--------------|--------------------------|
+| Backend HTTP | Fastify 5.x | Express |
+| Base de datos | SQL Server (mssql@12) con fallback in-memory obligatorio | PostgreSQL, MongoDB |
+| Real-time | Socket.IO 4.7 | WebSockets puros |
+| Auth tokens | JWT stateless en cookies HttpOnly (connex_access 15min + connex_refresh 7d) | localStorage, sessions |
+| Frontend build | React 18 + Vite 8 | Next.js, Remix |
+| IDs de recursos | UUID v4 puro (uuidv4()) | incrementales, CUID |
+| CSS | Tailwind CSS 3.3, paleta slate/indigo | CSS modules, styled-components |
+| Cola de mensajes | In-process (webhookQueue.js) + BullMQ si REDIS_URL definido | BullMQ solo, SQS |
+| IA proveedor | Claude API (Anthropic) como primario; OpenAI como secundario configurable | Solo OpenAI |
+| Paleta de colores | gray-* → slate-*, blue-* → indigo-* | Tailwind defaults |
+| Iconos UI | lucide-react (UI genérica) + react-icons/si (logos de marcas) | Font Awesome, Material Icons |
+| Multi-tenant | Fila por tenant en tabla tenants + resolveTenant middleware + rooms Socket.IO prefijados | Schema separado por tenant |
+| Roles | 4 roles por tenant: owner/admin/agent/viewer — en tabla tenant_members | RBAC centralizado |
+| Refresh token almacenamiento | Jerarquía: Redis → DB (tabla users.refreshTokenHash) → Map en memoria | Solo Redis, solo memoria |
+
+---
+
+## Especificaciones de Features Implementadas
+
+### CHANNEL_CATALOG_SPEC (Implementado 2026-06-18/19)
+
+El catálogo visual de canales reemplazó la sección "Integraciones" de Settings.jsx. Detalles de implementación en `docs/AGENTS_QUICK_REF.md` — sección Estructura de Carpetas, subsección `components/channels/`.
+
+### PLAN_MAESTRO — Fase 2 cierre + Fase 3 completa (Ejecutado 2026-06-03)
+
+El PLAN_MAESTRO fue el plan de implementación de Fase 3 generado el 2026-06-03. Todas las 35 tareas fueron ejecutadas. Fases 3 y 4 cerraron completas. El plan fue supersedido por la documentación de estado en AGENTS_QUICK_REF.md.
+
+### BILLING — Sistema de facturación (Implementado 2026-06-14)
+
+Modelo completo en `docs/BILLING.md`. Tabla `billing_events`, middleware `checkUsageLimits.js`, endpoint `GET /api/tenants/:id/usage`. Planes: Free (1000 msg/mes), Pro (10000 msg/mes), Enterprise (ilimitado).
+
+### ROLES_AND_PERMISSIONS (Implementado 2026-06-04/13)
+
+4 roles: owner, admin, agent, viewer. Middleware `requireRole.js`. UI en Settings.jsx (RoleSelector + MemberRow). Detalle en `docs/ROLES_AND_PERMISSIONS.md`.
+
+---
+
+## Sprints de Refactor y Dev Experience
+
+### Sprint 2A — Refactor Auth (2026-06-19)
+
+- `authService.js` CREADO — extrae business logic de authController.js
+- `authController.js` reducido a 7 HTTP handlers (~342 líneas)
+- 277/277 tests sin cambios de comportamiento
+
+### Simplificación API Telegram (2026-06-19)
+
+- `PUT /api/telegram/config` acepta solo `{ botToken }` — backend auto-genera secretToken y webhookUrl
+- `TelegramPanel.jsx` simplificado a un solo campo
+
+### ngrok auto-detect + webhook auto-registro (2026-06-22)
+
+- Script `dev` en package.json raíz lanza ngrok en paralelo via concurrently
+- `detectNgrokUrl()` en index.js consulta localhost:4040/api/tunnels al arrancar
+- `autoRegisterTelegramWebhook()` registra el webhook automáticamente si hay botToken configurado
+
+---
+
+## Acción Manual Pendiente (no es una tarea de código)
+
+> Pendiente desde 2026-06-14. La contraseña `***REMOVED***` del usuario `connex_user` en SQL Server SQLEXPRESS local estuvo expuesta en el commit `103d271` desde 2026-02-22. El repositorio es privado pero la contraseña debe rotarse antes de cualquier deploy o exposición del repositorio.

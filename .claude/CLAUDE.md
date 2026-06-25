@@ -12,8 +12,10 @@ Para detalles adicionales, usa los docs específicos:
 - Cómo agregar features al frontend → `docs/FRONTEND_GUIDE.md`
 - Modelo de seguridad → `docs/SECURITY.md`
 - Setup del entorno → `docs/DEVELOPMENT.md`
+- Deploy a producción → `docs/DEPLOYMENT.md`
 - Arquitectura completa → `docs/ARCHITECTURE.md`
-- Bugs activos y roadmap → `docs/PENDING.md`
+- Tareas pendientes y deuda técnica → `docs/PENDING.md`
+- Historial de features implementadas y bugs resueltos → `docs/COMPLETED.md`
 
 ## Reglas de trabajo
 Responde siempre en español.

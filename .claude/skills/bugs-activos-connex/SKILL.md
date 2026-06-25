@@ -7,6 +7,15 @@ Lee el archivo `docs/PENDING.md` del proyecto y usa su sección **"Bugs Activos"
 
 Este archivo es la fuente de verdad actualizada del estado de bugs. No uses información de memoria de conversaciones anteriores.
 
-**Estado actual (a 2026-06-22):** No hay bugs CRÍTICO, ALTO ni MEDIO activos. Fixes de sesión 2026-06-22 resueltos: FIX-TG-01 (Telegram estado falso + timeout — commits 575f9d9), FIX-INBOX-01 (mensajes Telegram/WhatsApp no aparecen en bandeja — chatService.addMessage + fetchConversations + Inbox.jsx). Única vulnerabilidad residual: uuid@9 GHSA-w5hq-g745-h8pq (moderada, no explotable — solo afecta v3/v5/v6 con buf externo). Deuda técnica diferida: DB-BAJA-01 (consolidar contacts.channel con contact_channels — Fase 6), DT-MT-07 (tenantName en JWT — optimización no bloqueante). Ver evaluaciones completas en `docs/PENDING.md`.
+**Estado actual (a 2026-06-24):** No hay bugs CRÍTICO, ALTO, MEDIO ni BAJO activos. Todos los bugs de severidad ALTA (14), MEDIA (23) y BAJA (9) han sido resueltos. Las features nuevas pueden comenzar sin bloqueos por bugs activos.
 
-Las features nuevas pueden comenzar sin bloqueos por bugs activos.
+**Deuda técnica diferida:**
+- DB-BAJA-01: Consolidar `contacts.channel` con `contact_channels` — planificado para Fase 6. No es bloqueante.
+
+**Vulnerabilidad residual:**
+- `uuid@9` GHSA-w5hq-g745-h8pq (severidad moderada, no explotable). Solo afecta métodos v3/v5/v6 con buffer externo controlado por el atacante — el proyecto solo usa `uuidv4()`. No requiere acción inmediata.
+
+**Acción manual pendiente (no urgente):**
+- Rotar contraseña `***REMOVED***` en SQL Server cuando se haga el primer hardening de producción.
+
+Las features nuevas pueden comenzar sin bloqueos por bugs activos. Ver evaluaciones completas en `docs/PENDING.md`.

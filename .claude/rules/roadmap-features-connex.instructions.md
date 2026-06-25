@@ -2,59 +2,30 @@
 description: Contexto del roadmap de CONNEX para que los agentes sepan en qué fase está el proyecto y qué viene
 ---
 
-CONNEX es una plataforma omnichannel de atención al cliente en transición de Fase 2 a Fase 3. La Fase 1 (Estabilización) y Fase 2 (Canales) están CERRADAS y completamente implementadas.
+CONNEX es una plataforma omnichannel de atención al cliente. Las Fases 1, 2, 2.5, 3, 4 y 5 están CERRADAS y completamente implementadas. El historial detallado de cada fase está en `docs/COMPLETED.md`.
 
-No hay bugs críticos ni altos activos. Antes de cualquier tarea nueva, verifica `docs/PENDING.md` para el estado real de bugs.
+No hay bugs activos de severidad ALTA, MEDIA o BAJA. Antes de cualquier tarea nueva, verifica `docs/PENDING.md` para deuda técnica activa y próximos pasos.
 
-FASE 1 — ESTABILIZACIÓN: CERRADA
-- Auth completo (register, login, refresh, logout, change-password, rate limiting)
-- JWT via cookies HttpOnly (connex_access 15min + connex_refresh 7d)
-- Chat: conversaciones CRUD + mensajes + Socket.IO real-time autenticado
-- WhatsApp webhook + config + send con HMAC-SHA256
-- Telegram webhook + config + send con secretToken
-- Landing + Login + Dashboard UI
-- Reports backend + frontend
-- Notifications backend
-- Tests de integración 52/52
-- @fastify/helmet headers de seguridad HTTP
-- Socket.IO autenticado: verifica JWT en handshake, persiste mensajes antes de broadcast
-- BUG-MIN01..04 resueltos (Recuérdame, links, OAuth, companyName wizard)
+FASES 1-5 — COMPLETADAS (353/353 tests):
+- Ver `docs/COMPLETED.md` para el historial detallado de cada fase.
+- Ver `docs/AGENTS_QUICK_REF.md` → sección "Estado del Proyecto" para el resumen ejecutivo.
 
-FASE 2 — CANALES: CERRADA
-- webhookQueue.js (cola in-process FIFO)
-- channelBase.js (findOrCreate + normalizeMessage + retryWithBackoff)
-- webhookHelper.js (emitToRoom + emitBroadcast)
-- GET /api/channels/status con panel de estado
-- lastMessageAt + lastError en tablas de canales
-- Asignación PATCH /api/chat/conversations/:id/assign + Socket.IO conversationAssigned
-- Exportación CSV GET /api/chat/conversations/export
-- OnboardingWizard modal 4 pasos
-
-FASE 3 — IA Y AUTOMATIZACIÓN (pendiente):
-- Integración Claude API / OpenAI para respuestas automáticas
-- Sistema RAG con base de conocimiento por empresa (tabla knowledge_base)
-- Workflows visuales: "si X entonces Y" (tabla workflows)
-- Detección de intención y análisis de sentimiento
-
-FASE 4 — CRM AVANZADO (pendiente):
-- Asignación automática de conversaciones por carga de agente (T22 — especificado en BUSINESS_RULES_ASSIGNMENT.md)
-- CRM contactos 360° unificado por canal (T23 — especificado en CRM_CONTACT_MODEL.md)
-- PQR colombiano automatizado
-- Etiquetas y segmentación en conversaciones
-
-FASE 5 — EMPRESARIAL / MULTI-TENANT (pendiente):
-- Multi-tenant completo: diseño APROBADO en ARCHITECTURE_MULTITENANT.md. Tareas MT-01 a MT-10 en PENDING.md.
-  Las tablas tenants, tenant_members y columnas tenantId ya existen. Solo falta activar el flujo end-to-end.
-- Roles y permisos granulares por tenant (roles: owner, admin, agent, viewer)
-- API pública REST + Swagger/OpenAPI protegida por api_tokens
-- Facturación y planes (Stripe o similar)
-- Analytics avanzado con SLA y métricas de tiempo de respuesta
+FASE 6 — POST-PRODUCCIÓN (en curso):
+- Roadmap completo en `docs/FASE6_POST_PRODUCCION.md`
+- UX Specs pendientes de implementar: `docs/UX_SPEC_*.md`
+- Tareas arquitectónicas con entregables listos: `docs/PENDING.md` → sección "Tareas Arquitectónicas"
+- Criterios para activar MULTI_TENANT_STRICT=true: `docs/MULTITENANT_ACTIVATION_CRITERIA.md`
 
 DECISIONES DE ARQUITECTURA TOMADAS (no cambiar sin aprobación del arquitecto):
-- Backend: Fastify (no Express)
+- Backend: Fastify 5.x (no Express)
 - Base de datos: SQL Server con fallback en memoria (obligatorio en todos los services)
-- Real-time: Socket.IO (no WebSockets puros)
+- Real-time: Socket.IO 4.7 (no WebSockets puros)
 - Auth: JWT stateless con cookies HttpOnly (connex_access 15min + connex_refresh 7d)
-- Frontend: React + Vite (no Next.js)
-- IDs: UUID v4 (nunca incrementales)
-- Cola de mensajes: in-process (Fase 2); BullMQ se evalúa en Fase 3 si volumen > 500 msg/min sostenido
+- Frontend: React 18 + Vite 8 (no Next.js)
+- IDs: UUID v4 puro — uuidv4() (nunca incrementales, nunca Math.random())
+- Paleta CSS: slate (no gray), indigo (no blue para primario)
+- Cola de mensajes: in-process (webhookQueue.js) + BullMQ si REDIS_URL definido; segunda cola ai-pipeline cuando volumen > 180 msg/min sostenido con IA activa
+- IA: Claude API (Anthropic) como primario; OpenAI como secundario configurable
+- Iconos: lucide-react para UI genérica + react-icons/si (Simple Icons) para logos de marcas
+- Multi-tenant: resolveTenant middleware + rooms Socket.IO prefijados tenant:{id}:conversation:{id}
+- Roles: 4 roles por tenant en tenant_members (owner/admin/agent/viewer)

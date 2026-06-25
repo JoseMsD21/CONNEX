@@ -8,3 +8,53 @@ Lee el archivo `docs/AGENTS_QUICK_REF.md` del proyecto, sección **"Stack Exacto
 La tabla incluye: tecnología, versión exacta y rol de cada dependencia tanto del backend como del frontend.
 
 Para comandos de inicio y scripts disponibles, también está en `docs/DEVELOPMENT.md` → sección "Scripts".
+
+**Versiones clave actualizadas (a 2026-06-24):**
+
+**Runtime y plataforma:**
+- Node.js: >=18.19.0
+
+**Backend (Fastify + SQL Server):**
+- fastify: 5.8.5 (no 4.x — API de plugins y hooks cambió en v5)
+- @fastify/cookie: 10.x
+- @fastify/cors: 11.x
+- @fastify/helmet: 13.x
+- @fastify/rate-limit: 10.x
+- @fastify/swagger: 9.x
+- @fastify/swagger-ui: 5.x
+- mssql: 12.5.5 (no 9.x — driver actualizado)
+- socket.io: 4.7.x
+- jsonwebtoken: 9.x
+- bcryptjs: 2.x
+- uuid: 9.x (usar siempre `uuidv4()`, nunca v3/v5/v6 con buffer externo)
+- ioredis: 5.x (para refresh token store y BullMQ cuando REDIS_URL está definido)
+- bullmq: 4.x (cola de mensajes; activa si REDIS_URL definido)
+- axios: 1.x (cliente HTTP para webhooks de WhatsApp/Telegram)
+- dotenv: 16.x
+
+**Frontend (React + Vite):**
+- react: 18.x
+- react-dom: 18.x
+- vite: 8.0 (no 4.x — configuración de plugins cambió)
+- socket.io-client: 4.8.x
+- lucide-react: último (iconos UI genéricos)
+- react-icons/si: último (Simple Icons — logos de marcas: WhatsApp, Telegram, etc.)
+- recharts: último (gráficas en Analytics.jsx)
+- axios: 1.x
+
+**Testing:**
+- backend: jest + supertest (353/353 tests pasando)
+- frontend: vitest + @testing-library/react (19/19 tests pasando)
+- socket.io-client: 4.8.3 (devDependency para tests de sockets)
+
+**MCPs disponibles en el workspace:**
+- sequential-thinking, memory, github, docker, fetch
+
+**Plugins Claude Code activos:**
+- superpowers, frontend-design, playwright, ralph-loop, context7
+
+**Reglas de versiones del proyecto:**
+- Nunca usar versiones `*` o `latest` en package.json — siempre fijar versión exacta o rango semver.
+- IDs: `uuidv4()` puro. Nunca incrementales ni `Math.random()`.
+- Paleta CSS: `slate` (no `gray`), `indigo` (no `blue`) para primario.
+- Iconos UI: `lucide-react`. Logos de marcas: `react-icons/si`.
