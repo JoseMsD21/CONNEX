@@ -1,7 +1,9 @@
-import { Zap, Building2, Rocket } from 'lucide-react';
+import { Zap, Building2, Rocket, Star } from 'lucide-react';
 
 // Single source of truth for pricing plans.
 // Import this file in both Landing.jsx and PreciosPage.jsx so they always stay in sync.
+// Updated 2026-06-25: AI included in all paid plans (BILLING-IA-09).
+// AI provider per plan is managed server-side in ai_configs — see docs/BILLING.md.
 
 export const USD_TO_COP = 4100;
 
@@ -16,15 +18,19 @@ export const PLANS = [
     description: 'Ideal para emprendedores y microempresas que están comenzando.',
     features: [
       '3 agentes incluidos',
-      '2 canales (WhatsApp + Web)',
+      '2 canales (WhatsApp + Telegram)',
       '2,000 conversaciones/mes',
       'Bandeja de entrada unificada',
+      'IA básica: sugerencias de respuesta',
+      'Análisis de sentimiento automático',
       'Historial de 3 meses',
       'Soporte por email (48 h)',
     ],
-    notIncluded: ['IA y respuestas automáticas', 'API pública', 'Reportes avanzados'],
+    notIncluded: ['Respuestas automáticas IA', 'RAG con Knowledge Base', 'API pública', 'Reportes avanzados'],
     cta: 'Empezar ahora',
     highlighted: false,
+    aiProvider: 'Groq (Llama 3.1 70B)',
+    aiTokensPerMonth: 100000,
   },
   {
     id: 'profesional',
@@ -33,12 +39,14 @@ export const PLANS = [
     usd: 69,
     period: 'mes',
     badge: 'Más popular',
-    description: 'Para equipos en crecimiento que necesitan IA y múltiples canales.',
+    description: 'Para equipos en crecimiento que necesitan IA avanzada y múltiples canales.',
     features: [
       '10 agentes incluidos',
       '5 canales (WhatsApp, Telegram, Web, Email, Facebook)',
       '10,000 conversaciones/mes',
-      'IA básica: respuestas sugeridas',
+      'IA avanzada: respuestas automáticas',
+      'RAG con Knowledge Base (100 artículos)',
+      'Workflows de automatización',
       'Asignación automática de conversaciones',
       'Reportes y métricas básicas',
       'Historial ilimitado',
@@ -47,6 +55,8 @@ export const PLANS = [
     notIncluded: ['Integración personalizada', 'SLA garantizado'],
     cta: 'Empezar ahora',
     highlighted: true,
+    aiProvider: 'Gemini Flash',
+    aiTokensPerMonth: 500000,
   },
   {
     id: 'business',
@@ -60,22 +70,26 @@ export const PLANS = [
       '25 agentes incluidos',
       'Todos los canales disponibles',
       '25,000 conversaciones/mes',
-      'IA avanzada + chatbot personalizable',
-      'Workflows de automatización',
+      'IA premium: GPT-4o con respuestas de alta calidad',
+      'RAG con Knowledge Base ilimitada',
+      'Workflows avanzados con IA',
       'Reportes avanzados y exportación',
       'CRM integrado básico',
       'Módulo de PQR (Colombia)',
-      'Soporte prioritario (4 h)',
+      'Pipeline de ventas Kanban',
       'API pública',
+      'Soporte prioritario (4 h)',
     ],
     notIncluded: [],
     cta: 'Empezar ahora',
     highlighted: false,
+    aiProvider: 'GPT-4o-mini',
+    aiTokensPerMonth: 2000000,
   },
   {
     id: 'enterprise',
     name: 'Enterprise',
-    icon: Building2,
+    icon: Star,
     usd: null,
     period: null,
     badge: 'A medida',
@@ -84,6 +98,9 @@ export const PLANS = [
       'Agentes ilimitados',
       'Conversaciones ilimitadas',
       'Multi-tenant y multi-empresa',
+      'IA máxima: Claude Sonnet (calidad superior)',
+      'Opción de modelo propio (fine-tuning)',
+      'Opción BYOK: usa tu propia clave de IA',
       'SLA garantizado (99.9%)',
       'Integraciones a medida',
       'Onboarding dedicado',
@@ -94,5 +111,18 @@ export const PLANS = [
     notIncluded: [],
     cta: 'Hablar con un asesor',
     highlighted: false,
+    aiProvider: 'Claude Sonnet',
+    aiTokensPerMonth: 10000000,
   },
 ];
+
+// Trial plan constants — not shown in pricing page but used by the app.
+// A new user registration sets plan='trial' with trialEndsAt = NOW + TRIAL_DAYS.
+export const TRIAL_DAYS = 7;
+export const TRIAL_PLAN_FEATURES = {
+  maxAgents: 1,
+  maxMessagesPerMonth: 500,
+  maxKnowledgeBaseItems: 5,
+  aiProvider: 'Groq (Llama 3.1 8B)',
+  aiTokensPerMonth: 50000,
+};

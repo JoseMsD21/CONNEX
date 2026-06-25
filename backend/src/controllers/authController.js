@@ -146,11 +146,27 @@ const changePasswordInMemory = async (userId, currentPassword, newPassword, repl
   return sendSuccess(reply, { message: 'Contraseña actualizada correctamente' }, 200);
 };
 
+// Enriches a membership row from DB with the tenant name via a secondary SELECT.
+// Fails silently (returns tenantName: null) so it never blocks the tenant switch.
+const enrichMembershipWithTenantNameFromDb = async (membership) => {
+  if (!membership) return null;
+  try {
+    const pool = await db.connect();
+    const result = await pool.request()
+      .input('id', db.mssql.NVarChar(50), membership.tenantId)
+      .query('SELECT name FROM dbo.tenants WHERE id = @id');
+    const tenantName = result.recordset[0]?.name || null;
+    return { ...membership, tenantName };
+  } catch (_err) {
+    return { ...membership, tenantName: null };
+  }
+};
+
 const resolveSwitchTenantMembership = async (tenantId, userId) => {
   if (db.isConfigured) {
     try {
       const m = await tenantMembersService.getMemberByUserId(tenantId, userId);
-      if (m) return m;
+      if (m) return await enrichMembershipWithTenantNameFromDb(m);
     } catch (err) {
       console.warn('DB switchTenant membership lookup failed:', err.message);
     }
@@ -300,7 +316,11 @@ exports.switchTenant = async (request, reply) => {
     const newRefreshToken = signRefreshToken(resolvedUser);
     await persistRefreshToken(resolvedUser.id, newRefreshToken);
     setAuthCookies(reply, newAccessToken, newRefreshToken);
-    return sendSuccess(reply, { tenantId: membership.tenantId, tenantRole: membership.role }, 200);
+    return sendSuccess(reply, {
+      tenantId:   membership.tenantId,
+      tenantRole: membership.role,
+      tenantName: membership.tenantName || null,
+    }, 200);
   } catch (err) {
     request.log.error({ err }, 'switchTenant error');
     return sendError(reply, 'Error al cambiar de tenant', 500);

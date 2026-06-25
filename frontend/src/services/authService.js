@@ -66,14 +66,21 @@ const authService = {
   // MT-05: switch-tenant — asks the server to issue new cookies with the selected tenantId.
   // The connex_access cookie is set by the server; the frontend only updates localStorage metadata.
   // See ARCHITECTURE_MULTITENANT.md Amendment 1 Brecha 1a for the correct HttpOnly cookie pattern.
+  // DT-MT-07: also persist tenantName so TenantSwitcher can display the human-readable name
+  // instead of the raw UUID after switching tenants.
   async switchTenant(tenantId) {
     const data = await apiClient.post('/auth/switch-tenant', { tenantId });
     const user = this.getUser();
     if (user) {
-      const updatedUser = { ...user, tenantId: data.tenantId, tenantRole: data.tenantRole };
+      const updatedUser = {
+        ...user,
+        tenantId:   data.tenantId,
+        tenantRole: data.tenantRole,
+        tenantName: data.tenantName || null,
+      };
       localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
     }
-    return data; // { tenantId, tenantRole }
+    return data; // { tenantId, tenantRole, tenantName }
   },
 
   // MT-07: getTenants — returns all active tenant memberships for the authenticated user.

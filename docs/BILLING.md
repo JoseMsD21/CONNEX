@@ -1,13 +1,148 @@
 # BILLING — Modelo de Facturación CONNEX
 
-> Fase 5 — Bloque 7. Sistema simple de límites por plan sin integración externa de pagos en la versión inicial.
+> Actualizado 2026-06-25 — Fase 6B. Se agregó IA a todos los planes, prueba gratuita 7 días, y análisis de costos de IA por plan. Ver tareas de implementación en `docs/PENDING.md` sección "Fase 6B".
 
 ---
 
-## Planes disponibles
+## Modelo de cuentas con proveedores de IA
+
+**CONNEX posee una sola cuenta con cada proveedor de IA.** Los tenants nunca crean cuentas propias con Claude, Groq, Google, etc.
+
+```
+CONNEX .env:
+  GROQ_API_KEY             → plan Trial + Básico
+  CLOUDFLARE_AI_TOKEN      → embeddings de todos los planes (gratuito)
+  GOOGLE_AI_KEY            → plan Profesional
+  OPENAI_API_KEY           → plan Business
+  ANTHROPIC_API_KEY        → plan Enterprise
+```
+
+Cuando un tenant activa IA, CONNEX usa su propia clave del proveedor asignado al plan. El costo va a la factura de CONNEX y está amortizado en el precio del plan. El tenant solo ve "IA de CONNEX".
+
+**Excepción BYOK (Enterprise):** Clientes Enterprise pueden opcionalmente proporcionar su propia API key para un proveedor específico. Se guarda encriptada en `ai_configs.customApiKey`. Tarea BILLING-IA-08.
+
+### Seguimiento de uso por tenant
+
+La tabla `ai_interactions` registra `(tenantId, tokensUsed, modelUsed)` por cada llamada. El campo `ai_configs.monthlyTokenLimit` define el límite mensual del tenant según su plan. Si supera el límite, `generateResponse()` retorna `null` (demo mode) hasta el próximo ciclo.
+
+---
+
+## Prueba gratuita 7 días
+
+Los usuarios nuevos entran automáticamente a un período de prueba de 7 días con acceso al plan Básico completo incluyendo IA (Groq). No requiere tarjeta de crédito.
+
+- Al registrarse: `tenants.plan = 'trial'`, `trialStartedAt = NOW`, `trialEndsAt = NOW + 7d`
+- Durante el trial: features de plan Básico + IA Groq Llama 3.1 70B
+- Al vencer: middleware `checkTrialStatus` responde 402 `TRIAL_EXPIRED` → UI redirige a `/pricing`
+- Columnas necesarias en `tenants`: `trialStartedAt DATETIME2 NULL`, `trialEndsAt DATETIME2 NULL` (BILLING-IA-05)
+
+---
+
+## Planes con IA
+
+| Campo                    | Trial (7d) | Básico   | Profesional | Business   | Enterprise |
+|--------------------------|------------|----------|-------------|------------|------------|
+| **Precio**               | $0         | $19/mes  | $69/mes     | $149/mes   | Negociado  |
+| **Precio COP referencia**| —          | ~$78K    | ~$283K      | ~$611K     | —          |
+| **IA incluida**          | ✅ básica   | ✅ básica | ✅ avanzada  | ✅ premium  | ✅ máxima  |
+| **Proveedor IA**         | Groq       | Groq     | Gemini Flash| GPT-4o-mini| Claude Sonnet |
+| **Modelo IA**            | llama-3.1-8b-instant | llama-3.1-70b-versatile | gemini-1.5-flash | gpt-4o-mini | claude-sonnet-4-6 |
+| **Tokens/mes**           | 50,000     | 100,000  | 500,000     | 2,000,000  | 10,000,000 |
+| **Auto-reply IA**        | ❌         | ❌       | ✅          | ✅         | ✅         |
+| **Sugerencias IA**       | ✅         | ✅       | ✅          | ✅         | ✅         |
+| **Análisis sentimiento** | ✅         | ✅       | ✅          | ✅         | ✅         |
+| **RAG Knowledge Base**   | ❌         | ❌       | ✅          | ✅         | ✅         |
+| **BYOK (clave propia)**  | ❌         | ❌       | ❌          | ❌         | ✅ opcional|
+| `maxMessagesPerMonth`    | 500        | 2,000    | 10,000      | 25,000     | 999,999    |
+| `maxKnowledgeBaseItems`  | 5          | 20       | 100         | 500        | 999,999    |
+| `maxAgents`              | 1          | 3        | 10          | 25         | 999        |
+
+---
+
+## Análisis de costos de IA por plan (estimado por tenant activo)
+
+Supuesto: 30% de conversaciones activan IA. Promedio 300 tokens por interacción (200 entrada + 100 salida).
+
+| Plan       | Interacciones IA/mes | Tokens IA/mes | Costo API para CONNEX | Revenue del plan | Margen bruto |
+|------------|---------------------|---------------|----------------------|-----------------|-------------|
+| Trial      | ~150                | ~45,000       | **$0** (Groq free)   | $0              | —           |
+| Básico     | ~600                | ~180,000      | **$0** (Groq free)   | $19             | >$18        |
+| Profesional| ~3,000              | ~900,000      | **$0** (Gemini free tier: 1,500 req/día = 45,000 req/mes. 3,000 < 45,000) | $69 | >$67 |
+| Business   | ~7,500              | ~2,250,000    | **~$0.60** (GPT-4o-mini: $0.15/1M×1.5M + $0.60/1M×750K) | $149 | >$147 |
+| Enterprise | ~30,000+            | ~9,000,000+   | **~$27** (Claude Sonnet: $3/1M×6M + $15/1M×3M) | negociado ≥$499 | >$470 |
+
+> **Conclusión:** Los costos de IA son marginales vs. revenue. El punto crítico es Enterprise con Claude Sonnet. A $499/mes de contrato mínimo, la IA cuesta ~$27 = 5.4% del revenue. Aceptable.
+
+---
+
+---
+
+## Sistema de pagos
+
+### Modelo de cobro
+
+CONNEX usa dos procesadores de pago complementarios:
+
+| Procesador | Para qué | Costo por transacción |
+|---|---|---|
+| **Stripe** | Tarjetas internacionales, débito, suscripciones automáticas | 2.9% + $0.30 USD |
+| **Wompi** (Bancolombia) | PSE, Nequi, Daviplata, tarjetas colombianas, facturación con NIT | ~2.49% PSE / ~2.95% tarjeta |
+
+### Setup manual (una vez, antes del deploy)
+
+**Stripe:**
+1. Crear cuenta en stripe.com
+2. Crear 3 Productos en Stripe Dashboard: Básico $19, Profesional $69, Business $149
+3. Anotar los `Price ID` (`price_xxxxx`) de cada uno
+4. Agregar al `.env`: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_BASICO`, `STRIPE_PRICE_PROFESIONAL`, `STRIPE_PRICE_BUSINESS`
+5. Configurar webhook en Stripe → URL: `https://tu-dominio.com/api/billing/stripe-webhook`
+6. Eventos a escuchar: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`
+
+**Wompi:**
+1. Crear cuenta en wompi.co (requiere NIT de empresa — ver TODO-LEGAL)
+2. Agregar al `.env`: `WOMPI_PUBLIC_KEY`, `WOMPI_PRIVATE_KEY`
+3. Configurar webhook → URL: `https://tu-dominio.com/api/billing/wompi-webhook`
+
+**Cuentas de IA (una vez, sin tarjeta inicialmente):**
+1. groq.com → crear cuenta → generar API key → `GROQ_API_KEY`
+2. dash.cloudflare.com → Workers AI → `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_AI_TOKEN`
+3. aistudio.google.com → crear API key → `GOOGLE_AI_KEY`
+4. platform.openai.com → crear cuenta + depositar $5 mínimo → `OPENAI_API_KEY`
+5. console.anthropic.com → crear cuenta + depositar $5 mínimo → `ANTHROPIC_API_KEY`
+
+> Groq y Cloudflare son 100% gratis. Google tiene free tier generoso. OpenAI y Anthropic requieren depósito mínimo pero cobran solo por uso real — si nadie usa Business o Enterprise, no se consume nada.
+
+### ¿Cuándo se crea qué en el sistema?
+
+| Evento | CONNEX crea en DB | Stripe crea | El cliente recibe |
+|---|---|---|---|
+| Registro nuevo | `tenants` (plan=trial, trialEndsAt=+7d) | `Customer` con email | Email de bienvenida + 7 días de prueba |
+| Contrata plan | Actualiza `tenants.plan`, guarda `stripeCustomerId` | `Subscription` activa, cobra mes 1 | Recibo por email (Stripe lo envía) |
+| Cada mes | Actualiza `billingCycleResetAt`, reinicia `currentMonthMessages` | Cobra automáticamente | Recibo mensual |
+| Cancela | `tenants.plan = 'free'` al vencer el período | Cancela suscripción | Acceso hasta fin del mes pagado |
+
+### Columnas adicionales en `tenants` (a migrar — BILLING-PAGOS-01)
+
+```sql
+-- Migración zero-downtime via initDb.js
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenants') AND name = 'stripeCustomerId')
+  ALTER TABLE dbo.tenants ADD stripeCustomerId NVARCHAR(100) NULL
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenants') AND name = 'stripeSubscriptionId')
+  ALTER TABLE dbo.tenants ADD stripeSubscriptionId NVARCHAR(100) NULL
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenants') AND name = 'trialStartedAt')
+  ALTER TABLE dbo.tenants ADD trialStartedAt DATETIME2 NULL
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenants') AND name = 'trialEndsAt')
+  ALTER TABLE dbo.tenants ADD trialEndsAt DATETIME2 NULL
+```
+
+---
+
+## Planes disponibles (legacy — referencia de DB)
 
 | Campo                  | Free    | Pro     | Enterprise |
-|------------------------|---------|---------|------------|
 | `maxMessagesPerMonth`  | 1 000   | 10 000  | 999 999    |
 | `maxKnowledgeBaseItems`| 20      | 100     | 999 999    |
 | `maxAgents`            | 2       | 10      | 999        |
