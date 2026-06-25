@@ -29,28 +29,39 @@
 
 Estos ítems están documentados y diferidos. No bloquean el uso actual del sistema.
 
-### DT-MT-07 — tenantName ausente en JWT (Baja prioridad)
+### ~~DT-MT-07~~ — RESUELTO 2026-06-25
 
-- **Componente:** `backend/src/controllers/authController.js`, `frontend/src/components/TenantSwitcher.jsx`
-- **Descripción:** `TenantSwitcher` hace un fetch extra a `GET /api/auth/tenants` en cada render porque el JWT no incluye `tenantName`. Si el nombre del tenant estuviera en el payload JWT, se eliminaría el request adicional.
-- **Fix conocido:** Agregar `tenantName` en `signAccessToken()` al momento del login/switch-tenant. Actualizar TenantSwitcher para leerlo desde `authService.getUser()`.
-- **Agentes:** `backend--dev--connex` + `frontend--dev--connex`
-- **Prerequisito:** Ninguno. No es bloqueante para ninguna feature de Fase 6.
+- **Componente:** `backend/src/controllers/authController.js`, `frontend/src/services/authService.js`
+- **Fix aplicado:** `POST /api/auth/switch-tenant` ahora incluye `tenantName` en la respuesta. Backend: helper privado `enrichMembershipWithTenantNameFromDb` en authController.js hace SELECT secundario a `dbo.tenants` para obtener el nombre; `exports.switchTenant` devuelve `{ tenantId, tenantRole, tenantName }`. Frontend: `authService.switchTenant()` guarda `tenantName` en `connex_user` en localStorage. `TenantSwitcher.jsx` ya usaba `user.tenantName || user.tenantId` — no requirió cambios.
+- **Causa raíz real:** El problema no era el JWT payload (HttpOnly — el frontend no lo puede leer), sino que `getMemberByUserId` de `tenantMembersService` no hace JOIN con `dbo.tenants`, y `switchTenant` no enriquecía el resultado de la ruta DB con el nombre del tenant.
 
-### DT-MT-09-WH — Config WhatsApp/Telegram no scopeada por tenant (Baja prioridad)
+### DT-MT-09-WH — Config WhatsApp/Telegram no scopeada por tenant (Diferido con diseño)
 
-- **Componente:** `backend/src/controllers/whatsappController.js`, `backend/src/controllers/telegramController.js`
-- **Descripción:** `getConfig`/`saveConfig` mantienen una sola config por instalación. Limitación de Fase 2 correcta para un solo número/bot por tenant. Requiere refactor cuando se soporten múltiples números por tenant.
-- **Fix:** Diseño debe ser aprobado por arquitecto antes de codificar. Ver `docs/ARCHITECTURE_MULTITENANT.md`.
-- **Prioridad diferida a:** Fase 6 (multi-número por tenant).
+- **Componente:** `backend/src/services/whatsappService.js`, `backend/src/services/telegramService.js`, `backend/src/utils/channelConfigBase.js`, `backend/src/controllers/whatsappController.js`, `backend/src/controllers/telegramController.js`
+- **Análisis arquitectónico (2026-06-25):** La config NO está scopeada por tenant. `whatsappService.js` usa `DEFAULT_CHANNEL_ID = 'default'` hardcodeado — todos los tenants comparten la misma fila en `dbo.whatsapp_channels`. Violación de la restricción 4 de `ARCHITECTURE_MULTITENANT.md` (tokens siempre por tenant). Telegramservice tiene el mismo problema.
+- **Precondición para implementar:** MT-03 (services con `tenantId` como parámetro) y MT-04 (controllers con `resolveTenant`) deben completarse primero. Implementarlo de forma aislada crea doble camino que MT-04 tendría que deshacer.
+- **Alcance cuando se retome:**
+  - `whatsappService.js`: `getFullConfig(tenantId)`, `fetchChannelConfig(tenantId)`, `persistChannelConfig(tenantId, payload)`. La `queryFn` filtra `WHERE tenantId = @tenantId AND isActive = 1`. El MERGE hace upsert por `(tenantId, phoneNumberId)` con UUID v4.
+  - `telegramService.js`: patrón idéntico con `WHERE tenantId = @tenantId`.
+  - `whatsappController.js` / `telegramController.js`: `saveConfig` y `getConfig` pasan `request.tenantId` (disponible vía `resolveTenant`).
+  - `receiveWebhook` / `verifyWebhook`: resuelven `tenantId` vía `getChannelByPhoneNumberId(phoneNumberId)` — ver pseudocódigo sección 7.1 de `ARCHITECTURE_MULTITENANT.md`.
+  - Fallback en memoria: cambiar objeto singleton a array `inMemoryWhatsappChannels = [{ id, tenantId, phoneNumberId, ... }]`.
+  - Soporte multi-número por tenant: consecuencia natural del MERGE por `(tenantId, phoneNumberId)`.
+- **Prioridad diferida a:** Fase 6, después de MT-03 y MT-04.
 
-### DB-BAJA-01 — Doble modelo de canal en contacts (Deuda arquitectural)
+### DB-BAJA-01 — Doble modelo de canal en contacts (Deuda arquitectural — diseño aprobado)
 
-- **Componente:** `backend/src/services/contactsService.js`, tabla `dbo.contacts`
-- **Descripción:** Las columnas `channel/channelUserId` en `contacts` coexisten con la tabla `contact_channels`. Riesgo de datos inconsistentes entre ambas estructuras.
-- **Fix:** En Fase 6, migrar a usar solo `contact_channels` como fuente de verdad. Eliminar columnas `channel/channelUserId` de `contacts` con migración zero-downtime.
+- **Componente:** `backend/src/services/crmContactsService.js`, tabla `dbo.contacts`
+- **Descripción:** `contacts.channel` / `contacts.channelUserId` (modelo Fase 2) coexisten con `contact_channels` (modelo Fase 4). `crmContactsService.findOrCreateContactByChannel` usa un UNION que lee ambas fuentes. `createContactWithChannel` escribe en ambas. Riesgo de datos inconsistentes.
+- **Análisis arquitectónico (2026-06-25):** El sistema tiene andamiaje correcto para la migración — `migrateContactToChannels` ya existe como puente. El UNION en la consulta es intencional como transición. `contactsService.js` ya no escribe en las columnas legacy (correcto).
+- **Plan de migración zero-downtime aprobado (4 pasos):**
+  1. **Backfill SQL** (migración en `initDb.js`): INSERT en `contact_channels` para todos los `contacts` donde `channel IS NOT NULL` y no exista ya fila correspondiente. Cierra el gap histórico.
+  2. **Eliminar escritura dual** en `crmContactsService.createContactWithChannel`: quitar `channel` y `channelUserId` del `INSERT INTO dbo.contacts`. A partir de aquí, solo se escribe en `contact_channels`.
+  3. **Simplificar la lectura** en `findOrCreateContactByChannel`: eliminar rama `legacy_column` del UNION; usar JOIN directo a `contact_channels`. Eliminar función `migrateContactToChannels` (sin razón de existir).
+  4. **Columnas legacy** (`contacts.channel`, `contacts.channelUserId`): dejarlas en el schema de forma inerte. `ALTER TABLE DROP COLUMN` diferido a ciclo de mantenimiento posterior (bajo riesgo, simplifica rollback).
+- **Archivos a modificar:** `backend/src/services/crmContactsService.js` (pasos 2 y 3), `backend/src/db/initDb.js` (paso 1).
 - **Agentes:** `db--admin--connex` + `backend--dev--connex`
-- **Prerequisito:** Decisión de Fase 6 sobre schema de contacts.
+- **Prerequisito:** Ninguno — la migración es independiente y no requiere MT-03/MT-04.
 
 ### TODO-LEGAL — Datos legales de la empresa (Acción manual)
 
@@ -59,13 +70,14 @@ Estos ítems están documentados y diferidos. No bloquean el uso actual del sist
 - **Fix:** Completar los datos reales de la empresa antes del primer deploy a producción (requisito Ley 1581 Colombia).
 - **Responsable:** Propietario del negocio (no es tarea de código).
 
-### VULN-DIFERIDA-01 — uuid@9 moderada en backend
+### VULN-DIFERIDA-01 — uuid@9 moderada en backend (Ruta de upgrade clarificada)
 
 - **CVE:** GHSA-w5hq-g745-h8pq (moderada)
 - **Paquete:** `uuid@9` en `backend/package.json`
-- **Por qué se difiere:** Solo aplica a `uuid.v3()`, `uuid.v5()`, `uuid.v6()` con buf externo controlado por atacante. CONNEX usa exclusivamente `uuidv4()`.
-- **Fix disponible:** Actualizar a `uuid@14` (ESM puro — breaking change). Diferir hasta migración a ESM.
-- **Agente responsable de reevaluar:** `seguridad--connex` antes de migración a ESM.
+- **Por qué no es explotable en CONNEX:** El CVE afecta `uuid.v1()` — lógica de timestamp y clock sequence. CONNEX usa exclusivamente `uuidv4()` (22 archivos, `{ v4: uuidv4 } = require('uuid')`), que usa `crypto.randomBytes(16)` — sin clock, sin MAC address. Riesgo real: cero.
+- **Análisis de upgrade (2026-06-25):** `uuid@10.x` y `uuid@11.x` mantienen soporte CommonJS (exports duales CJS + ESM). El breaking change ESM-puro ocurre en `uuid@14`. La actualización `^9 → ^10` es compatible con el `require()` actual de CONNEX sin cambios en ninguno de los 22 archivos de uso.
+- **Fix:** Cambiar `"uuid": "^9.0.0"` → `"uuid": "^10.0.0"` en `backend/package.json` + `npm install`. Sin cambios de código. Elimina el advisory de `npm audit`.
+- **Cuándo ejecutar:** Ventana de mantenimiento previa al primer deploy a producción. No es urgente (riesgo real es cero hoy).
 
 ### ACCION MANUAL — Rotar contraseña SQL Server
 
@@ -110,13 +122,13 @@ Estos ítems están documentados y diferidos. No bloquean el uso actual del sist
 
 ### Orden de activación recomendado
 
-**Paso 1 — Pre-requisitos técnicos (sin Meta)**
+**Paso 1 — Pre-requisitos técnicos (sin Meta)** — COMPLETO 2026-06-25
 
-1. Verificar que `instagramRoutes.js` está registrado en `backend/src/index.js` bajo el prefijo `/api/instagram`. Si no está, agregarlo siguiendo el patrón de `whatsappRoutes.js`.
-2. Agregar `instagram.test.js` al script `npm test` en `backend/package.json`. Los 11 tests deben pasar.
-3. Agregar Instagram a `channelStatusService.js` para que `GET /api/channels/status` incluya el canal.
-4. Crear `InstagramPanel.jsx` en `frontend/src/components/channels/` con formulario de config (pageId, pageAccessToken, verifyToken, appSecret opcional).
-5. Agregar entrada de Instagram en `frontend/src/data/channelCatalog.js`.
+1. `instagramRoutes.js` registrado en `backend/src/index.js` bajo `/api/instagram` — VERIFICADO (ya estaba).
+2. `instagram.test.js` incluido en `npm test` — VERIFICADO (ya estaba). 11/11 tests pasan (nota: el archivo genera 12 tests en el runner, todos pasan).
+3. Instagram agregado a `channelStatusService.js` — IMPLEMENTADO 2026-06-25. `GET /api/channels/status` devuelve 3 canales (whatsapp, telegram, instagram). Tests de channels actualizados: 23/23 pasan.
+4. `InstagramPanel.jsx` en `frontend/src/components/channels/` — VERIFICADO (ya existía).
+5. Entrada de Instagram en `frontend/src/data/channelCatalog.js` — VERIFICADO (ya existía).
 
 **Paso 2 — Configuración en Meta for Developers (sin código)**
 

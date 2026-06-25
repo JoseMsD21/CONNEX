@@ -33,13 +33,13 @@ after(async () => { await app.close(); });
 // ─── channelStatusService ────────────────────────────────────────────────────
 
 describe('channelStatusService', () => {
-  test('getChannelsStatus() retorna array con 2 canales y estructura correcta', async () => {
+  test('getChannelsStatus() retorna array con 3 canales y estructura correcta', async () => {
     // Force in-memory mode — require after buildApp forces db.isConfigured = false
     const channelStatusService = require('../src/services/channelStatusService');
     const status = await channelStatusService.getChannelsStatus();
 
     assert.ok(Array.isArray(status.channels), 'channels debe ser un array');
-    assert.equal(status.channels.length, 2, 'debe haber exactamente 2 canales');
+    assert.equal(status.channels.length, 3, 'debe haber exactamente 3 canales');
 
     for (const ch of status.channels) {
       assert.ok(typeof ch.name === 'string' && ch.name.length > 0, `${ch.name}: name debe ser string no vacío`);
@@ -50,8 +50,9 @@ describe('channelStatusService', () => {
     }
 
     const names = status.channels.map((c) => c.name);
-    assert.ok(names.includes('whatsapp'), 'debe incluir canal whatsapp');
-    assert.ok(names.includes('telegram'), 'debe incluir canal telegram');
+    assert.ok(names.includes('whatsapp'),  'debe incluir canal whatsapp');
+    assert.ok(names.includes('telegram'),  'debe incluir canal telegram');
+    assert.ok(names.includes('instagram'), 'debe incluir canal instagram');
   });
 
   test('GET /api/channels/status → 401 sin JWT', async () => {
@@ -70,7 +71,7 @@ describe('channelStatusService', () => {
     assert.equal(body.success, true);
     // sendSuccess spreads the payload — channels is at top level, not nested under data
     assert.ok(Array.isArray(body.channels), 'channels debe ser array en el body');
-    assert.equal(body.channels.length, 2);
+    assert.equal(body.channels.length, 3);
   });
 });
 

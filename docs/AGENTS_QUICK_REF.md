@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-25 (sexagésima pasada — EDGE-01/04/06 resueltos: horarios medianoche, afterHoursMessage con espacios, keys con mayúscula. BUG-ALTA-01 documentado como resuelto: instagram.test.js, pipeline.test.js y agent_notifications.test.js ya incluidos en npm test.) — **353/353 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos. ✅ EDGE-01, EDGE-04, EDGE-06 resueltos. ✅ BUG-ALTA-01 resuelto.** Sin deuda técnica activa de auditoría. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
+> **Última actualización:** 2026-06-25 (sexagésima primera pasada — DT-MT-07 resuelto: POST /api/auth/switch-tenant ahora devuelve tenantName; authService.js frontend guarda tenantName en localStorage. DT-MT-09-WH: diseño arquitectónico aprobado — diferido hasta MT-03/MT-04. DB-BAJA-01: plan de migración 4 pasos aprobado por arquitecto — listo para implementar. VULN-DIFERIDA-01: uuid@10 es CJS-compatible — upgrade sencillo para ventana de mantenimiento pre-producción.) — **353/353 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos. ✅ DT-MT-07 resuelto.** Sin deuda técnica activa de auditoría. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — upgrade a uuid@10 para pre-producción). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
 
 ---
 
