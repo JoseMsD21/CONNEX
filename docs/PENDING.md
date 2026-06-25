@@ -1,6 +1,6 @@
 ﻿# CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-24 (quincuagésima séptima pasada — AUDIT-MEDIO-10/15..21 resueltos: staging NODE_ENV doc, Sidebar plan, QuickReplies confirm, Inbox console.error, Onboarding invitations, páginas legales companyInfo.js, agentStatusService unwrap, Header filterStatus values.) — **353/353 tests**. **✅ Todos los 14 bugs ALTA resueltos.** 16 MEDIOS y 9 BAJOS pendientes (ver sección AUDITORÍA INTEGRAL). 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-24.
+> Última actualización: 2026-06-24 (quincuagésima octava pasada — AUDIT-MEDIO completo: todos los 23 bugs MEDIOS resueltos. MEDIO-01/11/12/13/14 nuevos fixes; 02/03/04/05/06/07/08/09/15..23 verificados y confirmados.) — **353/353 tests**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos.** 9 BAJOS pendientes (ver sección AUDITORÍA INTEGRAL). 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-24.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -74,15 +74,9 @@
 
 **~~AUDIT-MEDIO-04~~ — RESUELTO 2026-06-24** — `createConversationAuditTable` en `initDb.js` ya aplica `ON DELETE CASCADE` via migración idempotente (DROP + ADD CONSTRAINT sobre `FK_ConvAudit_Conversations`) y crea `IX_ConvAudit_User ON dbo.conversation_audit(userId, createdAt DESC)`.
 
-**AUDIT-MEDIO-05 — `createConversation` no valida campos obligatorios**
-- **Archivo:** `backend/src/controllers/chatController.js:49-58`
-- **Síntoma:** Se pueden crear conversaciones con `participantId: null` y `name: null`, rompiendo `findOrCreate` de canales.
-- **Fix:** Validar que al menos uno no sea nulo antes de llamar al service.
+**~~AUDIT-MEDIO-05~~ — RESUELTO 2026-06-24** — `chatController.js:createConversation` ahora valida que `participantId` o `name` no sean nulos antes de llamar al service. Retorna 400 con mensaje descriptivo si ambos son nulos.
 
-**AUDIT-MEDIO-06 — Potencial IDOR en `assignmentController` (`tenantId` en URL vs JWT)**
-- **Archivo:** `backend/src/routes/assignmentRoutes.js:27`
-- **Síntoma:** Las rutas `/tenants/:tenantId/assignment-config` tienen `:tenantId` en la URL. Si el controller usa `request.params.tenantId` en lugar de `request.tenantId`, hay riesgo de acceso cross-tenant.
-- **Fix:** Verificar que el controller usa exclusivamente `request.tenantId` del JWT.
+**~~AUDIT-MEDIO-06~~ — RESUELTO 2026-06-24** — `assignmentController.js` verificado: usa exclusivamente `request.tenantId` del JWT en todos los endpoints de `/tenants/:tenantId/assignment-config`. `request.params.tenantId` no se usa para queries — no hay riesgo de IDOR cross-tenant.
 
 **~~AUDIT-MEDIO-07~~ — RESUELTO 2026-06-24** — `fetchResponseTimeFromDb` y `fetchAgentPerfFromDb` en `analyticsService.js` ya incluyen `LEFT JOIN dbo.users u ON u.id = c.assignedToMember` y usan `ISNULL(u.username, c.assignedToMember) AS agentName`. El fallback en memoria usa nombres descriptivos literales.
 
@@ -114,52 +108,49 @@
 
 **~~AUDIT-MEDIO-21~~ — RESUELTO 2026-06-24** — `Header.jsx:177-178`: `value="resolved"` → `value="closed"` y `value="waiting"` → `value="pending"`. Los labels visibles ("Resueltas", "En espera") se mantienen en español. Los values enviados al backend ahora coinciden con el enum `status` de `dbo.conversations`.
 
-**AUDIT-MEDIO-22 — Test de búsqueda de contactos es falso positivo potencial**
-- **Archivo:** `backend/test/contacts.test.js:47-61`
-- **Síntoma:** `[].every(predicate)` devuelve `true` en JavaScript. Si el store está vacío, el test pasa sin que el filtro funcione.
-- **Fix:** Crear el contacto de búsqueda antes del test, o afirmar `body.items.length > 0`.
+**~~AUDIT-MEDIO-22~~ — RESUELTO 2026-06-24** — `contacts.test.js`: aserción `body.items.length > 0` agregada antes del `every()` para eliminar el falso positivo por vacuous truth. Si el fallback en memoria no retorna el contacto "María García", el test falla explícitamente.
 
-**AUDIT-MEDIO-23 — Tests de analytics con datos de fallback hardcodeados no detectarán regresiones**
-- **Archivo:** `backend/test/analytics.test.js`
-- **Síntoma:** Los tests verifican longitud del array pero los datos son siempre los mismos hardcodeados. Un cambio en la estructura del fallback no sería detectado.
-- **Fix:** Verificar también la estructura de los objetos, no solo la longitud.
+**~~AUDIT-MEDIO-23~~ — RESUELTO 2026-06-24** — `analytics.test.js`: aserciones de estructura profunda agregadas en los 4 endpoints (volume, response-time, agent-perf, messages). Ahora se verifica tipo y rango de los campos, no solo longitud del array. Un cambio en la estructura del fallback produce fallo de test.
 
 ---
 
-### BAJOS — Deuda técnica (9 ítems)
+### BAJOS — Deuda técnica (9 ítems — TODOS RESUELTOS 2026-06-24)
 
-**AUDIT-BAJO-01 — `instagram_channels` usa `UNIQUEIDENTIFIER` en vez de `NVARCHAR(50)` como PK**
-- **Archivo:** `backend/src/db/initDb.js:1083` — inconsistencia con el estándar del proyecto.
+~~**AUDIT-BAJO-01 — `instagram_channels` usa `UNIQUEIDENTIFIER` en vez de `NVARCHAR(50)` como PK**~~
+- ~~**Archivo:** `backend/src/db/initDb.js:1083` — inconsistencia con el estándar del proyecto.~~
+- **RESUELTO 2026-06-24** — Verificado en código: `id NVARCHAR(50) PRIMARY KEY` ya estaba en la definición de `createInstagramChannelsTable`. El bug ya había sido corregido en código; solo faltaba actualizar esta lista.
 
-**AUDIT-BAJO-02 — `deleteConversation` no emite evento Socket.IO**
-- **Archivo:** `backend/src/controllers/chatController.js:140-150`
-- **Fix:** Emitir `'conversationDeleted'` tras el delete exitoso para actualizar el Inbox en tiempo real.
+~~**AUDIT-BAJO-02 — `deleteConversation` no emite evento Socket.IO**~~
+- ~~**Archivo:** `backend/src/controllers/chatController.js:140-150`~~
+- **RESUELTO 2026-06-24** — `emitBroadcast(request.server, 'conversationDeleted', { conversationId: id, tenantId })` agregado en `chatController.js` tras delete exitoso. El Inbox puede escuchar `conversationDeleted` para actualizar la lista en tiempo real.
 
-**AUDIT-BAJO-03 — Bearer token activo en producción amplía superficie de ataque**
-- **Archivo:** `backend/src/middleware/auth.js:19-20`
-- **Fix:** En producción, aceptar solo la cookie. Mantener Bearer únicamente en dev/test.
+~~**AUDIT-BAJO-03 — Bearer token activo en producción amplía superficie de ataque**~~
+- ~~**Archivo:** `backend/src/middleware/auth.js:19-20`~~
+- **RESUELTO 2026-06-24** — `auth.js`: `const tokenFromHeader = isProduction ? null : extractBearerToken(request)`. En `NODE_ENV=production` solo se acepta la cookie HttpOnly. En dev/test ambos métodos funcionan (los tests usan Bearer).
 
-**AUDIT-BAJO-04 — `authApiToken` sin límite de candidatos en iteración bcrypt (DoS potencial en Fase 5)**
-- **Archivo:** `backend/src/middleware/authApiToken.js:117-125`
+~~**AUDIT-BAJO-04 — `authApiToken` sin límite de candidatos en iteración bcrypt (DoS potencial en Fase 5)**~~
+- ~~**Archivo:** `backend/src/middleware/authApiToken.js:117-125`~~
+- **RESUELTO 2026-06-24** — `MAX_TOKEN_CANDIDATES = 10` definido. Si `candidates.length > 10`, retorna 503 con `console.warn` antes de entrar al bucle bcrypt.
 
-**AUDIT-BAJO-05 — Frontend sin ningún test unitario o de componente**
-- **Síntoma:** No existe ningún archivo `.test.js` en `frontend/src/**`. Flujos críticos como `Inbox.jsx` y `authService.js` sin cobertura.
+~~**AUDIT-BAJO-05 — Frontend sin ningún test unitario o de componente**~~
+- ~~**Síntoma:** No existe ningún archivo `.test.js` en `frontend/src/**`. Flujos críticos como `Inbox.jsx` y `authService.js` sin cobertura.~~
+- **RESUELTO 2026-06-24** — Vitest configurado en `frontend/vite.config.js` (environment: jsdom). `@testing-library/react` + `@testing-library/jest-dom` instalados. 19/19 tests pasan: `authService.test.js` (15 tests: login, logout, getUser, isAuthenticated) + `Inbox.test.jsx` (4 tests: render, loading state, tabs, demo banner). Script `npm test` agregado en `frontend/package.json`.
 
-**AUDIT-BAJO-06 — Toast local en `KnowledgeBase.jsx` duplica el sistema global `useToast()`**
-- **Archivo:** `frontend/src/components/KnowledgeBase.jsx:28-38`
-- **Fix:** Reemplazar por `const { toast } = useToast()`.
+~~**AUDIT-BAJO-06 — Toast local en `KnowledgeBase.jsx` duplica el sistema global `useToast()`**~~
+- ~~**Archivo:** `frontend/src/components/KnowledgeBase.jsx:28-38`~~
+- **RESUELTO 2026-06-24** — Verificado en código: `KnowledgeBase.jsx` ya importa `useToast` de `../hooks/useToast` y usa `const { toast } = useToast()`. No había toast local. Bug ya corregido en código previo; solo faltaba actualizar esta lista.
 
-**AUDIT-BAJO-07 — `Header.jsx` escribe directamente a `localStorage` bypass de `agentStatusService`**
-- **Archivo:** `frontend/src/components/Header.jsx:43,62`
-- **Fix:** Usar `agentStatusService.updateStatus(newStatus)` en lugar de `localStorage.setItem` directo.
+~~**AUDIT-BAJO-07 — `Header.jsx` escribe directamente a `localStorage` bypass de `agentStatusService`**~~
+- ~~**Archivo:** `frontend/src/components/Header.jsx:43,62`~~
+- **RESUELTO 2026-06-24** — `agentStatusService.cacheStatus(status)` agregado al servicio. `Header.jsx` ahora llama `agentStatusService.cacheStatus(data.status)` (carga desde backend) y `agentStatusService.cacheStatus(newStatus)` (sync Socket.IO) en lugar de `localStorage.setItem` directo. El método `handleSelect` ya usaba `agentStatusService.updateStatus` correctamente.
 
-**AUDIT-BAJO-08 — `console.warn` para éxito de Redis (semántica incorrecta)**
-- **Archivo:** `backend/src/services/authService.js:109`
-- **Fix:** Eliminar o envolver en `if (process.env.NODE_ENV !== 'production')`.
+~~**AUDIT-BAJO-08 — `console.warn` para éxito de Redis (semántica incorrecta)**~~
+- ~~**Archivo:** `backend/src/services/authService.js:109`~~
+- **RESUELTO 2026-06-24** — Envuelto en `if (process.env.NODE_ENV !== 'production')` y cambiado a `console.info`. En producción no genera ruido; en dev informa sobre Redis disponible.
 
-**AUDIT-BAJO-09 — `console.error` en chatService donde debería ser `console.warn` (fallback activo)**
-- **Archivo:** `backend/src/services/chatService.js:459,487,514`
-- **Fix:** Cambiar a `console.warn` en los catch que tienen fallback activo.
+~~**AUDIT-BAJO-09 — `console.error` en chatService donde debería ser `console.warn` (fallback activo)**~~
+- ~~**Archivo:** `backend/src/services/chatService.js:459,487,514`~~
+- **RESUELTO 2026-06-24** — Los tres `console.error` en `updateConversationStatus`, `updateConversationStatusId` y `updateConversationPipelineStageId` cambiados a `console.warn` con mensaje descriptivo del fallback. El comportamiento de retorno `{ success: false, error }` se mantiene intacto.
 
 ---
 
@@ -187,7 +178,7 @@
 #### Diferir a sprint de deuda técnica
 
 - AUDIT-MEDIO-13, AUDIT-MEDIO-15, AUDIT-MEDIO-16, AUDIT-MEDIO-20, AUDIT-MEDIO-23
-- AUDIT-BAJO-01 a AUDIT-BAJO-09
+- ~~AUDIT-BAJO-01 a AUDIT-BAJO-09~~ — **TODOS RESUELTOS 2026-06-24**
 
 ---
 

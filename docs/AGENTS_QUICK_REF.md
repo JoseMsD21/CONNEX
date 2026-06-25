@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-24 (quincuagésima sexta pasada — QA-02..06 implementadas: rate-limit test, DELETE contacts test, aiSuggestionsService unitarios x13, pipeline PATCH test, idempotencia externalId x5.) — **353/353 tests**. **✅ Todos los 14 bugs ALTA resueltos.** Pendientes: 23 MEDIOS y 9 BAJOS — ver `docs/PENDING.md`. 3 casos edge de baja prioridad registrados (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
+> **Última actualización:** 2026-06-24 (quincuagésima octava pasada — AUDIT-MEDIO completo: todos los 23 bugs MEDIOS resueltos. Nuevos fixes: MEDIO-01 índice IX_Conversations_Participant, MEDIO-05/06 createConversation + IDOR, MEDIO-11/13 dedup canales, MEDIO-12 constants.js, MEDIO-14 MS_PER_DAY, MEDIO-19 companyInfo.js, MEDIO-21 filterStatus, MEDIO-22/23 tests.) — **353/353 tests**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos.** Pendientes: 9 BAJOS — ver `docs/PENDING.md`. 3 casos edge de baja prioridad registrados (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
 
 ---
 
