@@ -44,6 +44,18 @@ const agentStatusService = {
     localStorage.setItem(STORAGE_KEY, status);
     return result.data;
   },
+
+  /**
+   * Caches an externally-received status (from server load or Socket.IO) in localStorage.
+   * Use this instead of writing localStorage directly to keep all storage access
+   * through the service and avoid key naming divergence across components.
+   * @param {'online'|'away'|'offline'} status
+   */
+  cacheStatus: (status) => {
+    if (VALID_STATUSES.includes(status)) {
+      localStorage.setItem(STORAGE_KEY, status);
+    }
+  },
 };
 
 export default agentStatusService;

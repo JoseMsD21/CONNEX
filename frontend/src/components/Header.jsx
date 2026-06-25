@@ -40,7 +40,7 @@ function AgentStatusDropdown() {
         const data = await agentStatusService.getStatus();
         if (!cancelled && data?.status) {
           setCurrentStatus(data.status);
-          localStorage.setItem('connex_agent_status', data.status);
+          agentStatusService.cacheStatus(data.status);
         }
       } catch {
         // Graceful fallback: keep localStorage value already set by useState initial value
@@ -59,7 +59,7 @@ function AgentStatusDropdown() {
     const offStatusChanged = socketService.onAgentStatusChanged(({ memberId, newStatus }) => {
       if (memberId === currentMemberId && newStatus) {
         setCurrentStatus(newStatus);
-        localStorage.setItem('connex_agent_status', newStatus);
+        agentStatusService.cacheStatus(newStatus);
       }
     });
     return () => offStatusChanged();
