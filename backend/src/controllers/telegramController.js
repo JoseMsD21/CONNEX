@@ -26,7 +26,7 @@ const TELEGRAM_SECRET_HEADER = 'x-telegram-bot-api-secret-token';
 const handleAfterHoursReply = async (result, tenantId, botToken, server) => {
   try {
     const config = await assignmentService.getAssignmentConfig(tenantId);
-    if (!config?.afterHoursMessage) return false;
+    if (!config?.afterHoursMessage?.trim()) return false;
     if (isWithinBusinessHours(config.businessHours, config.timezone)) return false;
 
     await telegramService.sendTelegramMessage(

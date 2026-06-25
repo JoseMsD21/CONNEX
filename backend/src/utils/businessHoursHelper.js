@@ -49,6 +49,8 @@ function isDayEnabled(dayConfig) {
 
 /**
  * Returns true when currentHour:currentMinute falls inside [open, close).
+ * Supports overnight ranges (e.g. 22:00–06:00) by detecting when closeMinutes
+ * is less than openMinutes and applying a two-segment check.
  * Returns false immediately if open or close is null/undefined.
  *
  * @param {number} currentHour
@@ -67,6 +69,11 @@ function isTimeInRange(currentHour, currentMinute, open, close) {
   const openMinutes = openHour * 60 + openMinute;
   const closeMinutes = closeHour * 60 + closeMinute;
 
+  // Overnight range (e.g. 22:00–06:00): two segments across midnight
+  if (closeMinutes < openMinutes) {
+    return currentMinutes >= openMinutes || currentMinutes < closeMinutes;
+  }
+
   return currentMinutes >= openMinutes && currentMinutes < closeMinutes;
 }
 
@@ -83,7 +90,10 @@ function isWithinBusinessHours(businessHours, timezone) {
   if (businessHours == null) return true;
 
   const { hour, minute, day } = getCurrentTimeInTimezone(timezone);
-  const dayConfig = businessHours[day];
+
+  // Support both lowercase ("monday") and title-case ("Monday") keys
+  const capitalizedDay = day.charAt(0).toUpperCase() + day.slice(1);
+  const dayConfig = businessHours[day] ?? businessHours[capitalizedDay];
 
   // Day not present in config — treat as closed
   if (!dayConfig) return false;

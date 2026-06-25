@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-24 (quincuagésima novena pasada — AUDIT-BAJO-01..09 resueltos: emitir conversationDeleted, Bearer bloqueado en prod, MAX_TOKEN_CANDIDATES bcrypt, Vitest frontend 19 tests, cacheStatus en agentStatusService, console.warn semántica Redis/chatService, PK instagram_channels verificada NVARCHAR(50), toast local KB ya resuelto.) — **353/353 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. 3 casos edge de baja prioridad registrados (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
+> **Última actualización:** 2026-06-25 (sexagésima pasada — EDGE-01/04/06 resueltos: horarios medianoche, afterHoursMessage con espacios, keys con mayúscula. BUG-ALTA-01 documentado como resuelto: instagram.test.js, pipeline.test.js y agent_notifications.test.js ya incluidos en npm test.) — **353/353 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos. ✅ EDGE-01, EDGE-04, EDGE-06 resueltos. ✅ BUG-ALTA-01 resuelto.** Sin deuda técnica activa de auditoría. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
 
 ---
 
@@ -205,22 +205,30 @@ CONNEX/
 │       └── SettingsContext.jsx
 │
 └── docs/                     ← Documentación (empieza aquí)
-    ├── AGENTS_QUICK_REF.md          ← ESTE archivo
-    ├── ARCHITECTURE.md              ← arquitectura completa
-    ├── ARCHITECTURE_MULTITENANT.md  ← plano técnico multi-tenant APROBADO (leer antes de codificar Fase 3+)
-    ├── API_REFERENCE.md             ← todos los endpoints
-    ├── DATABASE.md                  ← schema completo
+    ├── AGENTS_QUICK_REF.md          ← ESTE archivo — estado actual del proyecto
+    ├── PENDING.md                   ← tareas futuras, deuda técnica activa, próximos pasos
+    ├── COMPLETED.md                 ← historial: features implementadas, bugs resueltos, decisiones tomadas
+    ├── ARCHITECTURE.md              ← arquitectura completa (incluye ADR-001 BullMQ y sentinel DEFAULT_TENANT_ID)
+    ├── ARCHITECTURE_MULTITENANT.md  ← plano técnico multi-tenant APROBADO (leer antes de codificar multi-tenant)
+    ├── API_REFERENCE.md             ← todos los endpoints con ejemplos curl
+    ├── DATABASE.md                  ← schema completo de 28 tablas
     ├── BACKEND_GUIDE.md             ← cómo agregar features al backend
-    ├── FRONTEND_GUIDE.md            ← cómo agregar features al frontend
+    ├── FRONTEND_GUIDE.md            ← cómo agregar features al frontend (incluye Three-Panel Layout spec)
     ├── SECURITY.md                  ← modelo de seguridad
     ├── DEVELOPMENT.md               ← setup del entorno local
-    ├── PENDING.md                   ← bugs activos y roadmap
+    ├── DEPLOYMENT.md                ← guía de deploy a producción
+    ├── BILLING.md                   ← modelo de facturación por planes
     ├── WHATSAPP_SETUP.md            ← guía completa para conectar WhatsApp Business Cloud API
     ├── TELEGRAM_SETUP.md            ← guía completa para conectar Telegram Bot API
-    ├── BUSINESS_RULES_ASSIGNMENT.md ← reglas de asignación automática (T22 — leer antes de implementar)
-    ├── CRM_CONTACT_MODEL.md         ← modelo CRM contactos 360° (T23 — leer antes de implementar)
-    ├── DEPLOYMENT.md                ← guia de deploy a produccion
-    └── FASE6_POST_PRODUCCION.md     ← analisis Fase 6A-6E y roadmap
+    ├── BUSINESS_RULES_ASSIGNMENT.md ← reglas de asignación automática (T22 — referencia de negocio)
+    ├── CRM_CONTACT_MODEL.md         ← modelo CRM contactos 360° (T23 — referencia de negocio)
+    ├── ROLES_AND_PERMISSIONS.md     ← matriz completa de permisos por rol (owner/admin/agent/viewer)
+    ├── MULTITENANT_ACTIVATION_CRITERIA.md ← criterios Go/No-Go para activar MULTI_TENANT_STRICT=true
+    ├── FASE6_POST_PRODUCCION.md     ← análisis competitivo y roadmap Fase 6A-6E
+    ├── UX_SPEC_PALETTE_MIGRATION.md ← spec: migración gray→slate, blue→indigo (25 archivos pendientes)
+    ├── UX_SPEC_SETTINGS_CATEGORIES.md ← spec: rediseño Settings con navegación lateral jerárquica
+    ├── UX_SPEC_WORKFLOW_BUILDER.md  ← spec: workflow builder visual con layout vertical lineal
+    └── UX_SPEC_INBOX_CRM_PANEL.md  ← spec: ContactContextPanel — panel CRM 360° en Inbox
 ```
 
 ---
@@ -597,9 +605,7 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 5 — Empresarial/Multi-tenant COMPLETA — Fases 1, 2, 2.5, 3 y 4 CERRADAS y completas. Sprint 4 completado 2026-06-23: horario comercial con respuesta automática (businessHoursHelper.js, businessHoursService.js frontend, handleAfterHoursReply en ambos controllers, tab en Settings.jsx, 18 tests). 3 casos edge de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). Sprint 5 completado 2026-06-23: asistente IA en tiempo real — POST /api/ai/suggest-reply + AiSuggestionsPanel en Inbox.jsx + aiSuggestionsService.js (backend y frontend) + 3 tests. Sprint 6 completado 2026-06-23: Pipeline de ventas Kanban — tabla pipeline_stages + pipelineStageId en conversations, pipelineService + pipelineController + pipelineRoutes, Pipeline.jsx drag&drop HTML5, 7 tests. 329/329 tests.
-
-> **ALERTA SOBRE EL CONTADOR DE TESTS:** Los archivos `instagram.test.js` (11 tests), `pipeline.test.js` (7 tests) y `agent_notifications.test.js` (10 tests) existen en el repositorio y pasan individualmente, pero están **excluidos del script `npm test`** en `backend/package.json`. El contador "329/329" no incluye estos 28 tests. Pendiente agregarlos a la suite oficial (ver BUG-ALTA-01 en PENDING.md).
+**Fase actual:** Fase 5 — Empresarial/Multi-tenant COMPLETA — Fases 1, 2, 2.5, 3 y 4 CERRADAS y completas. Sprint 4 completado 2026-06-23: horario comercial con respuesta automática (businessHoursHelper.js, businessHoursService.js frontend, handleAfterHoursReply en ambos controllers, tab en Settings.jsx, 18 tests). EDGE-01/04/06 resueltos 2026-06-25. Sprint 5 completado 2026-06-23: asistente IA en tiempo real — POST /api/ai/suggest-reply + AiSuggestionsPanel en Inbox.jsx + aiSuggestionsService.js (backend y frontend) + 3 tests. Sprint 6 completado 2026-06-23: Pipeline de ventas Kanban — tabla pipeline_stages + pipelineStageId en conversations, pipelineService + pipelineController + pipelineRoutes, Pipeline.jsx drag&drop HTML5, 7 tests. 353/353 tests (incluye instagram, pipeline y agent_notifications — BUG-ALTA-01 resuelto).
 
 **Fase 5 — Estado por bloque (actualizado 2026-06-22, Sprint fixes Telegram + ngrok + inbox):**
 
@@ -717,12 +723,19 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | Entender un endpoint existente | `docs/API_REFERENCE.md` |
 | Agregar columna a una tabla | `docs/DATABASE.md` → sección Migration Strategy |
 | Agregar componente frontend | `docs/FRONTEND_GUIDE.md` |
-| Revisar bugs activos | `docs/PENDING.md` |
+| Revisar tareas pendientes y deuda técnica | `docs/PENDING.md` |
+| Ver historial de lo implementado / bugs resueltos | `docs/COMPLETED.md` |
 | Setup entorno local | `docs/DEVELOPMENT.md` |
+| Deploy a producción | `docs/DEPLOYMENT.md` |
 | Revisar arquitectura general | `docs/ARCHITECTURE.md` |
 | Revisar modelo de seguridad | `docs/SECURITY.md` |
+| Revisar roles y permisos | `docs/ROLES_AND_PERMISSIONS.md` |
 | Conectar WhatsApp Business Cloud API | `docs/WHATSAPP_SETUP.md` |
+| Conectar Telegram Bot API | `docs/TELEGRAM_SETUP.md` |
 | Activar multi-tenant strict | `docs/MULTITENANT_ACTIVATION_CRITERIA.md` |
+| Facturación y planes | `docs/BILLING.md` |
+| Roadmap post-producción | `docs/FASE6_POST_PRODUCCION.md` |
+| Implementar UX pendiente (Settings, Workflows, Inbox CRM, paleta) | `docs/UX_SPEC_*.md` |
 
 ---
 
@@ -748,8 +761,10 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | After-hours auto-reply | IMPLEMENTADO — `handleAfterHoursReply` antes del pipeline IA | `instagramController.js:17` |
 | Pipeline IA (`runPipeline`) | IMPLEMENTADO — se ejecuta si after-hours no intercepto | `instagramController.js:94` |
 | Socket.IO `newInstagramMessage` | IMPLEMENTADO — `emitToRoom` + `emitBroadcast` | `instagramController.js:88-89` |
-| Panel de estado de canales (`GET /api/channels/status`) | NO IMPLEMENTADO para Instagram — `channelStatusService.js` solo consulta whatsapp_channels y telegram_channels |
-| Wizard de conexion en frontend | NO IMPLEMENTADO — no existe `InstagramPanel.jsx` ni `InstagramConnectWizard.jsx` |
+| Panel de estado de canales (`GET /api/channels/status`) | IMPLEMENTADO — `channelStatusService.js` incluye Instagram (2026-06-25) |
+| Panel de configuracion en frontend (`InstagramPanel.jsx`) | IMPLEMENTADO — `frontend/src/components/channels/InstagramPanel.jsx` |
+| Entrada en catalogo de canales | IMPLEMENTADO — `frontend/src/data/channelCatalog.js` |
+| `instagramService.js` frontend | IMPLEMENTADO — `frontend/src/services/instagramService.js` |
 | Entrada en `channelCatalog.js` | NO IMPLEMENTADO — solo WhatsApp y Telegram en el catalogo |
 | Tests en suite oficial `npm test` | NO INCLUIDO — `instagram.test.js` (11 tests) excluido del script `npm test` en `backend/package.json` |
 | Tabla `instagram_channels` | IMPLEMENTADO — `initDb.js:1134`. PK es `NVARCHAR(50)`. El comentario en `AGENTS_QUICK_REF.md` seccion DB indicaba incorrectamente `UNIQUEIDENTIFIER` — el tipo real es `NVARCHAR(50)` (verificado en codigo). |

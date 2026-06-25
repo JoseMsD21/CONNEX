@@ -36,7 +36,7 @@ const isValidWhatsAppSignature = (rawBody, signature, appSecret) => {
 const handleAfterHoursReply = async (result, tenantId, channelConfig, server) => {
   try {
     const config = await assignmentService.getAssignmentConfig(tenantId);
-    if (!config?.afterHoursMessage) return false;
+    if (!config?.afterHoursMessage?.trim()) return false;
     if (isWithinBusinessHours(config.businessHours, config.timezone)) return false;
 
     await whatsappService.sendWhatsAppMessage(
