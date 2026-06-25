@@ -13,6 +13,14 @@
 // MULTI_TENANT_STRICT=true is activated in Fase 5 (MT-03).
 const DEFAULT_TENANT_ID = 'default';
 
+// AUDIT-MEDIO-12: RANGE_TO_DAYS and DEFAULT_RANGE_DAYS were duplicated in
+// reportsService.js and analyticsService.js. Single definition here ensures
+// any future range extension (e.g. 'quarter') only needs one change.
+const RANGE_TO_DAYS = { day: 1, week: 7, month: 30, year: 365 };
+const DEFAULT_RANGE_DAYS = 7;
+
 module.exports = {
   DEFAULT_TENANT_ID,
+  RANGE_TO_DAYS,
+  DEFAULT_RANGE_DAYS,
 };

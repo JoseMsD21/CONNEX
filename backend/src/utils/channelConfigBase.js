@@ -168,10 +168,75 @@ const hasRealCredentials = (config, requiredFields) =>
     (field) => typeof config[field] === 'string' && config[field].trim() !== ''
   );
 
+// ---------------------------------------------------------------------------
+// Shared lastMessageAt updater — BUG-MEDIO-11
+// ---------------------------------------------------------------------------
+
+// Whitelist guards prevent accidental misuse when callers supply wrong values.
+// tableName and lookupField are always hardcoded strings in the service layer,
+// never derived from user input, so there is no SQL injection risk — the
+// whitelist is an extra safety net for future maintenance.
+const ALLOWED_CHANNEL_TABLES = new Set([
+  'dbo.whatsapp_channels',
+  'dbo.telegram_channels',
+  'dbo.instagram_channels',
+]);
+const ALLOWED_LOOKUP_FIELDS = new Set(['id', 'tenantId']);
+
+/**
+ * Updates lastMessageAt and clears lastError for any channel table.
+ * Abstracts the identical pattern duplicated across whatsapp/telegram/instagram services.
+ *
+ * @param {object} pool        - mssql connection pool
+ * @param {string} tableName   - e.g. 'dbo.whatsapp_channels'
+ * @param {string} lookupField - column name for the WHERE clause (e.g. 'id' or 'tenantId')
+ * @param {string} lookupValue - value to match
+ */
+const updateLastMessageAtInDb = async (pool, tableName, lookupField, lookupValue) => {
+  if (!ALLOWED_CHANNEL_TABLES.has(tableName)) {
+    throw new Error(`updateLastMessageAtInDb: table not in whitelist: ${tableName}`);
+  }
+  if (!ALLOWED_LOOKUP_FIELDS.has(lookupField)) {
+    throw new Error(`updateLastMessageAtInDb: field not in whitelist: ${lookupField}`);
+  }
+  await pool.request()
+    .input('lookupValue',   db.mssql.NVarChar(50), lookupValue)
+    .input('lastMessageAt', db.mssql.DateTime2,     new Date())
+    .query(
+      `UPDATE ${tableName} SET lastMessageAt = @lastMessageAt, lastError = NULL WHERE ${lookupField} = @lookupValue`
+    );
+};
+
+// ---------------------------------------------------------------------------
+// Shared config merger — BUG-MEDIO-13
+// ---------------------------------------------------------------------------
+
+/**
+ * Merges an incoming partial config with the current in-memory config.
+ * If incoming[field] !== undefined → use incoming value; else → keep memory value.
+ * This avoids accidentally clearing fields not included in the PUT payload.
+ *
+ * @param {object}   incoming   - Partial config from the PUT request body
+ * @param {object}   memory     - Current in-memory config object
+ * @param {string[]} fieldNames - Fields to consider for merging
+ * @returns {object} New merged object (does NOT mutate incoming or memory)
+ */
+const mergeChannelConfig = (incoming, memory, fieldNames) => {
+  const merged = { ...memory };
+  for (const field of fieldNames) {
+    if (incoming[field] !== undefined) {
+      merged[field] = incoming[field];
+    }
+  }
+  return merged;
+};
+
 module.exports = {
   fetchSafeConfig,
   getFullConfig,
   persistConfig,
   initializeConfigFromDb,
   hasRealCredentials,
+  updateLastMessageAtInDb,
+  mergeChannelConfig,
 };

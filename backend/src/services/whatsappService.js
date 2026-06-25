@@ -8,6 +8,8 @@ const {
   persistConfig,
   initializeConfigFromDb,
   hasRealCredentials,
+  updateLastMessageAtInDb,
+  mergeChannelConfig,
 } = require('../utils/channelConfigBase');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
@@ -83,17 +85,14 @@ const getFullConfig = () =>
   getFullConfigBase(runDbQuery, channelConfigMemory, CHANNEL_NAME);
 
 const WA_REQUIRED_FIELDS = ['phoneNumberId', 'businessAccountId', 'accessToken', 'verifyToken'];
+// BUG-MEDIO-13: fields to merge from PUT payload; mergeChannelConfig handles the
+// "undefined → keep existing" logic so this list is the only thing to update
+// when a new WhatsApp config field is added.
+const WA_MERGE_FIELDS = ['phoneNumberId', 'businessAccountId', 'accessToken', 'verifyToken', 'appSecret'];
 
 // undefined → preserve existing value; any other value (including '') → overwrite
 const buildUpdatedConfig = (incoming) => {
-  const merged = {
-    ...channelConfigMemory,
-    phoneNumberId:     incoming.phoneNumberId     !== undefined ? incoming.phoneNumberId     : channelConfigMemory.phoneNumberId,
-    businessAccountId: incoming.businessAccountId !== undefined ? incoming.businessAccountId : channelConfigMemory.businessAccountId,
-    accessToken:       incoming.accessToken       !== undefined ? incoming.accessToken       : channelConfigMemory.accessToken,
-    verifyToken:       incoming.verifyToken       !== undefined ? incoming.verifyToken       : channelConfigMemory.verifyToken,
-    appSecret:         incoming.appSecret         !== undefined ? incoming.appSecret         : channelConfigMemory.appSecret,
-  };
+  const merged = mergeChannelConfig(incoming, channelConfigMemory, WA_MERGE_FIELDS);
   merged.isConnected = hasRealCredentials(merged, WA_REQUIRED_FIELDS);
   return merged;
 };
@@ -184,18 +183,15 @@ const extractWebhookPayload = (webhookBody) => {
   };
 };
 
+// BUG-MEDIO-11: delegates to shared updateLastMessageAtInDb to eliminate duplication.
 const updateLastMessageAt = async () => {
-  const now = new Date().toISOString();
-  channelConfigMemory.lastMessageAt = now;
+  channelConfigMemory.lastMessageAt = new Date().toISOString();
   channelConfigMemory.lastError = null;
 
   if (!db.isConfigured) return;
   try {
     const pool = await db.connect();
-    await pool.request()
-      .input('id', db.mssql.NVarChar(50), DEFAULT_CHANNEL_ID)
-      .input('lastMessageAt', db.mssql.DateTime2, new Date(now))
-      .query('UPDATE dbo.whatsapp_channels SET lastMessageAt = @lastMessageAt, lastError = NULL WHERE id = @id');
+    await updateLastMessageAtInDb(pool, 'dbo.whatsapp_channels', 'id', DEFAULT_CHANNEL_ID);
   } catch (err) {
     console.warn('DB updateLastMessageAt (whatsapp) failed:', err.message);
   }

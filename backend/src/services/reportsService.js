@@ -1,9 +1,8 @@
 const db = require('../db/sqlServer');
 
-const { DEFAULT_TENANT_ID } = require('../config/constants');
-
-const RANGE_TO_DAYS = { day: 1, week: 7, month: 30, year: 365 };
-const DEFAULT_RANGE_DAYS = 7;
+// AUDIT-MEDIO-12: RANGE_TO_DAYS and DEFAULT_RANGE_DAYS are now centralized in
+// constants.js to avoid duplication with analyticsService.js.
+const { DEFAULT_TENANT_ID, RANGE_TO_DAYS, DEFAULT_RANGE_DAYS } = require('../config/constants');
 
 const STATIC_CHANNEL_FALLBACK = [
   { channel: 'WhatsApp', count: 6 },

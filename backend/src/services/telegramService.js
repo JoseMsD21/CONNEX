@@ -8,6 +8,8 @@ const {
   persistConfig,
   initializeConfigFromDb,
   hasRealCredentials,
+  updateLastMessageAtInDb,
+  mergeChannelConfig,
 } = require('../utils/channelConfigBase');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
@@ -80,16 +82,16 @@ const getFullConfig = () =>
   getFullConfigBase(runDbQuery, channelConfigMemory, CHANNEL_NAME);
 
 const TG_REQUIRED_FIELDS = ['botToken', 'botUsername'];
+// AUDIT-MEDIO-13: Fields to merge from PUT payload. mergeChannelConfig handles
+// the "undefined → keep existing" logic; this list is the only thing to update
+// when a new Telegram config field is added.
+const TG_MERGE_FIELDS = ['botToken', 'botUsername', 'webhookUrl', 'secretToken'];
 
-// undefined → preserve existing value; any other value (including '') → overwrite
+// undefined → preserve existing value; any other value (including '') → overwrite.
+// Delegates to the shared mergeChannelConfig helper to eliminate the duplicated
+// per-field ternary logic that existed in the previous implementation.
 const buildUpdatedConfig = (incoming) => {
-  const merged = {
-    ...channelConfigMemory,
-    botToken:    incoming.botToken    !== undefined ? incoming.botToken    : channelConfigMemory.botToken,
-    botUsername: incoming.botUsername !== undefined ? incoming.botUsername : channelConfigMemory.botUsername,
-    webhookUrl:  incoming.webhookUrl  !== undefined ? incoming.webhookUrl  : channelConfigMemory.webhookUrl,
-    secretToken: incoming.secretToken !== undefined ? incoming.secretToken : channelConfigMemory.secretToken,
-  };
+  const merged = mergeChannelConfig(incoming, channelConfigMemory, TG_MERGE_FIELDS);
   merged.isConnected = hasRealCredentials(merged, TG_REQUIRED_FIELDS);
   return merged;
 };
@@ -194,18 +196,16 @@ const extractWebhookPayload = (updateBody) => {
   };
 };
 
+// AUDIT-MEDIO-11: Delegates DB update to the shared updateLastMessageAtInDb helper
+// to eliminate the duplicated UPDATE pattern across channel services.
 const updateLastMessageAt = async () => {
-  const now = new Date().toISOString();
-  channelConfigMemory.lastMessageAt = now;
+  channelConfigMemory.lastMessageAt = new Date().toISOString();
   channelConfigMemory.lastError = null;
 
   if (!db.isConfigured) return;
   try {
     const pool = await db.connect();
-    await pool.request()
-      .input('id', db.mssql.NVarChar(50), DEFAULT_CHANNEL_ID)
-      .input('lastMessageAt', db.mssql.DateTime2, new Date(now))
-      .query('UPDATE dbo.telegram_channels SET lastMessageAt = @lastMessageAt, lastError = NULL WHERE id = @id');
+    await updateLastMessageAtInDb(pool, 'dbo.telegram_channels', 'id', DEFAULT_CHANNEL_ID);
   } catch (err) {
     console.warn('DB updateLastMessageAt (telegram) failed:', err.message);
   }

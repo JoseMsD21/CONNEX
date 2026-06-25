@@ -24,7 +24,7 @@ const inMemoryContacts = [
     name: 'María García',  email: 'maria@techsolutions.com',  phone: '+57 300 123 4567',
     whatsappPhone: null, telegramId: null, webIdentifier: null,
     company: 'Tech Solutions', notes: '', tags: null, customFields: null,
-    lastInteractionAt: null, status: 'active',
+    lastInteractionAt: null, status: 'lead',
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
   },
   {

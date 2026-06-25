@@ -5,10 +5,17 @@
 
 const db = require('../db/sqlServer');
 
-const RANGE_TO_DAYS = { day: 1, week: 7, month: 30, year: 365 };
-const DEFAULT_RANGE_DAYS = 7;
+// AUDIT-MEDIO-12: RANGE_TO_DAYS and DEFAULT_RANGE_DAYS centralized in constants.js.
+const { RANGE_TO_DAYS, DEFAULT_RANGE_DAYS } = require('../config/constants');
+
 const MINUTES_PER_HOUR = 60;
 const SECONDS_PER_MINUTE = 60;
+
+// AUDIT-MEDIO-14: Replace magic number 86400000 with a named constant.
+// Composition from existing per-unit constants avoids introducing a new magic number.
+const MS_PER_SECOND = 1000;
+const HOURS_PER_DAY = 24;
+const MS_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * MS_PER_SECOND;
 
 // BE-BAJO-03: Fixed demo agent IDs replace inline uuidv4() calls.
 // Stable IDs prevent React key churn when the frontend re-renders
@@ -33,7 +40,7 @@ const buildFallbackVolume = (daysBack) => {
   const now = Date.now();
 
   const byDay = Array.from({ length: daysBack }, (_, i) => {
-    const d = new Date(now - (daysBack - 1 - i) * 86400000);
+    const d = new Date(now - (daysBack - 1 - i) * MS_PER_DAY);
     const slot = i % DEMO_WHATSAPP.length;
     const whatsapp = DEMO_WHATSAPP[slot];
     const telegram = DEMO_TELEGRAM[slot];
@@ -150,30 +157,30 @@ const fetchVolumeFromDb = async (pool, daysBack, tenantId) => {
 const fetchResponseTimeFromDb = async (pool, daysBack, tenantId) => {
   // First response time = timestamp of first agent message minus createdAt of the conversation.
   // Approximated using the first message sent by a non-participant (agentId is stored in senderId).
+  // BUG-MEDIO-07: LEFT JOIN dbo.users resolves the UUID to a human-readable name.
   const res = await pool.request()
     .input('daysBack', db.mssql.Int, daysBack)
     .input('tenantId', db.mssql.NVarChar(50), tenantId)
     .query(`
       SELECT
         c.assignedToMember AS agentId,
-        AVG(
-          DATEDIFF(second, c.createdAt, m.createdAt)
-        ) AS avgSeconds,
+        ISNULL(u.username, c.assignedToMember) AS agentName,
+        AVG(DATEDIFF(second, c.createdAt, m.createdAt)) AS avgSeconds,
         COUNT(DISTINCT c.id) AS conversationsHandled
       FROM dbo.conversations c
-      INNER JOIN dbo.messages m
-        ON m.conversationId = c.id
+      INNER JOIN dbo.messages m ON m.conversationId = c.id
+      LEFT JOIN dbo.users u ON u.id = c.assignedToMember
       WHERE c.tenantId = @tenantId
         AND c.createdAt >= DATEADD(day, -@daysBack, SYSUTCDATETIME())
         AND c.assignedToMember IS NOT NULL
         AND m.senderId = c.assignedToMember
-      GROUP BY c.assignedToMember
+      GROUP BY c.assignedToMember, u.username
       ORDER BY avgSeconds ASC
     `);
 
   const byAgent = res.recordset.map((row) => ({
     agentId: row.agentId,
-    agentName: row.agentId, // name resolution would require a join to tenant_members+users
+    agentName: row.agentName,
     avgMinutes: row.avgSeconds
       ? Math.round((row.avgSeconds / SECONDS_PER_MINUTE) * 10) / 10
       : 0,
@@ -191,20 +198,23 @@ const fetchResponseTimeFromDb = async (pool, daysBack, tenantId) => {
 };
 
 const fetchAgentPerfFromDb = async (pool, daysBack, tenantId) => {
+  // BUG-MEDIO-07: LEFT JOIN dbo.users resolves the UUID to a human-readable name.
   const res = await pool.request()
     .input('daysBack', db.mssql.Int, daysBack)
     .input('tenantId', db.mssql.NVarChar(50), tenantId)
     .query(`
       SELECT
-        assignedToMember AS agentId,
+        c.assignedToMember AS agentId,
+        ISNULL(u.username, c.assignedToMember) AS agentName,
         COUNT(*) AS assigned,
-        SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved,
-        SUM(CASE WHEN status IN ('open','waiting') THEN 1 ELSE 0 END) AS pending
-      FROM dbo.conversations
-      WHERE tenantId = @tenantId
-        AND createdAt >= DATEADD(day, -@daysBack, SYSUTCDATETIME())
-        AND assignedToMember IS NOT NULL
-      GROUP BY assignedToMember
+        SUM(CASE WHEN c.status = 'resolved' THEN 1 ELSE 0 END) AS resolved,
+        SUM(CASE WHEN c.status IN ('open','waiting') THEN 1 ELSE 0 END) AS pending
+      FROM dbo.conversations c
+      LEFT JOIN dbo.users u ON u.id = c.assignedToMember
+      WHERE c.tenantId = @tenantId
+        AND c.createdAt >= DATEADD(day, -@daysBack, SYSUTCDATETIME())
+        AND c.assignedToMember IS NOT NULL
+      GROUP BY c.assignedToMember, u.username
       ORDER BY resolved DESC
     `);
 
@@ -213,7 +223,7 @@ const fetchAgentPerfFromDb = async (pool, daysBack, tenantId) => {
     const resolved = row.resolved || 0;
     return {
       agentId: row.agentId,
-      agentName: row.agentId,
+      agentName: row.agentName,
       assigned,
       resolved,
       pending: row.pending || 0,

@@ -10,6 +10,8 @@ const {
   persistConfig,
   initializeConfigFromDb,
   hasRealCredentials,
+  updateLastMessageAtInDb,
+  mergeChannelConfig,
 } = require('../utils/channelConfigBase');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
@@ -85,15 +87,16 @@ const fetchChannelConfig = () =>
 const getFullConfig = () =>
   getFullConfigBase(runDbQuery, channelConfigMemory, CHANNEL_NAME);
 
-// undefined → preserve existing value; any other value (including '') → overwrite
+// AUDIT-MEDIO-13: Fields to merge from PUT payload. mergeChannelConfig handles
+// the "undefined → keep existing" logic; this list is the only thing to update
+// when a new Instagram config field is added.
+const IG_MERGE_FIELDS = ['pageId', 'pageAccessToken', 'appSecret', 'verifyToken'];
+
+// undefined → preserve existing value; any other value (including '') → overwrite.
+// Delegates to the shared mergeChannelConfig helper to eliminate the duplicated
+// per-field ternary logic that existed in the previous implementation.
 const buildUpdatedConfig = (incoming) => {
-  const merged = {
-    ...channelConfigMemory,
-    pageId:          incoming.pageId          !== undefined ? incoming.pageId          : channelConfigMemory.pageId,
-    pageAccessToken: incoming.pageAccessToken !== undefined ? incoming.pageAccessToken : channelConfigMemory.pageAccessToken,
-    appSecret:       incoming.appSecret       !== undefined ? incoming.appSecret       : channelConfigMemory.appSecret,
-    verifyToken:     incoming.verifyToken     !== undefined ? incoming.verifyToken     : channelConfigMemory.verifyToken,
-  };
+  const merged = mergeChannelConfig(incoming, channelConfigMemory, IG_MERGE_FIELDS);
   merged.isConnected = hasRealCredentials(merged, IG_REQUIRED_FIELDS);
   return merged;
 };
@@ -198,19 +201,18 @@ const sendInstagramMessage = async (tenantId, recipientId, text) => {
 // Webhook processing
 // ---------------------------------------------------------------------------
 
-// Updates lastMessageAt in DB (if available) and memory after a message is received.
+// AUDIT-MEDIO-11: Delegates DB update to the shared updateLastMessageAtInDb helper.
+// instagram_channels uses tenantId (not id) as the lookup field because the
+// MERGE query in upsertConfigToDb matches on tenantId. The whitelist in
+// channelConfigBase.js includes 'tenantId' as an allowed lookup field.
 const updateLastMessageAt = async () => {
-  const now = new Date().toISOString();
-  channelConfigMemory.lastMessageAt = now;
+  channelConfigMemory.lastMessageAt = new Date().toISOString();
   channelConfigMemory.lastError = null;
 
   if (!db.isConfigured) return;
   try {
     const pool = await db.connect();
-    await pool.request()
-      .input('tenantId',      db.mssql.NVarChar(50),  DEFAULT_CHANNEL_ID)
-      .input('lastMessageAt', db.mssql.DateTime2,      new Date(now))
-      .query('UPDATE dbo.instagram_channels SET lastMessageAt = @lastMessageAt, lastError = NULL WHERE tenantId = @tenantId');
+    await updateLastMessageAtInDb(pool, 'dbo.instagram_channels', 'tenantId', DEFAULT_CHANNEL_ID);
   } catch (err) {
     console.warn('DB updateLastMessageAt (instagram) failed:', err.message);
   }

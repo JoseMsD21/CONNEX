@@ -4,8 +4,8 @@ const { sendSuccess, sendError } = require('../utils/response');
 // GET /api/tenants/:tenantId/assignment-config
 exports.getAssignmentConfig = async (request, reply) => {
   try {
-    // Use request.tenantId set by resolveTenant middleware — never trust the URL param.
-    // Trusting request.params.tenantId would allow cross-tenant data leakage.
+    // Use request.tenantId from resolveTenant middleware — NEVER trust request.params.tenantId.
+    // Using the URL param would allow cross-tenant data access (IDOR vulnerability).
     const tenantId = request.tenantId;
     const config = await assignmentService.getAssignmentConfig(tenantId);
     sendSuccess(reply, config, 200);
@@ -18,7 +18,8 @@ exports.getAssignmentConfig = async (request, reply) => {
 // PUT /api/tenants/:tenantId/assignment-config
 exports.updateAssignmentConfig = async (request, reply) => {
   try {
-    // Use request.tenantId set by resolveTenant middleware — never trust the URL param.
+    // Use request.tenantId from resolveTenant middleware — NEVER trust request.params.tenantId.
+    // Using the URL param would allow cross-tenant data access (IDOR vulnerability).
     const tenantId = request.tenantId;
     const updates = request.body || {};
     const updated = await assignmentService.updateAssignmentConfig(tenantId, updates);
@@ -32,7 +33,8 @@ exports.updateAssignmentConfig = async (request, reply) => {
 // GET /api/tenants/:tenantId/agent-load
 exports.getTeamLoadSnapshot = async (request, reply) => {
   try {
-    // Use request.tenantId set by resolveTenant middleware — never trust the URL param.
+    // Use request.tenantId from resolveTenant middleware — NEVER trust request.params.tenantId.
+    // Using the URL param would allow cross-tenant data access (IDOR vulnerability).
     const tenantId = request.tenantId;
     const agents = await assignmentService.getTeamLoadSnapshot(tenantId);
     // Wrap array in an object so sendSuccess can spread it into { success, agents, timestamp }
@@ -47,6 +49,8 @@ exports.getTeamLoadSnapshot = async (request, reply) => {
 // GET /api/agent/status — agent reads their own current status
 exports.getAgentStatus = async (request, reply) => {
   try {
+    // Use request.tenantId from resolveTenant middleware — NEVER trust request.params.tenantId.
+    // Using the URL param would allow cross-tenant data access (IDOR vulnerability).
     const tenantId = request.tenantId;
     const memberId = request.user?.sub ?? request.user?.id;
     const result = await assignmentService.getAgentStatus(memberId, tenantId);
@@ -60,6 +64,8 @@ exports.getAgentStatus = async (request, reply) => {
 // PUT /api/agent/status — agent sets their own status
 exports.setAgentStatus = async (request, reply) => {
   try {
+    // Use request.tenantId from resolveTenant middleware — NEVER trust request.params.tenantId.
+    // Using the URL param would allow cross-tenant data access (IDOR vulnerability).
     const tenantId = request.tenantId;
     const memberId = request.user?.sub ?? request.user?.id;
     const { status } = request.body || {};

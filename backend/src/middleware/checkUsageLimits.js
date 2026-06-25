@@ -88,7 +88,7 @@ function checkUsageLimits(eventType) {
   return async function usageLimitHandler(request, reply) {
     // In-memory mode: billing checks are intentionally skipped.
     if (!db.isConfigured) {
-      console.warn(`checkUsageLimits(${eventType}): SQL not configured — billing check skipped (fallback mode)`);
+      request.log.warn({ tenantId: request.tenantId, eventType }, 'checkUsageLimits: SQL not configured — billing check skipped (fallback mode)');
       return;
     }
 
@@ -102,7 +102,7 @@ function checkUsageLimits(eventType) {
     try {
       pool = await db.connect();
     } catch (connErr) {
-      console.warn('checkUsageLimits: DB connection failed — allowing request through:', connErr.message);
+      request.log.warn({ tenantId: request.tenantId, err: connErr.message }, 'checkUsageLimits: DB connection failed — allowing request through');
       return;
     }
 
@@ -110,7 +110,7 @@ function checkUsageLimits(eventType) {
     try {
       usageRow = await fetchTenantUsageRow(pool, tenantId);
     } catch (queryErr) {
-      console.warn('checkUsageLimits: usage query failed — allowing request through:', queryErr.message);
+      request.log.warn({ tenantId: request.tenantId, err: queryErr.message }, 'checkUsageLimits: usage query failed — allowing request through');
       return;
     }
 
@@ -134,7 +134,7 @@ function checkUsageLimits(eventType) {
         await resetBillingCycle(pool, tenantId, currentMonthMessages);
         currentMonthMessages = 0;
       } catch (resetErr) {
-        console.warn('checkUsageLimits: cycle reset failed — continuing with stale count:', resetErr.message);
+        request.log.warn({ tenantId, err: resetErr.message }, 'checkUsageLimits: cycle reset failed — continuing with stale count');
       }
     }
 

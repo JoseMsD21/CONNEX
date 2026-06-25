@@ -49,6 +49,10 @@ exports.getConversationById = async (request, reply) => {
 exports.createConversation = async (request, reply) => {
   try {
     const { name, participantId, channel } = request.body || {};
+    // Require at least one identifier so findOrCreate on channels can work
+    if (!participantId?.trim() && !name?.trim()) {
+      return sendError(reply, 'Se requiere participantId o name para crear una conversación', 400);
+    }
     const tenantId = resolveTenantId(request);
     const conv = await chatService.createConversation({ name, participantId, channel }, tenantId);
     return sendSuccess(reply, conv, 201);
@@ -144,6 +148,8 @@ exports.deleteConversation = async (request, reply) => {
     const tenantId = resolveTenantId(request);
     const deleted = await chatService.deleteConversation(id, tenantId);
     if (!deleted) return sendError(reply, 'Conversación no encontrada', 404);
+    // Notify all connected clients so the Inbox removes the deleted conversation in real time.
+    emitBroadcast(request.server, 'conversationDeleted', { conversationId: id, tenantId });
     return sendSuccess(reply, { id }, 200);
   } catch (error) {
     request.log.error({ err: error }, 'deleteConversation error');

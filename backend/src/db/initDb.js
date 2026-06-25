@@ -979,6 +979,26 @@ async function createConversationAuditTable(pool) {
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.conversation_audit') AND name = 'IX_ConvAudit_Conversation')
       CREATE INDEX IX_ConvAudit_Conversation ON dbo.conversation_audit(conversationId, createdAt)
   `);
+  // BUG-MEDIO-04: Migrate FK to ON DELETE CASCADE so audit rows are cleaned up
+  // automatically when a conversation is deleted. Cannot change the CREATE TABLE
+  // above since the table may already exist in production — drop + re-add instead.
+  await pool.request().query(`
+    IF EXISTS (
+      SELECT * FROM sys.foreign_keys
+      WHERE name = 'FK_ConvAudit_Conversations'
+        AND delete_referential_action_desc = 'NO_ACTION'
+    )
+    BEGIN
+      ALTER TABLE dbo.conversation_audit DROP CONSTRAINT FK_ConvAudit_Conversations;
+      ALTER TABLE dbo.conversation_audit ADD CONSTRAINT FK_ConvAudit_Conversations
+        FOREIGN KEY (conversationId) REFERENCES dbo.conversations(id) ON DELETE CASCADE;
+    END
+  `);
+  // BUG-MEDIO-04: Index on userId for audit queries filtered by actor (e.g. "who did what").
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.conversation_audit') AND name = 'IX_ConvAudit_User')
+      CREATE INDEX IX_ConvAudit_User ON dbo.conversation_audit(userId, createdAt DESC)
+  `);
 }
 
 // Phase 5 — Bloque 7: immutable audit log of billing events per tenant.
@@ -1321,6 +1341,18 @@ async function migrateTenantPhase5Indexes(pool) {
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Messages_Conversation'
                   AND object_id = OBJECT_ID('dbo.messages'))
       CREATE INDEX IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)
+  `);
+  // AUDIT-MEDIO-01: composite index for the hot path in findOpenConversationByParticipant.
+  // Column order matches the WHERE clause in chatService.js:
+  //   tenantId → channel → participantId → status
+  // IX_Conversations_ParticipantChannel (added in migratePerformanceIndexes) covers
+  // the same columns; this index uses the canonical name referenced in PENDING.md so
+  // both names are available for existing and new deployments.
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Conversations_Participant'
+                  AND object_id = OBJECT_ID('dbo.conversations'))
+      CREATE INDEX IX_Conversations_Participant
+        ON dbo.conversations(tenantId, channel, participantId, status)
   `);
   // DB-BAJO-01(a): unique index on users(email) prevents duplicate registrations
   // and speeds up login lookups. Verify no duplicate emails exist in production

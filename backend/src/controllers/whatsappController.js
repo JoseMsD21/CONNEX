@@ -68,9 +68,22 @@ const handleAfterHoursReply = async (result, tenantId, channelConfig, server) =>
 
 exports.verifyWebhook = async (request, reply) => {
   const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } = request.query;
-  const config = await whatsappService.fetchChannelConfig();
+  // BUG-MEDIO-09: Use getFullConfig (not fetchChannelConfig) so verifyToken is available
+  // (fetchChannelConfig strips all SENSITIVE_FIELDS including verifyToken).
+  // Use timingSafeEqual instead of === to prevent timing-based token oracle attacks.
+  const config = await whatsappService.getFullConfig();
 
-  if (mode === 'subscribe' && token === config.verifyToken) {
+  const isTokenValid = config.verifyToken &&
+    token &&
+    (() => {
+      try {
+        return crypto.timingSafeEqual(Buffer.from(token), Buffer.from(config.verifyToken));
+      } catch (_) {
+        return false;
+      }
+    })();
+
+  if (mode === 'subscribe' && isTokenValid) {
     reply.status(200).send(challenge);
   } else {
     reply.status(403).send('Webhook verification failed');

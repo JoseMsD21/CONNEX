@@ -83,4 +83,52 @@ async function findStatusByIdAndTenant(statusId, tenantId) {
   return inMemoryStatuses.find(s => s.id === statusId && s.tenantId === tenantId) || null;
 }
 
-module.exports = { listConversationStatuses, createConversationStatus, findStatusByIdAndTenant };
+// Checks whether any conversation in the tenant is currently using this status.
+// Only runs when DB is configured — in-memory mode skips this guard since
+// in-memory conversations do not track statusId.
+async function countConversationsWithStatus(statusId, tenantId) {
+  const pool = await db.connect();
+  const result = await pool.request()
+    .input('statusId',  db.mssql.NVarChar(50), statusId)
+    .input('tenantId',  db.mssql.NVarChar(50), tenantId)
+    .query(`
+      SELECT COUNT(*) AS cnt
+      FROM dbo.conversations
+      WHERE statusId = @statusId AND tenantId = @tenantId
+    `);
+  return result.recordset[0]?.cnt || 0;
+}
+
+// Deletes a conversation status after verifying no conversations reference it.
+// Throws an AppError-style error (plain Error with descriptive message) when
+// referenced by one or more conversations so the controller can return 409.
+async function deleteConversationStatus(statusId, tenantId) {
+  if (db.isConfigured) {
+    try {
+      const inUse = await countConversationsWithStatus(statusId, tenantId);
+      if (inUse > 0) {
+        throw new Error(
+          `Cannot delete status — ${inUse} conversation(s) are currently assigned to it. Reassign them first.`
+        );
+      }
+      const pool = await db.connect();
+      await pool.request()
+        .input('id',       db.mssql.NVarChar(50), statusId)
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
+        .query('DELETE FROM dbo.conversation_statuses WHERE id = @id AND tenantId = @tenantId');
+      return true;
+    } catch (err) {
+      // Re-throw referential-integrity errors so the controller can return 409.
+      // Only fall back to memory for genuine DB connection failures.
+      if (err.message.startsWith('Cannot delete status')) throw err;
+      console.warn('DB failed, falling back to memory (deleteConversationStatus):', err.message);
+    }
+  }
+
+  const idx = inMemoryStatuses.findIndex(s => s.id === statusId && s.tenantId === tenantId);
+  if (idx === -1) return false;
+  inMemoryStatuses.splice(idx, 1);
+  return true;
+}
+
+module.exports = { listConversationStatuses, createConversationStatus, findStatusByIdAndTenant, deleteConversationStatus };
