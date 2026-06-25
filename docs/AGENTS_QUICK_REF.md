@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-24 (quincuagésima octava pasada — AUDIT-MEDIO completo: todos los 23 bugs MEDIOS resueltos. Nuevos fixes: MEDIO-01 índice IX_Conversations_Participant, MEDIO-05/06 createConversation + IDOR, MEDIO-11/13 dedup canales, MEDIO-12 constants.js, MEDIO-14 MS_PER_DAY, MEDIO-19 companyInfo.js, MEDIO-21 filterStatus, MEDIO-22/23 tests.) — **353/353 tests**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos.** Pendientes: 9 BAJOS — ver `docs/PENDING.md`. 3 casos edge de baja prioridad registrados (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
+> **Última actualización:** 2026-06-24 (quincuagésima novena pasada — AUDIT-BAJO-01..09 resueltos: emitir conversationDeleted, Bearer bloqueado en prod, MAX_TOKEN_CANDIDATES bcrypt, Vitest frontend 19 tests, cacheStatus en agentStatusService, console.warn semántica Redis/chatService, PK instagram_channels verificada NVARCHAR(50), toast local KB ya resuelto.) — **353/353 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. 3 casos edge de baja prioridad registrados (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
 
 ---
 
@@ -467,7 +467,7 @@ useEffect(() => {
 | messages | id, conversationId↑, senderId, content, messageType, deliveryStatus, metadata, tenantId | messageType: text/image/file/audio/video |
 | whatsapp_channels | id, tenantId, phoneNumberId, accessToken⚠️, verifyToken, appSecret, lastMessageAt, lastError | accessToken NUNCA en GET |
 | telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken, lastMessageAt, lastError | botToken NUNCA en GET |
-| instagram_channels | id (UNIQUEIDENTIFIER⚠️), tenantId, pageId, pageAccessToken⚠️, appSecret⚠️, verifyToken, isActive | pageAccessToken y appSecret NUNCA en GET. ALERTA: usa UNIQUEIDENTIFIER en lugar de NVARCHAR(50) — incompatible en JOINs. Pendiente migrar (BUG-MEDIA-05). |
+| instagram_channels | id (NVARCHAR(50) PK), tenantId, pageId, pageAccessToken⚠️, appSecret⚠️, verifyToken, isActive, lastMessageAt, lastError | pageAccessToken y appSecret NUNCA en GET. PK ya es NVARCHAR(50) — AUDIT-BAJO-01 RESUELTO 2026-06-24. |
 | contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId, company, tags, channel, channelUserId, lastName, jobTitle, leadScore, customerValue, sourceChannel, primaryContactId, deletedAt | status: lead/customer/churned/blocked — UQ_Contacts_ChannelIdentity |
 | ai_configs | id, tenantId↑ UNIQUE, isEnabled, provider, modelName, systemPrompt, autoReplyEnabled, escalationEnabled, escalationKeywords(JSON), monthlyTokenLimit | Config IA por tenant — 1 fila por tenant (upsert) — Fase 3 |
 | ai_interactions | id, tenantId↑, conversationId, messageId, prompt, response, tokensUsed, modelUsed, latencyMs, wasEscalated | Log de cada llamada IA — para usage tracking — Fase 3 |
