@@ -36,6 +36,12 @@ const RATE_LIMITS_BY_PLAN = {
 
 const DEFAULT_RATE_LIMIT = RATE_LIMITS_BY_PLAN.free;
 
+// Maximum number of active API token candidates allowed per bcrypt iteration cycle.
+// If this limit is exceeded, the middleware returns 503 to prevent bcrypt DoS:
+// each candidate triggers a full bcrypt.compare, so an unbounded list could
+// saturate the CPU event loop under a valid high-token-count tenant.
+const MAX_TOKEN_CANDIDATES = 10;
+
 // ─── Plan lookup ──────────────────────────────────────────────────────────────
 
 /**
@@ -75,6 +81,15 @@ const authApiToken = async (request, reply) => {
   }
 
   const candidates = await apiTokensService.findAllActiveCandidates();
+
+  // Guard against DoS: each candidate requires a full bcrypt.compare round.
+  // Reject early if the candidate list exceeds the safe threshold.
+  if (candidates.length > MAX_TOKEN_CANDIDATES) {
+    console.warn(
+      `authApiToken: too many active token candidates (${candidates.length}), rejecting to prevent DoS`
+    );
+    return sendError(reply, 'Servicio temporalmente no disponible', 503);
+  }
 
   const matchedToken = await findMatchingToken(rawToken, candidates);
 

@@ -13,10 +13,13 @@ if (!JWT_SECRET) {
 }
 
 module.exports = async function authMiddleware(request, reply) {
-  // Prefer HttpOnly cookie; fall back to Bearer header for backwards-compatibility
-  // (tests and external API clients still use the Authorization header).
+  // In production, only accept the HttpOnly cookie to minimize the attack surface:
+  // Bearer tokens in Authorization headers are vulnerable to XSS token theft.
+  // In non-production environments (dev, test), Bearer is also accepted so that
+  // integration tests and CLI tools can authenticate without a cookie jar.
   const tokenFromCookie = request.cookies?.connex_access;
-  const tokenFromHeader = extractBearerToken(request);
+  const isProduction = process.env.NODE_ENV === 'production';
+  const tokenFromHeader = isProduction ? null : extractBearerToken(request);
   const token = tokenFromCookie || tokenFromHeader;
 
   if (!token) {
