@@ -106,7 +106,9 @@ const tryInitRedis = async () => {
     });
     await redisClient.connect();
     redisIsAvailable = true;
-    console.warn('authService: Redis available — refresh tokens will be persisted in Redis');
+    if (process.env.NODE_ENV !== 'production') {
+      console.info('authService: Redis available — refresh tokens will be persisted in Redis');
+    }
   } catch (err) {
     console.warn(`authService: Redis unavailable (${err.message}) — using DB/memory fallback`);
     redisClient = null;

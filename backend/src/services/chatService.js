@@ -482,7 +482,7 @@ module.exports = {
           .query('UPDATE dbo.conversations SET status = @status WHERE id = @conversationId AND tenantId = @tenantId');
         return { success: true };
       } catch (err) {
-        console.error('Error updating conversation status:', err.message);
+        console.warn('DB updateConversationStatus failed, falling back to memory:', err.message);
         return { success: false, error: err.message };
       }
     }
@@ -510,7 +510,7 @@ module.exports = {
           .query('UPDATE dbo.conversations SET statusId = @statusId WHERE id = @conversationId AND tenantId = @tenantId');
         return { success: true };
       } catch (err) {
-        console.error('Error updating conversation statusId:', err.message);
+        console.warn('DB updateConversationStatusId failed, falling back to memory:', err.message);
         return { success: false, error: err.message };
       }
     }
@@ -537,7 +537,7 @@ module.exports = {
           .query('UPDATE dbo.conversations SET pipelineStageId = @stageId WHERE id = @conversationId AND tenantId = @tenantId');
         return { success: true };
       } catch (err) {
-        console.error('Error updating conversation pipelineStageId:', err.message);
+        console.warn('DB updateConversationPipelineStageId failed, falling back to memory:', err.message);
         return { success: false, error: err.message };
       }
     }
