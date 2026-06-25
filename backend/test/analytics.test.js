@@ -84,6 +84,14 @@ test('Analytics endpoints', async (t) => {
     const firstDay = body.byDay[0];
     assert.ok('day' in firstDay, 'cada entrada de byDay tiene campo day');
     assert.ok('total' in firstDay, 'cada entrada de byDay tiene campo total');
+    // Each day entry must include per-channel numeric counts
+    assert.ok(typeof firstDay.whatsapp === 'number', 'byDay[0].whatsapp es número');
+    assert.ok(typeof firstDay.telegram  === 'number', 'byDay[0].telegram es número');
+    assert.ok(typeof firstDay.web       === 'number', 'byDay[0].web es número');
+    // Each byChannel entry must have a string channel name and a numeric count
+    const firstChannel = body.byChannel[0];
+    assert.ok(typeof firstChannel.channel === 'string', 'byChannel[0].channel es string');
+    assert.ok(typeof firstChannel.count   === 'number', 'byChannel[0].count es número');
   });
 
   await t.test('GET /api/analytics/volume?range=day → 200 con 1 punto', async () => {
@@ -125,6 +133,10 @@ test('Analytics endpoints', async (t) => {
     assert.ok('agentName' in agent, 'agente tiene agentName');
     assert.ok('avgMinutes' in agent, 'agente tiene avgMinutes');
     assert.ok('conversationsHandled' in agent, 'agente tiene conversationsHandled');
+    // agentId must be present — used for linking to agent-perf data
+    assert.ok(typeof agent.agentId === 'string', 'agente tiene agentId como string');
+    // avgMinutes must be a non-negative number
+    assert.ok(typeof agent.avgMinutes === 'number' && agent.avgMinutes >= 0, 'avgMinutes es número >= 0');
   });
 
   await t.test('GET /api/analytics/agent-perf?range=week → 200 con tabla de agentes', async () => {
@@ -144,6 +156,8 @@ test('Analytics endpoints', async (t) => {
     assert.ok('pending' in agent, 'agente tiene pending');
     assert.ok('resolutionRate' in agent, 'agente tiene resolutionRate');
     assert.ok(agent.resolutionRate >= 0 && agent.resolutionRate <= 100, 'resolutionRate es %');
+    // agentId must be present — required for cross-referencing with other analytics endpoints
+    assert.ok(typeof agent.agentId === 'string', 'agente tiene agentId como string');
   });
 
   await t.test('GET /api/analytics/messages?range=week → 200 con métricas de mensajes', async () => {
@@ -157,11 +171,17 @@ test('Analytics endpoints', async (t) => {
     assert.equal(body.success, true);
     assert.ok(typeof body.totalSent === 'number', 'totalSent es número');
     assert.ok(typeof body.totalReceived === 'number', 'totalReceived es número');
+    // Totals must be non-negative
+    assert.ok(body.totalSent     >= 0, 'totalSent >= 0');
+    assert.ok(body.totalReceived >= 0, 'totalReceived >= 0');
     assert.ok(Array.isArray(body.byChannel), 'byChannel es array');
     // Fallback has 3 channels
     assert.equal(body.byChannel.length, 3);
     const ch = body.byChannel[0];
     assert.ok('channel' in ch && 'sent' in ch && 'received' in ch, 'canal tiene channel, sent, received');
+    // Each channel entry must have numeric non-negative sent and received counts
+    assert.ok(typeof ch.sent     === 'number' && ch.sent     >= 0, 'byChannel[0].sent es número >= 0');
+    assert.ok(typeof ch.received === 'number' && ch.received >= 0, 'byChannel[0].received es número >= 0');
   });
 
   // -------------------------------------------------------------------------

@@ -52,6 +52,8 @@ test('GET /api/contacts → 200 búsqueda por search filtra resultados', async (
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
+  // Ensure the search actually returned results — in-memory fallback has 'María García'
+  assert.ok(body.items.length > 0, 'la búsqueda debe retornar al menos 1 resultado (María García en fallback)');
   const allMatch = body.items.every(c =>
     c.name.toLowerCase().includes('maría') ||
     (c.email   && c.email.toLowerCase().includes('maría')) ||
