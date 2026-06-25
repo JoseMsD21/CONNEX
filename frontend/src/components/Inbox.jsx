@@ -601,7 +601,9 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
       }
     } catch (err) {
       setError('No se pudieron cargar los datos.');
-      console.error('Failed to load conversations from API:', err?.message);
+      if (import.meta.env.DEV) {
+        console.error('Failed to load conversations from API:', err?.message);
+      }
     } finally {
       setLoading(false);
     }

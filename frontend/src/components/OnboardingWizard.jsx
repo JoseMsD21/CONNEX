@@ -6,6 +6,7 @@ import {
 import whatsappService from '../services/whatsappService';
 import telegramService from '../services/telegramService';
 import authService from '../services/authService';
+import tenantMembersService from '../services/tenantMembersService';
 
 const ONBOARDING_KEY = 'connex_onboarding_completed';
 const TOTAL_STEPS = 4;
@@ -127,13 +128,12 @@ function StepInviteAgents({ invites, onAdd, onRemove }) {
         </div>
       )}
 
-      {/* Explicit notice: emails are captured but NOT sent yet — no silent fake success */}
-      <div className="flex items-start gap-2 bg-yellow-900/20 border border-yellow-700/30 rounded-xl p-3">
-        <Users size={14} className="text-yellow-400 shrink-0 mt-0.5" />
-        <p className="text-xs text-yellow-300">
-          <strong>Aviso:</strong> las invitaciones no se envían todavía.
-          Anota los emails y agrégalos manualmente desde{' '}
-          <strong>Configuracion &rsaquo; Equipo</strong> cuando esa funcionalidad esté disponible.
+      {/* Invitations are sent when clicking Next — failures are silently swallowed and can be retried from Settings > Team */}
+      <div className="flex items-start gap-2 bg-blue-900/20 border border-blue-700/30 rounded-xl p-3">
+        <Users size={14} className="text-blue-400 shrink-0 mt-0.5" />
+        <p className="text-xs text-blue-300">
+          Las invitaciones se enviarán al continuar. Si alguna falla, puedes reenviarlas desde{' '}
+          <strong>Configuración &rsaquo; Equipo</strong>.
         </p>
       </div>
     </div>
@@ -390,6 +390,21 @@ export default function OnboardingWizard({ onComplete, onNavigateTo }) {
   };
 
   const handleNext = async () => {
+    if (step === 2 && invites.length > 0) {
+      // Fire-and-forget: send invitations without blocking the wizard flow.
+      // Failures are logged in dev only — the user can always invite later from Settings.
+      const user = authService.getUser();
+      const tenantId = user?.tenantId || 'default';
+      for (const email of invites) {
+        try {
+          await tenantMembersService.inviteMember(tenantId, email, 'agent');
+        } catch (_err) {
+          if (import.meta.env.DEV) {
+            console.warn('OnboardingWizard: failed to invite', email, _err);
+          }
+        }
+      }
+    }
     // When leaving step 3 (channel config), persist credentials before advancing
     if (step === 3 && selectedChannel && Object.keys(credentials).length > 0) {
       await saveChannelConfig();

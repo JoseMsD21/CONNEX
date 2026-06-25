@@ -145,7 +145,7 @@ export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen,
             <p className="text-sm text-slate-300 font-semibold mb-1">
               {settings.companyName || 'Mi Empresa'}
             </p>
-            <p className="text-xs text-slate-400">Plan Profesional</p>
+            <p className="text-xs text-slate-400">{settings?.plan || 'Plan Free'}</p>
           </div>
 
           {showLogoutConfirm ? (
