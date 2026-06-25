@@ -722,3 +722,135 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | Revisar arquitectura general | `docs/ARCHITECTURE.md` |
 | Revisar modelo de seguridad | `docs/SECURITY.md` |
 | Conectar WhatsApp Business Cloud API | `docs/WHATSAPP_SETUP.md` |
+| Activar multi-tenant strict | `docs/MULTITENANT_ACTIVATION_CRITERIA.md` |
+
+---
+
+## Canal Instagram — Reglas de Negocio y Activacion
+
+> Documento generado por `product-owner--architect-superior--connex` — PO-01 — 2026-06-24.
+> Aplica a ingenieros que deban conectar la app de Meta, configurar el canal en el dashboard, o preparar el alta con Meta App Review.
+
+### Estado actual de implementacion (verificado en codigo fuente)
+
+| Componente | Estado | Archivo |
+|-----------|--------|---------|
+| Webhook GET (verificacion de suscripcion) | IMPLEMENTADO | `instagramController.js:47` |
+| Webhook POST (recepcion de mensajes DM) | IMPLEMENTADO | `instagramController.js:59` |
+| HMAC-SHA256 en webhook (x-hub-signature-256) | IMPLEMENTADO — usa `crypto.timingSafeEqual` | `instagramService.js:117` |
+| Cola in-process (webhookQueue / messageQueue) | IMPLEMENTADO — encola el job antes de responder 200 | `instagramController.js:102` |
+| `processIncomingWebhook` | IMPLEMENTADO — normaliza, deduplica por externalId (prefijo `ig:`), crea conversacion | `instagramService.js:223` |
+| Idempotencia de mensajes (`isExternalIdDuplicate`) | IMPLEMENTADO — en memoria + DB | `channelBase.js` |
+| `findOrCreateConversationByParticipant` | IMPLEMENTADO — reutiliza `channelBase.js` | `instagramService.js:236` |
+| `updateLastMessageAt` | IMPLEMENTADO — actualiza en memoria + DB | `instagramService.js:202` |
+| `buildUpdatedConfig` / merge de config | IMPLEMENTADO | `instagramService.js:89` |
+| Envio de DM saliente (`sendInstagramMessage`) | IMPLEMENTADO — Graph API v18.0, retry con backoff | `instagramService.js:187` |
+| After-hours auto-reply | IMPLEMENTADO — `handleAfterHoursReply` antes del pipeline IA | `instagramController.js:17` |
+| Pipeline IA (`runPipeline`) | IMPLEMENTADO — se ejecuta si after-hours no intercepto | `instagramController.js:94` |
+| Socket.IO `newInstagramMessage` | IMPLEMENTADO — `emitToRoom` + `emitBroadcast` | `instagramController.js:88-89` |
+| Panel de estado de canales (`GET /api/channels/status`) | NO IMPLEMENTADO para Instagram — `channelStatusService.js` solo consulta whatsapp_channels y telegram_channels |
+| Wizard de conexion en frontend | NO IMPLEMENTADO — no existe `InstagramPanel.jsx` ni `InstagramConnectWizard.jsx` |
+| Entrada en `channelCatalog.js` | NO IMPLEMENTADO — solo WhatsApp y Telegram en el catalogo |
+| Tests en suite oficial `npm test` | NO INCLUIDO — `instagram.test.js` (11 tests) excluido del script `npm test` en `backend/package.json` |
+| Tabla `instagram_channels` | IMPLEMENTADO — `initDb.js:1134`. PK es `NVARCHAR(50)`. El comentario en `AGENTS_QUICK_REF.md` seccion DB indicaba incorrectamente `UNIQUEIDENTIFIER` — el tipo real es `NVARCHAR(50)` (verificado en codigo). |
+| Multi-tenant: config singleton | LIMITACION CONOCIDA — `instagramService.js` usa `DEFAULT_CHANNEL_ID = 'default'` como WhatsApp y Telegram. Una sola config por instalacion. Igual que WhatsApp/Telegram (DT-MT-09-WH). |
+
+### Features pendientes antes de produccion
+
+| Feature | Prioridad | Bloqueante para Meta App Review | Dependencia |
+|---------|-----------|--------------------------------|-------------|
+| Panel frontend `InstagramPanel.jsx` | ALTA | No — Meta no revisa el dashboard interno | ninguna |
+| Entrada en `channelCatalog.js` | ALTA | No | `InstagramPanel.jsx` |
+| Incluir Instagram en `channelStatusService.js` | ALTA | No | ninguna |
+| Incluir `instagram.test.js` en `npm test` | ALTA | No | ninguna |
+| `instagramRoutes.js` registrado en `index.js` | VERIFICAR | Si — el webhook debe responder antes de App Review | leer `index.js` antes de asumir que esta registrado |
+| `IG_GRAPH_API_VERSION` actualizado si Meta depreca v18.0 | MEDIA | Si — Meta depreca versiones periodicamente | revision semestral |
+| Multi-numero por tenant (una config de Instagram por tenant) | BAJA | No — limitacion aceptable en Fase 5 | Fase 6 |
+
+### Orden de activacion recomendado antes de solicitar Meta App Review
+
+Meta App Review verifica que los permisos solicitados esten siendo usados de forma real y funcional en la aplicacion. El orden siguiente garantiza que cada paso sea verificable de forma independiente.
+
+**Paso 1 — Pre-requisitos tecnicos (sin Meta)**
+
+1. Verificar que `instagramRoutes.js` este registrado en `backend/src/index.js` bajo el prefijo `/api/instagram`. Si no esta, agregarlo siguiendo el patron de `whatsappRoutes.js`.
+2. Agregar `instagram.test.js` al script `npm test` en `backend/package.json`. Los 11 tests deben pasar antes de avanzar.
+3. Agregar Instagram a `channelStatusService.js` para que `GET /api/channels/status` incluya el canal.
+   - Pre-requisito tecnico: la funcion debe consultar `dbo.instagram_channels WHERE tenantId = @tenantId`.
+4. Crear `InstagramPanel.jsx` en `frontend/src/components/channels/` con el formulario de config (pageId, pageAccessToken, verifyToken, appSecret opcional).
+5. Agregar la entrada de Instagram en `frontend/src/data/channelCatalog.js`.
+
+**Paso 2 — Crear App en Meta for Developers (sin codigo)**
+
+1. Ir a [developers.facebook.com](https://developers.facebook.com) → Crear App → tipo "Business".
+2. Agregar el producto "Instagram Graph API" (no "Instagram Basic Display").
+3. Agregar el producto "Webhooks".
+4. Ir a Webhooks → Instagram → Suscribir al campo `messages` (Direct Messages).
+5. Configurar la URL del webhook: `https://tu-dominio.com/api/instagram/webhook`.
+6. Configurar el `verifyToken` en Meta con el mismo valor que tienes en CONNEX Settings.
+7. Meta hara una llamada `GET /api/instagram/webhook?hub.mode=subscribe&hub.verify_token=...&hub.challenge=...` — la ruta ya responde correctamente.
+
+Pre-requisitos de negocio para este paso:
+- La app debe estar conectada a una Pagina de Facebook (no a una cuenta personal).
+- La Pagina de Facebook debe tener una cuenta de Instagram Professional vinculada.
+- El `pageAccessToken` debe ser un token de larga duracion (60 dias) obtenido via OAuth o via el panel de Meta for Developers.
+
+**Paso 3 — Configurar credenciales en CONNEX**
+
+Campos requeridos (via `PUT /api/instagram/config` o via `InstagramPanel.jsx` cuando este implementado):
+
+| Campo | Donde obtenerlo | Sensible |
+|-------|----------------|---------|
+| `pageId` | Meta for Developers → App → Instagram → ID de la pagina | No |
+| `pageAccessToken` | Meta for Developers → Herramientas → Explorador de la API de Graph | Si — nunca en GET |
+| `verifyToken` | Lo define el operador de CONNEX — cadena arbitraria de al menos 16 chars | Si — nunca en GET |
+| `appSecret` | Meta for Developers → Configuracion → Basico → Clave secreta de la aplicacion | Si — nunca en GET |
+
+Pre-requisito de seguridad: el `appSecret` es obligatorio en produccion. Sin el, el webhook acepta cualquier POST (modo testing). Con el, verifica la firma HMAC-SHA256 del encabezado `x-hub-signature-256`. Nunca ir a produccion sin `appSecret`.
+
+**Paso 4 — Prueba funcional antes de enviar a App Review**
+
+1. Enviar un DM a la cuenta de Instagram Professional desde otra cuenta.
+2. Verificar que el webhook recibe el POST y crea la conversacion en el Inbox de CONNEX.
+3. Responder desde el Inbox y verificar que el DM llega al remitente.
+4. Verificar que `GET /api/channels/status` muestra Instagram como conectado.
+5. Verificar que la firma HMAC rechaza payloads manipulados (test 3 de `instagram.test.js`).
+
+**Paso 5 — Enviar a Meta App Review**
+
+Permisos que CONNEX necesita solicitar:
+- `instagram_manage_messages` — para recibir y enviar DMs
+- `pages_messaging` — para acceder a la Pagina de Facebook vinculada
+
+Meta exige en la revision:
+- Video de pantalla mostrando el flujo completo (recibir DM → responder desde CONNEX).
+- Descripcion del caso de uso empresarial (plataforma de atencion al cliente).
+- Privacy Policy accesible publicamente (ver AUDIT-MEDIO-19 en PENDING.md — completar datos legales antes).
+- La app debe estar en modo "Live" (no "Development") para que usuarios reales puedan enviar mensajes.
+
+### Variables de entorno necesarias
+
+Instagram no requiere variables de entorno propias en el servidor — la config se guarda en `dbo.instagram_channels` via el dashboard o `PUT /api/instagram/config`. No hay variables equivalentes a `WHATSAPP_PHONE_NUMBER_ID` para Instagram.
+
+La unica variable de entorno relevante es `APP_URL` (ya existente) si en el futuro se agrega auto-registro del webhook (similar a Telegram). Actualmente el webhook de Instagram se registra manualmente en Meta for Developers.
+
+### Flags de feature
+
+No existe un flag de feature para Instagram. El canal esta habilitado siempre que `instagramRoutes.js` este registrado en `index.js`. Para deshabilitar el canal sin eliminar codigo, se puede condicionar el registro de rutas a una variable de entorno:
+
+```js
+// Patron sugerido en index.js — no implementado aun
+if (process.env.INSTAGRAM_ENABLED !== 'false') {
+  fastify.register(instagramRoutes, { prefix: '/api/instagram' });
+}
+```
+
+Variable de entorno sugerida: `INSTAGRAM_ENABLED=true` (default implicito). Agregar a `.env.example` cuando se implemente el panel frontend.
+
+### Bugs activos que afectan Instagram
+
+| ID | Descripcion | Impacto |
+|----|------------|---------|
+| AUDIT-MEDIO-11 | `updateLastMessageAt` triplicada entre canales — instagramService usa `tenantId` como lookup field mientras los otros usan `id` | Bug silencioso: el UPDATE en DB puede no encontrar el registro si el lookup field es incorrecto |
+| AUDIT-BAJO-01 | El comentario en la tabla DB de AGENTS_QUICK_REF indicaba `UNIQUEIDENTIFIER` — el schema real usa `NVARCHAR(50)` (corregido en este documento) | Solo documentacion — no afecta runtime |
+| BUG-ALTA-01 | `instagram.test.js` excluido de `npm test` | Los 11 tests del canal no se ejecutan en CI |

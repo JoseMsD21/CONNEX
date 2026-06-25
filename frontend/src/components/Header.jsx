@@ -174,8 +174,8 @@ export default function Header({
             >
               <option value="all">Todas</option>
               <option value="open">Abiertas</option>
-              <option value="resolved">Resueltas</option>
-              <option value="waiting">En espera</option>
+              <option value="closed">Resueltas</option>
+              <option value="pending">En espera</option>
             </select>
           )}
         </div>

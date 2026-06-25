@@ -1,11 +1,13 @@
 import React from 'react';
 import { Shield, Scale } from 'lucide-react';
 import PageLayout from './PageLayout';
+import { COMPANY_INFO } from '../../data/companyInfo';
 
 const LAST_UPDATED = '1 de mayo de 2025';
-const COMPANY_NAME = 'CONNEX SAS';         // TODO: Replace with real legal entity name
-const COMPANY_EMAIL = 'privacidad@connex.io'; // TODO: Replace with real privacy email
-const COMPANY_NIT = '900.XXX.XXX-X';       // TODO: Replace with real NIT
+// TODO: Fill real data before production — legal compliance (Ley 1581 Colombia)
+const COMPANY_NAME  = COMPANY_INFO.name;
+const COMPANY_EMAIL = COMPANY_INFO.privacyEmail;
+const COMPANY_NIT   = COMPANY_INFO.nit;
 
 const SECTIONS = [
   {

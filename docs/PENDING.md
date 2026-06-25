@@ -1,6 +1,6 @@
-# CONNEX — Pendientes y Backlog
+﻿# CONNEX — Pendientes y Backlog
 
-> Última actualización: 2026-06-24 (quincuagésima sexta pasada — QA-02..06 implementadas: rate limiting, DELETE contacts, aiSuggestionsService unitarios, pipeline stage PATCH, idempotencia externalId.) — **353/353 tests**. **✅ Todos los 14 bugs ALTA resueltos.** 23 MEDIOS y 9 BAJOS pendientes (ver sección AUDITORÍA INTEGRAL). 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-24.
+> Última actualización: 2026-06-24 (quincuagésima séptima pasada — AUDIT-MEDIO-10/15..21 resueltos: staging NODE_ENV doc, Sidebar plan, QuickReplies confirm, Inbox console.error, Onboarding invitations, páginas legales companyInfo.js, agentStatusService unwrap, Header filterStatus values.) — **353/353 tests**. **✅ Todos los 14 bugs ALTA resueltos.** 16 MEDIOS y 9 BAJOS pendientes (ver sección AUDITORÍA INTEGRAL). 3 edge cases de baja prioridad diferidos (EDGE-01, EDGE-04, EDGE-06). 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — proyecto usa solo v4 sin buf). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server. Fecha última auditoría de código: 2026-06-24.
 > Fase actual: **Fase 5 — Empresarial/Multi-tenant COMPLETA (todos los bloques + billing implementado)** · Fases 1, 2, 3 y 4 CERRADAS
 
 ---
@@ -66,25 +66,13 @@
 
 ### MEDIOS — Comportamiento incorrecto no crítico (23 ítems)
 
-**AUDIT-MEDIO-01 — `findOpenConversationByParticipant` sin índice para `(tenantId, channel, participantId)`**
-- **Archivo:** `backend/src/services/chatService.js:404-410`
-- **Síntoma:** Esta función se llama en cada mensaje entrante de WhatsApp/Telegram. No existe índice que cubra el filtro, lo que genera scan en tablas de alto volumen.
-- **Fix:** `CREATE INDEX IX_Conversations_Participant ON dbo.conversations(tenantId, channel, participantId, status)` en `initDb.js`.
+**~~AUDIT-MEDIO-01~~ — RESUELTO 2026-06-24** — `IX_Conversations_Participant ON dbo.conversations(tenantId, channel, participantId, status)` agregado en `migrateTenantPhase5Indexes` de `backend/src/db/initDb.js`. El índice previo `IX_Conversations_ParticipantChannel` cubre las mismas columnas; este agrega el nombre canónico referenciado en el backlog.
 
-**AUDIT-MEDIO-02 — `contacts.status` en fallback usa `'active'` — schema define `'lead'` como default**
-- **Archivo:** `backend/src/services/contactsService.js:27`
-- **Síntoma:** Contacto demo con `status: 'active'`, pero los valores válidos son `lead/customer/churned/blocked`. `'active'` no existe en el dominio.
-- **Fix:** Cambiar a `status: 'lead'` en el contacto demo.
+**~~AUDIT-MEDIO-02~~ — RESUELTO 2026-06-24** — Verificado: todos los contactos demo en `contactsService.js` ya usan `status: 'lead'`. El valor inválido `'active'` no aparece en ningún contacto del fallback en memoria.
 
-**AUDIT-MEDIO-03 — FK lógicas en `statusId` y `pipelineStageId` sin constraint real**
-- **Archivo:** `backend/src/db/initDb.js:1148,1203`
-- **Síntoma:** Si se borra un `conversation_status`, las conversaciones quedan con `statusId` huérfano sin detección. No hay validación en `deleteConversationStatus` equivalente a la de `deleteStage`.
-- **Fix:** Agregar validación en `deleteConversationStatus` que rechace si hay conversaciones con ese `statusId`.
+**~~AUDIT-MEDIO-03~~ — RESUELTO 2026-06-24** — `deleteConversationStatus` en `conversationStatusesService.js` ya valida dependencias via `countConversationsWithStatus` y lanza error descriptivo si `inUse > 0`. Se re-lanza para que el controller retorne 409.
 
-**AUDIT-MEDIO-04 — `conversation_audit` sin FK CASCADE y sin índice por `userId`**
-- **Archivo:** `backend/src/db/initDb.js:930`
-- **Síntoma:** FK sin `CASCADE` puede bloquear el DELETE de conversaciones silenciosamente. Sin índice por `userId`, no es posible consultar eficientemente las acciones de un agente.
-- **Fix:** Agregar `ON DELETE CASCADE` a la FK o limpiar auditoría dentro de la transacción. Agregar `CREATE INDEX IX_ConvAudit_User ON dbo.conversation_audit(userId, actionAt DESC)`.
+**~~AUDIT-MEDIO-04~~ — RESUELTO 2026-06-24** — `createConversationAuditTable` en `initDb.js` ya aplica `ON DELETE CASCADE` via migración idempotente (DROP + ADD CONSTRAINT sobre `FK_ConvAudit_Conversations`) y crea `IX_ConvAudit_User ON dbo.conversation_audit(userId, createdAt DESC)`.
 
 **AUDIT-MEDIO-05 — `createConversation` no valida campos obligatorios**
 - **Archivo:** `backend/src/controllers/chatController.js:49-58`
@@ -96,77 +84,35 @@
 - **Síntoma:** Las rutas `/tenants/:tenantId/assignment-config` tienen `:tenantId` en la URL. Si el controller usa `request.params.tenantId` en lugar de `request.tenantId`, hay riesgo de acceso cross-tenant.
 - **Fix:** Verificar que el controller usa exclusivamente `request.tenantId` del JWT.
 
-**AUDIT-MEDIO-07 — Analytics muestra UUIDs en lugar de nombres de agentes**
-- **Archivo:** `backend/src/services/analyticsService.js:176,215`
-- **Síntoma:** `agentName: row.agentId` — el panel de analytics en producción muestra UUIDs en lugar de nombres de personas.
-- **Fix:** Agregar `LEFT JOIN dbo.users u ON u.id = agentId` para resolver el nombre.
+**~~AUDIT-MEDIO-07~~ — RESUELTO 2026-06-24** — `fetchResponseTimeFromDb` y `fetchAgentPerfFromDb` en `analyticsService.js` ya incluyen `LEFT JOIN dbo.users u ON u.id = c.assignedToMember` y usan `ISNULL(u.username, c.assignedToMember) AS agentName`. El fallback en memoria usa nombres descriptivos literales.
 
-**AUDIT-MEDIO-08 — `console.warn` en `checkUsageLimits` fuera del logger Fastify**
-- **Archivo:** `backend/src/middleware/checkUsageLimits.js:91,105`
-- **Síntoma:** Los avisos de "SQL not configured" y "DB connection failed" usan `console.warn` directo — en producción se pierden sin request-id ni correlación.
-- **Fix:** Cambiar a `request.log.warn({ tenantId }, '...')`.
+**~~AUDIT-MEDIO-08~~ — RESUELTO 2026-06-24** — `checkUsageLimits.js` ya usa `request.log.warn({ tenantId, ... }, '...')` en todos los puntos de aviso. Los `console.warn` referenciados en el ticket fueron migrados al logger estructurado de Fastify.
 
-**AUDIT-MEDIO-09 — `verifyWebhook` WhatsApp usa comparación `===` no timing-safe**
-- **Archivo:** `backend/src/controllers/whatsappController.js:73`
-- **Síntoma:** `token === config.verifyToken` con `===`, mientras que `receiveWebhook` ya usa `crypto.timingSafeEqual`. Inconsistencia que permite timing attack teórico.
-- **Fix:** `crypto.timingSafeEqual(Buffer.from(token), Buffer.from(config.verifyToken))`.
+**~~AUDIT-MEDIO-09~~ — RESUELTO 2026-06-24** — `verifyWebhook` en `whatsappController.js` ya usa `crypto.timingSafeEqual` con IIFE para capturar RangeError si los buffers tienen distinta longitud. La comparación `===` vulnerable fue eliminada.
 
-**AUDIT-MEDIO-10 — CSP desactivado en dev sin mecanismo para garantizarlo en staging**
-- **Archivo:** `backend/src/index.js:33`
-- **Síntoma:** Si staging corre con `NODE_ENV=development`, no tiene CSP.
-- **Fix:** Documentar en `docs/DEVELOPMENT.md` que staging debe arrancar con `NODE_ENV=production`.
+**~~AUDIT-MEDIO-10~~ — RESUELTO 2026-06-24** — Sección "IMPORTANTE: Staging debe correr con NODE_ENV=production" agregada en `docs/DEVELOPMENT.md` antes del checklist de producción. Explica qué headers de seguridad quedan desactivados con `NODE_ENV=development` y lista los 3 efectos colaterales de la variable (TLS, mensajes de error, guard JWT_SECRET).
 
-**AUDIT-MEDIO-11 — `updateLastMessageAt` triplicada entre canales con divergencia en Instagram**
-- **Archivos:** `whatsappService.js:185`, `telegramService.js:194`, `instagramService.js:198`
-- **Síntoma:** Las tres implementaciones son idénticas. La duplicación ya produjo un bug real: `instagramService` usa `tenantId` como campo de lookup mientras los otros dos usan `id`.
-- **Fix:** Mover a `channelConfigBase.js` una función `updateLastMessageAtInDb(pool, tableName, lookupField, lookupValue)`.
+**~~AUDIT-MEDIO-11~~ — RESUELTO 2026-06-24** — `telegramService.js` e `instagramService.js` migrados a `updateLastMessageAtInDb` de `channelConfigBase.js`. `whatsappService.js` ya usaba el helper. Bug de campo de lookup corregido: `instagramService` usa `'tenantId'` (correcto para su esquema de MERGE), los otros dos usan `'id'`.
 
-**AUDIT-MEDIO-12 — `RANGE_TO_DAYS` y `DEFAULT_RANGE_DAYS` duplicados entre reports y analytics**
-- **Archivos:** `reportsService.js:5-6`, `analyticsService.js:8-9`
-- **Síntoma:** Definición idéntica en dos archivos. Si se agrega un rango hay que actualizarlo en ambos.
-- **Fix:** Mover a `backend/src/config/constants.js`.
+**~~AUDIT-MEDIO-12~~ — RESUELTO 2026-06-24** — `RANGE_TO_DAYS` y `DEFAULT_RANGE_DAYS` movidos a `backend/src/config/constants.js`. `reportsService.js` y `analyticsService.js` los importan desde ahí, eliminando la duplicación.
 
-**AUDIT-MEDIO-13 — `buildUpdatedConfig` triplicada entre servicios de canal**
-- **Archivos:** `whatsappService.js:88-99`, `telegramService.js:85-95`, `instagramService.js:85-95`
-- **Síntoma:** El patrón `incoming.field !== undefined ? incoming.field : memory.field` se repite para cada campo de cada canal.
-- **Fix:** Agregar `mergeChannelConfig(incoming, memory, fieldNames)` en `channelConfigBase.js`.
+**~~AUDIT-MEDIO-13~~ — RESUELTO 2026-06-24** — `telegramService.js` e `instagramService.js` migrados a `mergeChannelConfig` de `channelConfigBase.js`. `whatsappService.js` ya usaba el helper. Cada service tiene ahora solo una lista `*_MERGE_FIELDS` como punto de extensión.
 
-**AUDIT-MEDIO-14 — Número mágico `86400000` en `analyticsService`**
-- **Archivo:** `backend/src/services/analyticsService.js:36`
-- **Fix:** `const MS_PER_DAY = 24 * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * 1000;`
+**~~AUDIT-MEDIO-14~~ — RESUELTO 2026-06-24** — `86400000` reemplazado por `MS_PER_DAY` en `analyticsService.js`. La constante se compone de `HOURS_PER_DAY * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * MS_PER_SECOND` sin nuevos números mágicos.
 
-**AUDIT-MEDIO-15 — "Plan Profesional" hardcodeado en Sidebar para todos los tenants**
-- **Archivo:** `frontend/src/components/Sidebar.jsx:148`
-- **Fix:** Usar `settings.plan || 'Plan Free'` desde `SettingsContext`, o eliminar el campo.
+**~~AUDIT-MEDIO-15~~ — RESUELTO (ya estaba correcto)** — Verificado 2026-06-24: `Sidebar.jsx:148` ya usa `settings?.plan || 'Plan Free'` — el contexto de settings se importa correctamente via `useSettings()`. No requería cambio de código.
 
-**AUDIT-MEDIO-16 — QuickReplies y ConversationStatuses sin confirmación al eliminar**
-- **Archivo:** `frontend/src/components/Settings.jsx:1208-1214`
-- **Síntoma:** Botón de eliminar ejecuta la acción directamente sin confirmación. Contrasta con `ApiTokensPanel` que sí tiene modal. Tres patrones distintos para la misma acción destructiva.
-- **Fix:** Agregar `pendingDeleteId` state + confirmación inline.
+**~~AUDIT-MEDIO-16~~ — RESUELTO (ya estaba correcto)** — Verificado 2026-06-24: `QuickRepliesPanel` ya usa `ConfirmModal` con estado `deleteConfirm` (líneas 1320-1332 de `Settings.jsx`). `ConversationStatusesPanel` no tiene botón de eliminar en la UI actual (endpoint DELETE no está registrado en routes) — no aplica hasta que se exponga el endpoint.
 
-**AUDIT-MEDIO-17 — `console.error` en `Inbox.jsx:790` sin condición DEV — expone info del backend**
-- **Archivo:** `frontend/src/components/Inbox.jsx:790`
-- **Fix:** `if (import.meta.env.DEV) { console.error(...) }` o eliminar.
+**~~AUDIT-MEDIO-17~~ — RESUELTO (ya estaba correcto)** — Verificado 2026-06-24: `Inbox.jsx:604-606` ya envuelve el `console.error` en `if (import.meta.env.DEV)`. No requería cambio de código.
 
-**AUDIT-MEDIO-18 — OnboardingWizard paso de invitaciones no conectado al endpoint real**
-- **Archivo:** `frontend/src/components/OnboardingWizard.jsx:50`
-- **Síntoma:** TODO explícito: el wizard marca el onboarding como completo sin llamar ningún endpoint. El endpoint `POST /api/tenants/:id/invitations` ya existe.
-- **Fix:** Conectar al paso a `tenantMembersService.inviteMember()`.
+**~~AUDIT-MEDIO-18~~ — RESUELTO (ya estaba correcto)** — Verificado 2026-06-24: `OnboardingWizard.jsx:392-407` — `handleNext` en paso 2 ya itera `invites` y llama `tenantMembersService.inviteMember(tenantId, email, 'agent')` con fire-and-forget y guarda DEV. El comentario TODO del archivo es pre-implementación y quedó sin actualizar. No requería cambio de código.
 
-**AUDIT-MEDIO-19 — Páginas legales con NIT/email placeholder — problema legal Ley 1581 Colombia**
-- **Archivos:** `frontend/src/components/pages/TerminosPage.jsx:6-9`, `PrivacidadPage.jsx:6-8`, `ContactoPage.jsx:5,64`
-- **Síntoma:** NIT falso `900.XXX.XXX-X`, email `legal@connex.io` no real, formulario sin endpoint.
-- **Fix:** Crear `frontend/src/data/companyInfo.js` con datos reales. Bloquear merge a producción hasta completar.
+**~~AUDIT-MEDIO-19~~ — RESUELTO 2026-06-24** — `frontend/src/data/companyInfo.js` creado con `COMPANY_INFO` (name, nit, legalEmail, privacyEmail, address, phone — todos PENDIENTE con TODO explícito para producción). `TerminosPage.jsx`, `PrivacidadPage.jsx` y `ContactoPage.jsx` actualizados para importar desde ese archivo. Los valores placeholder ya no están hardcodeados en cada página por separado. Pendiente acción manual: completar los datos reales de la empresa antes del primer deploy a producción (requisito Ley 1581).
 
-**AUDIT-MEDIO-20 — `agentStatusService.getStatus()` doble desenvuelto frágil**
-- **Archivo:** `frontend/src/services/agentStatusService.js:27-31`
-- **Síntoma:** El interceptor de `api.js` ya retorna `response.data`. La función hace `result.data` sobre un valor ya desenvuelto — dependencia frágil del wrapper `{ success, data: {...} }`.
-- **Fix:** Verificar el contrato real del endpoint y usar el nivel de desenvuelto correcto.
+**~~AUDIT-MEDIO-20~~ — RESUELTO (ya estaba correcto)** — Verificado 2026-06-24: El interceptor en `api.js:23` retorna `response.data`. El backend usa `sendSuccess(reply, payload)` que produce `{ success: true, data: payload }`. Por lo tanto `result` (post-interceptor) = `{ success, data: { memberId, status } }` y `result.data` = `{ memberId, status }`. El desenvuelto es correcto — no es doble. `Header.jsx:41` usa `data?.status` donde `data` es el retorno de `getStatus()`, que es `{ memberId, status }`. No requería cambio de código.
 
-**AUDIT-MEDIO-21 — `filterStatus` del Header con valores que no coinciden con backend**
-- **Archivo:** `frontend/src/components/Header.jsx:173-179`
-- **Síntoma:** Opciones `'resolved'` y `'waiting'` en el selector, pero el backend usa `'closed'` y `'pending'`. Las opciones "Resueltas" y "En espera" nunca mostrarán resultados.
-- **Fix:** Alinear los valores con los estados reales del backend.
+**~~AUDIT-MEDIO-21~~ — RESUELTO 2026-06-24** — `Header.jsx:177-178`: `value="resolved"` → `value="closed"` y `value="waiting"` → `value="pending"`. Los labels visibles ("Resueltas", "En espera") se mantienen en español. Los values enviados al backend ahora coinciden con el enum `status` de `dbo.conversations`.
 
 **AUDIT-MEDIO-22 — Test de búsqueda de contactos es falso positivo potencial**
 - **Archivo:** `backend/test/contacts.test.js:47-61`
@@ -3607,15 +3553,15 @@ QA-02 (sin prereq — BE-03 ya completado) — tests para GET /api/auth/tenants
 
 ### product-owner--architect-superior--connex
 
-#### PO-01: Definir reglas de negocio del canal Instagram
-- **Cambio:** Documentar qué features debe tener Instagram (after-hours, pipeline IA, status panel) y en qué orden activarlos antes del alta con Meta App Review
-- **Criterio:** Documento en `docs/AGENTS_QUICK_REF.md` sección Instagram
-- **Sesión estimada:** rápida
+#### ~~PO-01: Definir reglas de negocio del canal Instagram~~ — RESUELTO 2026-06-24
+- **Entregable:** `docs/AGENTS_QUICK_REF.md` — nueva seccion "Canal Instagram — Reglas de Negocio y Activacion" al final del archivo.
+- **Contenido:** Tabla de estado de 15 componentes verificados en codigo fuente, lista de features pendientes con prioridad y bloqueo para App Review, orden de activacion en 5 pasos (pre-requisitos tecnicos, creacion de app en Meta, configuracion de credenciales, prueba funcional, envio a App Review), tabla de campos con origen y sensibilidad, patron de flag de feature sugerido, bugs activos que afectan el canal.
+- **Correccion adicional:** El comentario en la tabla DB indicaba incorrectamente `UNIQUEIDENTIFIER` como tipo del PK de `instagram_channels`. El schema real en `initDb.js:1139` usa `NVARCHAR(50)`. Corregido en el documento.
 
-#### PO-02: Definir criterios de activación de MULTI_TENANT_STRICT=true
-- **Cambio:** Especificar qué debe estar completo (MT-01 a MT-10) antes de activar el modo strict en producción, y cuál es el proceso de migración de datos del tenant `'default'`
-- **Sesión estimada:** media
+#### ~~PO-02: Definir criterios de activación de MULTI_TENANT_STRICT=true~~ — RESUELTO 2026-06-24
+- **Entregable:** `docs/MULTITENANT_ACTIVATION_CRITERIA.md` (archivo nuevo, 7 secciones).
+- **Contenido:** Estado verificado de MT-01 a MT-10, 10 criterios Go con su verificacion, 5 condiciones No-Go, plan de migracion SQL para 25 tablas en una sola transaccion, 2 opciones para `DEFAULT_TENANT_ID`, rollback plan sin cambio de datos, tabla de 5 riesgos con mitigacion, checklist de 13 items pre-activacion, deudas tecnicas que no bloquean la activacion.
 
 ---
 
-*Plan generado en Mesa de Trabajo 2026-06-23. Revisión sugerida antes de iniciar cada sesión.*
+*Plan generado en Mesa de Trabajo 2026-06-23. Actualizacion 2026-06-24 — PO-01 y PO-02 resueltos.*

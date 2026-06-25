@@ -427,6 +427,22 @@ curl http://localhost:4000/api/chat/conversations \
 
 > **Version:** 1.4 — agregado 2026-06-05 (Fase 5 Bloque 4 CI/CD).
 
+### IMPORTANTE: Staging debe correr con NODE_ENV=production
+
+El backend desactiva el CSP de `@fastify/helmet` cuando `NODE_ENV=development` (ver `backend/src/index.js:33`). Si el entorno de staging arranca con `NODE_ENV=development`, los headers de seguridad críticos (Content-Security-Policy, X-Frame-Options, Permissions-Policy) quedan deshabilitados, exponiendo el mismo riesgo que en producción sin protección.
+
+**Regla:** Todo entorno de staging DEBE arrancar con `NODE_ENV=production`. El entorno de desarrollo local es el único caso válido para `NODE_ENV=development`.
+
+```env
+# backend/.env en staging y producción — OBLIGATORIO
+NODE_ENV=production
+```
+
+Esta configuración también activa:
+- TLS real para SQL Server (`encrypt: true`, `trustServerCertificate: false`)
+- Mensajes de error genéricos en `errorHandler.js` (sin stack traces en respuestas HTTP)
+- El guard de `JWT_SECRET` — el servidor no arranca si la variable no está definida
+
 ### Checklist de seguridad antes del primer deploy
 
 Verificar cada ítem antes de hacer deploy a producción:

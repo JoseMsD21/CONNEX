@@ -1,48 +1,49 @@
 import React, { useState } from 'react';
 import { Mail, Phone, MapPin, MessageCircle, Clock, AlertTriangle } from 'lucide-react';
 import PageLayout from './PageLayout';
+import { COMPANY_INFO } from '../../data/companyInfo';
 
-// ⚠️ TODO: Replace all TEMP values with real contact info before launch
+// TODO: Fill real data before production — all isTemp entries must be replaced
 const CONTACT_INFO = [
   {
     icon: Mail,
     label: 'Email general',
-    value: 'hola@connex.io',       // TEMP — replace with real email
+    value: 'hola@connex.io',       // TODO: Replace with real general email
     isTemp: true,
     desc: 'Respondemos en menos de 24 horas hábiles',
   },
   {
     icon: Mail,
     label: 'Soporte técnico',
-    value: 'soporte@connex.io',    // TEMP — replace with real email
+    value: 'soporte@connex.io',    // TODO: Replace with real support email
     isTemp: true,
     desc: 'Para problemas técnicos y accesos',
   },
   {
     icon: Mail,
     label: 'Seguridad',
-    value: 'seguridad@connex.io',  // TEMP — replace with real email
+    value: 'seguridad@connex.io',  // TODO: Replace with real security email
     isTemp: true,
     desc: 'Para reportar vulnerabilidades o incidentes',
   },
   {
     icon: Phone,
     label: 'Teléfono',
-    value: '+57 (601) 123-4567',   // TEMP — replace with real number (Bogotá)
+    value: COMPANY_INFO.phone,     // TODO: Fill real phone in companyInfo.js
     isTemp: true,
     desc: 'Lunes a viernes, 8am – 6pm (UTC-5)',
   },
   {
     icon: MessageCircle,
     label: 'WhatsApp',
-    value: '+57 300 123 4567',     // TEMP — replace with real WhatsApp
+    value: COMPANY_INFO.phone,     // TODO: Fill real WhatsApp number in companyInfo.js
     isTemp: true,
     desc: 'Soporte rápido por WhatsApp',
   },
   {
     icon: MapPin,
     label: 'Dirección',
-    value: 'Bogotá, Colombia',     // TEMP — replace with real address
+    value: COMPANY_INFO.address,   // TODO: Fill real address in companyInfo.js
     isTemp: true,
     desc: 'Reuniones presenciales con previo agendamiento',
   },
