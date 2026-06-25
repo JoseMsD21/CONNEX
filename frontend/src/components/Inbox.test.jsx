@@ -1,0 +1,187 @@
+// Basic render tests for the Inbox component.
+// The component depends on many external services and Socket.IO, so all
+// external modules are mocked to isolate the component under test.
+import React from 'react';
+import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+
+// ---------------------------------------------------------------------------
+// Module mocks — must be declared before the component import so Vitest can
+// hoist them. Each mock returns only the surface the component actually uses.
+// ---------------------------------------------------------------------------
+
+vi.mock('../services/socketService', () => ({
+  socketService: {
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    joinConversation: vi.fn(),
+    leaveConversation: vi.fn(),
+    // Each "on*" handler returns an unsubscribe function
+    onMessage: vi.fn(() => vi.fn()),
+    onNewWhatsAppMessage: vi.fn(() => vi.fn()),
+    onNewTelegramMessage: vi.fn(() => vi.fn()),
+    onConversationAssigned: vi.fn(() => vi.fn()),
+    onAgentStatusChanged: vi.fn(() => vi.fn()),
+    onConversationEscalated: vi.fn(() => vi.fn()),
+  },
+}));
+
+// getConversations default: resolves with an empty list.
+// Individual tests override it via mockResolvedValueOnce.
+const mockGetConversations = vi.fn().mockResolvedValue({ items: [] });
+
+vi.mock('../services/chatService', () => ({
+  chatService: {
+    getConversations: (...args) => mockGetConversations(...args),
+    sendMessage: vi.fn(),
+    deleteConversation: vi.fn(),
+    updateBuiltinStatus: vi.fn(),
+  },
+}));
+
+vi.mock('../services/authService', () => ({
+  default: {
+    getUser: vi.fn().mockReturnValue({
+      id: 'test-user',
+      email: 'test@test.com',
+      role: 'admin',
+    }),
+    isAuthenticated: vi.fn().mockReturnValue(true),
+  },
+}));
+
+vi.mock('../services/aiSuggestionsService', () => ({
+  default: {
+    getSuggestions: vi.fn().mockResolvedValue({ suggestions: [] }),
+  },
+}));
+
+vi.mock('../services/agentService', () => ({
+  default: {
+    getAgents: vi.fn().mockResolvedValue([]),
+    assignConversation: vi.fn(),
+  },
+}));
+
+vi.mock('../services/tagsService', () => ({
+  default: {
+    getTags: vi.fn().mockResolvedValue([]),
+    getConversationTags: vi.fn().mockResolvedValue([]),
+    addTag: vi.fn(),
+    removeTag: vi.fn(),
+  },
+}));
+
+vi.mock('../services/quickRepliesService', () => ({
+  default: {
+    getAll: vi.fn().mockResolvedValue([]),
+  },
+}));
+
+vi.mock('../services/conversationStatusesService', () => ({
+  default: {
+    getAll: vi.fn().mockResolvedValue([]),
+    updateConversationStatus: vi.fn(),
+  },
+}));
+
+vi.mock('../services/telegramService', () => ({
+  default: {
+    sendReply: vi.fn(),
+  },
+}));
+
+vi.mock('../services/whatsappService', () => ({
+  default: {
+    sendReply: vi.fn(),
+  },
+}));
+
+// SettingsContext wrapper — the component calls useSettings() and expects
+// t(), formatTime(), etc. to be functions. We provide a minimal stub.
+vi.mock('../context/SettingsContext', () => ({
+  useSettings: vi.fn(() => ({
+    t: (key) => key,
+    formatTime: () => '',
+    settings: { language: 'es', timezone: 'America/Bogota' },
+    saveSettings: vi.fn(),
+  })),
+}));
+
+// ---------------------------------------------------------------------------
+// Component import — placed after vi.mock calls so mocks are in effect
+// ---------------------------------------------------------------------------
+import Inbox from './Inbox';
+
+// ---------------------------------------------------------------------------
+// Helper — renders Inbox with the minimum required props
+// ---------------------------------------------------------------------------
+function renderInbox(props = {}) {
+  return render(
+    <Inbox
+      searchTerm=""
+      filterStatus="all"
+      onNavigateToSettings={vi.fn()}
+      {...props}
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe('Inbox component', () => {
+  beforeEach(() => {
+    // Reset call history but keep the default resolved value
+    mockGetConversations.mockClear();
+    mockGetConversations.mockResolvedValue({ items: [] });
+  });
+
+  test('mounts without throwing an exception', () => {
+    // If render throws, this test fails automatically
+    expect(() => renderInbox()).not.toThrow();
+  });
+
+  test('shows a loading indicator while conversations are being fetched', () => {
+    // Replace default with a promise that never resolves so loading stays true
+    mockGetConversations.mockReturnValue(new Promise(() => {}));
+
+    renderInbox();
+
+    // The loading text key as returned by our stub t() function
+    expect(screen.getByText('inbox.loading')).toBeInTheDocument();
+  });
+
+  test('shows the filter tabs after conversations load', async () => {
+    // Default mock already resolves with empty items
+    renderInbox();
+
+    // Wait for async loading to complete (loading indicator disappears)
+    await waitFor(() => {
+      expect(screen.queryByText('inbox.loading')).not.toBeInTheDocument();
+    });
+
+    // Filter tab labels are hard-coded component constants.
+    // "Todas" button includes a count badge so its accessible name becomes
+    // "Todas(N)" — use a regex to match the prefix regardless of the count.
+    // "Sin asignar" appears both as a tab button and inside mock conversation
+    // rows (agent label), so we assert on the text content directly using
+    // getAllByRole and verify at least one button with that label exists.
+    expect(screen.getByRole('button', { name: /^Todas/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Mis casos/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Sin asignar/ })).toBeInTheDocument();
+  });
+
+  test('renders the demo banner when the API returns an empty list', async () => {
+    // An empty items array triggers the fallback to MOCK_CONVERSATIONS
+    renderInbox();
+
+    await waitFor(() => {
+      expect(screen.queryByText('inbox.loading')).not.toBeInTheDocument();
+    });
+
+    // When mock data is displayed the DemoBanner is rendered
+    expect(screen.getByText(/Vista de demostración/i)).toBeInTheDocument();
+  });
+});
