@@ -9,16 +9,15 @@
  *   - Empty state with explanation and CTA
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Zap, Edit2, Trash2, Loader, X, ArrowRight } from 'lucide-react';
+import { Plus, Zap, Edit2, Trash2, Loader, ArrowRight } from 'lucide-react';
 import {
   getWorkflows,
-  createWorkflow,
-  updateWorkflow,
   deleteWorkflow,
   toggleWorkflow,
 } from '../services/workflowsService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
 import ConfirmModal from './ConfirmModal';
+import WorkflowBuilder from './WorkflowBuilder';
 
 // ─── Display helpers ──────────────────────────────────────────────────────────
 
@@ -109,194 +108,6 @@ function WorkflowCard({ workflow, onEdit, onDelete, onToggle }) {
         >
           <Trash2 size={14} />
         </button>
-      </div>
-    </div>
-  );
-}
-
-// ─── Workflow modal (create / edit) ───────────────────────────────────────────
-
-const EMPTY_FORM = {
-  name:         '',
-  triggerType:  'keyword',
-  triggerValue: '',
-  actionType:   'auto_reply',
-  actionValue:  '',
-  isActive:     true,
-};
-
-function WorkflowModal({ workflow, onClose, onSaved }) {
-  const [form, setForm] = useState(
-    workflow
-      ? {
-          name:         workflow.name,
-          triggerType:  workflow.triggerType,
-          triggerValue: workflow.triggerValue || '',
-          actionType:   workflow.actionType,
-          actionValue:  workflow.actionValue || '',
-          isActive:     workflow.isActive,
-        }
-      : EMPTY_FORM
-  );
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
-  const isEditing = Boolean(workflow);
-
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setForm((prev) => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!form.name.trim()) { setError('El nombre es obligatorio.'); return; }
-
-    setSaving(true);
-    setError(null);
-    try {
-      if (isEditing) {
-        await updateWorkflow(workflow.id, form);
-      } else {
-        await createWorkflow(form);
-      }
-      onSaved();
-    } catch (err) {
-      const msg = err.response?.data?.message || 'No se pudo guardar el workflow.';
-      setError(msg);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const triggerNeedsValue = form.triggerType !== 'all';
-  const triggerPlaceholder = form.triggerType === 'keyword'
-    ? 'Ej: precio, horario, soporte'
-    : 'Ej: whatsapp, telegram';
-
-  return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-slate-800 border border-slate-700 rounded-xl w-full max-w-lg shadow-xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-700">
-          <h2 className="text-white font-semibold text-base">
-            {isEditing ? 'Editar workflow' : 'Nuevo workflow'}
-          </h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-white transition">
-            <X size={18} />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && (
-            <p className="text-red-400 text-sm bg-red-900/30 border border-red-700 rounded-lg px-3 py-2">
-              {error}
-            </p>
-          )}
-
-          <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">
-              Nombre <span className="text-red-400">*</span>
-            </label>
-            <input
-              type="text"
-              name="name"
-              value={form.name}
-              onChange={handleChange}
-              placeholder="Ej: Responder preguntas sobre precios"
-              className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1.5">Trigger</label>
-              <select
-                name="triggerType"
-                value={form.triggerType}
-                onChange={handleChange}
-                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500 text-sm"
-              >
-                <option value="keyword">Palabra clave</option>
-                <option value="channel">Canal</option>
-                <option value="all">Todos los mensajes</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1.5">Acción</label>
-              <select
-                name="actionType"
-                value={form.actionType}
-                onChange={handleChange}
-                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-indigo-500 text-sm"
-              >
-                <option value="auto_reply">Respuesta automática</option>
-                <option value="assign">Asignar agente</option>
-                <option value="tag">Etiquetar</option>
-              </select>
-            </div>
-          </div>
-
-          {triggerNeedsValue && (
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1.5">Valor del trigger</label>
-              <input
-                type="text"
-                name="triggerValue"
-                value={form.triggerValue}
-                onChange={handleChange}
-                placeholder={triggerPlaceholder}
-                className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
-              />
-            </div>
-          )}
-
-          <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">Valor de la acción</label>
-            <textarea
-              name="actionValue"
-              value={form.actionValue}
-              onChange={handleChange}
-              rows={3}
-              placeholder={
-                form.actionType === 'auto_reply'
-                  ? 'Mensaje que se enviará automáticamente...'
-                  : form.actionType === 'assign'
-                  ? 'ID del agente al que asignar'
-                  : 'Nombre de la etiqueta'
-              }
-              className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm resize-none"
-            />
-          </div>
-
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              name="isActive"
-              checked={form.isActive}
-              onChange={handleChange}
-              className="w-4 h-4 rounded accent-indigo-500"
-            />
-            <span className="text-sm text-slate-300">Activo desde el inicio</span>
-          </label>
-
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm text-slate-300 hover:text-white hover:bg-slate-700 rounded-lg transition"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex items-center gap-2 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-semibold transition"
-            >
-              {saving && <Loader size={14} className="animate-spin" />}
-              {saving ? 'Guardando...' : isEditing ? 'Guardar cambios' : 'Crear workflow'}
-            </button>
-          </div>
-        </form>
       </div>
     </div>
   );
@@ -433,9 +244,9 @@ export default function Workflows() {
         </div>
       )}
 
-      {/* Workflow modal */}
+      {/* Workflow builder — fullscreen overlay */}
       {modalWorkflow !== undefined && (
-        <WorkflowModal
+        <WorkflowBuilder
           workflow={modalWorkflow}
           onClose={() => setModalWorkflow(undefined)}
           onSaved={handleModalSaved}
