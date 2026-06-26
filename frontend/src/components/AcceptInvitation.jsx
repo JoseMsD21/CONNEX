@@ -5,8 +5,8 @@ import tenantMembersService from '../services/tenantMembersService';
 
 function PageShell({ children }) {
   return (
-    <div className="min-h-screen bg-gray-900 flex items-center justify-center p-4">
-      <div className="bg-gray-800 border border-gray-700 rounded-xl p-8 w-full max-w-md text-center">
+    <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
+      <div className="bg-slate-800 border border-slate-700 rounded-xl p-8 w-full max-w-md text-center">
         {children}
       </div>
     </div>
@@ -16,9 +16,9 @@ function PageShell({ children }) {
 function LoadingView() {
   return (
     <PageShell>
-      <Loader2 className="w-12 h-12 text-blue-500 animate-spin mx-auto mb-4" />
+      <Loader2 className="w-12 h-12 text-indigo-500 animate-spin mx-auto mb-4" />
       <h2 className="text-white text-xl font-semibold">Procesando invitación...</h2>
-      <p className="text-gray-400 mt-2">Un momento, estamos verificando tu invitación.</p>
+      <p className="text-slate-400 mt-2">Un momento, estamos verificando tu invitación.</p>
     </PageShell>
   );
 }
@@ -29,12 +29,12 @@ function SuccessView({ membership, onDashboard }) {
     <PageShell>
       <CheckCircle className="w-12 h-12 text-green-500 mx-auto mb-4" />
       <h2 className="text-white text-xl font-semibold mb-2">¡Invitación aceptada!</h2>
-      <p className="text-gray-400 mb-6">
+      <p className="text-slate-400 mb-6">
         Ahora eres parte del equipo como <span className="text-white font-medium">{role}</span>.
       </p>
       <button
         onClick={onDashboard}
-        className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded-lg transition-colors"
+        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 rounded-lg transition-colors"
       >
         Ir al Dashboard
       </button>
@@ -47,19 +47,19 @@ function ErrorView({ message, onDashboard, onRetry }) {
     <PageShell>
       <XCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
       <h2 className="text-white text-xl font-semibold mb-2">No se pudo aceptar</h2>
-      <p className="text-gray-400 mb-6">{message}</p>
+      <p className="text-slate-400 mb-6">{message}</p>
       <div className="flex flex-col gap-2">
         {onRetry && (
           <button
             onClick={onRetry}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded-lg transition-colors"
+            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 rounded-lg transition-colors"
           >
             Intentar de nuevo
           </button>
         )}
         <button
           onClick={onDashboard}
-          className="w-full bg-gray-700 hover:bg-gray-600 text-white font-medium py-2.5 rounded-lg transition-colors"
+          className="w-full bg-slate-700 hover:bg-slate-600 text-white font-medium py-2.5 rounded-lg transition-colors"
         >
           Volver al inicio
         </button>
@@ -71,15 +71,15 @@ function ErrorView({ message, onDashboard, onRetry }) {
 function NotAuthView({ onLogin }) {
   return (
     <PageShell>
-      <Users className="w-12 h-12 text-blue-500 mx-auto mb-4" />
+      <Users className="w-12 h-12 text-indigo-500 mx-auto mb-4" />
       <h2 className="text-white text-xl font-semibold mb-2">Invitación de equipo</h2>
-      <p className="text-gray-400 mb-6">
+      <p className="text-slate-400 mb-6">
         Para aceptar esta invitación, primero debes iniciar sesión en CONNEX.
         El enlace seguirá siendo válido.
       </p>
       <button
         onClick={onLogin}
-        className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded-lg transition-colors"
+        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 rounded-lg transition-colors"
       >
         Iniciar sesión para aceptar
       </button>

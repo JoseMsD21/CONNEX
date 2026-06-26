@@ -27,7 +27,7 @@ const NOTE_SAVED_DISPLAY_MS = 2000;
 
 // Status dot color map for conversation history items
 const HISTORY_STATUS_COLORS = {
-  open:      'bg-blue-400',
+  open:      'bg-indigo-400',
   pending:   'bg-amber-400',
   closed:    'bg-emerald-400',
   resolved:  'bg-emerald-400',

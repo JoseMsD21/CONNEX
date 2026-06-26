@@ -44,7 +44,7 @@ function SectionTitle({ icon: Icon, label, color }) {
 }
 
 function SkeletonRect({ h = 'h-8' }) {
-  return <div className={`${h} bg-gray-700 rounded animate-pulse`} />;
+  return <div className={`${h} bg-slate-700 rounded animate-pulse`} />;
 }
 
 function ErrorBanner({ message }) {
@@ -58,7 +58,7 @@ function ErrorBanner({ message }) {
 
 function Card({ children, className = '' }) {
   return (
-    <div className={`bg-gray-800 rounded-lg border border-gray-700 p-6 ${className}`}>
+    <div className={`bg-slate-800 rounded-lg border border-slate-700 p-6 ${className}`}>
       {children}
     </div>
   );
@@ -73,7 +73,7 @@ const buildKpis = (data) => [
     label: 'Total Conversaciones',
     value: data?.volume?.byChannel?.reduce((s, c) => s + c.count, 0) ?? '—',
     icon: MessageCircle,
-    color: 'text-blue-400',
+    color: 'text-indigo-400',
   },
   {
     label: 'Tiempo Resp. Promedio',
@@ -102,7 +102,7 @@ function KpiCard({ label, value, icon: Icon, color }) {
     <Card>
       <div className="flex items-start justify-between">
         <div>
-          <p className="text-gray-400 text-sm mb-1">{label}</p>
+          <p className="text-slate-400 text-sm mb-1">{label}</p>
           <p className="text-3xl font-bold text-white">{value}</p>
         </div>
         <Icon size={24} className={color} />
@@ -136,7 +136,7 @@ function KpiRow({ data, loading }) {
 
 function ChartEmptyState({ label }) {
   return (
-    <div className="flex flex-col items-center justify-center h-56 gap-2 text-gray-500">
+    <div className="flex flex-col items-center justify-center h-56 gap-2 text-slate-500">
       <TrendingUp size={36} strokeWidth={1.5} />
       <p className="text-sm">{label}</p>
     </div>
@@ -147,7 +147,7 @@ function VolumeChart({ volume, loading }) {
   const byDay = volume?.byDay || [];
   return (
     <Card>
-      <SectionTitle icon={BarChart} label="Volumen de Conversaciones por Día" color="text-blue-400" />
+      <SectionTitle icon={BarChart} label="Volumen de Conversaciones por Día" color="text-indigo-400" />
       {loading ? (
         <SkeletonRect h="h-56" />
       ) : !byDay.length ? (
@@ -211,7 +211,7 @@ function ChannelPieChart({ volume, loading }) {
       <SectionTitle icon={PieChart} label="Distribución por Canal" color="text-purple-400" />
       {loading ? (
         <div className="flex items-center justify-center h-56">
-          <Loader size={28} className="text-gray-500 animate-spin" />
+          <Loader size={28} className="text-slate-500 animate-spin" />
         </div>
       ) : !pieData.length ? (
         <ChartEmptyState label="Sin datos de canales en el período seleccionado" />
@@ -308,14 +308,14 @@ function AgentPerfTable({ agentPerf, loading }) {
           {[0, 1, 2].map((i) => <SkeletonRect key={i} h="h-10" />)}
         </div>
       ) : agents.length === 0 ? (
-        <p className="text-gray-400 text-sm text-center py-8">
+        <p className="text-slate-400 text-sm text-center py-8">
           Sin datos de agentes en el período seleccionado.
         </p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-gray-400 border-b border-gray-700">
+              <tr className="text-slate-400 border-b border-slate-700">
                 <th className="text-left pb-3 pr-4">Agente</th>
                 <th className="text-right pb-3 px-4">Asignadas</th>
                 <th className="text-right pb-3 px-4">Resueltas</th>
@@ -327,12 +327,12 @@ function AgentPerfTable({ agentPerf, loading }) {
               {agents.map((agent, idx) => (
                 <tr
                   key={agent.agentId || idx}
-                  className="border-b border-gray-700/50 hover:bg-gray-700/30 transition"
+                  className="border-b border-slate-700/50 hover:bg-slate-700/30 transition"
                 >
                   <td className="py-3 pr-4 text-white font-medium">
                     {agent.agentName || agent.agentId}
                   </td>
-                  <td className="py-3 px-4 text-right text-gray-300">{agent.assigned}</td>
+                  <td className="py-3 px-4 text-right text-slate-300">{agent.assigned}</td>
                   <td className="py-3 px-4 text-right text-green-400">{agent.resolved}</td>
                   <td className="py-3 px-4 text-right text-yellow-400">{agent.pending}</td>
                   <td className={`py-3 pl-4 text-right font-bold ${resolutionColor(agent.resolutionRate)}`}>
@@ -360,11 +360,11 @@ function ResponseTimeChart({ responseTime, loading }) {
 
   return (
     <Card>
-      <SectionTitle icon={Clock} label="Tiempo Promedio de Primera Respuesta (min)" color="text-blue-400" />
+      <SectionTitle icon={Clock} label="Tiempo Promedio de Primera Respuesta (min)" color="text-indigo-400" />
       {loading ? (
         <SkeletonRect h="h-56" />
       ) : chartData.length === 0 ? (
-        <p className="text-gray-400 text-sm text-center py-8">
+        <p className="text-slate-400 text-sm text-center py-8">
           Sin datos de tiempos de respuesta en el período seleccionado.
         </p>
       ) : (
@@ -399,14 +399,14 @@ export default function Analytics() {
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
           <h1 className="text-3xl font-bold text-white">Analytics Avanzado</h1>
-          <p className="text-gray-400 mt-1">
+          <p className="text-slate-400 mt-1">
             Métricas detalladas de rendimiento y actividad del equipo
           </p>
         </div>
         <select
           value={range}
           onChange={(e) => setRange(e.target.value)}
-          className="px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white focus:outline-none focus:border-blue-500"
+          className="px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-indigo-500"
         >
           {RANGE_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>

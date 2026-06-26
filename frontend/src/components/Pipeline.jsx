@@ -55,14 +55,14 @@ function ConversationCard({ conversation, stageColor, onDragStart }) {
     <div
       draggable
       onDragStart={onDragStart}
-      className="bg-gray-800 border border-gray-700 rounded-lg p-3 cursor-grab active:cursor-grabbing hover:border-gray-500 transition-colors select-none"
+      className="bg-slate-800 border border-slate-700 rounded-lg p-3 cursor-grab active:cursor-grabbing hover:border-slate-500 transition-colors select-none"
       style={{ borderLeftWidth: '4px', borderLeftColor: stageColor || '#4B5563' }}
     >
       <div className="flex items-center justify-between mb-1.5">
         <span className="text-white text-sm font-medium truncate flex-1 mr-2">
           {contactName}
         </span>
-        <span className="text-gray-500 text-xs shrink-0">{timeAgo}</span>
+        <span className="text-slate-500 text-xs shrink-0">{timeAgo}</span>
       </div>
 
       <div className="flex items-center gap-1.5 mb-1.5">
@@ -70,11 +70,11 @@ function ConversationCard({ conversation, stageColor, onDragStart }) {
           className="w-2 h-2 rounded-full shrink-0"
           style={{ backgroundColor: channelColor }}
         />
-        <span className="text-gray-500 text-xs">{channelLabel}</span>
+        <span className="text-slate-500 text-xs">{channelLabel}</span>
       </div>
 
       {lastMessage && (
-        <p className="text-gray-400 text-xs leading-relaxed">
+        <p className="text-slate-400 text-xs leading-relaxed">
           {lastMessage}
         </p>
       )}
@@ -91,12 +91,12 @@ function KanbanColumn({ stage, conversations, draggingId, onDragStart, onDragOve
 
   return (
     <div
-      className="w-64 min-w-64 flex flex-col bg-gray-800/50 border border-gray-700 rounded-xl overflow-hidden"
+      className="w-64 min-w-64 flex flex-col bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden"
       onDragOver={onDragOver}
       onDrop={(e) => onDrop(e, stage.id)}
     >
       {/* Column header */}
-      <div className="p-3 border-b border-gray-700 flex items-center gap-2">
+      <div className="p-3 border-b border-slate-700 flex items-center gap-2">
         <span
           className="w-3 h-3 rounded-full shrink-0"
           style={{ backgroundColor: stageColor }}
@@ -104,7 +104,7 @@ function KanbanColumn({ stage, conversations, draggingId, onDragStart, onDragOve
         <span className="text-white text-sm font-semibold flex-1 truncate">
           {stageLabel}
         </span>
-        <span className="text-xs text-gray-400 bg-gray-700 rounded-full px-2 py-0.5 shrink-0">
+        <span className="text-xs text-slate-400 bg-slate-700 rounded-full px-2 py-0.5 shrink-0">
           {cardCount}
         </span>
       </div>
@@ -120,7 +120,7 @@ function KanbanColumn({ stage, conversations, draggingId, onDragStart, onDragOve
           />
         ))}
         {cardCount === 0 && (
-          <div className="flex items-center justify-center h-16 text-gray-600 text-xs">
+          <div className="flex items-center justify-center h-16 text-slate-600 text-xs">
             Sin conversaciones
           </div>
         )}
@@ -228,7 +228,7 @@ export default function Pipeline() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-3 text-gray-400">
+      <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-400">
         <Loader size={32} className="animate-spin" />
         <span className="text-sm">Cargando pipeline...</span>
       </div>
@@ -239,10 +239,10 @@ export default function Pipeline() {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-4">
         <AlertCircle size={40} className="text-red-500" />
-        <p className="text-gray-300 text-sm text-center max-w-xs">{error}</p>
+        <p className="text-slate-300 text-sm text-center max-w-xs">{error}</p>
         <button
           onClick={() => loadData()}
-          className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
         >
           <RefreshCw size={16} />
           Reintentar
@@ -252,12 +252,12 @@ export default function Pipeline() {
   }
 
   return (
-    <div className="h-full flex flex-col bg-gray-900">
+    <div className="h-full flex flex-col bg-slate-900">
       {/* Header */}
-      <div className="p-6 border-b border-gray-700 flex items-center gap-3 shrink-0">
-        <TrendingUp size={24} className="text-blue-400" />
+      <div className="p-6 border-b border-slate-700 flex items-center gap-3 shrink-0">
+        <TrendingUp size={24} className="text-indigo-400" />
         <h1 className="text-xl font-bold text-white">Pipeline de Ventas</h1>
-        <span className="text-sm text-gray-400 ml-auto">
+        <span className="text-sm text-slate-400 ml-auto">
           {inPipelineCount} en pipeline
         </span>
       </div>
@@ -290,7 +290,7 @@ export default function Pipeline() {
 
           {/* Empty state when no stages are configured yet */}
           {stages.length === 0 && (
-            <div className="flex flex-col items-center justify-center w-64 min-w-64 bg-gray-800/30 border border-dashed border-gray-700 rounded-xl text-gray-600 text-sm p-8 text-center">
+            <div className="flex flex-col items-center justify-center w-64 min-w-64 bg-slate-800/30 border border-dashed border-slate-700 rounded-xl text-slate-600 text-sm p-8 text-center">
               <TrendingUp size={32} className="mb-3 opacity-40" />
               <p>No hay etapas configuradas.</p>
               <p className="mt-1 text-xs">Crea etapas desde la API para organizar tu pipeline.</p>

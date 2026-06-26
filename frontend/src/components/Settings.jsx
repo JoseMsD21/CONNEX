@@ -3,7 +3,7 @@ import {
   Save, User, Lock, Bell, Zap,
   CheckCircle, XCircle, Circle, Loader, Eye, EyeOff,
   AlertTriangle, Brain, Users, UserPlus, Trash2, ShieldOff, Key, Copy, Check,
-  MessageSquare, Activity, Plus, X, Clock,
+  MessageSquare, Activity, Plus, X, Clock, Building2, GitBranch, BarChart2,
 } from 'lucide-react';
 import authService from '../services/authService';
 import notificationsService from '../services/notificationsService';
@@ -35,24 +35,10 @@ const NOTIF_DEFAULTS = {
   agentAssigned: true,
 };
 
-// labelKey maps to i18n.js for translation
-const TABS = [
-  { id: 'general',         icon: User,           labelKey: 'tab.general' },
-  { id: 'security',        icon: Lock,           labelKey: 'tab.security' },
-  { id: 'notifications',   icon: Bell,           labelKey: 'tab.notifications' },
-  { id: 'integrations',    icon: Zap,            labelKey: 'tab.integrations' },
-  { id: 'ai',              icon: Brain,          labelKey: 'tab.ai' },
-  { id: 'business-hours',  icon: Clock,          label: 'Horario Comercial' },
-  { id: 'quick-replies',   icon: MessageSquare,  label: 'Respuestas Rápidas' },
-  { id: 'conv-statuses',   icon: Activity,       label: 'Estados' },
-  { id: 'team',            icon: Users,          labelKey: 'tab.team' },
-  { id: 'api',             icon: Key,            labelKey: 'tab.api' },
-];
-
 // Tabs that require owner or admin to be visible (per ROLES_AND_PERMISSIONS.md §3.4, 3.5, 3.8)
-const ADMIN_ONLY_TABS = new Set(['integrations', 'ai', 'api']);
+const ADMIN_ONLY_SECTIONS = new Set(['integrations', 'ai', 'api']);
 
-// Tabs that require at least owner/admin to manage team members (§3.13)
+// Roles that can manage team members (§3.13)
 const TEAM_MANAGE_ROLES = new Set(['owner', 'admin']);
 
 // Spanish display names for each day key used by the backend
@@ -77,12 +63,56 @@ const MAX_AFTER_HOURS_MSG_LENGTH = 500;
 const getCurrentTenantRole = () => authService.getUser()?.tenantRole || 'viewer';
 
 // ---------------------------------------------------------------------------
+// Hierarchical nav structure — each group has a label and a list of items.
+// Items that are admin-only are filtered at render time using ADMIN_ONLY_SECTIONS.
+// ---------------------------------------------------------------------------
+
+const NAV_GROUPS = [
+  {
+    label: 'Cuenta',
+    items: [
+      { id: 'general',       icon: User,         label: 'Perfil' },
+      { id: 'security',      icon: Lock,         label: 'Seguridad' },
+      { id: 'notifications', icon: Bell,         label: 'Notificaciones' },
+    ],
+  },
+  {
+    label: 'Workspace',
+    items: [
+      { id: 'workspace',     icon: Building2,    label: 'General' },
+      { id: 'team',          icon: Users,        label: 'Miembros' },
+      { id: 'integrations',  icon: Zap,          label: 'Canales',   adminOnly: true },
+    ],
+  },
+  {
+    label: 'Inteligencia Artificial',
+    items: [
+      { id: 'ai',            icon: Brain,        label: 'Configuración IA', adminOnly: true },
+    ],
+  },
+  {
+    label: 'Automatización',
+    items: [
+      { id: 'business-hours', icon: Clock,       label: 'Horario Comercial' },
+      { id: 'quick-replies',  icon: MessageSquare, label: 'Respuestas rápidas' },
+      { id: 'conv-statuses',  icon: Activity,    label: 'Estados' },
+      { id: 'pipeline',       icon: GitBranch,   label: 'Pipeline' },
+    ],
+  },
+  {
+    label: 'Desarrolladores',
+    items: [
+      { id: 'api',           icon: Key,          label: 'API Tokens', adminOnly: true },
+    ],
+  },
+];
+
+// ---------------------------------------------------------------------------
 // Shared sub-components
 // ---------------------------------------------------------------------------
 
 /**
  * Shown at the top of restricted sections when the user's role is read-only.
- * Communicates clearly why controls are absent without breaking the layout.
  */
 function ViewerReadOnlyBanner({ role }) {
   const roleLabels = { viewer: 'Viewer', agent: 'Agent' };
@@ -104,7 +134,6 @@ function ViewerReadOnlyBanner({ role }) {
 
 /**
  * Returns a boolean map of which password policy rules the given password satisfies.
- * Used both for client-side validation in handleSubmit and for the visual checklist.
  */
 function checkPasswordRequirements(password) {
   return {
@@ -117,7 +146,6 @@ function checkPasswordRequirements(password) {
 
 /**
  * Visual checklist shown below the "Nueva contraseña" field while the user types.
- * Each rule turns green once satisfied; disappears entirely when the field is empty.
  */
 function PasswordRequirements({ password }) {
   const req = checkPasswordRequirements(password);
@@ -130,16 +158,16 @@ function PasswordRequirements({ password }) {
   ];
 
   return (
-    <div className="mt-2 p-3 bg-gray-700/50 rounded-lg border border-gray-600 space-y-1.5">
+    <div className="mt-2 p-3 bg-slate-700/50 rounded-lg border border-slate-600 space-y-1.5">
       {items.map(({ key, label }) => {
         const met = req[key];
         return (
           <div key={key} className="flex items-center gap-2">
             {met
               ? <CheckCircle size={14} className="text-green-400 shrink-0" />
-              : <Circle size={14} className="text-gray-500 shrink-0" />
+              : <Circle size={14} className="text-slate-500 shrink-0" />
             }
-            <span className={`text-xs transition-colors duration-150 ${met ? 'text-green-400' : 'text-gray-400'}`}>
+            <span className={`text-xs transition-colors duration-150 ${met ? 'text-green-400' : 'text-slate-400'}`}>
               {label}
             </span>
           </div>
@@ -208,13 +236,13 @@ function usePasswordForm() {
 function PasswordField({ label, name, value, onChange, show, onToggle, placeholder }) {
   return (
     <div>
-      <label className="block text-sm text-gray-300 mb-1.5">{label}</label>
+      <label className="block text-sm text-slate-300 mb-1.5">{label}</label>
       <div className="relative">
         <input type={show ? 'text' : 'password'} name={name} value={value} onChange={onChange}
           placeholder={placeholder}
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 pr-10" />
+          className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 pr-10" />
         {onToggle && (
-          <button type="button" onClick={onToggle} className="absolute right-3 top-2.5 text-gray-400 hover:text-gray-200">
+          <button type="button" onClick={onToggle} className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-200">
             {show ? <EyeOff size={18} /> : <Eye size={18} />}
           </button>
         )}
@@ -227,9 +255,9 @@ function SecurityTab() {
   const { form, show, saving, feedback, handleChange, toggleShow, handleSubmit } = usePasswordForm();
 
   return (
-    <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+    <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
       <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-        <Lock size={20} className="text-blue-400" />
+        <Lock size={20} className="text-indigo-400" />
         Cambiar Contraseña
       </h2>
       <FeedbackAlert feedback={feedback} />
@@ -247,7 +275,7 @@ function SecurityTab() {
           onChange={handleChange} show={show.confirm} onToggle={() => toggleShow('confirm')} placeholder="••••••••" />
         <div className="flex justify-end pt-2">
           <button type="submit" disabled={saving}
-            className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
+            className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
             {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
             {saving ? 'Guardando...' : 'Actualizar Contraseña'}
           </button>
@@ -280,11 +308,11 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
   };
 
   if (loading || !form) {
-    return <div className="flex items-center gap-2 text-gray-400 py-8"><Loader size={16} className="animate-spin" />Cargando configuración de IA...</div>;
+    return <div className="flex items-center gap-2 text-slate-400 py-8"><Loader size={16} className="animate-spin" />Cargando configuración de IA...</div>;
   }
 
   const usagePct = Math.min(100, Math.round((usage.tokensUsed / usage.limit) * 100)) || 0;
-  const usageColor = usagePct > 80 ? 'bg-red-500' : usagePct > 60 ? 'bg-orange-500' : 'bg-blue-500';
+  const usageColor = usagePct > 80 ? 'bg-red-500' : usagePct > 60 ? 'bg-orange-500' : 'bg-indigo-500';
 
   return (
     <div className="space-y-5">
@@ -299,78 +327,78 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
       {saved && <FeedbackAlert feedback={{ type: 'success', text: 'Configuración de IA guardada.' }} />}
 
       <form onSubmit={handleSave} className="space-y-5">
-        <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-4">
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <Brain size={20} className="text-blue-400" />
+            <Brain size={20} className="text-indigo-400" />
             Asistente IA
           </h2>
 
           {/* Enable AI */}
-          <div className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
+          <div className="flex items-center justify-between p-4 bg-slate-700 rounded-lg">
             <div>
               <p className="text-white font-semibold text-sm">Activar IA</p>
-              <p className="text-gray-400 text-xs mt-0.5">Habilita respuestas automáticas con inteligencia artificial</p>
+              <p className="text-slate-400 text-xs mt-0.5">Habilita respuestas automáticas con inteligencia artificial</p>
             </div>
             <input type="checkbox" checked={!!form.isEnabled} onChange={() => handleToggle('isEnabled')}
-              className="w-5 h-5 rounded accent-blue-500 cursor-pointer" />
+              className="w-5 h-5 rounded accent-indigo-500 cursor-pointer" />
           </div>
 
           {/* Auto reply */}
-          <div className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
+          <div className="flex items-center justify-between p-4 bg-slate-700 rounded-lg">
             <div>
               <p className="text-white font-semibold text-sm">Respuesta automática</p>
-              <p className="text-gray-400 text-xs mt-0.5">La IA responde cuando no hay agente disponible</p>
+              <p className="text-slate-400 text-xs mt-0.5">La IA responde cuando no hay agente disponible</p>
             </div>
             <input type="checkbox" checked={!!form.autoReplyEnabled} onChange={() => handleToggle('autoReplyEnabled')}
-              className="w-5 h-5 rounded accent-blue-500 cursor-pointer" />
+              className="w-5 h-5 rounded accent-indigo-500 cursor-pointer" />
           </div>
 
           {/* System prompt */}
           <div>
-            <label className="block text-sm text-gray-300 mb-1.5">Prompt del sistema</label>
+            <label className="block text-sm text-slate-300 mb-1.5">Prompt del sistema</label>
             <textarea rows={4} value={form.systemPrompt || ''} onChange={(e) => setForm((p) => ({ ...p, systemPrompt: e.target.value }))}
               placeholder="Eres un asistente amigable de atención al cliente de [empresa]..."
-              className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm resize-none" />
-            <p className="text-xs text-gray-500 mt-1">Define el comportamiento y tono de la IA para tu empresa.</p>
+              className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm resize-none" />
+            <p className="text-xs text-slate-500 mt-1">Define el comportamiento y tono de la IA para tu empresa.</p>
           </div>
         </div>
 
-        <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-4">
           <h3 className="font-bold text-white">Escalado automático</h3>
 
-          <div className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
+          <div className="flex items-center justify-between p-4 bg-slate-700 rounded-lg">
             <div>
               <p className="text-white font-semibold text-sm">Activar escalado</p>
-              <p className="text-gray-400 text-xs mt-0.5">Deriva a un agente humano cuando detecta palabras clave o sentimiento negativo</p>
+              <p className="text-slate-400 text-xs mt-0.5">Deriva a un agente humano cuando detecta palabras clave o sentimiento negativo</p>
             </div>
             <input type="checkbox" checked={!!form.escalationEnabled} onChange={() => handleToggle('escalationEnabled')}
-              className="w-5 h-5 rounded accent-blue-500 cursor-pointer" />
+              className="w-5 h-5 rounded accent-indigo-500 cursor-pointer" />
           </div>
 
           <div>
-            <label className="block text-sm text-gray-300 mb-1.5">Palabras clave de escalado</label>
+            <label className="block text-sm text-slate-300 mb-1.5">Palabras clave de escalado</label>
             <input type="text" value={form.escalationKeywordsRaw || ''} onChange={(e) => setForm((p) => ({ ...p, escalationKeywordsRaw: e.target.value }))}
               placeholder="urgente, queja, cancelar, hablar con humano"
-              className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm" />
-            <p className="text-xs text-gray-500 mt-1">Separadas por coma. Si el mensaje contiene alguna, se escala inmediatamente.</p>
+              className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm" />
+            <p className="text-xs text-slate-500 mt-1">Separadas por coma. Si el mensaje contiene alguna, se escala inmediatamente.</p>
           </div>
         </div>
 
-        <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-3">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-3">
           <h3 className="font-bold text-white">Uso del mes</h3>
-          <div className="flex justify-between text-sm text-gray-400 mb-1">
+          <div className="flex justify-between text-sm text-slate-400 mb-1">
             <span>{usage.tokensUsed.toLocaleString()} tokens usados</span>
             <span>{usage.limit.toLocaleString()} límite</span>
           </div>
-          <div className="w-full bg-gray-700 rounded-full h-2.5">
+          <div className="w-full bg-slate-700 rounded-full h-2.5">
             <div className={`${usageColor} h-2.5 rounded-full transition-all`} style={{ width: `${usagePct}%` }} />
           </div>
-          <p className="text-xs text-gray-500">{usagePct}% del límite mensual utilizado</p>
+          <p className="text-xs text-slate-500">{usagePct}% del límite mensual utilizado</p>
         </div>
 
         <div className="flex justify-end">
           <button type="submit" disabled={saving}
-            className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
+            className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
             {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
             {saving ? 'Guardando...' : 'Guardar configuración'}
           </button>
@@ -392,9 +420,9 @@ function BusinessHoursDayRow({ dayKey, dayConfig, onToggle, onTimeChange }) {
   const { enabled, open, close } = dayConfig;
 
   return (
-    <tr className="border-b border-gray-700/50">
+    <tr className="border-b border-slate-700/50">
       <td className="py-3 pr-4 w-28">
-        <span className={`text-sm font-medium ${enabled ? 'text-white' : 'text-gray-500'}`}>
+        <span className={`text-sm font-medium ${enabled ? 'text-white' : 'text-slate-500'}`}>
           {DAY_LABELS[dayKey]}
         </span>
       </td>
@@ -404,10 +432,10 @@ function BusinessHoursDayRow({ dayKey, dayConfig, onToggle, onTimeChange }) {
             type="checkbox"
             checked={enabled}
             onChange={() => onToggle(dayKey)}
-            className="w-4 h-4 rounded accent-blue-500 cursor-pointer"
+            className="w-4 h-4 rounded accent-indigo-500 cursor-pointer"
             aria-label={`Habilitar ${DAY_LABELS[dayKey]}`}
           />
-          <span className="text-xs text-gray-400">{enabled ? 'Abierto' : 'Cerrado'}</span>
+          <span className="text-xs text-slate-400">{enabled ? 'Abierto' : 'Cerrado'}</span>
         </label>
       </td>
       <td className="py-3 px-4">
@@ -417,7 +445,7 @@ function BusinessHoursDayRow({ dayKey, dayConfig, onToggle, onTimeChange }) {
           disabled={!enabled}
           onChange={(e) => onTimeChange(dayKey, 'open', e.target.value)}
           aria-label={`Hora apertura ${DAY_LABELS[dayKey]}`}
-          className="w-full px-3 py-1.5 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm focus:outline-none focus:border-blue-500 disabled:opacity-40 disabled:cursor-not-allowed"
+          className="w-full px-3 py-1.5 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm focus:outline-none focus:border-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed"
         />
       </td>
       <td className="py-3 pl-4">
@@ -427,7 +455,7 @@ function BusinessHoursDayRow({ dayKey, dayConfig, onToggle, onTimeChange }) {
           disabled={!enabled}
           onChange={(e) => onTimeChange(dayKey, 'close', e.target.value)}
           aria-label={`Hora cierre ${DAY_LABELS[dayKey]}`}
-          className="w-full px-3 py-1.5 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm focus:outline-none focus:border-blue-500 disabled:opacity-40 disabled:cursor-not-allowed"
+          className="w-full px-3 py-1.5 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm focus:outline-none focus:border-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed"
         />
       </td>
     </tr>
@@ -516,15 +544,15 @@ function BusinessHoursTab() {
 
   if (!tenantId) {
     return (
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-        <p className="text-gray-400 text-sm">No hay un tenant activo. Inicia sesión de nuevo.</p>
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+        <p className="text-slate-400 text-sm">No hay un tenant activo. Inicia sesión de nuevo.</p>
       </div>
     );
   }
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 text-gray-400 py-8">
+      <div className="flex items-center gap-2 text-slate-400 py-8">
         <Loader size={16} className="animate-spin" /> Cargando horario comercial...
       </div>
     );
@@ -535,18 +563,18 @@ function BusinessHoursTab() {
       <FeedbackAlert feedback={feedback} />
 
       {/* Timezone selector */}
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-4">
         <h2 className="text-xl font-bold text-white flex items-center gap-2">
-          <Clock size={20} className="text-blue-400" />
+          <Clock size={20} className="text-indigo-400" />
           Horario Comercial
         </h2>
 
         <div>
-          <label className="block text-sm text-gray-300 mb-1.5">Zona horaria</label>
+          <label className="block text-sm text-slate-300 mb-1.5">Zona horaria</label>
           <select
             value={timezone}
             onChange={(e) => setTimezone(e.target.value)}
-            className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500 text-sm"
+            className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm"
           >
             {TIMEZONE_GROUPS.map((group) => (
               <optgroup key={group.group} label={group.group}>
@@ -556,20 +584,20 @@ function BusinessHoursTab() {
               </optgroup>
             ))}
           </select>
-          <p className="text-xs text-gray-500 mt-1">
-            Zona activa: <span className="font-mono text-gray-400">{timezone}</span>
+          <p className="text-xs text-slate-500 mt-1">
+            Zona activa: <span className="font-mono text-slate-400">{timezone}</span>
           </p>
         </div>
       </div>
 
       {/* Weekly schedule table */}
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
         <h3 className="font-bold text-white mb-4">Horario por día</h3>
         {businessHours && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-gray-400 border-b border-gray-700 text-left">
+                <tr className="text-slate-400 border-b border-slate-700 text-left">
                   <th className="pb-3 pr-4 font-medium">Día</th>
                   <th className="pb-3 px-4 font-medium">Estado</th>
                   <th className="pb-3 px-4 font-medium">Apertura</th>
@@ -593,7 +621,7 @@ function BusinessHoursTab() {
       </div>
 
       {/* After-hours message */}
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-3">
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-3">
         <h3 className="font-bold text-white">Mensaje fuera de horario</h3>
         <textarea
           rows={4}
@@ -601,9 +629,9 @@ function BusinessHoursTab() {
           onChange={(e) => setAfterHoursMessage(e.target.value)}
           maxLength={MAX_AFTER_HOURS_MSG_LENGTH}
           placeholder="Ej: Gracias por contactarnos. Nuestro horario de atención es de lunes a viernes de 8:00 a 18:00. Te responderemos en cuanto estemos disponibles."
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm resize-none"
+          className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm resize-none"
         />
-        <p className="text-xs text-gray-500 text-right">
+        <p className="text-xs text-slate-500 text-right">
           {afterHoursMessage.length}/{MAX_AFTER_HOURS_MSG_LENGTH} caracteres
         </p>
       </div>
@@ -612,7 +640,7 @@ function BusinessHoursTab() {
         <button
           type="submit"
           disabled={saving}
-          className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
+          className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
         >
           {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
           {saving ? 'Guardando...' : 'Guardar horario'}
@@ -623,18 +651,16 @@ function BusinessHoursTab() {
 }
 
 // ---------------------------------------------------------------------------
-// Main Settings component
-// ---------------------------------------------------------------------------
-// Team Tab — gestión de miembros del tenant (MT-07)
+// Team Tab
 // ---------------------------------------------------------------------------
 
 const MEMBER_ROLES = ['owner', 'admin', 'agent', 'viewer'];
 
 const ROLE_BADGE_COLORS = {
   owner:  'bg-purple-900/40 text-purple-300 border border-purple-700',
-  admin:  'bg-blue-900/40 text-blue-300 border border-blue-700',
+  admin:  'bg-indigo-900/40 text-indigo-300 border border-indigo-700',
   agent:  'bg-green-900/40 text-green-300 border border-green-700',
-  viewer: 'bg-gray-700 text-gray-300 border border-gray-600',
+  viewer: 'bg-slate-700 text-slate-300 border border-slate-600',
 };
 
 function RoleBadge({ role }) {
@@ -654,20 +680,20 @@ function InvitationTokenModal({ token, expiresAt, onClose }) {
   };
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-gray-800 border border-gray-700 rounded-xl p-6 max-w-md w-full shadow-2xl">
+      <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 max-w-md w-full shadow-2xl">
         <h3 className="text-white font-bold text-lg mb-2">Invitación generada</h3>
-        <p className="text-gray-400 text-sm mb-4">
+        <p className="text-slate-400 text-sm mb-4">
           Copia este token y envíalo al usuario invitado. Expira el{' '}
-          <span className="text-gray-200">{new Date(expiresAt).toLocaleDateString('es-CO')}</span>.
+          <span className="text-slate-200">{new Date(expiresAt).toLocaleDateString('es-CO')}</span>.
         </p>
-        <div className="bg-gray-900 border border-gray-700 rounded-lg p-3 mb-4 font-mono text-xs text-gray-300 break-all">
+        <div className="bg-slate-900 border border-slate-700 rounded-lg p-3 mb-4 font-mono text-xs text-slate-300 break-all">
           {token}
         </div>
         <div className="flex gap-3 justify-end">
-          <button onClick={handleCopy} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition">
+          <button onClick={handleCopy} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-medium transition">
             {copied ? '¡Copiado!' : 'Copiar token'}
           </button>
-          <button onClick={onClose} className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-200 rounded-lg text-sm font-medium transition">
+          <button onClick={onClose} className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-sm font-medium transition">
             Cerrar
           </button>
         </div>
@@ -698,13 +724,13 @@ function RoleSelector({ member, onRoleChange }) {
 
   return (
     <div className="relative flex items-center">
-      {saving && <Loader size={12} className="animate-spin text-gray-400 absolute -left-5" />}
+      {saving && <Loader size={12} className="animate-spin text-slate-400 absolute -left-5" />}
       <select
         value={member.role}
         onChange={handleChange}
         disabled={saving}
         aria-label={`Rol de ${member.email}`}
-        className="px-2 py-1 bg-gray-700 border border-gray-600 rounded-lg text-white text-xs focus:outline-none focus:border-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+        className="px-2 py-1 bg-slate-700 border border-slate-600 rounded-lg text-white text-xs focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {MEMBER_ROLES.map((r) => (
           <option key={r} value={r} className="capitalize">{r}</option>
@@ -716,16 +742,16 @@ function RoleSelector({ member, onRoleChange }) {
 
 function MemberRow({ member, currentUserId, onRemove, canRemove, canChangeRole, onRoleChange }) {
   return (
-    <li className="flex items-center gap-3 p-3 bg-gray-700 rounded-lg">
-      <div className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
+    <li className="flex items-center gap-3 p-3 bg-slate-700 rounded-lg">
+      <div className="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
         {(member.name || member.email || '?').slice(0, 2).toUpperCase()}
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-white text-sm font-medium truncate">
           {member.name || member.email}
-          {member.userId === currentUserId && <span className="ml-2 text-xs text-gray-500">(tú)</span>}
+          {member.userId === currentUserId && <span className="ml-2 text-xs text-slate-500">(tú)</span>}
         </p>
-        {member.name && <p className="text-gray-400 text-xs truncate">{member.email}</p>}
+        {member.name && <p className="text-slate-400 text-xs truncate">{member.email}</p>}
       </div>
       {/* Role control: dropdown for managers, badge for read-only roles */}
       {canChangeRole
@@ -736,7 +762,7 @@ function MemberRow({ member, currentUserId, onRemove, canRemove, canChangeRole, 
       {canRemove && member.userId !== currentUserId && (
         <button
           onClick={onRemove}
-          className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-900/20 rounded-lg transition"
+          className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-900/20 rounded-lg transition"
           aria-label={`Remover a ${member.email}`}
         >
           <Trash2 size={15} />
@@ -749,7 +775,6 @@ function MemberRow({ member, currentUserId, onRemove, canRemove, canChangeRole, 
 function TeamTab() {
   const user = authService.getUser();
   const tenantId = user?.tenantId;
-  // Read tenantRole to gate admin-only controls (invite, remove)
   const tenantRole = user?.tenantRole || 'viewer';
   const isTeamManager = TEAM_MANAGE_ROLES.has(tenantRole);
   const [members, setMembers] = useState([]);
@@ -811,7 +836,7 @@ function TeamTab() {
     }
   };
 
-  // Updates a member's role locally after a successful PATCH — no full reload needed
+  // Updates a member's role locally after a successful PATCH
   const handleRoleChange = async (membId, newRole) => {
     setListError(null);
     try {
@@ -825,14 +850,13 @@ function TeamTab() {
   };
 
   if (!tenantId) return (
-    <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
-      <p className="text-gray-400 text-sm">No hay un tenant activo. Inicia sesión de nuevo.</p>
+    <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+      <p className="text-slate-400 text-sm">No hay un tenant activo. Inicia sesión de nuevo.</p>
     </div>
   );
 
   return (
     <>
-      {/* R-03: Inform read-only roles why controls are absent */}
       {!isTeamManager && <ViewerReadOnlyBanner role={tenantRole} />}
 
       {invitationResult && (
@@ -845,24 +869,24 @@ function TeamTab() {
 
       {pendingRemove && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-gray-800 border border-gray-700 rounded-xl p-6 max-w-sm w-full shadow-2xl">
+          <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 max-w-sm w-full shadow-2xl">
             <h3 className="text-white font-bold text-lg mb-2">Remover miembro</h3>
-            <p className="text-gray-400 text-sm mb-6">
-              ¿Estás seguro de que deseas remover a <span className="text-gray-200 font-semibold">{pendingRemove.email}</span>?
+            <p className="text-slate-400 text-sm mb-6">
+              ¿Estás seguro de que deseas remover a <span className="text-slate-200 font-semibold">{pendingRemove.email}</span>?
             </p>
             <div className="flex gap-3 justify-end">
               <button onClick={handleConfirmRemove} className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg text-sm font-medium transition">Remover</button>
-              <button onClick={() => setPendingRemove(null)} className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-200 rounded-lg text-sm font-medium transition">Cancelar</button>
+              <button onClick={() => setPendingRemove(null)} className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-sm font-medium transition">Cancelar</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* R-03: Invite panel — only owner/admin can invite new members (§3.13) */}
+      {/* Invite panel — only owner/admin */}
       {isTeamManager && (
-        <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-4">
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <UserPlus size={20} className="text-blue-400" /> Invitar miembro
+            <UserPlus size={20} className="text-indigo-400" /> Invitar miembro
           </h2>
           <FeedbackAlert feedback={inviteFeedback} />
           <form onSubmit={handleInvite} className="flex flex-col sm:flex-row gap-3">
@@ -872,19 +896,19 @@ function TeamTab() {
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
               required
-              className="flex-1 px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+              className="flex-1 px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
             />
             <select
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value)}
-              className="px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500 text-sm"
+              className="px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white focus:outline-none focus:border-indigo-500 text-sm"
             >
               {MEMBER_ROLES.map((r) => <option key={r} value={r} className="capitalize">{r}</option>)}
             </select>
             <button
               type="submit"
               disabled={inviting || !inviteEmail.trim()}
-              className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
+              className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
             >
               {inviting ? <Loader size={15} className="animate-spin" /> : <UserPlus size={15} />}
               {inviting ? 'Invitando...' : 'Invitar'}
@@ -893,14 +917,14 @@ function TeamTab() {
         </div>
       )}
 
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
         <h2 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
-          <Users size={20} className="text-blue-400" /> Miembros activos
+          <Users size={20} className="text-indigo-400" /> Miembros activos
         </h2>
-        {loading && <div className="flex items-center gap-2 text-gray-400 py-4"><Loader size={16} className="animate-spin" /> Cargando...</div>}
+        {loading && <div className="flex items-center gap-2 text-slate-400 py-4"><Loader size={16} className="animate-spin" /> Cargando...</div>}
         {listError && <FeedbackAlert feedback={{ type: 'error', text: listError }} />}
         {!loading && !listError && members.length === 0 && (
-          <p className="text-gray-500 text-sm py-4">No hay miembros registrados en este tenant.</p>
+          <p className="text-slate-500 text-sm py-4">No hay miembros registrados en este tenant.</p>
         )}
         {!loading && members.length > 0 && (
           <ul className="space-y-2">
@@ -944,17 +968,17 @@ function RawTokenModal({ rawToken, onClose, t }) {
 
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-      <div className="bg-gray-800 border border-yellow-600 rounded-xl p-6 max-w-lg w-full shadow-2xl space-y-4">
+      <div className="bg-slate-800 border border-yellow-600 rounded-xl p-6 max-w-lg w-full shadow-2xl space-y-4">
         <div className="flex items-center gap-2 text-yellow-400">
           <Key size={20} />
           <h3 className="font-bold text-lg">{t('api.rawToken.title')}</h3>
         </div>
-        <p className="text-gray-400 text-sm">{t('api.rawToken.desc')}</p>
-        <div className="flex items-center gap-2 bg-gray-900 border border-gray-700 rounded-lg p-3">
+        <p className="text-slate-400 text-sm">{t('api.rawToken.desc')}</p>
+        <div className="flex items-center gap-2 bg-slate-900 border border-slate-700 rounded-lg p-3">
           <code className="flex-1 text-green-400 text-sm font-mono break-all">{rawToken}</code>
           <button
             onClick={handleCopy}
-            className="shrink-0 p-2 bg-gray-700 hover:bg-gray-600 rounded-lg text-gray-300 transition"
+            className="shrink-0 p-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-300 transition"
             title={t('api.copy')}
           >
             {copied ? <Check size={16} className="text-green-400" /> : <Copy size={16} />}
@@ -963,7 +987,7 @@ function RawTokenModal({ rawToken, onClose, t }) {
         <div className="flex justify-end">
           <button
             onClick={onClose}
-            className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-semibold text-sm transition"
+            className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg font-semibold text-sm transition"
           >
             {t('api.close')}
           </button>
@@ -1007,8 +1031,6 @@ function ApiTokensPanel() {
     setError(null);
     try {
       const result = await apiTokensService.createToken(trimmedName);
-      // Build a display record from the creation response — backend only returns
-      // rawToken/tokenId/name/expiresAt/createdAt (not the full token object).
       const newTokenEntry = {
         id:         result.tokenId,
         name:       result.name,
@@ -1051,9 +1073,9 @@ function ApiTokensPanel() {
 
       {pendingRevoke && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-gray-800 border border-gray-700 rounded-xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+          <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 max-w-sm w-full shadow-2xl space-y-4">
             <h3 className="text-white font-bold text-lg">Revocar token</h3>
-            <p className="text-gray-400 text-sm">{t('api.revokeConfirm')}</p>
+            <p className="text-slate-400 text-sm">{t('api.revokeConfirm')}</p>
             <div className="flex gap-3 justify-end">
               <button
                 onClick={() => handleRevoke(pendingRevoke)}
@@ -1063,7 +1085,7 @@ function ApiTokensPanel() {
               </button>
               <button
                 onClick={() => setPendingRevoke(null)}
-                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-200 rounded-lg text-sm font-medium transition"
+                className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-sm font-medium transition"
               >
                 {t('action.cancel')}
               </button>
@@ -1073,12 +1095,12 @@ function ApiTokensPanel() {
       )}
 
       {/* Create token form */}
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700 space-y-4">
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-4">
         <div className="flex items-center gap-2 mb-1">
-          <Key size={20} className="text-blue-400" />
+          <Key size={20} className="text-indigo-400" />
           <h2 className="text-xl font-bold text-white">{t('api.title')}</h2>
         </div>
-        <p className="text-gray-400 text-sm">{t('api.desc')}</p>
+        <p className="text-slate-400 text-sm">{t('api.desc')}</p>
         {error && <FeedbackAlert feedback={{ type: 'error', text: error }} />}
         <form onSubmit={handleCreate} className="flex flex-col sm:flex-row gap-3">
           <input
@@ -1087,12 +1109,12 @@ function ApiTokensPanel() {
             value={newTokenName}
             onChange={(e) => setNewTokenName(e.target.value)}
             required
-            className="flex-1 px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+            className="flex-1 px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
           />
           <button
             type="submit"
             disabled={creating || !newTokenName.trim()}
-            className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
+            className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
           >
             {creating ? <Loader size={15} className="animate-spin" /> : <Key size={15} />}
             {creating ? t('api.creating') : t('api.create')}
@@ -1101,18 +1123,18 @@ function ApiTokensPanel() {
       </div>
 
       {/* Token list */}
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
         {loading ? (
-          <div className="flex items-center gap-2 text-gray-400 py-4">
+          <div className="flex items-center gap-2 text-slate-400 py-4">
             <Loader size={16} className="animate-spin" /> Cargando...
           </div>
         ) : tokens.length === 0 ? (
-          <p className="text-gray-400 text-sm text-center py-8">{t('api.empty')}</p>
+          <p className="text-slate-400 text-sm text-center py-8">{t('api.empty')}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-gray-400 border-b border-gray-700">
+                <tr className="text-slate-400 border-b border-slate-700">
                   <th className="text-left pb-3 pr-4">ID</th>
                   <th className="text-left pb-3 px-4">Nombre</th>
                   <th className="text-left pb-3 px-4">{t('api.created')}</th>
@@ -1122,15 +1144,15 @@ function ApiTokensPanel() {
               </thead>
               <tbody>
                 {tokens.map((token) => (
-                  <tr key={token.id} className="border-b border-gray-700/50 hover:bg-gray-700/30 transition">
+                  <tr key={token.id} className="border-b border-slate-700/50 hover:bg-slate-700/30 transition">
                     <td className="py-3 pr-4">
-                      <code className="text-xs text-gray-400 font-mono">
+                      <code className="text-xs text-slate-400 font-mono">
                         {token.id.slice(0, TOKEN_VISUAL_ID_LENGTH)}
                       </code>
                     </td>
                     <td className="py-3 px-4 text-white font-medium">{token.name}</td>
-                    <td className="py-3 px-4 text-gray-400">{formatDate(token.createdAt)}</td>
-                    <td className="py-3 px-4 text-gray-400">{formatDate(token.lastUsedAt)}</td>
+                    <td className="py-3 px-4 text-slate-400">{formatDate(token.createdAt)}</td>
+                    <td className="py-3 px-4 text-slate-400">{formatDate(token.lastUsedAt)}</td>
                     <td className="py-3 pl-4 text-right">
                       <button
                         onClick={() => setPendingRevoke(token.id)}
@@ -1152,7 +1174,7 @@ function ApiTokensPanel() {
 }
 
 // ---------------------------------------------------------------------------
-// Quick Replies Panel — Feature 3.3 Parte B
+// Quick Replies Panel
 // ---------------------------------------------------------------------------
 
 function QuickRepliesPanel() {
@@ -1221,15 +1243,15 @@ function QuickRepliesPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <MessageSquare size={20} className="text-blue-400" />
+            <MessageSquare size={20} className="text-indigo-400" />
             Respuestas Rápidas
           </h2>
           <button
             onClick={() => { setShowForm((prev) => !prev); setFeedback(null); }}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-medium transition"
           >
             {showForm ? <X size={15} /> : <Plus size={15} />}
             {showForm ? 'Cancelar' : 'Nueva respuesta'}
@@ -1239,32 +1261,32 @@ function QuickRepliesPanel() {
         <FeedbackAlert feedback={feedback} />
 
         {showForm && (
-          <form onSubmit={handleCreate} className="mb-5 p-4 bg-gray-700/50 border border-gray-600 rounded-lg space-y-3">
+          <form onSubmit={handleCreate} className="mb-5 p-4 bg-slate-700/50 border border-slate-600 rounded-lg space-y-3">
             <div>
-              <label className="block text-sm text-gray-300 mb-1.5">Atajo (sin la /)</label>
+              <label className="block text-sm text-slate-300 mb-1.5">Atajo (sin la /)</label>
               <input
                 type="text"
                 value={newShortcut}
                 onChange={(e) => setNewShortcut(e.target.value.replace(/\//g, ''))}
                 placeholder="saludo"
-                className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm font-mono"
+                className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm font-mono"
               />
             </div>
             <div>
-              <label className="block text-sm text-gray-300 mb-1.5">Contenido</label>
+              <label className="block text-sm text-slate-300 mb-1.5">Contenido</label>
               <textarea
                 rows={3}
                 value={newContent}
                 onChange={(e) => setNewContent(e.target.value)}
                 placeholder="Hola, ¿en qué puedo ayudarte hoy?"
-                className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm resize-none"
+                className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm resize-none"
               />
             </div>
             <div className="flex gap-2 justify-end">
               <button
                 type="submit"
                 disabled={saving}
-                className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition"
+                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition"
               >
                 {saving ? <Loader size={14} className="animate-spin" /> : <Save size={14} />}
                 {saving ? 'Guardando...' : 'Guardar'}
@@ -1274,18 +1296,18 @@ function QuickRepliesPanel() {
         )}
 
         {loading ? (
-          <div className="flex items-center gap-2 text-gray-400 py-4">
+          <div className="flex items-center gap-2 text-slate-400 py-4">
             <Loader size={16} className="animate-spin" /> Cargando...
           </div>
         ) : items.length === 0 ? (
-          <p className="text-gray-400 text-sm py-4 text-center">
+          <p className="text-slate-400 text-sm py-4 text-center">
             No hay respuestas rápidas configuradas. Crea la primera con el botón de arriba.
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-gray-400 border-b border-gray-700 text-left">
+                <tr className="text-slate-400 border-b border-slate-700 text-left">
                   <th className="pb-3 pr-4 font-medium">Atajo</th>
                   <th className="pb-3 px-4 font-medium">Contenido</th>
                   <th className="pb-3 pl-4 text-right font-medium">Acción</th>
@@ -1293,17 +1315,17 @@ function QuickRepliesPanel() {
               </thead>
               <tbody>
                 {items.map((item) => (
-                  <tr key={item.id} className="border-b border-gray-700/50 hover:bg-gray-700/30 transition">
+                  <tr key={item.id} className="border-b border-slate-700/50 hover:bg-slate-700/30 transition">
                     <td className="py-3 pr-4">
                       <code className="text-indigo-400 font-mono text-sm">/{item.shortcut}</code>
                     </td>
-                    <td className="py-3 px-4 text-gray-300">
+                    <td className="py-3 px-4 text-slate-300">
                       {item.content.length > 80 ? `${item.content.slice(0, 80)}…` : item.content}
                     </td>
                     <td className="py-3 pl-4 text-right">
                       <button
                         onClick={() => setDeleteConfirm({ show: true, item })}
-                        className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-red-900/20 rounded-lg transition"
+                        className="p-1.5 text-slate-500 hover:text-red-400 hover:bg-red-900/20 rounded-lg transition"
                         aria-label={`Eliminar /${item.shortcut}`}
                       >
                         <Trash2 size={15} />
@@ -1335,7 +1357,7 @@ function QuickRepliesPanel() {
 }
 
 // ---------------------------------------------------------------------------
-// Conversation Statuses Panel — Feature 3.4 Parte C
+// Conversation Statuses Panel
 // ---------------------------------------------------------------------------
 
 const DEFAULT_NEW_STATUS_COLOR = '#6366F1';
@@ -1392,15 +1414,15 @@ function ConversationStatusesPanel() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+      <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <Activity size={20} className="text-blue-400" />
+            <Activity size={20} className="text-indigo-400" />
             Estados de Conversación
           </h2>
           <button
             onClick={() => { setShowForm((prev) => !prev); setFeedback(null); }}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-sm font-medium transition"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-medium transition"
           >
             {showForm ? <X size={15} /> : <Plus size={15} />}
             {showForm ? 'Cancelar' : 'Nuevo estado'}
@@ -1410,25 +1432,25 @@ function ConversationStatusesPanel() {
         <FeedbackAlert feedback={feedback} />
 
         {showForm && (
-          <form onSubmit={handleCreate} className="mb-5 p-4 bg-gray-700/50 border border-gray-600 rounded-lg space-y-3">
+          <form onSubmit={handleCreate} className="mb-5 p-4 bg-slate-700/50 border border-slate-600 rounded-lg space-y-3">
             <div className="flex gap-3 items-end">
               <div className="flex-1">
-                <label className="block text-sm text-gray-300 mb-1.5">Nombre del estado</label>
+                <label className="block text-sm text-slate-300 mb-1.5">Nombre del estado</label>
                 <input
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="En espera de cliente"
-                  className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm"
+                  className="w-full px-3 py-2 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-sm text-gray-300 mb-1.5">Color</label>
+                <label className="block text-sm text-slate-300 mb-1.5">Color</label>
                 <input
                   type="color"
                   value={newColor}
                   onChange={(e) => setNewColor(e.target.value)}
-                  className="w-10 h-9 rounded-lg cursor-pointer border border-gray-600 bg-gray-700 p-0.5"
+                  className="w-10 h-9 rounded-lg cursor-pointer border border-slate-600 bg-slate-700 p-0.5"
                   title="Selecciona un color"
                 />
               </div>
@@ -1437,7 +1459,7 @@ function ConversationStatusesPanel() {
               <button
                 type="submit"
                 disabled={saving}
-                className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition"
+                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition"
               >
                 {saving ? <Loader size={14} className="animate-spin" /> : <Save size={14} />}
                 {saving ? 'Guardando...' : 'Guardar'}
@@ -1447,23 +1469,23 @@ function ConversationStatusesPanel() {
         )}
 
         {loading ? (
-          <div className="flex items-center gap-2 text-gray-400 py-4">
+          <div className="flex items-center gap-2 text-slate-400 py-4">
             <Loader size={16} className="animate-spin" /> Cargando...
           </div>
         ) : items.length === 0 ? (
-          <p className="text-gray-400 text-sm py-4 text-center">
+          <p className="text-slate-400 text-sm py-4 text-center">
             No hay estados configurados. Los estados personalizados aparecen en el Inbox para etiquetar conversaciones.
           </p>
         ) : (
           <ul className="space-y-2">
             {items.map((item) => (
-              <li key={item.id} className="flex items-center gap-3 p-3 bg-gray-700 rounded-lg">
+              <li key={item.id} className="flex items-center gap-3 p-3 bg-slate-700 rounded-lg">
                 <span
                   className="w-3.5 h-3.5 rounded-full shrink-0"
                   style={{ backgroundColor: item.color }}
                 />
                 <span className="text-white text-sm font-medium flex-1 truncate">{item.name}</span>
-                <code className="text-gray-500 text-xs font-mono">{item.color}</code>
+                <code className="text-slate-500 text-xs font-mono">{item.color}</code>
               </li>
             ))}
           </ul>
@@ -1474,23 +1496,79 @@ function ConversationStatusesPanel() {
 }
 
 // ---------------------------------------------------------------------------
+// Hierarchical Sidebar Navigation
+// ---------------------------------------------------------------------------
+
+/**
+ * Renders a single navigation item in the sidebar.
+ * Uses indigo accent for active state and slate for inactive/hover.
+ */
+function NavItem({ item, isActive, onClick }) {
+  const Icon = item.icon;
+  return (
+    <button
+      onClick={() => onClick(item.id)}
+      className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm w-full text-left transition-colors duration-100 ${
+        isActive
+          ? 'bg-indigo-50/10 text-indigo-400 font-medium border border-indigo-500/20'
+          : 'text-slate-400 hover:bg-slate-700/60 hover:text-slate-200'
+      }`}
+    >
+      <Icon size={15} className={isActive ? 'text-indigo-400' : 'text-slate-500'} />
+      {item.label}
+    </button>
+  );
+}
+
+/**
+ * Sidebar column with grouped navigation.
+ * Hides admin-only items for agents/viewers.
+ */
+function SettingsSidebar({ activeSection, onNavigate, isAdminOrOwner }) {
+  return (
+    <nav className="w-56 shrink-0 space-y-5 sticky top-20">
+      {NAV_GROUPS.map((group) => {
+        const visibleItems = group.items.filter(
+          (item) => !item.adminOnly || isAdminOrOwner
+        );
+        if (visibleItems.length === 0) return null;
+        return (
+          <div key={group.label}>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 px-3 py-2">
+              {group.label}
+            </p>
+            <div className="space-y-0.5">
+              {visibleItems.map((item) => (
+                <NavItem
+                  key={item.id}
+                  item={item}
+                  isActive={activeSection === item.id}
+                  onClick={onNavigate}
+                />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main Settings component
+// ---------------------------------------------------------------------------
 
 export default function Settings() {
   const { settings, saveSettings, t } = useSettings();
 
-  // R-03: derive role once so all tab/content guards share the same value
   const currentTenantRole = getCurrentTenantRole();
   const isAdminOrOwner = TEAM_MANAGE_ROLES.has(currentTenantRole);
 
-  // R-03: filter tabs — agent and viewer cannot see channel config or AI config (§3.4, 3.5, 3.8)
-  const visibleTabs = TABS.filter(
-    (tab) => isAdminOrOwner || !ADMIN_ONLY_TABS.has(tab.id)
-  );
-
-  const [activeTab, setActiveTab] = useState('general');
+  // Default section: 'general' (Perfil in Cuenta group)
+  const [activeSection, setActiveSection] = useState('general');
   const { config: aiConfig, usage: aiUsage, loading: aiLoading, saving: aiSaving, saved: aiSaved, error: aiError, saveConfig: saveAiConfig } = useAiConfig();
 
-  // General form — initialized from persisted settings (no backend endpoint yet)
+  // General form — initialized from persisted settings
   const [generalForm, setGeneralForm] = useState({
     companyName: settings.companyName || '',
     email: settings.email || '',
@@ -1500,13 +1578,12 @@ export default function Settings() {
   const [generalSaving, setGeneralSaving] = useState(false);
   const [generalFeedback, setGeneralFeedback] = useState(null);
 
-  // Notifications form — synced from backend (GET /api/notifications/prefs)
+  // Notifications form — synced from backend
   const [notifications, setNotifications] = useState(NOTIF_DEFAULTS);
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifSaving, setNotifSaving] = useState(false);
   const [notifFeedback, setNotifFeedback] = useState(null);
 
-  // Load notification prefs from backend when the tab is first visited
   const loadNotifPrefs = useCallback(async () => {
     let cancelled = false;
     setNotifLoading(true);
@@ -1532,11 +1609,11 @@ export default function Settings() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'notifications') {
+    if (activeSection === 'notifications') {
       const cleanup = loadNotifPrefs();
       return () => { cleanup?.then?.(fn => fn?.()); };
     }
-  }, [activeTab, loadNotifPrefs]);
+  }, [activeSection, loadNotifPrefs]);
 
   const handleGeneralChange = (e) => {
     const { name, value } = e.target;
@@ -1548,10 +1625,9 @@ export default function Settings() {
     setGeneralSaving(true);
     setGeneralFeedback(null);
 
-    // Persist timezone and language locally — no backend column for these yet
+    // Persist timezone and language locally
     saveSettings({ timezone: generalForm.timezone, language: generalForm.language });
 
-    // Persist username (companyName field) and email to the backend
     const profilePayload = {};
     if (generalForm.companyName.trim()) profilePayload.username = generalForm.companyName.trim();
     if (generalForm.email.trim())       profilePayload.email    = generalForm.email.trim();
@@ -1559,12 +1635,10 @@ export default function Settings() {
     try {
       if (Object.keys(profilePayload).length > 0) {
         const updated = await userProfileService.updateProfile(profilePayload);
-        // Keep localStorage context in sync with the server response
         saveSettings({ companyName: updated.username, email: updated.email });
       }
       setGeneralFeedback({ type: 'success', text: t('general.saved') });
     } catch (_err) {
-      // Backend unreachable — settings were already saved locally; inform the user
       saveSettings({ companyName: generalForm.companyName, email: generalForm.email });
       setGeneralFeedback({
         type: 'error',
@@ -1585,9 +1659,7 @@ export default function Settings() {
     setNotifSaving(true);
     setNotifFeedback(null);
     try {
-      // Persist to backend via PUT /api/notifications/prefs
       await notificationsService.savePrefs(notifications);
-      // Also keep local settings context in sync for other consumers
       saveSettings({ notifications });
       setNotifFeedback({ type: 'success', text: t('notif.saved') });
     } catch (err) {
@@ -1601,54 +1673,46 @@ export default function Settings() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+    <div className="max-w-5xl mx-auto">
+      <div className="flex gap-8">
 
-        {/* Tab navigation */}
-        <div className="md:col-span-1">
-          <div className="space-y-1 sticky top-20">
-            {visibleTabs.map(({ id, labelKey, label, icon: Icon }) => (
-              <button key={id} onClick={() => setActiveTab(id)}
-                className={`w-full flex items-center gap-2 px-4 py-2.5 rounded-lg font-semibold text-sm transition ${
-                  activeTab === id ? 'bg-blue-600 text-white' : 'hover:bg-gray-700 text-gray-300'
-                }`}>
-                <Icon size={17} />
-                {labelKey ? t(labelKey) : label}
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Hierarchical sidebar navigation */}
+        <SettingsSidebar
+          activeSection={activeSection}
+          onNavigate={setActiveSection}
+          isAdminOrOwner={isAdminOrOwner}
+        />
 
-        {/* Tab content */}
-        <div className="md:col-span-3 space-y-6">
+        {/* Section content */}
+        <div className="flex-1 min-w-0 space-y-6">
 
-          {/* GENERAL */}
-          {activeTab === 'general' && (
-            <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+          {/* PERFIL (General) */}
+          {activeSection === 'general' && (
+            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
               <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-                <User size={20} className="text-blue-400" />
+                <User size={20} className="text-indigo-400" />
                 {t('general.title')}
               </h2>
               <FeedbackAlert feedback={generalFeedback} />
               <form onSubmit={handleGeneralSave} className="space-y-4 mt-4">
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1.5">{t('general.company')}</label>
+                  <label className="block text-sm text-slate-300 mb-1.5">{t('general.company')}</label>
                   <input type="text" name="companyName" value={generalForm.companyName}
                     onChange={handleGeneralChange}
-                    className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500" />
+                    className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white focus:outline-none focus:border-indigo-500" />
                 </div>
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1.5">{t('general.email')}</label>
+                  <label className="block text-sm text-slate-300 mb-1.5">{t('general.email')}</label>
                   <input type="email" name="email" value={generalForm.email}
                     onChange={handleGeneralChange}
-                    className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500" />
+                    className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white focus:outline-none focus:border-indigo-500" />
                 </div>
 
-                {/* Timezone — full grouped list */}
+                {/* Timezone */}
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1.5">{t('general.timezone')}</label>
+                  <label className="block text-sm text-slate-300 mb-1.5">{t('general.timezone')}</label>
                   <select name="timezone" value={generalForm.timezone} onChange={handleGeneralChange}
-                    className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500">
+                    className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white focus:outline-none focus:border-indigo-500">
                     {TIMEZONE_GROUPS.map((group) => (
                       <optgroup key={group.group} label={group.group}>
                         {group.zones.map((z) => (
@@ -1657,27 +1721,27 @@ export default function Settings() {
                       </optgroup>
                     ))}
                   </select>
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-xs text-slate-500 mt-1">
                     {t('general.timezone')}:{' '}
-                    <span className="font-mono text-gray-400">{generalForm.timezone}</span>
+                    <span className="font-mono text-slate-400">{generalForm.timezone}</span>
                   </p>
                 </div>
 
                 {/* Language */}
                 <div>
-                  <label className="block text-sm text-gray-300 mb-1.5">{t('general.language')}</label>
+                  <label className="block text-sm text-slate-300 mb-1.5">{t('general.language')}</label>
                   <select name="language" value={generalForm.language} onChange={handleGeneralChange}
-                    className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-blue-500">
+                    className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white focus:outline-none focus:border-indigo-500">
                     <option value="es">{t('lang.es')}</option>
                     <option value="en">{t('lang.en')}</option>
                     <option value="pt">{t('lang.pt')}</option>
                   </select>
-                  <p className="text-xs text-gray-500 mt-1">El idioma se aplica al guardar.</p>
+                  <p className="text-xs text-slate-500 mt-1">El idioma se aplica al guardar.</p>
                 </div>
 
                 <div className="flex justify-end pt-2">
                   <button type="submit" disabled={generalSaving}
-                    className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
+                    className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition">
                     {generalSaving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
                     {generalSaving ? t('action.saving') : t('action.save')}
                   </button>
@@ -1686,37 +1750,37 @@ export default function Settings() {
             </div>
           )}
 
-          {/* SECURITY */}
-          {activeTab === 'security' && <SecurityTab />}
+          {/* SEGURIDAD */}
+          {activeSection === 'security' && <SecurityTab />}
 
-          {/* NOTIFICATIONS */}
-          {activeTab === 'notifications' && (
-            <div className="bg-gray-800 rounded-xl p-6 border border-gray-700">
+          {/* NOTIFICACIONES */}
+          {activeSection === 'notifications' && (
+            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
               <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-                <Bell size={20} className="text-blue-400" />
+                <Bell size={20} className="text-indigo-400" />
                 {t('notif.title')}
               </h2>
               <FeedbackAlert feedback={notifFeedback} />
 
               {notifLoading ? (
-                <div className="flex items-center gap-2 text-gray-400 py-6">
+                <div className="flex items-center gap-2 text-slate-400 py-6">
                   <Loader size={16} className="animate-spin" />
                   {t('notif.loading')}
                 </div>
               ) : (
                 <form onSubmit={handleNotifSave} className="space-y-3 mt-4">
                   {NOTIF_FIELDS.map(({ name, labelKey, descKey }) => (
-                    <div key={name} className="flex items-center justify-between p-4 bg-gray-700 rounded-lg">
+                    <div key={name} className="flex items-center justify-between p-4 bg-slate-700 rounded-lg">
                       <div>
                         <p className="text-white font-semibold text-sm">{t(labelKey)}</p>
-                        <p className="text-gray-400 text-xs mt-0.5">{t(descKey)}</p>
+                        <p className="text-slate-400 text-xs mt-0.5">{t(descKey)}</p>
                       </div>
                       <input
                         type="checkbox"
                         name={name}
                         checked={!!notifications[name]}
                         onChange={handleNotifChange}
-                        className="w-5 h-5 rounded accent-blue-500 cursor-pointer"
+                        className="w-5 h-5 rounded accent-indigo-500 cursor-pointer"
                       />
                     </div>
                   ))}
@@ -1724,7 +1788,7 @@ export default function Settings() {
                     <button
                       type="submit"
                       disabled={notifSaving}
-                      className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
+                      className="flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
                     >
                       {notifSaving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
                       {notifSaving ? t('action.saving') : t('notif.save')}
@@ -1735,13 +1799,26 @@ export default function Settings() {
             </div>
           )}
 
-          {/* INTEGRATIONS — R-03: only owner/admin can configure channels (§3.4, 3.5) */}
-          {activeTab === 'integrations' && isAdminOrOwner && (
+          {/* WORKSPACE GENERAL — placeholder for workspace-level settings */}
+          {activeSection === 'workspace' && (
+            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+              <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                <Building2 size={20} className="text-indigo-400" />
+                General del Workspace
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Configuración global del workspace (nombre, logo, dominio). Próximamente disponible.
+              </p>
+            </div>
+          )}
+
+          {/* CANALES (Integrations) — admin only */}
+          {activeSection === 'integrations' && isAdminOrOwner && (
             <ChannelCatalogPage />
           )}
 
-          {/* AI — R-03: only owner/admin can access AI config (§3.8) */}
-          {activeTab === 'ai' && isAdminOrOwner && (
+          {/* INTELIGENCIA ARTIFICIAL — admin only */}
+          {activeSection === 'ai' && isAdminOrOwner && (
             <AiConfigPanel
               config={aiConfig}
               usage={aiUsage}
@@ -1753,20 +1830,34 @@ export default function Settings() {
             />
           )}
 
-          {/* BUSINESS HOURS */}
-          {activeTab === 'business-hours' && <BusinessHoursTab />}
+          {/* HORARIO COMERCIAL */}
+          {activeSection === 'business-hours' && <BusinessHoursTab />}
 
-          {/* QUICK REPLIES — Feature 3.3 Parte B */}
-          {activeTab === 'quick-replies' && <QuickRepliesPanel />}
+          {/* RESPUESTAS RAPIDAS */}
+          {activeSection === 'quick-replies' && <QuickRepliesPanel />}
 
-          {/* CONVERSATION STATUSES — Feature 3.4 Parte C */}
-          {activeTab === 'conv-statuses' && <ConversationStatusesPanel />}
+          {/* ESTADOS */}
+          {activeSection === 'conv-statuses' && <ConversationStatusesPanel />}
 
-          {/* TEAM */}
-          {activeTab === 'team' && <TeamTab />}
+          {/* PIPELINE — placeholder (managed via API for now) */}
+          {activeSection === 'pipeline' && (
+            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
+              <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                <GitBranch size={20} className="text-indigo-400" />
+                Configuración de Pipeline
+              </h2>
+              <p className="text-slate-400 text-sm">
+                Las etapas del pipeline se gestionan desde la vista de Pipeline. Próximamente
+                podrás crear y reordenar etapas desde aquí.
+              </p>
+            </div>
+          )}
 
-          {/* API TOKENS — R-03: only owner/admin can manage API tokens */}
-          {activeTab === 'api' && isAdminOrOwner && <ApiTokensPanel />}
+          {/* EQUIPO */}
+          {activeSection === 'team' && <TeamTab />}
+
+          {/* API TOKENS — admin only */}
+          {activeSection === 'api' && isAdminOrOwner && <ApiTokensPanel />}
 
         </div>
       </div>

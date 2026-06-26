@@ -22,39 +22,39 @@ function WhatsAppFormFields({ form, onChange, isConnected }) {
   return (
     <div className="space-y-4">
       <div>
-        <label className="block text-sm text-gray-300 mb-1.5">Phone Number ID <span className="text-red-400">*</span></label>
+        <label className="block text-sm text-slate-300 mb-1.5">Phone Number ID <span className="text-red-400">*</span></label>
         <input type="text" name="phoneNumberId" value={form.phoneNumberId} onChange={onChange}
           placeholder="123456789012345"
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
-        <p className="text-xs text-gray-500 mt-1">Lo encuentras en Meta → WhatsApp → API Setup</p>
+          className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-sm" />
+        <p className="text-xs text-slate-500 mt-1">Lo encuentras en Meta → WhatsApp → API Setup</p>
       </div>
       <div>
-        <label className="block text-sm text-gray-300 mb-1.5">Business Account ID</label>
+        <label className="block text-sm text-slate-300 mb-1.5">Business Account ID</label>
         <input type="text" name="businessAccountId" value={form.businessAccountId} onChange={onChange}
           placeholder="987654321098765 (opcional)"
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
+          className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-sm" />
       </div>
       <div>
-        <label className="block text-sm text-gray-300 mb-1.5">Access Token <span className="text-red-400">*</span></label>
+        <label className="block text-sm text-slate-300 mb-1.5">Access Token <span className="text-red-400">*</span></label>
         <input type="password" name="accessToken" value={form.accessToken} onChange={onChange}
           placeholder={isConnected ? '(deja en blanco para conservar)' : 'EAAx...'}
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
+          className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-sm" />
       </div>
       <div>
-        <label className="block text-sm text-gray-300 mb-1.5">App Secret</label>
+        <label className="block text-sm text-slate-300 mb-1.5">App Secret</label>
         <input type="password" name="appSecret" value={form.appSecret} onChange={onChange}
           placeholder={isConnected ? '(deja en blanco para conservar)' : 'Clave secreta de tu app de Meta'}
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 font-mono text-sm" />
-        <p className="text-xs text-gray-500 mt-1">
+          className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono text-sm" />
+        <p className="text-xs text-slate-500 mt-1">
           Requerido para verificar la firma HMAC-SHA256 de los webhooks de Meta. Lo encuentras en Meta → App → Configuración → Básica.
         </p>
       </div>
       <div>
-        <label className="block text-sm text-gray-300 mb-1.5">Verify Token <span className="text-red-400">*</span></label>
+        <label className="block text-sm text-slate-300 mb-1.5">Verify Token <span className="text-red-400">*</span></label>
         <input type="text" name="verifyToken" value={form.verifyToken} onChange={onChange}
           placeholder="mi_token_secreto_para_meta"
-          className="w-full px-4 py-2.5 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 text-sm" />
-        <p className="text-xs text-gray-500 mt-1">Tú lo defines. Meta lo usará para verificar el webhook.</p>
+          className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm" />
+        <p className="text-xs text-slate-500 mt-1">Tú lo defines. Meta lo usará para verificar el webhook.</p>
       </div>
     </div>
   );
@@ -121,7 +121,7 @@ export default function WhatsAppPanel() {
   };
 
   if (loading) {
-    return <div className="flex items-center gap-2 text-gray-400 py-4"><Loader size={16} className="animate-spin" />Cargando...</div>;
+    return <div className="flex items-center gap-2 text-slate-400 py-4"><Loader size={16} className="animate-spin" />Cargando...</div>;
   }
 
   return (
@@ -131,7 +131,7 @@ export default function WhatsAppPanel() {
         primaryText={config?.isConnected ? `Conectado — Número: ${config.phoneNumberId}` : 'No configurado'}
         secondaryText={config?.isConnected ? 'Webhook activo' : null}
         colorConnected="bg-green-900/20 border-green-700/50"
-        colorDisconnected="bg-gray-700/40 border-gray-600"
+        colorDisconnected="bg-slate-700/40 border-slate-600"
       />
       <FeedbackAlert feedback={feedback} />
       <WhatsAppSetupGuide />

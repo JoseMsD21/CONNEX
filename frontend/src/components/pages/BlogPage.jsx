@@ -137,7 +137,7 @@ Disponible en plan Business — Q4 2025.
 ];
 
 const categoryColors = {
-  'Tendencias': 'bg-blue-900/30 text-blue-400 border-blue-700/40',
+  'Tendencias': 'bg-indigo-900/30 text-indigo-400 border-indigo-700/40',
   'Tutorial': 'bg-green-900/30 text-green-400 border-green-700/40',
   'IA & Automatización': 'bg-purple-900/30 text-purple-400 border-purple-700/40',
   'Legal & Cumplimiento': 'bg-orange-900/30 text-orange-400 border-orange-700/40',
@@ -157,21 +157,21 @@ export default function BlogPage({ onBack }) {
           </span>
         </div>
         <h1 className="text-3xl font-bold text-white mb-4 leading-snug">{post.title}</h1>
-        <div className="flex items-center gap-4 text-gray-500 text-sm mb-8">
+        <div className="flex items-center gap-4 text-slate-500 text-sm mb-8">
           <span className="flex items-center gap-1.5"><Calendar size={13} />{post.date}</span>
           <span className="flex items-center gap-1.5"><Clock size={13} />{post.readTime} lectura</span>
           <span>{post.author}</span>
         </div>
-        <div className="prose-custom text-gray-300 text-sm leading-loose space-y-4">
+        <div className="prose-custom text-slate-300 text-sm leading-loose space-y-4">
           {post.content.trim().split('\n').map((line, i) => {
             if (line.startsWith('**') && line.endsWith('**')) {
               return <h3 key={i} className="text-white font-bold text-base mt-6 mb-2">{line.replace(/\*\*/g, '')}</h3>;
             }
             if (line.startsWith('- ')) {
-              return <li key={i} className="ml-4 list-disc text-gray-400">{line.slice(2)}</li>;
+              return <li key={i} className="ml-4 list-disc text-slate-400">{line.slice(2)}</li>;
             }
             if (line.match(/^\d+\./)) {
-              return <li key={i} className="ml-4 list-decimal text-gray-400">{line.replace(/^\d+\.\s/, '')}</li>;
+              return <li key={i} className="ml-4 list-decimal text-slate-400">{line.replace(/^\d+\.\s/, '')}</li>;
             }
             if (!line.trim()) return null;
             return <p key={i}>{line}</p>;
@@ -185,7 +185,7 @@ export default function BlogPage({ onBack }) {
     <PageLayout title="Blog" onBack={onBack}>
       <div className="text-center mb-12">
         <h1 className="text-4xl font-bold text-white mb-4">Blog CONNEX</h1>
-        <p className="text-gray-400 text-lg">
+        <p className="text-slate-400 text-lg">
           Recursos, tutoriales y tendencias sobre atención al cliente omnichannel en Colombia y Latinoamérica.
         </p>
       </div>
@@ -195,22 +195,22 @@ export default function BlogPage({ onBack }) {
         <div
           key={post.id}
           onClick={() => setSelectedPost(post.id)}
-          className="mb-8 p-6 bg-gradient-to-br from-blue-600/10 to-gray-800 border border-blue-500/30 rounded-2xl cursor-pointer hover:border-blue-400/50 transition group"
+          className="mb-8 p-6 bg-gradient-to-br from-indigo-600/10 to-slate-800 border border-indigo-500/30 rounded-2xl cursor-pointer hover:border-indigo-400/50 transition group"
         >
           <div className="flex items-center gap-2 mb-3">
-            <span className="text-xs text-blue-400 font-semibold uppercase tracking-wide">Destacado</span>
+            <span className="text-xs text-indigo-400 font-semibold uppercase tracking-wide">Destacado</span>
             <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border ${categoryColors[post.category]}`}>
               {post.category}
             </span>
           </div>
-          <h2 className="text-xl font-bold text-white mb-3 leading-snug group-hover:text-blue-300 transition">{post.title}</h2>
-          <p className="text-gray-400 text-sm leading-relaxed mb-4">{post.summary}</p>
+          <h2 className="text-xl font-bold text-white mb-3 leading-snug group-hover:text-indigo-300 transition">{post.title}</h2>
+          <p className="text-slate-400 text-sm leading-relaxed mb-4">{post.summary}</p>
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4 text-gray-500 text-xs">
+            <div className="flex items-center gap-4 text-slate-500 text-xs">
               <span className="flex items-center gap-1"><Calendar size={11} />{post.date}</span>
               <span className="flex items-center gap-1"><Clock size={11} />{post.readTime} lectura</span>
             </div>
-            <span className="flex items-center gap-1 text-blue-400 text-xs group-hover:gap-2 transition-all">
+            <span className="flex items-center gap-1 text-indigo-400 text-xs group-hover:gap-2 transition-all">
               Leer artículo <ArrowRight size={13} />
             </span>
           </div>
@@ -223,21 +223,21 @@ export default function BlogPage({ onBack }) {
           <div
             key={post.id}
             onClick={() => setSelectedPost(post.id)}
-            className="p-5 bg-gray-800 border border-gray-700 rounded-xl cursor-pointer hover:border-gray-500 transition group"
+            className="p-5 bg-slate-800 border border-slate-700 rounded-xl cursor-pointer hover:border-slate-500 transition group"
           >
             <div className="flex items-start justify-between gap-4">
               <div className="flex-1">
                 <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border mb-2 ${categoryColors[post.category]}`}>
                   {post.category}
                 </span>
-                <h3 className="text-white font-semibold text-sm mb-2 leading-snug group-hover:text-blue-300 transition">
+                <h3 className="text-white font-semibold text-sm mb-2 leading-snug group-hover:text-indigo-300 transition">
                   {post.title}
                 </h3>
-                <p className="text-gray-500 text-xs leading-relaxed line-clamp-2">{post.summary}</p>
+                <p className="text-slate-500 text-xs leading-relaxed line-clamp-2">{post.summary}</p>
               </div>
-              <ArrowRight size={16} className="text-gray-600 group-hover:text-blue-400 transition shrink-0 mt-1" />
+              <ArrowRight size={16} className="text-slate-600 group-hover:text-indigo-400 transition shrink-0 mt-1" />
             </div>
-            <div className="flex items-center gap-3 text-gray-600 text-xs mt-3">
+            <div className="flex items-center gap-3 text-slate-600 text-xs mt-3">
               <span className="flex items-center gap-1"><Calendar size={11} />{post.date}</span>
               <span className="flex items-center gap-1"><Clock size={11} />{post.readTime} lectura</span>
             </div>
@@ -246,7 +246,7 @@ export default function BlogPage({ onBack }) {
       </div>
 
       <div className="mt-10 text-center">
-        <p className="text-gray-600 text-sm">Próximamente: suscripción al newsletter y más artículos semanales.</p>
+        <p className="text-slate-600 text-sm">Próximamente: suscripción al newsletter y más artículos semanales.</p>
       </div>
     </PageLayout>
   );

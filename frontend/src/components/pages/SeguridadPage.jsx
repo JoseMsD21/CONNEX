@@ -88,7 +88,7 @@ export default function SeguridadPage({ onBack }) {
     <PageLayout title="Seguridad" onBack={onBack}>
       <div className="text-center mb-12">
         <h1 className="text-4xl font-bold text-white mb-4">Seguridad en cada capa</h1>
-        <p className="text-gray-400 text-lg max-w-2xl mx-auto">
+        <p className="text-slate-400 text-lg max-w-2xl mx-auto">
           La seguridad no es un add-on en CONNEX — es parte del diseño desde el primer día.
           Aquí explicamos qué hacemos para proteger tus datos y los de tus clientes.
         </p>
@@ -99,11 +99,11 @@ export default function SeguridadPage({ onBack }) {
         {PILLARS.map((p) => {
           const Icon = p.icon;
           return (
-            <div key={p.title} className="p-5 bg-gray-800 border border-gray-700 rounded-xl">
+            <div key={p.title} className="p-5 bg-slate-800 border border-slate-700 rounded-xl">
               <div className="flex items-start justify-between mb-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 bg-blue-500/10 rounded-lg flex items-center justify-center">
-                    <Icon size={18} className="text-blue-400" />
+                  <div className="w-9 h-9 bg-indigo-500/10 rounded-lg flex items-center justify-center">
+                    <Icon size={18} className="text-indigo-400" />
                   </div>
                   <h3 className="text-white font-semibold text-sm">{p.title}</h3>
                 </div>
@@ -111,7 +111,7 @@ export default function SeguridadPage({ onBack }) {
                   {p.badge}
                 </span>
               </div>
-              <p className="text-gray-400 text-sm leading-relaxed">{p.desc}</p>
+              <p className="text-slate-400 text-sm leading-relaxed">{p.desc}</p>
             </div>
           );
         })}
@@ -123,20 +123,20 @@ export default function SeguridadPage({ onBack }) {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-700 text-gray-400 text-left">
+              <tr className="border-b border-slate-700 text-slate-400 text-left">
                 <th className="pb-3 pr-4">Código</th>
                 <th className="pb-3 pr-4">Vulnerabilidad</th>
                 <th className="pb-3 pr-4">Estado</th>
                 <th className="pb-3">Detalle</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-800">
+            <tbody className="divide-y divide-slate-800">
               {OWASP.map((row) => (
                 <tr key={row.code}>
-                  <td className="py-3 pr-4 text-gray-500 font-mono">{row.code}</td>
+                  <td className="py-3 pr-4 text-slate-500 font-mono">{row.code}</td>
                   <td className="py-3 pr-4 text-white">{row.name}</td>
                   <td className={`py-3 pr-4 font-semibold ${owaspColors[row.status]}`}>{row.status}</td>
-                  <td className="py-3 text-gray-400">{row.detail}</td>
+                  <td className="py-3 text-slate-400">{row.detail}</td>
                 </tr>
               ))}
             </tbody>
@@ -145,24 +145,24 @@ export default function SeguridadPage({ onBack }) {
       </div>
 
       {/* Data residency */}
-      <div className="p-6 bg-gray-800 border border-gray-700 rounded-2xl">
+      <div className="p-6 bg-slate-800 border border-slate-700 rounded-2xl">
         <h2 className="text-xl font-bold text-white mb-3">Datos y cumplimiento normativo</h2>
-        <ul className="space-y-3 text-gray-400 text-sm">
+        <ul className="space-y-3 text-slate-400 text-sm">
           <li className="flex items-start gap-2">
-            <span className="text-blue-400 shrink-0">▸</span>
+            <span className="text-indigo-400 shrink-0">▸</span>
             <span><strong className="text-white">Ley 1581 de 2012 (Colombia)</strong> — Protección de datos personales. CONNEX actúa como encargado del tratamiento de datos de los clientes finales de su empresa.</span>
           </li>
           <li className="flex items-start gap-2">
-            <span className="text-blue-400 shrink-0">▸</span>
+            <span className="text-indigo-400 shrink-0">▸</span>
             <span><strong className="text-white">Retención de datos</strong> — Los datos se conservan durante la vigencia del contrato + 5 años según las obligaciones legales colombianas. Puedes solicitar exportación o eliminación en cualquier momento.</span>
           </li>
           <li className="flex items-start gap-2">
-            <span className="text-blue-400 shrink-0">▸</span>
+            <span className="text-indigo-400 shrink-0">▸</span>
             <span><strong className="text-white">Reporte de incidentes</strong> — En caso de una brecha de seguridad que afecte datos personales, notificamos a los clientes afectados en un máximo de 72 horas (alineado con buenas prácticas GDPR y Decreto 1377/2013).</span>
           </li>
           <li className="flex items-start gap-2">
-            <span className="text-blue-400 shrink-0">▸</span>
-            <span><strong className="text-white">Contacto de seguridad</strong> — Para reportar vulnerabilidades o incidentes: <span className="text-blue-400">seguridad@connex.io</span></span>
+            <span className="text-indigo-400 shrink-0">▸</span>
+            <span><strong className="text-white">Contacto de seguridad</strong> — Para reportar vulnerabilidades o incidentes: <span className="text-indigo-400">seguridad@connex.io</span></span>
           </li>
         </ul>
       </div>

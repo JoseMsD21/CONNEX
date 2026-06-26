@@ -23,17 +23,17 @@ function NotificationItem({ notification, onMarkRead }) {
   return (
     <button
       onClick={() => onMarkRead(notification)}
-      className={`w-full text-left px-4 py-3 border-b border-gray-700/60 hover:bg-gray-700/50 transition ${
-        isUnread ? 'bg-gray-700/30' : ''
+      className={`w-full text-left px-4 py-3 border-b border-slate-700/60 hover:bg-slate-700/50 transition ${
+        isUnread ? 'bg-slate-700/30' : ''
       }`}
     >
-      <p className={`text-sm font-medium ${isUnread ? 'text-white' : 'text-gray-300'}`}>
+      <p className={`text-sm font-medium ${isUnread ? 'text-white' : 'text-slate-300'}`}>
         {notification.title}
       </p>
       {notification.body && (
-        <p className="text-xs text-gray-400 mt-0.5 line-clamp-2">{notification.body}</p>
+        <p className="text-xs text-slate-400 mt-0.5 line-clamp-2">{notification.body}</p>
       )}
-      <p className="text-xs text-gray-500 mt-1">{formatRelativeTime(notification.createdAt)}</p>
+      <p className="text-xs text-slate-500 mt-1">{formatRelativeTime(notification.createdAt)}</p>
     </button>
   );
 }
@@ -41,7 +41,7 @@ function NotificationItem({ notification, onMarkRead }) {
 // Renders the header row of the dropdown (title + mark-all button).
 function NotificationsHeader({ unreadCount, onMarkAllRead }) {
   return (
-    <div className="flex items-center justify-between px-4 py-3 border-b border-gray-700">
+    <div className="flex items-center justify-between px-4 py-3 border-b border-slate-700">
       <h3 className="text-sm font-semibold text-white">Notificaciones</h3>
       {unreadCount > 0 && (
         <button
@@ -59,14 +59,14 @@ function NotificationsHeader({ unreadCount, onMarkAllRead }) {
 function NotificationsList({ notifications, loading, onMarkRead }) {
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-8 text-gray-500 text-sm">
+      <div className="flex items-center justify-center py-8 text-slate-500 text-sm">
         Cargando...
       </div>
     );
   }
   if (notifications.length === 0) {
     return (
-      <div className="flex items-center justify-center py-8 text-gray-500 text-sm">
+      <div className="flex items-center justify-center py-8 text-slate-500 text-sm">
         No tienes notificaciones
       </div>
     );
@@ -143,10 +143,10 @@ export default function NotificationsBell() {
     <div className="relative">
       <button
         onClick={() => setOpen((prev) => !prev)}
-        className="p-2 hover:bg-gray-700 rounded-lg transition relative"
+        className="p-2 hover:bg-slate-700 rounded-lg transition relative"
         aria-label="Notificaciones"
       >
-        <Bell size={20} className="text-gray-400" />
+        <Bell size={20} className="text-slate-400" />
         {unreadCount > 0 && (
           <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center leading-none">
             {unreadCount > 99 ? '99+' : unreadCount}
@@ -162,7 +162,7 @@ export default function NotificationsBell() {
             onClick={() => setOpen(false)}
             aria-hidden="true"
           />
-          <div className="absolute right-0 top-full mt-1 w-80 max-h-96 overflow-y-auto bg-gray-800 border border-gray-700 rounded-lg shadow-xl z-40">
+          <div className="absolute right-0 top-full mt-1 w-80 max-h-96 overflow-y-auto bg-slate-800 border border-slate-700 rounded-lg shadow-xl z-40">
             <NotificationsHeader unreadCount={unreadCount} onMarkAllRead={handleMarkAllRead} />
             <NotificationsList
               notifications={notifications}

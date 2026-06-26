@@ -78,7 +78,7 @@ export default function ContactoPage({ onBack }) {
 
       <div className="text-center mb-12">
         <h1 className="text-4xl font-bold text-white mb-4">¿Cómo podemos ayudarte?</h1>
-        <p className="text-gray-400 text-lg max-w-xl mx-auto">
+        <p className="text-slate-400 text-lg max-w-xl mx-auto">
           Nuestro equipo está listo para ayudarte con demos, integraciones, soporte técnico y preguntas comerciales.
         </p>
       </div>
@@ -90,13 +90,13 @@ export default function ContactoPage({ onBack }) {
           {CONTACT_INFO.map((item) => {
             const Icon = item.icon;
             return (
-              <div key={item.label} className="flex items-start gap-4 p-4 bg-gray-800 border border-gray-700 rounded-xl">
-                <div className="w-9 h-9 bg-blue-500/10 rounded-lg flex items-center justify-center shrink-0">
-                  <Icon size={17} className="text-blue-400" />
+              <div key={item.label} className="flex items-start gap-4 p-4 bg-slate-800 border border-slate-700 rounded-xl">
+                <div className="w-9 h-9 bg-indigo-500/10 rounded-lg flex items-center justify-center shrink-0">
+                  <Icon size={17} className="text-indigo-400" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <p className="text-gray-400 text-xs">{item.label}</p>
+                    <p className="text-slate-400 text-xs">{item.label}</p>
                     {item.isTemp && (
                       <span className="text-xs px-1.5 py-0.5 bg-yellow-900/30 text-yellow-500 border border-yellow-700/40 rounded">
                         temp
@@ -104,7 +104,7 @@ export default function ContactoPage({ onBack }) {
                     )}
                   </div>
                   <p className="text-white font-medium text-sm truncate">{item.value}</p>
-                  <p className="text-gray-500 text-xs mt-0.5">{item.desc}</p>
+                  <p className="text-slate-500 text-xs mt-0.5">{item.desc}</p>
                 </div>
               </div>
             );
@@ -117,49 +117,49 @@ export default function ContactoPage({ onBack }) {
           {sent ? (
             <div className="p-6 bg-green-900/20 border border-green-700 rounded-xl text-center">
               <p className="text-green-400 font-semibold mb-2">Mensaje enviado</p>
-              <p className="text-gray-400 text-sm">Te responderemos según el SLA de tu plan.</p>
-              <button onClick={() => setSent(false)} className="mt-4 text-blue-400 text-sm hover:text-blue-300">
+              <p className="text-slate-400 text-sm">Te responderemos según el SLA de tu plan.</p>
+              <button onClick={() => setSent(false)} className="mt-4 text-indigo-400 text-sm hover:text-indigo-300">
                 Enviar otro mensaje
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="text-gray-400 text-xs mb-1 block">Nombre</label>
+                <label className="text-slate-400 text-xs mb-1 block">Nombre</label>
                 <input
                   required
                   value={form.name}
                   onChange={e => setForm({ ...form, name: e.target.value })}
-                  className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
+                  className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition"
                   placeholder="Tu nombre"
                 />
               </div>
               <div>
-                <label className="text-gray-400 text-xs mb-1 block">Email</label>
+                <label className="text-slate-400 text-xs mb-1 block">Email</label>
                 <input
                   required
                   type="email"
                   value={form.email}
                   onChange={e => setForm({ ...form, email: e.target.value })}
-                  className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
+                  className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition"
                   placeholder="tu@empresa.com"
                 />
               </div>
               <div>
-                <label className="text-gray-400 text-xs mb-1 block">Empresa</label>
+                <label className="text-slate-400 text-xs mb-1 block">Empresa</label>
                 <input
                   value={form.company}
                   onChange={e => setForm({ ...form, company: e.target.value })}
-                  className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
+                  className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition"
                   placeholder="Nombre de tu empresa"
                 />
               </div>
               <div>
-                <label className="text-gray-400 text-xs mb-1 block">Tipo de consulta</label>
+                <label className="text-slate-400 text-xs mb-1 block">Tipo de consulta</label>
                 <select
                   value={form.type}
                   onChange={e => setForm({ ...form, type: e.target.value })}
-                  className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm focus:outline-none focus:border-blue-500 transition"
+                  className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm focus:outline-none focus:border-indigo-500 transition"
                 >
                   <option value="soporte">Soporte técnico</option>
                   <option value="ventas">Información comercial / Demo</option>
@@ -169,19 +169,19 @@ export default function ContactoPage({ onBack }) {
                 </select>
               </div>
               <div>
-                <label className="text-gray-400 text-xs mb-1 block">Mensaje</label>
+                <label className="text-slate-400 text-xs mb-1 block">Mensaje</label>
                 <textarea
                   required
                   value={form.message}
                   onChange={e => setForm({ ...form, message: e.target.value })}
                   rows={4}
-                  className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-blue-500 transition resize-none"
+                  className="w-full px-4 py-3 bg-slate-700 border border-slate-600 rounded-lg text-white text-sm placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition resize-none"
                   placeholder="Cuéntanos en qué podemos ayudarte..."
                 />
               </div>
               <button
                 type="submit"
-                className="w-full py-3 bg-blue-600 hover:bg-blue-500 rounded-lg text-white font-semibold text-sm transition"
+                className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-white font-semibold text-sm transition"
               >
                 Enviar mensaje
               </button>
@@ -193,24 +193,24 @@ export default function ContactoPage({ onBack }) {
       {/* Support SLA by plan */}
       <div>
         <h2 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
-          <Clock size={18} className="text-blue-400" />
+          <Clock size={18} className="text-indigo-400" />
           SLA por plan
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-gray-700 text-gray-400 text-left">
+              <tr className="border-b border-slate-700 text-slate-400 text-left">
                 <th className="pb-3 pr-6">Plan</th>
                 <th className="pb-3 pr-6">Canales de soporte</th>
                 <th className="pb-3">Tiempo de respuesta</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-800">
+            <tbody className="divide-y divide-slate-800">
               {SUPPORT_TIERS.map((row) => (
                 <tr key={row.plan}>
                   <td className="py-3 pr-6 text-white font-medium">{row.plan}</td>
-                  <td className="py-3 pr-6 text-gray-400">{row.channel}</td>
-                  <td className="py-3 text-gray-400">{row.sla}</td>
+                  <td className="py-3 pr-6 text-slate-400">{row.channel}</td>
+                  <td className="py-3 text-slate-400">{row.sla}</td>
                 </tr>
               ))}
             </tbody>

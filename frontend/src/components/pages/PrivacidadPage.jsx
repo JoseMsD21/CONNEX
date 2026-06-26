@@ -153,16 +153,16 @@ export default function PrivacidadPage({ onBack }) {
       {/* Header */}
       <div className="mb-10">
         <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 bg-blue-500/10 rounded-lg flex items-center justify-center">
-            <Shield size={20} className="text-blue-400" />
+          <div className="w-10 h-10 bg-indigo-500/10 rounded-lg flex items-center justify-center">
+            <Shield size={20} className="text-indigo-400" />
           </div>
           <h1 className="text-3xl font-bold text-white">Política de Privacidad</h1>
         </div>
-        <p className="text-gray-500 text-sm">
-          <strong className="text-gray-400">{COMPANY_NAME}</strong> · NIT: {COMPANY_NIT}
+        <p className="text-slate-500 text-sm">
+          <strong className="text-slate-400">{COMPANY_NAME}</strong> · NIT: {COMPANY_NIT}
         </p>
-        <p className="text-gray-500 text-sm mt-1">Última actualización: {LAST_UPDATED}</p>
-        <p className="text-gray-400 text-sm mt-4 leading-relaxed">
+        <p className="text-slate-500 text-sm mt-1">Última actualización: {LAST_UPDATED}</p>
+        <p className="text-slate-400 text-sm mt-4 leading-relaxed">
           En {COMPANY_NAME} tomamos muy en serio la privacidad de sus datos. Esta Política describe qué información recopilamos, cómo la usamos, cómo la protegemos y cuáles son sus derechos como titular de datos personales, de conformidad con la legislación colombiana vigente.
         </p>
       </div>
@@ -170,9 +170,9 @@ export default function PrivacidadPage({ onBack }) {
       {/* Sections */}
       <div className="space-y-8">
         {SECTIONS.map((section, idx) => (
-          <div key={idx} className="border-b border-gray-800 pb-8">
+          <div key={idx} className="border-b border-slate-800 pb-8">
             <h2 className="text-lg font-bold text-white mb-4">{section.title}</h2>
-            <div className="text-gray-400 text-sm leading-relaxed space-y-3">
+            <div className="text-slate-400 text-sm leading-relaxed space-y-3">
               {section.content.split('\n').map((line, i) => {
                 if (!line.trim()) return null;
                 if (line.startsWith('•')) {
@@ -180,7 +180,7 @@ export default function PrivacidadPage({ onBack }) {
                   const parts = inner.split(/\*\*(.*?)\*\*/g);
                   return (
                     <p key={i} className="ml-4 flex items-start gap-1">
-                      <span className="text-blue-500 shrink-0">•</span>
+                      <span className="text-indigo-500 shrink-0">•</span>
                       <span>
                         {parts.map((p, j) =>
                           j % 2 === 1 ? <strong key={j} className="text-white">{p}</strong> : p
@@ -214,15 +214,15 @@ export default function PrivacidadPage({ onBack }) {
       </div>
 
       {/* Contact */}
-      <div className="mt-10 p-5 bg-gray-800 border border-gray-700 rounded-xl">
+      <div className="mt-10 p-5 bg-slate-800 border border-slate-700 rounded-xl">
         <h3 className="text-white font-semibold mb-2">Contacto — Protección de Datos</h3>
-        <p className="text-gray-400 text-sm">
+        <p className="text-slate-400 text-sm">
           Responsable del Tratamiento: <strong className="text-white">{COMPANY_NAME}</strong><br />
-          Correo: <span className="text-blue-400">{COMPANY_EMAIL}</span><br />
+          Correo: <span className="text-indigo-400">{COMPANY_EMAIL}</span><br />
           Asunto: "Derechos Habeas Data" o "Consulta Privacidad"
         </p>
-        <p className="text-gray-500 text-xs mt-3">
-          También puedes presentar quejas ante la Superintendencia de Industria y Comercio (SIC) — <span className="text-blue-400">www.sic.gov.co</span>
+        <p className="text-slate-500 text-xs mt-3">
+          También puedes presentar quejas ante la Superintendencia de Industria y Comercio (SIC) — <span className="text-indigo-400">www.sic.gov.co</span>
         </p>
       </div>
     </PageLayout>

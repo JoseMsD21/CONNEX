@@ -12,12 +12,12 @@ export function StatusBanner({ isConnected, primaryText, secondaryText, colorCon
     }`}>
       {connected
         ? <CheckCircle size={20} className="text-green-400 shrink-0" />
-        : <XCircle size={20} className="text-gray-500 shrink-0" />}
+        : <XCircle size={20} className="text-slate-500 shrink-0" />}
       <div>
-        <p className={`font-semibold text-sm ${connected ? 'text-green-300' : 'text-gray-400'}`}>
+        <p className={`font-semibold text-sm ${connected ? 'text-green-300' : 'text-slate-400'}`}>
           {primaryText}
         </p>
-        {secondaryText && <p className="text-xs text-gray-500 truncate max-w-sm">{secondaryText}</p>}
+        {secondaryText && <p className="text-xs text-slate-500 truncate max-w-sm">{secondaryText}</p>}
       </div>
     </div>
   );

@@ -23,16 +23,16 @@ export default function EmptyStateWithCTA({
 }) {
   return (
     <div className="flex flex-col items-center justify-center h-full text-center px-8 py-16 gap-3">
-      {Icon && <Icon size={52} className="text-gray-600 mb-1" strokeWidth={1.5} />}
+      {Icon && <Icon size={52} className="text-slate-600 mb-1" strokeWidth={1.5} />}
       <h3 className="text-lg font-semibold text-white">{title}</h3>
       {subtitle && (
-        <p className="text-sm text-gray-400 max-w-xs leading-relaxed">{subtitle}</p>
+        <p className="text-sm text-slate-400 max-w-xs leading-relaxed">{subtitle}</p>
       )}
       <div className="flex flex-col gap-2 mt-2">
         {ctaLabel && onCTA && (
           <button
             onClick={onCTA}
-            className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition"
+            className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold rounded-lg transition"
           >
             {ctaLabel}
           </button>
@@ -40,7 +40,7 @@ export default function EmptyStateWithCTA({
         {secondaryLabel && onSecondary && (
           <button
             onClick={onSecondary}
-            className="px-5 py-2 bg-gray-700 hover:bg-gray-600 text-gray-300 text-sm font-medium rounded-lg transition"
+            className="px-5 py-2 bg-slate-700 hover:bg-slate-600 text-slate-300 text-sm font-medium rounded-lg transition"
           >
             {secondaryLabel}
           </button>

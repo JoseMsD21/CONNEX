@@ -93,7 +93,7 @@ const FEATURES = [
 ];
 
 const colorMap = {
-  blue: 'text-blue-400 bg-blue-400/10',
+  blue: 'text-indigo-400 bg-indigo-400/10',
   green: 'text-green-400 bg-green-400/10',
   purple: 'text-purple-400 bg-purple-400/10',
   orange: 'text-orange-400 bg-orange-400/10',
@@ -104,7 +104,7 @@ export default function CaracteristicasPage({ onBack }) {
     <PageLayout title="Características" onBack={onBack}>
       <div className="text-center mb-14">
         <h1 className="text-4xl font-bold text-white mb-4">Todo lo que necesita tu equipo de atención</h1>
-        <p className="text-gray-400 text-lg max-w-2xl mx-auto">
+        <p className="text-slate-400 text-lg max-w-2xl mx-auto">
           CONNEX centraliza todos tus canales de comunicación, automatiza tareas repetitivas
           y da a tu equipo las herramientas para atender mejor y más rápido.
         </p>
@@ -122,13 +122,13 @@ export default function CaracteristicasPage({ onBack }) {
                 return (
                   <div
                     key={item.title}
-                    className="p-5 bg-gray-800 border border-gray-700 rounded-xl hover:border-gray-500 transition"
+                    className="p-5 bg-slate-800 border border-slate-700 rounded-xl hover:border-slate-500 transition"
                   >
                     <div className={`w-10 h-10 rounded-lg flex items-center justify-center mb-4 ${colorMap[section.color]}`}>
                       <Icon size={20} />
                     </div>
                     <h3 className="text-white font-semibold mb-2 text-sm leading-snug">{item.title}</h3>
-                    <p className="text-gray-400 text-sm leading-relaxed">{item.desc}</p>
+                    <p className="text-slate-400 text-sm leading-relaxed">{item.desc}</p>
                   </div>
                 );
               })}
@@ -138,7 +138,7 @@ export default function CaracteristicasPage({ onBack }) {
       </div>
 
       {/* Roadmap section */}
-      <div className="mt-14 p-6 bg-gray-800 border border-gray-700 rounded-2xl">
+      <div className="mt-14 p-6 bg-slate-800 border border-slate-700 rounded-2xl">
         <h2 className="text-xl font-bold text-white mb-4">En desarrollo</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {[
@@ -149,7 +149,7 @@ export default function CaracteristicasPage({ onBack }) {
             '🌐 Soporte para más canales: TikTok, SMS, llamadas VoIP',
             '📊 Exportación de reportes en Excel y PDF',
           ].map((item, i) => (
-            <div key={i} className="flex items-center gap-2 text-gray-400 text-sm">
+            <div key={i} className="flex items-center gap-2 text-slate-400 text-sm">
               <span>{item}</span>
             </div>
           ))}

@@ -37,7 +37,7 @@ const formatRelativeTime = (isoString) => {
 const resolveConnectionBadgeClasses = (isConnected) => {
   if (isConnected === true)  return 'bg-green-500/20 text-green-400';
   if (isConnected === false) return 'bg-red-500/20 text-red-400';
-  return 'bg-gray-500/20 text-gray-400';
+  return 'bg-slate-500/20 text-slate-400';
 };
 
 const resolveConnectionLabel = (isConnected) => {
@@ -57,12 +57,12 @@ function ChannelPill({ channel }) {
 
   return (
     <div className="flex items-center gap-2 text-sm">
-      <Icon size={14} className="text-gray-400 shrink-0" />
-      <span className="text-gray-300 font-medium">{label}</span>
+      <Icon size={14} className="text-slate-400 shrink-0" />
+      <span className="text-slate-300 font-medium">{label}</span>
       <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${badgeClasses}`}>
         {connectionLabel}
       </span>
-      <span className="text-gray-500 text-xs">{formatRelativeTime(channel.lastMessageAt)}</span>
+      <span className="text-slate-500 text-xs">{formatRelativeTime(channel.lastMessageAt)}</span>
       {channel.sharedQueueDepth > 0 && (
         <span className="px-1.5 py-0.5 rounded text-xs bg-yellow-500/20 text-yellow-400">
           {channel.sharedQueueDepth} en cola
@@ -80,15 +80,15 @@ function ChannelPill({ channel }) {
 function LoadingSkeleton() {
   return (
     <div className="flex items-center gap-6">
-      <div className="h-5 w-40 rounded animate-pulse bg-gray-700" />
-      <div className="h-5 w-40 rounded animate-pulse bg-gray-700" />
+      <div className="h-5 w-40 rounded animate-pulse bg-slate-700" />
+      <div className="h-5 w-40 rounded animate-pulse bg-slate-700" />
     </div>
   );
 }
 
 function ErrorIndicator() {
   return (
-    <div className="flex items-center gap-2 text-gray-500 text-xs">
+    <div className="flex items-center gap-2 text-slate-500 text-xs">
       <AlertCircle size={13} />
       <span>Estado de canales no disponible</span>
     </div>
@@ -135,7 +135,7 @@ export default function ChannelStatusPanel() {
   }, []);
 
   return (
-    <div className="bg-gray-800/50 border-b border-gray-700 px-4 py-2 flex items-center gap-6">
+    <div className="bg-slate-800/50 border-b border-slate-700 px-4 py-2 flex items-center gap-6">
       {loading  && <LoadingSkeleton />}
       {!loading && hasError && <ErrorIndicator />}
       {!loading && !hasError && channels.map((ch) => (

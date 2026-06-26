@@ -12,29 +12,29 @@ function TenantRow({ tenant, isActive, onSwitch }) {
   const initials = buildInitials(tenant.tenantName || tenant.tenantId);
   if (isActive) {
     return (
-      <button disabled className="w-full flex items-center gap-3 px-4 py-3 text-left bg-blue-600/20 cursor-default">
-        <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
+      <button disabled className="w-full flex items-center gap-3 px-4 py-3 text-left bg-indigo-600/20 cursor-default">
+        <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white text-xs font-bold shrink-0">
           {initials}
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-medium truncate text-blue-300">{tenant.tenantName || tenant.tenantId}</p>
-          <p className="text-xs text-gray-500 capitalize">{tenant.role}</p>
+          <p className="text-sm font-medium truncate text-indigo-300">{tenant.tenantName || tenant.tenantId}</p>
+          <p className="text-xs text-slate-500 capitalize">{tenant.role}</p>
         </div>
-        <span className="ml-auto text-xs bg-blue-600 text-white px-2 py-0.5 rounded-full shrink-0">Activo</span>
+        <span className="ml-auto text-xs bg-indigo-600 text-white px-2 py-0.5 rounded-full shrink-0">Activo</span>
       </button>
     );
   }
   return (
     <button
       onClick={() => onSwitch(tenant.tenantId)}
-      className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-gray-700 transition"
+      className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-slate-700 transition"
     >
-      <div className="w-8 h-8 rounded-lg bg-gray-600 flex items-center justify-center text-gray-300 text-xs font-bold shrink-0">
+      <div className="w-8 h-8 rounded-lg bg-slate-600 flex items-center justify-center text-slate-300 text-xs font-bold shrink-0">
         {initials}
       </div>
       <div className="min-w-0">
-        <p className="text-sm font-medium truncate text-gray-200">{tenant.tenantName || tenant.tenantId}</p>
-        <p className="text-xs text-gray-500 capitalize">{tenant.role}</p>
+        <p className="text-sm font-medium truncate text-slate-200">{tenant.tenantName || tenant.tenantId}</p>
+        <p className="text-xs text-slate-500 capitalize">{tenant.role}</p>
       </div>
     </button>
   );
@@ -114,22 +114,22 @@ export default function TenantSwitcher() {
       <button
         onClick={() => setIsOpen((prev) => !prev)}
         disabled={switching}
-        className="flex items-center gap-2 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition"
+        className="flex items-center gap-2 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition"
         aria-label="Tenant activo"
         aria-expanded={isOpen}
       >
         {switching
-          ? <RefreshCw size={14} className="text-gray-400 animate-spin" />
-          : <Building2 size={14} className="text-gray-400" />}
-        <span className="text-gray-200 text-xs font-medium truncate max-w-[100px]">{displayName}</span>
-        <span className="text-gray-500 text-xs capitalize">{user.tenantRole || 'agent'}</span>
-        <ChevronDown size={12} className="text-gray-500" />
+          ? <RefreshCw size={14} className="text-slate-400 animate-spin" />
+          : <Building2 size={14} className="text-slate-400" />}
+        <span className="text-slate-200 text-xs font-medium truncate max-w-[100px]">{displayName}</span>
+        <span className="text-slate-500 text-xs capitalize">{user.tenantRole || 'agent'}</span>
+        <ChevronDown size={12} className="text-slate-500" />
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 w-64 bg-gray-800 border border-gray-700 rounded-lg shadow-xl z-50 overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-gray-700">
-            <p className="text-xs text-gray-400 font-semibold uppercase tracking-wide">Cambiar tenant</p>
+        <div className="absolute right-0 top-full mt-2 w-64 bg-slate-800 border border-slate-700 rounded-lg shadow-xl z-50 overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-slate-700">
+            <p className="text-xs text-slate-400 font-semibold uppercase tracking-wide">Cambiar tenant</p>
           </div>
           {tenants.map((tenant) => (
             <TenantRow

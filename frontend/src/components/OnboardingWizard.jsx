@@ -17,17 +17,17 @@ function StepCompany({ companyName, onChange }) {
   return (
     <div className="space-y-6">
       <div className="text-center space-y-2">
-        <div className="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto">
+        <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center mx-auto">
           <MessageSquare size={32} className="text-white" />
         </div>
         <h2 className="text-2xl font-bold text-white">Bienvenido a CONNEX</h2>
-        <p className="text-gray-400 text-sm">
+        <p className="text-slate-400 text-sm">
           Configura tu espacio de atención al cliente en menos de 2 minutos.
         </p>
       </div>
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-1.5">
+          <label className="block text-sm font-medium text-slate-300 mb-1.5">
             Nombre de la empresa
           </label>
           <input
@@ -35,10 +35,10 @@ function StepCompany({ companyName, onChange }) {
             value={companyName}
             onChange={(e) => onChange(e.target.value)}
             placeholder="Ej: Distribuidora García S.A.S."
-            className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition"
+            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition"
           />
         </div>
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-slate-500">
           Puedes cambiar el nombre de tu empresa después en Configuración.
         </p>
       </div>
@@ -55,13 +55,13 @@ function StepCompany({ companyName, onChange }) {
 
 function InviteRow({ email, onRemove }) {
   return (
-    <div className="flex items-center gap-2 bg-gray-900/60 rounded-lg px-3 py-2">
-      <Mail size={14} className="text-gray-400 shrink-0" />
-      <span className="flex-1 text-sm text-gray-200 truncate">{email}</span>
+    <div className="flex items-center gap-2 bg-slate-900/60 rounded-lg px-3 py-2">
+      <Mail size={14} className="text-slate-400 shrink-0" />
+      <span className="flex-1 text-sm text-slate-200 truncate">{email}</span>
       <button
         type="button"
         onClick={onRemove}
-        className="text-gray-500 hover:text-gray-300 transition"
+        className="text-slate-500 hover:text-slate-300 transition"
         aria-label="Eliminar invitación"
       >
         <X size={14} />
@@ -95,7 +95,7 @@ function StepInviteAgents({ invites, onAdd, onRemove }) {
     <div className="space-y-5">
       <div>
         <h2 className="text-xl font-bold text-white">Invita a tu equipo</h2>
-        <p className="text-gray-400 text-sm mt-1">
+        <p className="text-slate-400 text-sm mt-1">
           Agrega los emails de los agentes que atenderán conversaciones contigo.
         </p>
       </div>
@@ -107,12 +107,12 @@ function StepInviteAgents({ invites, onAdd, onRemove }) {
           onChange={(e) => { setInputEmail(e.target.value); setEmailError(''); }}
           onKeyDown={handleKeyDown}
           placeholder="agente@empresa.com"
-          className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition text-sm"
+          className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition text-sm"
         />
         <button
           type="button"
           onClick={handleAdd}
-          className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition text-sm font-medium shrink-0"
+          className="flex items-center gap-1.5 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition text-sm font-medium shrink-0"
         >
           <Plus size={14} />
           Agregar
@@ -129,9 +129,9 @@ function StepInviteAgents({ invites, onAdd, onRemove }) {
       )}
 
       {/* Invitations are sent when clicking Next — failures are silently swallowed and can be retried from Settings > Team */}
-      <div className="flex items-start gap-2 bg-blue-900/20 border border-blue-700/30 rounded-xl p-3">
-        <Users size={14} className="text-blue-400 shrink-0 mt-0.5" />
-        <p className="text-xs text-blue-300">
+      <div className="flex items-start gap-2 bg-indigo-900/20 border border-indigo-700/30 rounded-xl p-3">
+        <Users size={14} className="text-indigo-400 shrink-0 mt-0.5" />
+        <p className="text-xs text-indigo-300">
           Las invitaciones se enviarán al continuar. Si alguna falla, puedes reenviarlas desde{' '}
           <strong>Configuración &rsaquo; Equipo</strong>.
         </p>
@@ -163,9 +163,9 @@ const CHANNEL_OPTIONS = [
     label: 'Telegram',
     description: 'Bot de Telegram via BotFather',
     icon: MessageSquare,
-    iconColor: 'text-blue-400',
-    activeBorder: 'border-blue-500',
-    activeBg: 'bg-blue-900/20',
+    iconColor: 'text-indigo-400',
+    activeBorder: 'border-indigo-500',
+    activeBg: 'bg-indigo-900/20',
     instructions: 'Habla con @BotFather en Telegram, usa /newbot y copia el token que te entrega.',
     fields: [
       { key: 'botToken', label: 'Bot Token', placeholder: '123456789:AAH...' },
@@ -183,19 +183,19 @@ function ChannelOption({ channel, isSelected, onSelect }) {
         relative flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition w-full
         ${isSelected
           ? `${channel.activeBorder} ${channel.activeBg}`
-          : 'border-gray-700 bg-gray-900/40 hover:border-gray-600'}
+          : 'border-slate-700 bg-slate-900/40 hover:border-slate-600'}
       `}
     >
       {isSelected && (
-        <span className="absolute top-2 right-2 w-4 h-4 bg-blue-600 rounded-full flex items-center justify-center">
+        <span className="absolute top-2 right-2 w-4 h-4 bg-indigo-600 rounded-full flex items-center justify-center">
           <Check size={10} className="text-white" />
         </span>
       )}
-      <Icon size={28} className={isSelected ? channel.iconColor : 'text-gray-500'} />
-      <span className={`text-sm font-semibold ${isSelected ? 'text-white' : 'text-gray-400'}`}>
+      <Icon size={28} className={isSelected ? channel.iconColor : 'text-slate-500'} />
+      <span className={`text-sm font-semibold ${isSelected ? 'text-white' : 'text-slate-400'}`}>
         {channel.label}
       </span>
-      <span className="text-[11px] text-gray-500 text-center leading-tight">
+      <span className="text-[11px] text-slate-500 text-center leading-tight">
         {channel.description}
       </span>
     </button>
@@ -209,7 +209,7 @@ function StepConfigureChannel({ selectedChannel, onSelectChannel, credentials, o
     <div className="space-y-5">
       <div>
         <h2 className="text-xl font-bold text-white">Configura tu primer canal</h2>
-        <p className="text-gray-400 text-sm mt-1">
+        <p className="text-slate-400 text-sm mt-1">
           Elige el canal por el que empezarás a recibir mensajes.
         </p>
       </div>
@@ -227,12 +227,12 @@ function StepConfigureChannel({ selectedChannel, onSelectChannel, credentials, o
 
       {activeChannel && (
         <div className="space-y-3 pt-1">
-          <p className="text-xs text-gray-400 bg-gray-900/60 rounded-lg px-3 py-2 leading-relaxed">
+          <p className="text-xs text-slate-400 bg-slate-900/60 rounded-lg px-3 py-2 leading-relaxed">
             {activeChannel.instructions}
           </p>
           {activeChannel.fields.map((field) => (
             <div key={field.key}>
-              <label className="block text-sm font-medium text-gray-300 mb-1">
+              <label className="block text-sm font-medium text-slate-300 mb-1">
                 {field.label}
               </label>
               <input
@@ -240,13 +240,13 @@ function StepConfigureChannel({ selectedChannel, onSelectChannel, credentials, o
                 value={credentials[field.key] || ''}
                 onChange={(e) => onCredentialChange(field.key, e.target.value)}
                 placeholder={field.placeholder}
-                className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 transition text-sm font-mono"
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition text-sm font-mono"
               />
             </div>
           ))}
 
           {saveStatus === 'saving' && (
-            <p className="text-blue-400 text-xs">Guardando configuración...</p>
+            <p className="text-indigo-400 text-xs">Guardando configuración...</p>
           )}
           {saveStatus === 'saved' && (
             <p className="text-green-400 text-xs flex items-center gap-1">
@@ -262,7 +262,7 @@ function StepConfigureChannel({ selectedChannel, onSelectChannel, credentials, o
       )}
 
       {!selectedChannel && (
-        <p className="text-xs text-gray-500 text-center">
+        <p className="text-xs text-slate-500 text-center">
           Puedes omitir este paso y configurar un canal después en Configuración.
         </p>
       )}
@@ -276,7 +276,7 @@ function SummaryItem({ label, value }) {
   if (!value) return null;
   return (
     <div className="flex justify-between text-sm">
-      <span className="text-gray-400">{label}</span>
+      <span className="text-slate-400">{label}</span>
       <span className="text-white font-medium truncate max-w-[180px]">{value}</span>
     </div>
   );
@@ -292,12 +292,12 @@ function StepDone({ companyName, selectedChannel, invites, onGoToInbox }) {
           <Check size={32} className="text-white" />
         </div>
         <h2 className="text-2xl font-bold text-white">Todo listo</h2>
-        <p className="text-gray-400 text-sm">
+        <p className="text-slate-400 text-sm">
           Tu espacio CONNEX está configurado. Aquí está el resumen:
         </p>
       </div>
 
-      <div className="bg-gray-900/60 rounded-xl p-4 space-y-3 border border-gray-700/50">
+      <div className="bg-slate-900/60 rounded-xl p-4 space-y-3 border border-slate-700/50">
         <SummaryItem label="Empresa"        value={companyName || '(sin nombre)'} />
         <SummaryItem label="Canal configurado" value={channelLabel || 'Ninguno — configura después'} />
         <SummaryItem
@@ -313,7 +313,7 @@ function StepDone({ companyName, selectedChannel, invites, onGoToInbox }) {
       <button
         type="button"
         onClick={onGoToInbox}
-        className="w-full flex items-center justify-center gap-2 px-5 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition font-semibold"
+        className="w-full flex items-center justify-center gap-2 px-5 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl transition font-semibold"
       >
         <Inbox size={18} />
         Ir al Inbox
@@ -328,13 +328,13 @@ function ProgressBar({ currentStep }) {
   const progressPercent = (currentStep / TOTAL_STEPS) * 100;
   return (
     <div className="mb-6">
-      <div className="flex justify-between text-xs text-gray-500 mb-1.5">
+      <div className="flex justify-between text-xs text-slate-500 mb-1.5">
         <span>Paso {currentStep} de {TOTAL_STEPS}</span>
         <span>{Math.round(progressPercent)}%</span>
       </div>
-      <div className="h-1 bg-gray-700 rounded-full overflow-hidden">
+      <div className="h-1 bg-slate-700 rounded-full overflow-hidden">
         <div
-          className="h-1 bg-blue-500 rounded-full transition-all duration-300"
+          className="h-1 bg-indigo-500 rounded-full transition-all duration-300"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
@@ -441,13 +441,13 @@ export default function OnboardingWizard({ onComplete, onNavigateTo }) {
 
   return (
     <div className="fixed inset-0 bg-black/60 z-[9998] flex items-center justify-center p-4">
-      <div className="bg-gray-800 rounded-2xl shadow-2xl w-full max-w-lg p-8 relative">
+      <div className="bg-slate-800 rounded-2xl shadow-2xl w-full max-w-lg p-8 relative">
         {/* Skip button — available on all steps except the last */}
         {!isLastStep && (
           <button
             type="button"
             onClick={handleSkip}
-            className="absolute top-4 right-4 text-gray-500 hover:text-gray-300 transition"
+            className="absolute top-4 right-4 text-slate-500 hover:text-slate-300 transition"
             aria-label="Saltar configuración inicial"
           >
             <X size={20} />
@@ -492,7 +492,7 @@ export default function OnboardingWizard({ onComplete, onNavigateTo }) {
                 <button
                   type="button"
                   onClick={() => setStep((s) => s - 1)}
-                  className="flex items-center gap-1.5 px-4 py-2.5 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition text-sm font-medium"
+                  className="flex items-center gap-1.5 px-4 py-2.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition text-sm font-medium"
                 >
                   <ChevronLeft size={16} />
                   Anterior
@@ -504,7 +504,7 @@ export default function OnboardingWizard({ onComplete, onNavigateTo }) {
               type="button"
               onClick={handleNext}
               disabled={!canAdvance}
-              className="flex items-center gap-1.5 px-5 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-gray-700 disabled:text-gray-500 text-white rounded-lg transition text-sm font-medium"
+              className="flex items-center gap-1.5 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-700 disabled:text-slate-500 text-white rounded-lg transition text-sm font-medium"
             >
               Siguiente
               <ChevronRight size={16} />

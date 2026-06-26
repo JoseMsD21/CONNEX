@@ -5,7 +5,7 @@ import whatsappService from '../services/whatsappService';
 const BACKEND_URL = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace('/api', '');
 const WEBHOOK_URL = `${BACKEND_URL}/api/whatsapp/webhook`;
 
-const FIELD_CLASS = 'w-full bg-gray-900 border border-gray-600 rounded-lg px-4 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-green-500 text-sm';
+const FIELD_CLASS = 'w-full bg-slate-900 border border-slate-600 rounded-lg px-4 py-2 text-white placeholder-slate-500 focus:outline-none focus:border-green-500 text-sm';
 
 function StatusBadge({ isConnected }) {
   if (isConnected) {
@@ -16,7 +16,7 @@ function StatusBadge({ isConnected }) {
     );
   }
   return (
-    <span className="flex items-center gap-1.5 text-gray-500 text-sm font-medium">
+    <span className="flex items-center gap-1.5 text-slate-500 text-sm font-medium">
       <AlertCircle size={14} /> Sin configurar
     </span>
   );
@@ -33,10 +33,10 @@ function CopyableValue({ label, value }) {
 
   return (
     <div>
-      <label className="block text-xs text-gray-400 mb-1">{label}</label>
-      <div className="flex items-center gap-2 bg-gray-900 border border-gray-700 rounded-lg px-4 py-2">
+      <label className="block text-xs text-slate-400 mb-1">{label}</label>
+      <div className="flex items-center gap-2 bg-slate-900 border border-slate-700 rounded-lg px-4 py-2">
         <code className="flex-1 text-green-400 text-sm break-all">{value}</code>
-        <button onClick={handleCopy} className="text-gray-400 hover:text-white transition flex-shrink-0" title="Copiar">
+        <button onClick={handleCopy} className="text-slate-400 hover:text-white transition flex-shrink-0" title="Copiar">
           {copied ? <Check size={16} className="text-green-400" /> : <Copy size={16} />}
         </button>
       </div>
@@ -59,44 +59,44 @@ function AlertBanner({ type, message }) {
 
 function CredentialsForm({ config, onChange }) {
   return (
-    <div className="bg-gray-800 rounded-xl border border-gray-700 p-6 space-y-4">
+    <div className="bg-slate-800 rounded-xl border border-slate-700 p-6 space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-white font-semibold">Credenciales de la API</h2>
         <a
           href="https://developers.facebook.com/apps"
           target="_blank"
           rel="noreferrer"
-          className="text-blue-400 hover:text-blue-300 text-xs flex items-center gap-1"
+          className="text-indigo-400 hover:text-indigo-300 text-xs flex items-center gap-1"
         >
           Meta for Developers <ExternalLink size={11} />
         </a>
       </div>
 
       <div>
-        <label className="block text-sm text-gray-400 mb-1">Phone Number ID *</label>
+        <label className="block text-sm text-slate-400 mb-1">Phone Number ID *</label>
         <input name="phoneNumberId" value={config.phoneNumberId} onChange={onChange}
           placeholder="123456789012345" className={FIELD_CLASS} />
-        <p className="text-xs text-gray-500 mt-1">WhatsApp → Configuración → Número de teléfono</p>
+        <p className="text-xs text-slate-500 mt-1">WhatsApp → Configuración → Número de teléfono</p>
       </div>
 
       <div>
-        <label className="block text-sm text-gray-400 mb-1">Business Account ID</label>
+        <label className="block text-sm text-slate-400 mb-1">Business Account ID</label>
         <input name="businessAccountId" value={config.businessAccountId} onChange={onChange}
           placeholder="987654321098765" className={FIELD_CLASS} />
       </div>
 
       <div>
-        <label className="block text-sm text-gray-400 mb-1">Access Token *</label>
+        <label className="block text-sm text-slate-400 mb-1">Access Token *</label>
         <input name="accessToken" type="password" value={config.accessToken} onChange={onChange}
           placeholder="EAAxxxxxxxx..." className={FIELD_CLASS} />
-        <p className="text-xs text-gray-500 mt-1">Token permanente desde Meta Business Suite → API Setup</p>
+        <p className="text-xs text-slate-500 mt-1">Token permanente desde Meta Business Suite → API Setup</p>
       </div>
 
       <div>
-        <label className="block text-sm text-gray-400 mb-1">Verify Token *</label>
+        <label className="block text-sm text-slate-400 mb-1">Verify Token *</label>
         <input name="verifyToken" value={config.verifyToken} onChange={onChange}
           placeholder="mi_token_secreto_connex" className={FIELD_CLASS} />
-        <p className="text-xs text-gray-500 mt-1">Texto secreto que tú defines — también se pega en Meta al configurar el webhook</p>
+        <p className="text-xs text-slate-500 mt-1">Texto secreto que tú defines — también se pega en Meta al configurar el webhook</p>
       </div>
     </div>
   );
@@ -104,17 +104,17 @@ function CredentialsForm({ config, onChange }) {
 
 function WebhookSection({ verifyToken }) {
   return (
-    <div className="bg-gray-800 rounded-xl border border-gray-700 p-6 space-y-4">
+    <div className="bg-slate-800 rounded-xl border border-slate-700 p-6 space-y-4">
       <h2 className="text-white font-semibold">Configurar Webhook en Meta</h2>
-      <p className="text-gray-400 text-sm">
+      <p className="text-slate-400 text-sm">
         En Meta Business Suite → Tu App → WhatsApp → Configuración → Webhooks, pega estos valores:
       </p>
       <CopyableValue label="URL de Callback" value={WEBHOOK_URL} />
       {verifyToken && <CopyableValue label="Token de Verificación" value={verifyToken} />}
-      <div className="p-3 bg-blue-900/20 border border-blue-700/40 rounded-lg text-blue-300 text-xs space-y-1">
+      <div className="p-3 bg-indigo-900/20 border border-indigo-700/40 rounded-lg text-indigo-300 text-xs space-y-1">
         <p className="font-semibold mb-1">Campos a suscribir en el webhook:</p>
-        <p><code className="bg-blue-900/40 px-1 rounded">messages</code> — mensajes entrantes de clientes</p>
-        <p><code className="bg-blue-900/40 px-1 rounded">message_deliveries</code> — acuses de entrega (opcional)</p>
+        <p><code className="bg-indigo-900/40 px-1 rounded">messages</code> — mensajes entrantes de clientes</p>
+        <p><code className="bg-indigo-900/40 px-1 rounded">message_deliveries</code> — acuses de entrega (opcional)</p>
       </div>
     </div>
   );
@@ -200,7 +200,7 @@ export default function WhatsAppSetup({ onBack }) {
           </div>
         </div>
         {onBack && (
-          <button onClick={onBack} className="text-gray-400 hover:text-white text-sm transition">
+          <button onClick={onBack} className="text-slate-400 hover:text-white text-sm transition">
             ← Volver
           </button>
         )}
@@ -214,7 +214,7 @@ export default function WhatsAppSetup({ onBack }) {
       <button
         onClick={handleSave}
         disabled={saving}
-        className="w-full flex items-center justify-center gap-2 py-3 bg-green-600 hover:bg-green-700 disabled:bg-gray-600 text-white rounded-xl font-semibold text-sm transition"
+        className="w-full flex items-center justify-center gap-2 py-3 bg-green-600 hover:bg-green-700 disabled:bg-slate-600 text-white rounded-xl font-semibold text-sm transition"
       >
         {saving ? <Loader size={16} className="animate-spin" /> : <Save size={16} />}
         {saving ? 'Guardando...' : 'Guardar Configuración'}
