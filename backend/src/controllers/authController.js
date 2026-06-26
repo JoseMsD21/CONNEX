@@ -16,6 +16,8 @@ const { sendSuccess, sendError } = require('../utils/response');
 const db      = require('../db/sqlServer');
 const tenantMembersService = require('../services/tenantMembersService');
 const authService = require('../services/authService');
+const aiService     = require('../services/aiService');
+const trialService  = require('../services/trialService');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 // JWT_SECRET is validated in authService at load time — safe to read here.
@@ -185,26 +187,62 @@ const resolveSwitchTenantUser = async (userId) => {
   return inMemoryUsers.find(u => u.id === userId) || null;
 };
 
+// Applies the billing-plan AI config after tenant creation (BILLING-IA-04).
+// Reads `plan` from the registration body; falls back to 'free' when omitted.
+// Wrapped in its own try/catch so a config-write failure never blocks the
+// registration response — the tenant is already created at this point.
+const applyPlanAiConfig = async (payload, plan) => {
+  const newTenantId = payload?.user?.tenantId;
+  if (!newTenantId) return;
+  const resolvedPlan = plan || 'free';
+  try {
+    await aiService.upsertAiConfigForPlan(newTenantId, resolvedPlan);
+  } catch (err) {
+    console.warn('authController.register: AI config setup failed (non-fatal):', err.message);
+  }
+};
+
+// Initialises the 7-day trial period for a newly registered tenant.
+// Wrapped in its own try/catch so a DB failure here never blocks the registration
+// response — the tenant and user are already persisted at this point.
+const initTenantTrial = async (payload) => {
+  const newTenantId = payload?.user?.tenantId;
+  if (!newTenantId) return;
+  try {
+    await trialService.initTrial(newTenantId);
+  } catch (err) {
+    console.warn('authController.register: trial init failed (non-fatal):', err.message);
+  }
+};
+
 // ---------------------------------------------------------------------------
 // HTTP handlers
 // ---------------------------------------------------------------------------
 
 exports.register = async (request, reply) => {
   try {
-    const { email, password } = request.body || {};
+    const { email, password, plan } = request.body || {};
     if (!email || !password) return sendError(reply, 'email y password requeridos', 400);
     if (db.isConfigured) {
       try {
         const pool    = await db.connect();
         const payload = await registerWithDb(pool, request.body, reply);
-        if (payload) return sendSuccess(reply, payload, 201);
+        if (payload) {
+          await applyPlanAiConfig(payload, plan);
+          await initTenantTrial(payload);
+          return sendSuccess(reply, payload, 201);
+        }
         return;
       } catch (err) {
         console.warn('DB register failed, falling back to memory:', err.message || err);
       }
     }
     const payload = await registerInMemory(request.body, reply);
-    if (payload) return sendSuccess(reply, payload, 201);
+    if (payload) {
+      await applyPlanAiConfig(payload, plan);
+      await initTenantTrial(payload);
+      return sendSuccess(reply, payload, 201);
+    }
   } catch (err) {
     request.log.error({ err }, 'Register error');
     return sendError(reply, 'Error al registrar', 500);

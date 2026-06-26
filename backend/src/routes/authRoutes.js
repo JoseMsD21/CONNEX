@@ -15,8 +15,11 @@ const MAX_TENANT_ID_LENGTH = 50;
 
 // SEC-NEW-01: Full input schema for /register — rejects unknown fields and
 // enforces type + maxLength before the controller is ever invoked.
-// The controller uses `email`, `password`, and `name`; `role` and `companyName`
-// are optional extras accepted by the registration flow.
+// The controller uses `email`, `password`, and `name`; `role`, `companyName`,
+// and `plan` are optional extras accepted by the registration flow.
+// BILLING-IA-04: `plan` maps to a billing tier that sets the initial AI config.
+// Valid values: 'trial'|'free'|'basic'|'pro'|'business'|'enterprise'.
+// Defaults to 'free' in the controller when omitted.
 const registerSchema = {
   body: {
     type: 'object',
@@ -28,6 +31,7 @@ const registerSchema = {
       name:        { type: 'string', maxLength: MAX_NAME_LENGTH },
       companyName: { type: 'string', maxLength: MAX_NAME_LENGTH },
       role:        { type: 'string', maxLength: 20 },
+      plan:        { type: 'string', maxLength: 20 },
     },
   },
 };

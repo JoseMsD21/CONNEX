@@ -10,6 +10,7 @@
  */
 
 const db = require('../db/sqlServer');
+const slackAlertService = require('../services/slackAlertService');
 
 const SLA_CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -44,6 +45,14 @@ const checkSlaBreaches = async (fastifyInstance) => {
 
     const rowsAffected = result.rowsAffected?.[0] ?? 0;
     fastifyInstance.log.info({ rowsAffected }, 'SLA breach check completed');
+
+    if (rowsAffected > 0) {
+      await slackAlertService.sendAlert(
+        'SLA Breach detectado',
+        `${rowsAffected} ticket(s) de PQR superaron el SLA y fueron marcados como incumplidos.`,
+        'critical'
+      );
+    }
   } catch (err) {
     fastifyInstance.log.error({ err }, 'SLA breach check failed');
   }

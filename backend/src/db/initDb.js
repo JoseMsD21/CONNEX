@@ -1030,6 +1030,21 @@ async function createBillingEventsTable(pool) {
   `);
 }
 
+// BILLING-IA-05: add trial columns to tenants table.
+// trialEndsAt: UTC timestamp when the 7-day trial expires; NULL = not on trial.
+// plan: active billing plan key — mirrors the keys in AI_DEFAULTS_BY_PLAN in constants.js.
+// Both columns are nullable/defaulted so existing tenant rows are not affected.
+async function migrateTenantTrialColumns(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='tenants' AND COLUMN_NAME='trialEndsAt')
+      ALTER TABLE dbo.tenants ADD trialEndsAt DATETIME2 NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='tenants' AND COLUMN_NAME='plan')
+      ALTER TABLE dbo.tenants ADD plan NVARCHAR(50) DEFAULT 'trial'
+  `);
+}
+
 // Phase 5 — Multi-tenant: add billing-cycle limit columns to tenants table.
 // Each column is added idempotently; safe to run multiple times.
 async function migrateTenantLimits(pool) {
@@ -1245,6 +1260,34 @@ async function createPipelineStagesTable(pool) {
         ('default', 'Ganado',      '#10B981', 4, 0),
         ('default', 'Perdido',     '#6B7280', 5, 0)
     END
+  `);
+}
+
+// push_subscriptions: stores Web Push API subscriptions per user per browser/device.
+// One user can have multiple subscriptions (phone, tablet, desktop).
+// endpoint is the browser-generated push URL — unique per subscription.
+// p256dhKey and authKey are the encryption keys returned by the browser's
+// PushSubscription.toJSON().keys object; required by the web-push library to encrypt payloads.
+// userAgent is stored for debugging / device identification only — never exposed in responses.
+async function createPushSubscriptionsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[push_subscriptions]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[push_subscriptions] (
+        id        NVARCHAR(36)  NOT NULL PRIMARY KEY,
+        tenantId  NVARCHAR(36)  NOT NULL,
+        userId    NVARCHAR(36)  NOT NULL,
+        endpoint  NVARCHAR(MAX) NOT NULL,
+        p256dhKey NVARCHAR(MAX) NOT NULL,
+        authKey   NVARCHAR(MAX) NOT NULL,
+        userAgent NVARCHAR(500) NULL,
+        createdAt DATETIME2     DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.push_subscriptions') AND name = 'IX_PushSubscriptions_User')
+      CREATE INDEX IX_PushSubscriptions_User ON dbo.push_subscriptions(tenantId, userId)
   `);
 }
 
@@ -1500,6 +1543,7 @@ async function initDb() {
 
     // Phase 5 — Multi-tenant core
     await createBillingEventsTable(pool);
+    await migrateTenantTrialColumns(pool);
     await migrateTenantLimits(pool);
     await migrateTenantPhase5Indexes(pool);
     await createNotificationsTable(pool);
@@ -1519,6 +1563,9 @@ async function initDb() {
 
     // Instagram DM channel
     await createInstagramChannelsTable(pool);
+
+    // INFRA-NOTIF-01 — Web Push subscriptions
+    await createPushSubscriptionsTable(pool);
 
     // Run versioned migrations after all baseline tables exist
     await runMigrations();

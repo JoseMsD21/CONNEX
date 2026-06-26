@@ -19,8 +19,23 @@ const DEFAULT_TENANT_ID = 'default';
 const RANGE_TO_DAYS = { day: 1, week: 7, month: 30, year: 365 };
 const DEFAULT_RANGE_DAYS = 7;
 
+// BILLING-IA-04: Default AI configuration per billing plan.
+// Provider 'claude' maps to Anthropic's Claude API (see aiService.js VALID_PROVIDERS).
+// When a tenant registers or changes plan, upsertAiConfigForPlan() reads this table
+// and writes the corresponding config to ai_configs so the tenant gets the right
+// AI provider from day one without manual configuration.
+const AI_DEFAULTS_BY_PLAN = {
+  trial:      { provider: 'groq',    modelName: 'llama-3.1-8b-instant',    monthlyTokenLimit: 50000,    isEnabled: true },
+  free:       { provider: 'groq',    modelName: 'llama-3.1-70b-versatile', monthlyTokenLimit: 100000,   isEnabled: true },
+  basic:      { provider: 'groq',    modelName: 'llama-3.1-70b-versatile', monthlyTokenLimit: 200000,   isEnabled: true },
+  pro:        { provider: 'gemini',  modelName: 'gemini-1.5-flash',        monthlyTokenLimit: 500000,   isEnabled: true },
+  business:   { provider: 'openai',  modelName: 'gpt-4o-mini',             monthlyTokenLimit: 2000000,  isEnabled: true },
+  enterprise: { provider: 'claude',  modelName: 'claude-sonnet-4-6',       monthlyTokenLimit: 10000000, isEnabled: true },
+};
+
 module.exports = {
   DEFAULT_TENANT_ID,
   RANGE_TO_DAYS,
   DEFAULT_RANGE_DAYS,
+  AI_DEFAULTS_BY_PLAN,
 };

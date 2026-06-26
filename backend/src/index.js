@@ -134,6 +134,10 @@ const quickRepliesRoutes      = require('./routes/quickRepliesRoutes');
 const conversationStatusesRoutes = require('./routes/conversationStatusesRoutes');
 // Sprint 6 — Pipeline de ventas
 const pipelineRoutes = require('./routes/pipelineRoutes');
+// INFRA-NOTIF-01 — Web Push Notifications
+const pushRoutes = require('./routes/pushRoutes');
+// BILLING-IA-05 — Trial period status
+const billingRoutes = require('./routes/billingRoutes');
 
 fastify.register(authRoutes,            { prefix: '/api/auth' });
 fastify.register(chatRoutes,            { prefix: '/api/chat' });
@@ -166,6 +170,8 @@ fastify.register(analyticsRoutes,     { prefix: '/api/analytics' });
 fastify.register(quickRepliesRoutes,          { prefix: '/api/chat' });
 fastify.register(conversationStatusesRoutes,  { prefix: '/api/chat' });
 fastify.register(pipelineRoutes,              { prefix: '/api/pipeline' });
+fastify.register(pushRoutes,                  { prefix: '/api/push' });
+fastify.register(billingRoutes,               { prefix: '/api/billing' });
 
 // Health check route
 fastify.get('/api/health', async (request, reply) => {
