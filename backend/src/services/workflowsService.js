@@ -18,6 +18,14 @@ const { DEFAULT_TENANT_ID } = require('../config/constants');
 const MAX_ACTIVE_WORKFLOWS_PER_TENANT = 20;
 const WORKFLOW_CACHE_TTL_MS = 60_000;
 
+// MT-09: In strict mode, every public function must receive a real tenantId.
+// Read process.env at call time so tests can toggle the flag without restarts.
+const validateStrictTenantId = (tenantId, context) => {
+  if (process.env.MULTI_TENANT_STRICT === 'true' && (!tenantId || tenantId === DEFAULT_TENANT_ID)) {
+    throw new Error(`[${context}] tenantId real requerido en modo strict. Recibido: ${tenantId}`);
+  }
+};
+
 // Valid enum values — validated in service before persisting
 const VALID_TRIGGER_TYPES = new Set(['keyword', 'channel', 'all']);
 const VALID_ACTION_TYPES  = new Set(['auto_reply', 'assign', 'tag']);
@@ -47,6 +55,7 @@ const serializeWorkflow = (row) => ({
 // ─── listWorkflows ────────────────────────────────────────────────────────────
 
 const listWorkflows = async (tenantId = DEFAULT_TENANT_ID) => {
+  validateStrictTenantId(tenantId, 'workflowsService.listWorkflows');
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
@@ -69,6 +78,7 @@ const listWorkflows = async (tenantId = DEFAULT_TENANT_ID) => {
 // ─── getWorkflowById ──────────────────────────────────────────────────────────
 
 const getWorkflowById = async (id, tenantId = DEFAULT_TENANT_ID) => {
+  validateStrictTenantId(tenantId, 'workflowsService.getWorkflowById');
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
@@ -92,6 +102,7 @@ const getWorkflowById = async (id, tenantId = DEFAULT_TENANT_ID) => {
 // ─── createWorkflow ───────────────────────────────────────────────────────────
 
 const createWorkflow = async (tenantId = DEFAULT_TENANT_ID, data) => {
+  validateStrictTenantId(tenantId, 'workflowsService.createWorkflow');
   const { name, triggerType, triggerValue, actionType, actionValue, isActive = true } = data;
 
   if (!VALID_TRIGGER_TYPES.has(triggerType)) {
@@ -157,6 +168,7 @@ const enforceWorkflowLimit = async (tenantId, isActive) => {
 // ─── updateWorkflow ───────────────────────────────────────────────────────────
 
 const updateWorkflow = async (id, tenantId = DEFAULT_TENANT_ID, updates) => {
+  validateStrictTenantId(tenantId, 'workflowsService.updateWorkflow');
   const existing = await getWorkflowById(id, tenantId);
   if (!existing) return null;
 
@@ -207,6 +219,7 @@ const updateWorkflow = async (id, tenantId = DEFAULT_TENANT_ID, updates) => {
 // ─── deleteWorkflow ───────────────────────────────────────────────────────────
 
 const deleteWorkflow = async (id, tenantId = DEFAULT_TENANT_ID) => {
+  validateStrictTenantId(tenantId, 'workflowsService.deleteWorkflow');
   const existing = await getWorkflowById(id, tenantId);
   if (!existing) return false;
 
@@ -233,6 +246,7 @@ const deleteWorkflow = async (id, tenantId = DEFAULT_TENANT_ID) => {
 // ─── toggleWorkflow ───────────────────────────────────────────────────────────
 
 const toggleWorkflow = async (id, tenantId = DEFAULT_TENANT_ID) => {
+  validateStrictTenantId(tenantId, 'workflowsService.toggleWorkflow');
   const existing = await getWorkflowById(id, tenantId);
   if (!existing) return null;
   return updateWorkflow(id, tenantId, { isActive: !existing.isActive });

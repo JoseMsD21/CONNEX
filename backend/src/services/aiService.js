@@ -1,7 +1,9 @@
 /**
  * aiService.js — Multi-provider AI integration for CONNEX.
  *
- * Supported providers: 'claude' (Anthropic) and 'openai' (OpenAI).
+ * Supported providers: 'claude' (Anthropic), 'openai' (OpenAI),
+ *                      'groq' (Groq), 'cloudflare' (Cloudflare Workers AI),
+ *                      'gemini' (Google Gemini Flash).
  * Provider is configured per-tenant in ai_configs.provider.
  *
  * Unified interface: generateResponse(prompt, tenantConfig) → string | null
@@ -9,21 +11,24 @@
  *                    used by aiPipeline.js. Delegates to generateResponse internally.
  *
  * Fallback rules:
- *   - If provider = 'claude' and ANTHROPIC_API_KEY is missing → returns null (demo mode).
- *   - If provider = 'openai' and OPENAI_API_KEY is missing → returns null (demo mode).
+ *   - If a provider's API key/token is missing → returns null (demo mode).
  *   - If provider API call fails → logs error, returns null (never breaks the caller flow).
  *   - If SQL Server unavailable → in-memory fallback for config + interactions.
  */
 
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
+const { AI_DEFAULTS_BY_PLAN } = require('../config/constants');
 
 const DEFAULT_AI_MODEL_CLAUDE = process.env.AI_DEFAULT_MODEL || 'claude-sonnet-4-6';
 const DEFAULT_AI_MODEL_OPENAI = 'gpt-4o-mini';
+const DEFAULT_AI_MODEL_GROQ = 'llama-3.1-70b-versatile';
+const DEFAULT_AI_MODEL_CLOUDFLARE = '@cf/meta/llama-3.1-8b-instruct';
+const DEFAULT_AI_MODEL_GEMINI = 'gemini-1.5-flash';
 const MAX_TOKENS_PER_REPLY = parseInt(process.env.AI_MAX_TOKENS_PER_REPLY, 10) || 500;
 const DEFAULT_MONTHLY_TOKEN_LIMIT = 100000;
 
-const VALID_PROVIDERS = ['claude', 'openai'];
+const VALID_PROVIDERS = ['claude', 'openai', 'groq', 'cloudflare', 'gemini'];
 
 // ─── In-memory fallback stores ────────────────────────────────────────────────
 
@@ -49,6 +54,8 @@ const aiInteractionsMemory = [];
 
 let anthropicClient = null;
 let openaiClient = null;
+let groqClient = null;
+let geminiClient = null;
 
 const getAnthropicClient = () => {
   if (anthropicClient) return anthropicClient;
@@ -64,6 +71,33 @@ const getOpenAiClient = () => {
   const { OpenAI } = require('openai');
   openaiClient = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   return openaiClient;
+};
+
+/**
+ * Returns an OpenAI-compatible client pointed at Groq's API base URL.
+ * Groq exposes an OpenAI-compatible REST interface, so the openai package
+ * works without modification — only the baseURL and apiKey differ.
+ */
+const getGroqClient = () => {
+  if (groqClient) return groqClient;
+  if (!process.env.GROQ_API_KEY) return null;
+  const { OpenAI } = require('openai');
+  groqClient = new OpenAI({
+    apiKey: process.env.GROQ_API_KEY,
+    baseURL: 'https://api.groq.com/openai/v1',
+  });
+  return groqClient;
+};
+
+/**
+ * Returns a Google GenerativeAI client for the Gemini Flash model.
+ */
+const getGeminiClient = () => {
+  if (geminiClient) return geminiClient;
+  if (!process.env.GOOGLE_AI_KEY) return null;
+  const { GoogleGenerativeAI } = require('@google/generative-ai');
+  geminiClient = new GoogleGenerativeAI(process.env.GOOGLE_AI_KEY);
+  return geminiClient;
 };
 
 // ─── Provider call functions ──────────────────────────────────────────────────
@@ -105,7 +139,6 @@ const callOpenAi = async (messages, systemPrompt, modelName) => {
   if (!client) return { content: null, tokensUsed: 0, model: null };
 
   const effectiveModel = modelName || DEFAULT_AI_MODEL_OPENAI;
-
   const systemMessage = { role: 'system', content: systemPrompt || 'You are a helpful customer support assistant.' };
   const allMessages = [systemMessage, ...messages];
 
@@ -120,42 +153,193 @@ const callOpenAi = async (messages, systemPrompt, modelName) => {
   return { content, tokensUsed, model: effectiveModel };
 };
 
+/**
+ * Calls Groq API using an OpenAI-compatible client.
+ * Groq supports the same chat.completions interface as OpenAI — only the
+ * baseURL and API key differ (handled in getGroqClient).
+ *
+ * @param {Array<{role,content}>} messages
+ * @param {string} systemPrompt
+ * @param {string} modelName
+ * @returns {Promise<{content: string|null, tokensUsed: number, model: string|null}>}
+ */
+const callGroq = async (messages, systemPrompt, modelName) => {
+  const client = getGroqClient();
+  if (!client) return { content: null, tokensUsed: 0, model: null };
+
+  const effectiveModel = modelName || DEFAULT_AI_MODEL_GROQ;
+  const systemMessage = { role: 'system', content: systemPrompt || 'You are a helpful customer support assistant.' };
+  const allMessages = [systemMessage, ...messages];
+
+  const response = await client.chat.completions.create({
+    model: effectiveModel,
+    max_tokens: MAX_TOKENS_PER_REPLY,
+    messages: allMessages,
+  });
+
+  const content = response.choices[0]?.message?.content || null;
+  const tokensUsed = (response.usage?.prompt_tokens || 0) + (response.usage?.completion_tokens || 0);
+  return { content, tokensUsed, model: effectiveModel };
+};
+
+/**
+ * Calls Cloudflare Workers AI REST API directly (no SDK).
+ * Requires CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_AI_TOKEN env vars.
+ *
+ * @param {Array<{role,content}>} messages
+ * @param {string} systemPrompt
+ * @param {string} modelName
+ * @returns {Promise<{content: string|null, tokensUsed: number, model: string|null}>}
+ */
+const callCloudflare = async (messages, systemPrompt, modelName) => {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const token = process.env.CLOUDFLARE_AI_TOKEN;
+  if (!accountId || !token) return { content: null, tokensUsed: 0, model: null };
+
+  const effectiveModel = modelName || DEFAULT_AI_MODEL_CLOUDFLARE;
+  const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${effectiveModel}`;
+
+  const systemMessage = { role: 'system', content: systemPrompt || 'You are a helpful customer support assistant.' };
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ messages: [systemMessage, ...messages], max_tokens: MAX_TOKENS_PER_REPLY }),
+  });
+
+  if (!response.ok) {
+    console.warn(`aiService.callCloudflare: API returned ${response.status}`);
+    return { content: null, tokensUsed: 0, model: null };
+  }
+
+  const json = await response.json();
+  const content = json?.result?.response || null;
+  // Cloudflare Workers AI does not return token counts in the standard response
+  return { content, tokensUsed: 0, model: effectiveModel };
+};
+
+/**
+ * Calls Google Gemini Flash via the @google/generative-ai SDK.
+ * Converts the standard message array to Gemini's "parts" format.
+ * The system prompt is injected as the first user turn since the SDK's
+ * systemInstruction field requires a specific Content object structure.
+ *
+ * @param {Array<{role,content}>} messages
+ * @param {string} systemPrompt
+ * @param {string} modelName
+ * @returns {Promise<{content: string|null, tokensUsed: number, model: string|null}>}
+ */
+const callGemini = async (messages, systemPrompt, modelName) => {
+  const genAI = getGeminiClient();
+  if (!genAI) return { content: null, tokensUsed: 0, model: null };
+
+  const effectiveModel = modelName || DEFAULT_AI_MODEL_GEMINI;
+  const model = genAI.getGenerativeModel({ model: effectiveModel });
+
+  const geminiHistory = buildGeminiHistory(messages);
+  const lastUserContent = extractLastUserContent(messages);
+  const chat = model.startChat({ history: geminiHistory, systemInstruction: systemPrompt || undefined });
+
+  const result = await chat.sendMessage(lastUserContent);
+  const content = result.response?.text() || null;
+  const tokensUsed = (result.response?.usageMetadata?.totalTokenCount) || 0;
+  return { content, tokensUsed, model: effectiveModel };
+};
+
+// ─── Gemini format helpers ────────────────────────────────────────────────────
+
+/**
+ * Converts the standard message array to Gemini history format.
+ * Excludes the last user message (sent separately via chat.sendMessage).
+ * Gemini uses 'user' and 'model' roles (not 'assistant').
+ */
+const buildGeminiHistory = (messages) => {
+  const historyMessages = messages.slice(0, -1);
+  return historyMessages.map((msg) => ({
+    role: msg.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: msg.content || '' }],
+  }));
+};
+
+/**
+ * Returns the content of the last user message to send via chat.sendMessage.
+ */
+const extractLastUserContent = (messages) => {
+  const last = messages[messages.length - 1];
+  return last?.content || '';
+};
+
 // ─── Unified interface ────────────────────────────────────────────────────────
+
+/**
+ * Checks whether a tenant has exceeded its monthly token budget.
+ * Skips the check for 'default' and null tenants (dev/test compatibility).
+ *
+ * @param {string|null} tenantId
+ * @param {object|null} config - ai_configs record with optional monthlyTokenLimit
+ * @returns {Promise<{exceeded: boolean, used: number, limit: number}>}
+ */
+const checkAiTokenBudget = async (tenantId, config) => {
+  if (!tenantId || tenantId === 'default') return { exceeded: false, used: 0, limit: 0 };
+  const used = await getMonthlyUsage(tenantId);
+  // 0 means "no limit" per the tenant schema convention (docs/DATABASE.md).
+  // Use ?? so that an explicit null/undefined falls back to the default,
+  // but 0 is preserved as "unlimited" and bypasses the block check.
+  const limit = config?.monthlyTokenLimit ?? DEFAULT_MONTHLY_TOKEN_LIMIT;
+  if (limit === 0) return { exceeded: false, used, limit: 0 };
+  return { exceeded: used >= limit, used, limit };
+};
+
+/**
+ * Routes a call to the correct provider. Enforces monthly token budget before
+ * calling any external API. Returns a null-content result when budget exceeded.
+ *
+ * @param {string} provider
+ * @param {Array} messages
+ * @param {string|null} systemPrompt
+ * @param {string|null} modelName
+ * @param {string|null} tenantId
+ * @param {object|null} config - ai_configs record (used for monthlyTokenLimit)
+ * @returns {Promise<{content, tokensUsed, model}>}
+ */
+const dispatchToProvider = async (provider, messages, systemPrompt, modelName, tenantId = null, config = null) => {
+  const budget = await checkAiTokenBudget(tenantId, config);
+  if (budget.exceeded) {
+    console.warn(`aiService.dispatchToProvider: token budget exceeded for tenant ${tenantId} (${budget.used}/${budget.limit})`);
+    return { content: null, tokensUsed: 0, model: null };
+  }
+
+  if (provider === 'openai') return callOpenAi(messages, systemPrompt, modelName);
+  if (provider === 'groq') return callGroq(messages, systemPrompt, modelName);
+  if (provider === 'cloudflare') return callCloudflare(messages, systemPrompt, modelName);
+  if (provider === 'gemini') return callGemini(messages, systemPrompt, modelName);
+  return callClaude(messages, systemPrompt, modelName);
+};
 
 /**
  * Unified AI response generator. Routes to the correct provider based on tenantConfig.
  * Fallback: if provider fails, logs error and returns null — never throws.
  *
  * @param {string} prompt - Single-turn prompt string
- * @param {object} tenantConfig - ai_configs record ({ provider, modelName, ... })
+ * @param {object} tenantConfig - ai_configs record ({ provider, modelName, tenantId, ... })
  * @returns {Promise<string|null>}
  */
 const generateResponse = async (prompt, tenantConfig) => {
   const provider = tenantConfig?.provider || 'claude';
   const modelName = tenantConfig?.modelName || null;
+  const tenantId = tenantConfig?.tenantId || null;
   const messages = [{ role: 'user', content: prompt }];
   const systemPrompt = tenantConfig?.systemPrompt || null;
 
   try {
-    const result = await dispatchToProvider(provider, messages, systemPrompt, modelName);
+    const result = await dispatchToProvider(provider, messages, systemPrompt, modelName, tenantId, tenantConfig);
     return result.content;
   } catch (err) {
     console.error(`aiService.generateResponse [${provider}] error:`, err.message);
     return null;
   }
-};
-
-/**
- * Routes a call to the correct provider. Extracted to keep generateResponse under 30 lines.
- * @param {string} provider
- * @param {Array} messages
- * @param {string|null} systemPrompt
- * @param {string|null} modelName
- * @returns {Promise<{content, tokensUsed, model}>}
- */
-const dispatchToProvider = (provider, messages, systemPrompt, modelName) => {
-  if (provider === 'openai') return callOpenAi(messages, systemPrompt, modelName);
-  return callClaude(messages, systemPrompt, modelName);
 };
 
 // ─── generateReply (legacy — used by aiPipeline.js) ──────────────────────────
@@ -166,18 +350,19 @@ const dispatchToProvider = (provider, messages, systemPrompt, modelName) => {
  *
  * @param {Array<{role,content}>} conversationHistory
  * @param {string|null} systemPrompt
- * @param {object} config - ai_configs record
+ * @param {object} config - ai_configs record (must include tenantId for budget check)
  * @param {string} [kbContext]
  * @returns {Promise<{content: string|null, tokensUsed: number, model: string|null}>}
  */
 const generateReply = async (conversationHistory, systemPrompt, config, kbContext = '') => {
   const provider = config?.provider || 'claude';
   const modelName = config?.modelName || null;
+  const tenantId = config?.tenantId || null;
   const effectivePrompt = buildEffectiveSystemPrompt(systemPrompt, kbContext);
   const messages = conversationHistory.map(normalizeHistoryMessage);
 
   try {
-    return await dispatchToProvider(provider, messages, effectivePrompt, modelName);
+    return await dispatchToProvider(provider, messages, effectivePrompt, modelName, tenantId, config);
   } catch (err) {
     console.error(`aiService.generateReply [${provider}] error:`, err.message);
     return { content: null, tokensUsed: 0, model: null };
@@ -205,6 +390,19 @@ const normalizeHistoryMessage = (msg) => ({
   role: msg.role === 'assistant' || msg.senderId === 'ai' ? 'assistant' : 'user',
   content: msg.content || msg.text || '',
 });
+
+/**
+ * Returns the default model name for a given provider.
+ */
+const resolveDefaultModel = (provider) => {
+  const defaults = {
+    openai: DEFAULT_AI_MODEL_OPENAI,
+    groq: DEFAULT_AI_MODEL_GROQ,
+    cloudflare: DEFAULT_AI_MODEL_CLOUDFLARE,
+    gemini: DEFAULT_AI_MODEL_GEMINI,
+  };
+  return defaults[provider] || DEFAULT_AI_MODEL_CLAUDE;
+};
 
 // ─── getAiConfig ──────────────────────────────────────────────────────────────
 
@@ -278,8 +476,7 @@ const buildMergedConfig = (existing, data, tenantId, isNew) => {
     ? incomingProvider
     : existing.provider;
 
-  const resolvedModel = data.modelName
-    || (resolvedProvider === 'openai' ? DEFAULT_AI_MODEL_OPENAI : DEFAULT_AI_MODEL_CLAUDE);
+  const resolvedModel = data.modelName || resolveDefaultModel(resolvedProvider);
 
   return {
     id: isNew ? uuidv4() : existing.id,
@@ -442,6 +639,30 @@ const safeParseJson = (value, fallback) => {
   try { return JSON.parse(value); } catch { return fallback; }
 };
 
+// ─── upsertAiConfigForPlan ────────────────────────────────────────────────────
+
+/**
+ * Applies the billing-plan default AI configuration to a tenant.
+ * Called automatically after tenant creation (BILLING-IA-04) so every new
+ * tenant starts with the correct provider, model, and token budget for its plan
+ * without requiring manual configuration.
+ *
+ * Falls back to 'free' when the plan name is not found in AI_DEFAULTS_BY_PLAN.
+ * DB errors propagate to saveAiConfig, which already has its own memory fallback.
+ *
+ * @param {string} tenantId - UUID of the tenant to configure
+ * @param {string} plan     - Billing plan key ('trial'|'free'|'pro'|'business'|'enterprise')
+ * @returns {Promise<object>} The saved AI config object
+ */
+const upsertAiConfigForPlan = async (tenantId, plan) => {
+  const knownPlan = AI_DEFAULTS_BY_PLAN[plan];
+  if (!knownPlan) {
+    console.warn(`aiService.upsertAiConfigForPlan: unknown plan '${plan}', falling back to 'free'`);
+  }
+  const defaults = knownPlan || AI_DEFAULTS_BY_PLAN['free'];
+  return saveAiConfig(tenantId, defaults);
+};
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 module.exports = {
@@ -449,8 +670,10 @@ module.exports = {
   generateReply,
   getAiConfig,
   saveAiConfig,
+  upsertAiConfigForPlan,
   getMonthlyUsage,
   logInteraction,
+  checkAiTokenBudget,
   DEFAULT_AI_MODEL: DEFAULT_AI_MODEL_CLAUDE,
   VALID_PROVIDERS,
 };

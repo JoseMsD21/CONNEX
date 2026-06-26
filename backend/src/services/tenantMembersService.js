@@ -101,10 +101,19 @@ const buildMemberRecord = (tenantId, userId, role) => ({
   joinedAt: new Date().toISOString(), removedAt: null,
 });
 
+// MT-09: In strict mode, getTenantMembers must be called with a real tenantId.
+// Read process.env at call time so tests can toggle the flag without restarts.
+const validateStrictTenantId = (tenantId, context) => {
+  if (process.env.MULTI_TENANT_STRICT === 'true' && (!tenantId || tenantId === DEFAULT_TENANT_ID)) {
+    throw new Error(`[${context}] tenantId real requerido en modo strict. Recibido: ${tenantId}`);
+  }
+};
+
 // --- Service object ----------------------------------------------------
 
 const tenantMembersService = {
   async getTenantMembers(tenantId = DEFAULT_TENANT_ID) {
+    validateStrictTenantId(tenantId, 'tenantMembersService.getTenantMembers');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -122,6 +131,7 @@ const tenantMembersService = {
   },
 
   async getMemberByUserId(tenantId, userId) {
+    validateStrictTenantId(tenantId, 'tenantMembersService.getMemberByUserId');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -142,6 +152,7 @@ const tenantMembersService = {
   },
 
   async addMember(tenantId, userId, role = 'agent') {
+    validateStrictTenantId(tenantId, 'tenantMembersService.addMember');
     const member = buildMemberRecord(tenantId, userId, role);
     if (db.isConfigured) {
       try {
@@ -176,6 +187,7 @@ const tenantMembersService = {
 
   // MT-06: updateMemberRole — changes the role of an active member within a tenant.
   async updateMemberRole(tenantId, memberId, role) {
+    validateStrictTenantId(tenantId, 'tenantMembersService.updateMemberRole');
     if (!VALID_ROLES.includes(role)) {
       throw new Error(`Invalid role: ${role}. Valid roles: ${VALID_ROLES.join(', ')}`);
     }
@@ -196,6 +208,7 @@ const tenantMembersService = {
   // MT-06: inviteMember — creates a pending invitation record with a one-time token.
   // The raw token is returned once and must be sent via email to the invitee.
   async inviteMember(tenantId, email, role = 'agent', invitedBy = null) {
+    validateStrictTenantId(tenantId, 'tenantMembersService.inviteMember');
     if (!VALID_ROLES.includes(role)) {
       throw new Error(`Invalid role: ${role}. Valid roles: ${VALID_ROLES.join(', ')}`);
     }

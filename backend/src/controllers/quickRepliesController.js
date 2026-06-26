@@ -4,8 +4,18 @@ const { sendSuccess, sendError } = require('../utils/response');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 // resolveTenant middleware guarantees request.tenantId is set.
-// The DEFAULT_TENANT_ID fallback covers the MULTI_TENANT_STRICT=false window only.
-const resolveTenantId = (request) => request.tenantId ?? DEFAULT_TENANT_ID;
+// When MULTI_TENANT_STRICT=true, a missing tenantId means the route preHandler is
+// misconfigured — we fail fast to prevent silent cross-tenant data leaks (MT-09).
+const resolveTenantId = (request) => {
+  if (request.tenantId) return request.tenantId;
+  if (process.env.MULTI_TENANT_STRICT === 'true') {
+    // resolveTenant middleware must have set request.tenantId before this point.
+    // If missing, the route preHandler is misconfigured — fail fast instead of
+    // silently falling back to the default tenant and leaking cross-tenant data.
+    throw new Error('tenantId missing from request after resolveTenant — route misconfiguration');
+  }
+  return DEFAULT_TENANT_ID;
+};
 
 // Validates that the shortcut does not contain a slash — the frontend
 // adds the "/" prefix when displaying shortcuts. Storing without "/" keeps

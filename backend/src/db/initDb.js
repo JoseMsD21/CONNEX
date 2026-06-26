@@ -1405,6 +1405,44 @@ async function migrateTenantPhase5Indexes(pool) {
   `);
 }
 
+// DB-BALA-01: one-time idempotent backfill — migrate legacy channel identity
+// columns (contacts.channel + contacts.channelUserId) into the contact_channels
+// table introduced in Phase 4.  Rows that already have a matching entry in
+// contact_channels are excluded by the NOT EXISTS guard, so re-running this
+// function on subsequent startups is always safe.
+// Wrapped in try/catch so a stale schema (contact_channels not yet created in
+// a very old environment) does not prevent the rest of initDb from completing.
+async function backfillContactChannels(pool) {
+  try {
+    await pool.request().query(`
+      INSERT INTO dbo.contact_channels
+        (id, contactId, tenantId, channel, channelUserId, isPrimary, isActive, firstContactAt, lastContactAt, createdAt)
+      SELECT
+        NEWID(),
+        c.id,
+        c.tenantId,
+        c.channel,
+        c.channelUserId,
+        1,
+        1,
+        ISNULL(c.createdAt, SYSUTCDATETIME()),
+        ISNULL(c.createdAt, SYSUTCDATETIME()),
+        SYSUTCDATETIME()
+      FROM dbo.contacts c
+      WHERE c.channel IS NOT NULL
+        AND c.channelUserId IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM dbo.contact_channels cc
+          WHERE cc.contactId      = c.id
+            AND cc.channel        = c.channel
+            AND cc.channelUserId  = c.channelUserId
+        )
+    `);
+  } catch (err) {
+    console.warn('DB-BALA-01 backfill skipped (non-fatal):', err.message);
+  }
+}
+
 async function initDb() {
   try {
     await createDatabaseIfNotExists();
@@ -1484,6 +1522,10 @@ async function initDb() {
 
     // Run versioned migrations after all baseline tables exist
     await runMigrations();
+
+    // DB-BALA-01: backfill legacy contacts.channel/channelUserId into contact_channels.
+    // Must run after both contacts and contact_channels tables are guaranteed to exist.
+    await backfillContactChannels(pool);
 
     console.warn('\n✓ SQL Server: base de datos y tablas inicializadas correctamente');
     return true;

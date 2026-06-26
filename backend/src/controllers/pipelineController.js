@@ -7,8 +7,18 @@ const DEFAULT_STAGE_COLOR    = '#6B7280';
 const DEFAULT_SORT_ORDER     = 0;
 
 // resolveTenant middleware guarantees request.tenantId is set.
-// The DEFAULT_TENANT_ID fallback covers the MULTI_TENANT_STRICT=false window only.
-const resolveTenantId = (request) => request.tenantId ?? DEFAULT_TENANT_ID;
+// When MULTI_TENANT_STRICT=true, a missing tenantId means the route preHandler is
+// misconfigured — we fail fast to prevent silent cross-tenant data leaks (MT-09).
+const resolveTenantId = (request) => {
+  if (request.tenantId) return request.tenantId;
+  if (process.env.MULTI_TENANT_STRICT === 'true') {
+    // resolveTenant middleware must have set request.tenantId before this point.
+    // If missing, the route preHandler is misconfigured — fail fast instead of
+    // silently falling back to the default tenant and leaking cross-tenant data.
+    throw new Error('tenantId missing from request after resolveTenant — route misconfiguration');
+  }
+  return DEFAULT_TENANT_ID;
+};
 
 exports.listStages = async (request, reply) => {
   try {

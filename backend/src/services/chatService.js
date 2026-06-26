@@ -7,6 +7,17 @@ const { DEFAULT_TENANT_ID } = require('../config/constants');
 const DEFAULT_STATUS = 'open';
 const DEV_STORE_KEY = 'conversations';
 
+// MT-09: In strict mode, every public function that receives tenantId must be called
+// with a real tenant value. Falling back to DEFAULT_TENANT_ID would silently expose
+// the sentinel tenant's data to any user whose route preHandler was misconfigured.
+// Read IS_STRICT at call time (not at module load) so tests can toggle the env var
+// without restarting the process (MULTI_TENANT_STRICT=true is only set in production).
+const validateStrictTenantId = (tenantId, context) => {
+  if (process.env.MULTI_TENANT_STRICT === 'true' && (!tenantId || tenantId === DEFAULT_TENANT_ID)) {
+    throw new Error(`[${context}] tenantId real requerido en modo strict. Recibido: ${tenantId}`);
+  }
+};
+
 // Stable UUIDs for the demo conversation seeded in development mode.
 // Using fixed values (not uuidv4() at runtime) so the dev-store survives
 // server restarts without creating duplicate demo entries.
@@ -163,6 +174,7 @@ const applyAssignmentToConversation = (conversationId, assigneeId, tenantId) => 
 
 module.exports = {
   fetchConversations: async ({ tenantId = DEFAULT_TENANT_ID, search, status, filter, currentUserId, page = 0, pageSize = 20 } = {}) => {
+    validateStrictTenantId(tenantId, 'chatService.fetchConversations');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -204,6 +216,7 @@ module.exports = {
   },
 
   getConversationById: async (id, tenantId = DEFAULT_TENANT_ID) => {
+    validateStrictTenantId(tenantId, 'chatService.getConversationById');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -229,6 +242,7 @@ module.exports = {
   },
 
   createConversation: async (payload, tenantId = DEFAULT_TENANT_ID) => {
+    validateStrictTenantId(tenantId, 'chatService.createConversation');
     const newConv = {
       id: uuidv4(),
       tenantId,
@@ -265,6 +279,7 @@ module.exports = {
   },
 
   addMessage: async (conversationId, message, tenantId = DEFAULT_TENANT_ID) => {
+    validateStrictTenantId(tenantId, 'chatService.addMessage');
     const newMsg = {
       id: uuidv4(),
       conversationId,
@@ -309,6 +324,7 @@ module.exports = {
   },
 
   assignConversationToAgent: async (conversationId, agentId, agentService, tenantId = DEFAULT_TENANT_ID) => {
+    validateStrictTenantId(tenantId, 'chatService.assignConversationToAgent');
     const conv = await module.exports.getConversationById(conversationId, tenantId);
     if (!conv) return null;
 
@@ -338,6 +354,7 @@ module.exports = {
   // Unlike assignConversationToAgent, this method does not validate against the legacy agents table,
   // allowing memberId to reference dbo.tenant_members directly without a foreign key constraint.
   assignConversationToMember: async (conversationId, memberId, tenantId = DEFAULT_TENANT_ID) => {
+    validateStrictTenantId(tenantId, 'chatService.assignConversationToMember');
     const conv = await module.exports.getConversationById(conversationId, tenantId);
     if (!conv) return null;
 
@@ -363,6 +380,7 @@ module.exports = {
   // Returns all conversations matching optional filters — used by the CSV export endpoint.
   // No pagination — caller is responsible for limiting scope via date/channel/status filters.
   fetchConversationsForExport: async ({ tenantId = DEFAULT_TENANT_ID, from, to, channel, status } = {}) => {
+    validateStrictTenantId(tenantId, 'chatService.fetchConversationsForExport');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -411,6 +429,7 @@ module.exports = {
   // participantId and channel without OFFSET/FETCH, so duplicates are never
   // created even when a participant has more than 20 historical conversations.
   findOpenConversationByParticipant: async (participantId, channel, tenantId = DEFAULT_TENANT_ID) => {
+    validateStrictTenantId(tenantId, 'chatService.findOpenConversationByParticipant');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -440,6 +459,7 @@ module.exports = {
   // never accumulate if the second statement fails (AUDIT-ALTO-01).
   // Returns true if a row was deleted, false if the conversation was not found.
   deleteConversation: async (conversationId, tenantId = DEFAULT_TENANT_ID) => {
+    validateStrictTenantId(tenantId, 'chatService.deleteConversation');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -472,6 +492,7 @@ module.exports = {
   },
 
   updateConversationStatus: async (conversationId, status, tenantId = DEFAULT_TENANT_ID) => {
+    validateStrictTenantId(tenantId, 'chatService.updateConversationStatus');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -500,6 +521,7 @@ module.exports = {
   // Distinct from updateConversationStatus which manages the built-in open/pending/closed enum.
   // statusId may be null to clear the custom status.
   updateConversationStatusId: async (conversationId, statusId, tenantId = DEFAULT_TENANT_ID) => {
+    validateStrictTenantId(tenantId, 'chatService.updateConversationStatusId');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -527,6 +549,7 @@ module.exports = {
   // Updates the pipelineStageId FK field (references pipeline_stages.id).
   // stageId may be null to remove the conversation from the pipeline.
   updateConversationPipelineStageId: async (conversationId, stageId, tenantId = DEFAULT_TENANT_ID) => {
+    validateStrictTenantId(tenantId, 'chatService.updateConversationPipelineStageId');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();

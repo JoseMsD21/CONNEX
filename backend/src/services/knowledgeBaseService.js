@@ -18,6 +18,14 @@ const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const MAX_SEARCH_RESULTS = 20;
 
+// MT-09: In strict mode, every public function must receive a real tenantId.
+// Read process.env at call time so tests can toggle the flag without restarts.
+const validateStrictTenantId = (tenantId, context) => {
+  if (process.env.MULTI_TENANT_STRICT === 'true' && (!tenantId || tenantId === DEFAULT_TENANT_ID)) {
+    throw new Error(`[${context}] tenantId real requerido en modo strict. Recibido: ${tenantId}`);
+  }
+};
+
 // ─── In-memory store ──────────────────────────────────────────────────────────
 
 const articlesMemory = [];
@@ -38,6 +46,7 @@ const serializeArticle = (row) => ({
 // ─── listArticles ─────────────────────────────────────────────────────────────
 
 const listArticles = async (tenantId = DEFAULT_TENANT_ID, page = DEFAULT_PAGE, pageSize = DEFAULT_PAGE_SIZE) => {
+  validateStrictTenantId(tenantId, 'knowledgeBaseService.listArticles');
   const safePage = Math.max(0, page);
   const safeSize = Math.min(MAX_PAGE_SIZE, Math.max(1, pageSize));
 
@@ -84,6 +93,7 @@ const listArticles = async (tenantId = DEFAULT_TENANT_ID, page = DEFAULT_PAGE, p
 // ─── getArticleById ───────────────────────────────────────────────────────────
 
 const getArticleById = async (id, tenantId = DEFAULT_TENANT_ID) => {
+  validateStrictTenantId(tenantId, 'knowledgeBaseService.getArticleById');
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
@@ -123,6 +133,7 @@ const buildEmbeddingJson = async (title, content) => {
 };
 
 const createArticle = async (tenantId = DEFAULT_TENANT_ID, { title, content, category }) => {
+  validateStrictTenantId(tenantId, 'knowledgeBaseService.createArticle');
   const article = {
     id: uuidv4(),
     tenantId,
@@ -162,6 +173,7 @@ const createArticle = async (tenantId = DEFAULT_TENANT_ID, { title, content, cat
 // ─── updateArticle ────────────────────────────────────────────────────────────
 
 const updateArticle = async (id, tenantId = DEFAULT_TENANT_ID, updates) => {
+  validateStrictTenantId(tenantId, 'knowledgeBaseService.updateArticle');
   const existing = await getArticleById(id, tenantId);
   if (!existing) return null;
 
@@ -205,6 +217,7 @@ const updateArticle = async (id, tenantId = DEFAULT_TENANT_ID, updates) => {
 // ─── deleteArticle (soft-delete) ──────────────────────────────────────────────
 
 const deleteArticle = async (id, tenantId = DEFAULT_TENANT_ID) => {
+  validateStrictTenantId(tenantId, 'knowledgeBaseService.deleteArticle');
   const existing = await getArticleById(id, tenantId);
   if (!existing) return false;
 
@@ -234,6 +247,7 @@ const deleteArticle = async (id, tenantId = DEFAULT_TENANT_ID) => {
 // ─── searchArticles ───────────────────────────────────────────────────────────
 
 const searchArticles = async (tenantId = DEFAULT_TENANT_ID, query) => {
+  validateStrictTenantId(tenantId, 'knowledgeBaseService.searchArticles');
   if (!query) return [];
 
   if (db.isConfigured) {

@@ -22,9 +22,26 @@ const sentimentAnalyzer = require('./sentimentAnalyzer');
 const chatService = require('../services/chatService');
 const { emitToRoom, emitBroadcast } = require('./webhookHelper');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
+const slackAlertService = require('../services/slackAlertService');
 
 const ESCALATION_CONFIDENCE_THRESHOLD = 0.7;
 const KB_MAX_CONTEXT_ARTICLES = 3;
+
+// MT-09: Webhook callers are the only legitimate source of DEFAULT_TENANT_ID in this
+// pipeline — they operate outside the JWT context and always pass the channel config's
+// tenantId (which may be 'default' when no real tenant is configured).
+// In strict mode we still allow the webhook path; what we prevent is code paths that
+// accidentally omit tenantId entirely (undefined or empty string), which would silently
+// expose the sentinel tenant's data to an unrelated tenant.
+const validatePipelineTenantId = (tenantId) => {
+  if (process.env.MULTI_TENANT_STRICT === 'true' && !tenantId) {
+    throw new Error(
+      '[aiPipeline.runPipeline] tenantId is required in strict multi-tenant mode. ' +
+      'Webhook callers must pass the channel config tenantId (may be DEFAULT_TENANT_ID). ' +
+      'Passing undefined or empty string is not allowed.'
+    );
+  }
+};
 
 /**
  * Runs the full AI pipeline for a single incoming message.
@@ -37,6 +54,7 @@ const KB_MAX_CONTEXT_ARTICLES = 3;
  * @returns {Promise<void>}
  */
 const runPipeline = async ({ conversation, message, server, tenantId = DEFAULT_TENANT_ID }) => {
+  validatePipelineTenantId(tenantId);
   const config = await aiService.getAiConfig(tenantId);
 
   if (!config.isEnabled) return;
@@ -56,8 +74,10 @@ const runPipeline = async ({ conversation, message, server, tenantId = DEFAULT_T
   // F3-07: Search knowledge base to build RAG context
   const kbContext = await buildKbContext(tenantId, message.content);
 
-  // F3-05a: Analyze sentiment to detect escalation need
-  const sentimentResult = await sentimentAnalyzer.analyze(message.content, config);
+  // F3-05a: Analyze sentiment to detect escalation need.
+  // config is the full ai_configs record — passed as both aiConfig and tenantConfig
+  // so the analyzer uses the tenant's configured provider (BILLING-IA-06).
+  const sentimentResult = await sentimentAnalyzer.analyze(message.content, config, config);
   const shouldEscalate = detectEscalation(sentimentResult, message.content, config);
 
   if (shouldEscalate) {
@@ -119,20 +139,26 @@ const emitEscalationEvent = async (server, conversation, messageText, sentimentR
     ? 'Mensaje urgente detectado por IA'
     : 'Palabra clave de escalado detectada';
 
-  if (!server?.io) return;
+  if (server?.io) {
+    // Room name MUST include tenantId — clients join tenant:{tenantId}:conversation:{id}.
+    emitToRoom(server, `tenant:${tenantId}:conversation:${conversation.id}`, 'conversationEscalated', {
+      conversationId: conversation.id,
+      reason,
+      sentiment: sentimentResult.sentiment,
+      confidence: sentimentResult.confidence,
+    });
 
-  // Room name MUST include tenantId — clients join tenant:{tenantId}:conversation:{id}.
-  emitToRoom(server, `tenant:${tenantId}:conversation:${conversation.id}`, 'conversationEscalated', {
-    conversationId: conversation.id,
-    reason,
-    sentiment: sentimentResult.sentiment,
-    confidence: sentimentResult.confidence,
-  });
+    emitBroadcast(server, 'conversationEscalated', {
+      conversationId: conversation.id,
+      reason,
+    });
+  }
 
-  emitBroadcast(server, 'conversationEscalated', {
-    conversationId: conversation.id,
-    reason,
-  });
+  await slackAlertService.sendAlert(
+    'Conversación escalada por IA',
+    `Conversación ${conversation.id} del tenant ${tenantId} fue escalada. Motivo: ${reason}`,
+    'warning'
+  );
 };
 
 const buildConversationHistory = async (conversationId, tenantId) => {

@@ -92,8 +92,17 @@ const fetchStatsFromDb = async (pool, daysBack, tenantId) => {
   };
 };
 
+// MT-09: In strict mode, getStats must be called with a real tenantId.
+// Read process.env at call time so tests can toggle the flag without restarts.
+const validateStrictTenantId = (tenantId, context) => {
+  if (process.env.MULTI_TENANT_STRICT === 'true' && (!tenantId || tenantId === DEFAULT_TENANT_ID)) {
+    throw new Error(`[${context}] tenantId real requerido en modo strict. Recibido: ${tenantId}`);
+  }
+};
+
 module.exports = {
   getStats: async (tenantId = DEFAULT_TENANT_ID, range) => {
+    validateStrictTenantId(tenantId, 'reportsService.getStats');
     const daysBack = RANGE_TO_DAYS[range] || DEFAULT_RANGE_DAYS;
 
     if (db.isConfigured) {

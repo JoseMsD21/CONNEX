@@ -5,6 +5,15 @@ const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 const DEFAULT_PAGE_SIZE = 20;
 
+// MT-09: In strict mode, every public function that receives tenantId must be called
+// with a real tenant value. Read IS_STRICT at call time so tests can toggle the env
+// var without restarting the process.
+const validateStrictTenantId = (tenantId, context) => {
+  if (process.env.MULTI_TENANT_STRICT === 'true' && (!tenantId || tenantId === DEFAULT_TENANT_ID)) {
+    throw new Error(`[${context}] tenantId real requerido en modo strict. Recibido: ${tenantId}`);
+  }
+};
+
 // Stable UUID v4 constants for in-memory demo contacts.
 // Using hardcoded UUIDs (not uuidv4() at runtime) so IDs remain consistent
 // across server restarts in memory-only mode. All IDs comply with the project
@@ -90,6 +99,7 @@ module.exports = {
   // MT-03: tenantId is now a required parameter. The fallback also filters by tenantId
   // so memory mode never leaks contacts across tenants.
   async fetchContacts({ tenantId = DEFAULT_TENANT_ID, search, page = 0, pageSize = DEFAULT_PAGE_SIZE } = {}) {
+    validateStrictTenantId(tenantId, 'contactsService.fetchContacts');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -118,6 +128,7 @@ module.exports = {
 
   // MT-03: tenantId added to scope the lookup within the correct tenant boundary.
   async getContactById(id, tenantId = DEFAULT_TENANT_ID) {
+    validateStrictTenantId(tenantId, 'contactsService.getContactById');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -134,9 +145,18 @@ module.exports = {
   },
 
   async createContact({ name, email, phone, whatsappPhone, telegramId, webIdentifier, company, notes, tags, customFields, status, tenantId }) {
+    // Validate tenantId before building the contact object.
+    // In strict mode, both an empty tenantId and the sentinel DEFAULT_TENANT_ID are bugs
+    // in the caller — fail fast instead of persisting under the wrong tenant.
+    if (process.env.MULTI_TENANT_STRICT === 'true' && (!tenantId || tenantId === DEFAULT_TENANT_ID)) {
+      throw new Error(
+        `[contactsService.createContact] tenantId real requerido en modo strict. Recibido: ${tenantId}`
+      );
+    }
+    const safeTenantId = tenantId || DEFAULT_TENANT_ID;
     const contact = {
       id: uuidv4(),
-      tenantId: tenantId || DEFAULT_TENANT_ID,
+      tenantId: safeTenantId,
       name: name || '',
       email: email || null,
       phone: phone || null,
@@ -182,6 +202,7 @@ module.exports = {
   },
 
   async deleteContact(id, tenantId = DEFAULT_TENANT_ID) {
+    validateStrictTenantId(tenantId, 'contactsService.deleteContact');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -202,6 +223,7 @@ module.exports = {
 
   // MT-03: tenantId added to scope the update within the correct tenant boundary.
   async updateContact(id, patch, tenantId = DEFAULT_TENANT_ID) {
+    validateStrictTenantId(tenantId, 'contactsService.updateContact');
     const updatedAt = new Date().toISOString();
     if (db.isConfigured) {
       try {

@@ -20,16 +20,16 @@ let customFieldDefsMemory = [];
 // ---------------------------------------------------------------------------
 
 /**
- * Finds a contact by channel identity.
- * Checks contact_channels first, then contacts.channel directly (backward compat).
+ * Finds a contact by channel identity using contact_channels as the sole source
+ * of truth (DB-BALA-01: legacy contacts.channel/channelUserId columns retired).
  * Creates contact + channel record if not found.
  */
 async function findOrCreateContactByChannel(tenantId, channel, channelUserId, displayName) {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      // Single query: find contact via contact_channels OR legacy contacts.channel column.
-      // Avoids the N+1 of two sequential queries per incoming message (DB-MEDIO-03).
+      // Single JOIN lookup — contact_channels is now the only identity store.
+      // The backfill in initDb.js ensures legacy rows are already present here.
       const lookupRes = await pool.request()
         .input('tenantId',      db.mssql.NVarChar(50),  tenantId)
         .input('channel',       db.mssql.NVarChar(50),  channel)
@@ -41,41 +41,20 @@ async function findOrCreateContactByChannel(tenantId, channel, channelUserId, di
                  c.channelUserId, c.sourceChannel, c.lastName, c.jobTitle,
                  c.industry, c.address, c.city, c.country, c.leadScore,
                  c.customerValue, c.primaryContactId, c.mergedAt, c.mergedBy,
-                 c.deletedAt, c.createdAt, c.updatedAt,
-                 cc.id AS channelRecordId, 'channel_table' AS matchSource
+                 c.deletedAt, c.createdAt, c.updatedAt
           FROM dbo.contact_channels cc
           JOIN dbo.contacts c ON c.id = cc.contactId
-          WHERE cc.tenantId = @tenantId
-            AND cc.channel = @channel
+          WHERE cc.tenantId      = @tenantId
+            AND cc.channel       = @channel
             AND cc.channelUserId = @channelUserId
-            AND cc.isActive = 1
-          UNION
-          SELECT c.id, c.tenantId, c.name, c.email, c.phone, c.whatsappPhone,
-                 c.telegramId, c.webIdentifier, c.company, c.notes, c.tags,
-                 c.customFields, c.lastInteractionAt, c.status, c.channel,
-                 c.channelUserId, c.sourceChannel, c.lastName, c.jobTitle,
-                 c.industry, c.address, c.city, c.country, c.leadScore,
-                 c.customerValue, c.primaryContactId, c.mergedAt, c.mergedBy,
-                 c.deletedAt, c.createdAt, c.updatedAt,
-                 NULL AS channelRecordId, 'legacy_column' AS matchSource
-          FROM dbo.contacts c
-          WHERE c.tenantId = @tenantId
-            AND c.channel = @channel
-            AND c.channelUserId = @channelUserId
+            AND cc.isActive      = 1
         `);
 
       if (lookupRes.recordset.length > 0) {
-        const row = lookupRes.recordset[0];
-        // If found via legacy column, migrate to contact_channels for future lookups
-        if (row.matchSource === 'legacy_column') {
-          await migrateContactToChannels(pool, row.id, tenantId, channel, channelUserId);
-        }
-        // Return contact row without internal lookup metadata
-        const { channelRecordId: _cr, matchSource: _ms, ...contact } = row;
-        return contact;
+        return lookupRes.recordset[0];
       }
 
-      // Not found in either source — create new contact + channel record
+      // Not found — create new contact + channel record
       return await createContactWithChannel(pool, tenantId, channel, channelUserId, displayName);
     } catch (err) {
       console.warn('DB findOrCreateContactByChannel failed, falling back to memory:', err.message);
@@ -94,28 +73,9 @@ async function findOrCreateContactByChannel(tenantId, channel, channelUserId, di
   return createContactWithChannelMemory(tenantId, channel, channelUserId, displayName);
 }
 
-async function migrateContactToChannels(pool, contactId, tenantId, channel, channelUserId) {
-  const now = new Date();
-  await pool.request()
-    .input('id',            db.mssql.NVarChar(50),  uuidv4())
-    .input('contactId',     db.mssql.NVarChar(50),  contactId)
-    .input('tenantId',      db.mssql.NVarChar(50),  tenantId)
-    .input('channel',       db.mssql.NVarChar(50),  channel)
-    .input('channelUserId', db.mssql.NVarChar(200), channelUserId)
-    .input('isPrimary',     db.mssql.Bit,           1)
-    .input('firstContact',  db.mssql.DateTime2,     now)
-    .query(`
-      IF NOT EXISTS (
-        SELECT 1 FROM dbo.contact_channels
-        WHERE contactId = @contactId AND channel = @channel AND channelUserId = @channelUserId
-      )
-        INSERT INTO dbo.contact_channels
-          (id, contactId, tenantId, channel, channelUserId, isPrimary, firstContactAt, lastContactAt)
-        VALUES (@id, @contactId, @tenantId, @channel, @channelUserId, @isPrimary, @firstContact, @firstContact)
-    `);
-}
-
 // Inserts contact + channel record inside a SQL Server transaction.
+// contacts.channel and contacts.channelUserId are intentionally NOT written here
+// (DB-BALA-01): contact_channels is the sole identity store as of Phase 4.
 // If the channel INSERT fails, the contact INSERT is rolled back,
 // preventing orphan contacts in dbo.contacts (DB-ALTO-02).
 async function createContactWithChannel(pool, tenantId, channel, channelUserId, displayName) {
@@ -131,12 +91,10 @@ async function createContactWithChannel(pool, tenantId, channel, channelUserId, 
       .input('id',            db.mssql.NVarChar(50),  contactId)
       .input('tenantId',      db.mssql.NVarChar(50),  tenantId)
       .input('name',          db.mssql.NVarChar(200), displayName || 'Contacto')
-      .input('channel',       db.mssql.NVarChar(50),  channel)
-      .input('channelUserId', db.mssql.NVarChar(200), channelUserId)
       .input('sourceChannel', db.mssql.NVarChar(50),  channel)
       .query(`
-        INSERT INTO dbo.contacts(id, tenantId, name, channel, channelUserId, sourceChannel, status)
-        VALUES (@id, @tenantId, @name, @channel, @channelUserId, @sourceChannel, 'lead')
+        INSERT INTO dbo.contacts(id, tenantId, name, sourceChannel, status)
+        VALUES (@id, @tenantId, @name, @sourceChannel, 'lead')
       `);
 
     await transaction.request()
