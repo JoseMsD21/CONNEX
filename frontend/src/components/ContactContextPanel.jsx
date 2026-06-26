@@ -2,24 +2,25 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   User, Link2, MessageSquare, Tag, StickyNote, BarChart2,
   X, AlertCircle, UserX, Phone, Mail, Building2, Calendar,
-  CheckCircle2, Clock, Activity,
+  CheckCircle2, Clock, Activity, BarChart, ChevronRight,
 } from 'lucide-react';
 import contactsService from '../services/contactsService';
+import pipelineService from '../services/pipelineService';
 
 // ---------------------------------------------------------------------------
 // CHANNEL_META — same source as Inbox.jsx; duplicated here because Inbox.jsx
 // does not export it. If Inbox.jsx ever exports it, import from there instead.
 // ---------------------------------------------------------------------------
 const CHANNEL_META = {
-  telegram:  { label: 'Telegram',  color: 'bg-indigo-500/20 text-indigo-300',    dot: 'bg-indigo-400' },
-  whatsapp:  { label: 'WhatsApp',  color: 'bg-green-500/20 text-green-300',   dot: 'bg-green-400' },
-  instagram: { label: 'Instagram', color: 'bg-pink-500/20 text-pink-300',     dot: 'bg-pink-400' },
-  facebook:  { label: 'Facebook',  color: 'bg-indigo-500/20 text-indigo-300', dot: 'bg-indigo-400' },
-  email:     { label: 'Email',     color: 'bg-yellow-500/20 text-yellow-300', dot: 'bg-yellow-400' },
-  web:       { label: 'Web',       color: 'bg-slate-500/20 text-slate-300',   dot: 'bg-slate-400' },
+  telegram:  { label: 'Telegram',  color: 'bg-indigo-500/20 text-indigo-300',  dot: 'bg-indigo-400' },
+  whatsapp:  { label: 'WhatsApp',  color: 'bg-green-500/20 text-green-300',    dot: 'bg-green-400' },
+  instagram: { label: 'Instagram', color: 'bg-pink-500/20 text-pink-300',      dot: 'bg-pink-400' },
+  facebook:  { label: 'Facebook',  color: 'bg-indigo-500/20 text-indigo-300',  dot: 'bg-indigo-400' },
+  email:     { label: 'Email',     color: 'bg-yellow-500/20 text-yellow-300',  dot: 'bg-yellow-400' },
+  web:       { label: 'Web',       color: 'bg-slate-500/20 text-slate-300',    dot: 'bg-slate-400' },
 };
 
-// Debounce delay before auto-saving notes (ms)
+// Debounce delay before auto-saving contact notes (ms)
 const NOTE_SAVE_DEBOUNCE_MS = 1000;
 
 // Duration to show "Guardado" confirmation before returning to idle (ms)
@@ -33,6 +34,13 @@ const HISTORY_STATUS_COLORS = {
   resolved:  'bg-emerald-400',
   escalated: 'bg-red-400',
 };
+
+// Tab definitions — id maps to the active tab state
+const PANEL_TABS = [
+  { id: 'info',     label: 'Info',      icon: User },
+  { id: 'history',  label: 'Historial', icon: MessageSquare },
+  { id: 'pipeline', label: 'Pipeline',  icon: BarChart },
+];
 
 // ---------------------------------------------------------------------------
 // Utility functions
@@ -48,12 +56,12 @@ const buildInitials = (name) => {
 // Returns a human-readable relative time string from an ISO timestamp
 const formatRelativeTime = (isoTimestamp) => {
   if (!isoTimestamp) return 'Sin actividad';
-  const diffMs = Date.now() - new Date(isoTimestamp).getTime();
+  const diffMs  = Date.now() - new Date(isoTimestamp).getTime();
   const diffMin = Math.floor(diffMs / 60_000);
-  if (diffMin < 1)   return 'hace un momento';
-  if (diffMin < 60)  return `hace ${diffMin}m`;
+  if (diffMin < 1)  return 'hace un momento';
+  if (diffMin < 60) return `hace ${diffMin}m`;
   const diffH = Math.floor(diffMin / 60);
-  if (diffH < 24)    return `hace ${diffH}h`;
+  if (diffH < 24)   return `hace ${diffH}h`;
   const diffD = Math.floor(diffH / 24);
   return `hace ${diffD}d`;
 };
@@ -62,29 +70,13 @@ const formatRelativeTime = (isoTimestamp) => {
 const formatShortDate = (isoTimestamp) => {
   if (!isoTimestamp) return '';
   return new Date(isoTimestamp).toLocaleDateString('es-CO', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
+    day: '2-digit', month: 'short', year: 'numeric',
   });
 };
 
 // ---------------------------------------------------------------------------
-// Sub-components (local — not exported)
+// Skeleton sub-components
 // ---------------------------------------------------------------------------
-
-function SectionHeader({ icon: Icon, label, count }) {
-  return (
-    <div className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-700/50">
-      <Icon size={13} className="text-slate-500 shrink-0" />
-      <span className="text-xs font-medium text-slate-400 uppercase tracking-wide">
-        {label}
-      </span>
-      {count != null && (
-        <span className="text-xs text-slate-500 ml-auto">{count}</span>
-      )}
-    </div>
-  );
-}
 
 function SkeletonContactSection() {
   return (
@@ -144,6 +136,46 @@ function SkeletonMetricsSection() {
   );
 }
 
+function SkeletonPipelineSection() {
+  return (
+    <div aria-busy="true" className="px-4 py-3 space-y-3">
+      <div className="h-4 w-24 rounded bg-slate-700 animate-pulse" />
+      <div className="h-9 w-full rounded-lg bg-slate-700 animate-pulse" />
+      <div className="h-4 w-20 rounded bg-slate-700 animate-pulse mt-2" />
+      <div className="h-20 w-full rounded-lg bg-slate-700 animate-pulse" />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Section sub-components (Tab 1 — Info)
+// ---------------------------------------------------------------------------
+
+function SectionHeader({ icon: Icon, label, count }) {
+  return (
+    <div className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-700/50">
+      <Icon size={13} className="text-slate-500 shrink-0" />
+      <span className="text-xs font-medium text-slate-400 uppercase tracking-wide">
+        {label}
+      </span>
+      {count != null && (
+        <span className="text-xs text-slate-500 ml-auto">{count}</span>
+      )}
+    </div>
+  );
+}
+
+function ContactField({ icon: Icon, value, fallback }) {
+  return (
+    <div className="flex items-center gap-2.5 px-4 py-1.5">
+      <Icon size={12} className="text-slate-500 shrink-0" />
+      {value
+        ? <span className="text-sm text-slate-300 truncate">{value}</span>
+        : <span className="text-sm text-slate-500 italic">{fallback}</span>}
+    </div>
+  );
+}
+
 // Section A — contact identity (avatar + name + channel badge + fields)
 function SectionContact({ contact, activeChannel }) {
   const meta = getChannelMeta(activeChannel);
@@ -164,7 +196,7 @@ function SectionContact({ contact, activeChannel }) {
         </div>
       </div>
       <ContactField icon={Phone} value={contact.phone} fallback="Sin teléfono" />
-      <ContactField icon={Mail} value={contact.email} fallback="Sin email" />
+      <ContactField icon={Mail}  value={contact.email} fallback="Sin email" />
       {contact.company && <ContactField icon={Building2} value={contact.company} />}
       <div className="flex items-center gap-2.5 px-4 py-1.5 pb-3">
         <Calendar size={12} className="text-slate-500 shrink-0" />
@@ -173,17 +205,6 @@ function SectionContact({ contact, activeChannel }) {
         </span>
       </div>
     </>
-  );
-}
-
-function ContactField({ icon: Icon, value, fallback }) {
-  return (
-    <div className="flex items-center gap-2.5 px-4 py-1.5">
-      <Icon size={12} className="text-slate-500 shrink-0" />
-      {value
-        ? <span className="text-sm text-slate-300 truncate">{value}</span>
-        : <span className="text-sm text-slate-500 italic">{fallback}</span>}
-    </div>
   );
 }
 
@@ -199,7 +220,7 @@ function SectionChannels({ channels, activeChannel, loading }) {
           : (
             <div className="flex flex-wrap gap-2 px-4 py-3">
               {channels.map((ch) => {
-                const meta = getChannelMeta(ch.channel);
+                const meta     = getChannelMeta(ch.channel);
                 const isActive = ch.channel === activeChannel;
                 return (
                   <span
@@ -219,56 +240,7 @@ function SectionChannels({ channels, activeChannel, loading }) {
   );
 }
 
-// Section C — previous conversations
-function SectionHistory({ conversations, activeConversationId, loading, onNavigate }) {
-  return (
-    <>
-      <SectionHeader
-        icon={MessageSquare}
-        label="Historial"
-        count={conversations.length > 0 ? conversations.length : null}
-      />
-      {loading
-        ? <SkeletonHistorySection />
-        : conversations.length === 0
-          ? <p className="text-xs text-slate-500 px-4 py-3">Sin conversaciones previas</p>
-          : conversations.map((conv) => (
-            <HistoryItem
-              key={conv.id}
-              conv={conv}
-              isActive={conv.id === activeConversationId}
-              onNavigate={onNavigate}
-            />
-          ))}
-    </>
-  );
-}
-
-function HistoryItem({ conv, isActive, onNavigate }) {
-  const dotClass = HISTORY_STATUS_COLORS[conv.status] || 'bg-slate-400';
-  const preview = conv.lastMessage || conv.name || '(Sin mensaje)';
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-label={`Ver conversación del ${formatShortDate(conv.createdAt)}`}
-      onClick={() => onNavigate(conv.id)}
-      onKeyDown={(e) => { if (e.key === 'Enter') onNavigate(conv.id); }}
-      className={`flex items-start gap-2.5 px-4 py-2.5 cursor-pointer transition-colors duration-100
-        ${isActive
-          ? 'bg-indigo-600/10 border-l-2 border-indigo-500 hover:bg-indigo-600/15'
-          : 'hover:bg-slate-700/50'}`}
-    >
-      <span className={`w-2 h-2 rounded-full shrink-0 mt-1 ${dotClass}`} />
-      <div className="flex flex-col min-w-0 flex-1">
-        <span className="text-xs text-slate-300 truncate">{preview}</span>
-        <span className="text-xs text-slate-500 mt-0.5">{formatShortDate(conv.createdAt)}</span>
-      </div>
-    </div>
-  );
-}
-
-// Section D — tags (from Inbox.jsx state, no fetch)
+// Section D — tags (from Inbox.jsx state — no fetch)
 function SectionTags({ tags, activeTagFilter, onFilterByTag }) {
   return (
     <>
@@ -338,6 +310,59 @@ function SectionNotes({ notes, onNotesChange, noteSaveStatus, disabled }) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Section sub-components (Tab 2 — History)
+// ---------------------------------------------------------------------------
+
+// Section C — previous conversations
+function SectionHistory({ conversations, activeConversationId, loading, onNavigate }) {
+  return (
+    <>
+      <SectionHeader
+        icon={MessageSquare}
+        label="Historial"
+        count={conversations.length > 0 ? conversations.length : null}
+      />
+      {loading
+        ? <SkeletonHistorySection />
+        : conversations.length === 0
+          ? <p className="text-xs text-slate-500 px-4 py-3">Sin conversaciones previas</p>
+          : conversations.map((conv) => (
+            <HistoryItem
+              key={conv.id}
+              conv={conv}
+              isActive={conv.id === activeConversationId}
+              onNavigate={onNavigate}
+            />
+          ))}
+    </>
+  );
+}
+
+function HistoryItem({ conv, isActive, onNavigate }) {
+  const dotClass = HISTORY_STATUS_COLORS[conv.status] || 'bg-slate-400';
+  const preview  = conv.lastMessage || conv.name || '(Sin mensaje)';
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`Ver conversación del ${formatShortDate(conv.createdAt)}`}
+      onClick={() => onNavigate(conv.id)}
+      onKeyDown={(e) => { if (e.key === 'Enter') onNavigate(conv.id); }}
+      className={`flex items-start gap-2.5 px-4 py-2.5 cursor-pointer transition-colors duration-100
+        ${isActive
+          ? 'bg-indigo-600/10 border-l-2 border-indigo-500 hover:bg-indigo-600/15'
+          : 'hover:bg-slate-700/50'}`}
+    >
+      <span className={`w-2 h-2 rounded-full shrink-0 mt-1 ${dotClass}`} />
+      <div className="flex flex-col min-w-0 flex-1">
+        <span className="text-xs text-slate-300 truncate">{preview}</span>
+        <span className="text-xs text-slate-500 mt-0.5">{formatShortDate(conv.createdAt)}</span>
+      </div>
+    </div>
+  );
+}
+
 // Section F — quick metrics grid
 function SectionMetrics({ stats, loading }) {
   if (!stats && !loading) return null;
@@ -384,7 +409,119 @@ function MetricCell({ icon: Icon, value, label }) {
   );
 }
 
-// Empty state — no conversation selected
+// ---------------------------------------------------------------------------
+// Section sub-components (Tab 3 — Pipeline)
+// ---------------------------------------------------------------------------
+
+function SectionPipeline({
+  stages,
+  currentStageId,
+  crmNotes,
+  onCrmNotesChange,
+  crmNotesSaveStatus,
+  onMoveToStage,
+  movingStage,
+  loading,
+  contactId,
+}) {
+  if (loading) return <SkeletonPipelineSection />;
+
+  const currentStage = stages.find((s) => s.id === currentStageId) || null;
+
+  return (
+    <div className="flex flex-col gap-0">
+      {/* Current stage display */}
+      <SectionHeader icon={BarChart} label="Etapa actual" />
+      <div className="px-4 py-3">
+        {currentStage ? (
+          <div className="flex items-center gap-2">
+            <span
+              className="w-3 h-3 rounded-full shrink-0"
+              style={{ backgroundColor: currentStage.color }}
+            />
+            <span className="text-sm font-semibold text-slate-100">{currentStage.name}</span>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500 italic">Sin etapa asignada</p>
+        )}
+      </div>
+
+      {/* Stage selector */}
+      <SectionHeader icon={ChevronRight} label="Mover a etapa" />
+      <div className="px-4 py-3">
+        {stages.length === 0 ? (
+          <p className="text-xs text-slate-500">No hay etapas configuradas</p>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            {stages.map((stage) => {
+              const isCurrentStage = stage.id === currentStageId;
+              return (
+                <button
+                  key={stage.id}
+                  disabled={isCurrentStage || movingStage || !contactId}
+                  onClick={() => onMoveToStage(stage.id)}
+                  className={`flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm
+                              text-left transition-colors duration-150
+                              ${isCurrentStage
+                                ? 'bg-indigo-600/15 border border-indigo-500/40 text-indigo-300 cursor-default'
+                                : 'bg-slate-700/50 hover:bg-slate-700 text-slate-300 border border-transparent hover:border-slate-600'}
+                              disabled:opacity-50 disabled:cursor-not-allowed`}
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: stage.color }}
+                  />
+                  <span className="truncate">{stage.name}</span>
+                  {isCurrentStage && (
+                    <span className="ml-auto text-xs text-indigo-400 shrink-0">Actual</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {movingStage && (
+          <p className="text-xs text-slate-500 mt-2">Actualizando etapa...</p>
+        )}
+      </div>
+
+      {/* CRM notes */}
+      <SectionHeader icon={StickyNote} label="Notas CRM" />
+      <div className="px-4 py-3 space-y-2">
+        <textarea
+          value={crmNotes}
+          onChange={(e) => onCrmNotesChange(e.target.value)}
+          disabled={!contactId}
+          aria-label="Notas CRM del pipeline"
+          placeholder={contactId
+            ? 'Agrega notas de seguimiento comercial...'
+            : 'Vincula un contacto para agregar notas'}
+          className="w-full bg-slate-900/60 border border-slate-600 rounded-lg
+                     px-3 py-2 text-sm text-slate-200 placeholder-slate-600
+                     focus:outline-none focus:ring-1 focus:ring-indigo-500
+                     focus:border-indigo-500 resize-none min-h-[80px] max-h-[160px]
+                     disabled:opacity-40 disabled:cursor-not-allowed"
+        />
+        <div className="text-right h-4">
+          {crmNotesSaveStatus === 'saving' && (
+            <span className="text-xs text-slate-500">Guardando...</span>
+          )}
+          {crmNotesSaveStatus === 'saved' && (
+            <span className="text-xs text-emerald-500">Guardado</span>
+          )}
+          {crmNotesSaveStatus === 'error' && (
+            <span className="text-xs text-red-400">Error al guardar</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Empty and error states
+// ---------------------------------------------------------------------------
+
 function EmptyNoConversation() {
   return (
     <div className="flex flex-col items-center justify-center h-full gap-3 px-6">
@@ -396,7 +533,6 @@ function EmptyNoConversation() {
   );
 }
 
-// Empty state — conversation has no linked contact
 function EmptyNoContact() {
   return (
     <div className="flex flex-col items-center justify-center h-full gap-4 px-6">
@@ -416,12 +552,40 @@ function EmptyNoContact() {
   );
 }
 
-// Error state shown when contact data fails to load
 function ContactLoadError() {
   return (
     <div className="flex items-center gap-2 px-4 py-3">
       <AlertCircle size={14} className="text-red-400 shrink-0" />
       <p className="text-xs text-red-400">No se pudo cargar el contacto</p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tab bar
+// ---------------------------------------------------------------------------
+
+function TabBar({ activeTab, onTabChange }) {
+  return (
+    <div className="flex border-b border-slate-700 shrink-0">
+      {PANEL_TABS.map((tab) => {
+        const isActive = activeTab === tab.id;
+        const Icon     = tab.icon;
+        return (
+          <button
+            key={tab.id}
+            onClick={() => onTabChange(tab.id)}
+            className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-2.5
+                        text-xs font-medium uppercase tracking-wider border-b-2 transition-colors duration-150
+                        ${isActive
+                          ? 'border-indigo-500 text-indigo-400'
+                          : 'border-transparent text-slate-500 hover:text-slate-300'}`}
+          >
+            <Icon size={12} />
+            {tab.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -440,21 +604,33 @@ export default function ContactContextPanel({
   onNavigateToConversation,
   onFilterByTag,
 }) {
-  const [contactData, setContactData]                   = useState(null);
-  const [linkedChannels, setLinkedChannels]             = useState([]);
+  const [activeTab, setActiveTab]                        = useState('info');
+  const [contactData, setContactData]                    = useState(null);
+  const [linkedChannels, setLinkedChannels]              = useState([]);
   const [previousConversations, setPreviousConversations] = useState([]);
-  const [contactStats, setContactStats]                 = useState(null);
-  const [notes, setNotes]                               = useState('');
-  const [loadingContact, setLoadingContact]             = useState(false);
-  const [loadingStats, setLoadingStats]                 = useState(false);
-  const [noteSaveStatus, setNoteSaveStatus]             = useState('idle');
-  const [errorContact, setErrorContact]                 = useState(null);
+  const [contactStats, setContactStats]                  = useState(null);
+  const [notes, setNotes]                                = useState('');
+  const [loadingContact, setLoadingContact]              = useState(false);
+  const [loadingStats, setLoadingStats]                  = useState(false);
+  const [noteSaveStatus, setNoteSaveStatus]              = useState('idle');
+  const [errorContact, setErrorContact]                  = useState(null);
+
+  // Pipeline tab state
+  const [pipelineStages, setPipelineStages]              = useState([]);
+  const [currentStageId, setCurrentStageId]              = useState(null);
+  const [crmNotes, setCrmNotes]                          = useState('');
+  const [loadingPipeline, setLoadingPipeline]            = useState(false);
+  const [movingStage, setMovingStage]                    = useState(false);
+  const [crmNotesSaveStatus, setCrmNotesSaveStatus]      = useState('idle');
 
   // Ref for the close button — used to move focus when drawer opens on mobile
   const closeBtnRef = useRef(null);
 
-  // Ref for the debounce timer so we can clear it on unmount
+  // Ref for the contact notes debounce timer
   const noteDebounceRef = useRef(null);
+
+  // Ref for the CRM notes debounce timer
+  const crmNoteDebounceRef = useRef(null);
 
   // When the drawer becomes visible on mobile, move focus to the close button
   useEffect(() => {
@@ -524,14 +700,67 @@ export default function ContactContextPanel({
     return () => { cancelled = true; };
   }, [contactId]);
 
-  // Cleanup debounce timer on unmount to avoid saves after the panel closes
+  // Load pipeline data when the pipeline tab is opened or contactId changes
+  useEffect(() => {
+    if (!contactId) {
+      setPipelineStages([]);
+      setCurrentStageId(null);
+      setCrmNotes('');
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingPipeline(true);
+
+    const loadPipelineData = async () => {
+      try {
+        const [stages, board] = await Promise.all([
+          pipelineService.getStages(),
+          pipelineService.getKanbanBoard(),
+        ]);
+        if (cancelled) return;
+
+        setPipelineStages(Array.isArray(stages) ? stages : []);
+
+        // Find which stage this contact currently belongs to from the board
+        const boardStages    = board?.stages ?? [];
+        let foundStageId     = null;
+        let foundCrmNotes    = '';
+
+        for (const stage of boardStages) {
+          const match = (stage.contacts || []).find((c) => c.contactId === contactId);
+          if (match) {
+            foundStageId  = stage.id;
+            foundCrmNotes = match.notes || '';
+            break;
+          }
+        }
+
+        setCurrentStageId(foundStageId);
+        setCrmNotes(foundCrmNotes);
+      } catch (_err) {
+        if (!cancelled) {
+          setPipelineStages([]);
+          setCurrentStageId(null);
+        }
+      } finally {
+        if (!cancelled) setLoadingPipeline(false);
+      }
+    };
+
+    loadPipelineData();
+    return () => { cancelled = true; };
+  }, [contactId]);
+
+  // Cleanup debounce timers on unmount
   useEffect(() => {
     return () => {
-      if (noteDebounceRef.current) clearTimeout(noteDebounceRef.current);
+      if (noteDebounceRef.current)    clearTimeout(noteDebounceRef.current);
+      if (crmNoteDebounceRef.current) clearTimeout(crmNoteDebounceRef.current);
     };
   }, []);
 
-  // Auto-save notes with 1000ms debounce — no "Save" button
+  // Auto-save contact notes with 1000ms debounce
   const handleNotesChange = useCallback(
     (value) => {
       setNotes(value);
@@ -554,6 +783,46 @@ export default function ContactContextPanel({
     [contactId],
   );
 
+  // Auto-save CRM notes with 1000ms debounce via pipeline moveContact
+  const handleCrmNotesChange = useCallback(
+    (value) => {
+      setCrmNotes(value);
+      if (crmNoteDebounceRef.current) clearTimeout(crmNoteDebounceRef.current);
+      crmNoteDebounceRef.current = setTimeout(async () => {
+        if (!contactId || !currentStageId) return;
+        setCrmNotesSaveStatus('saving');
+        try {
+          await pipelineService.moveContact(contactId, currentStageId, value);
+          setCrmNotesSaveStatus('saved');
+          crmNoteDebounceRef.current = setTimeout(
+            () => setCrmNotesSaveStatus('idle'),
+            NOTE_SAVED_DISPLAY_MS,
+          );
+        } catch (_err) {
+          setCrmNotesSaveStatus('error');
+        }
+      }, NOTE_SAVE_DEBOUNCE_MS);
+    },
+    [contactId, currentStageId],
+  );
+
+  // Move contact to a different pipeline stage
+  const handleMoveToStage = useCallback(
+    async (stageId) => {
+      if (!contactId || stageId === currentStageId) return;
+      setMovingStage(true);
+      try {
+        await pipelineService.moveContact(contactId, stageId, crmNotes);
+        setCurrentStageId(stageId);
+      } catch (_err) {
+        // Stage change failure is non-critical — current stage remains
+      } finally {
+        setMovingStage(false);
+      }
+    },
+    [contactId, currentStageId, crmNotes],
+  );
+
   const handleNavigateToConversation = useCallback(
     (convId) => {
       if (onNavigateToConversation) onNavigateToConversation(convId);
@@ -563,6 +832,8 @@ export default function ContactContextPanel({
 
   // Render nothing when explicitly hidden (tablet collapsed state)
   if (!isVisible) return null;
+
+  const showContent = conversationId && contactId && !errorContact;
 
   return (
     <div className="w-[320px] shrink-0 bg-slate-800 border-l border-slate-700
@@ -582,42 +853,46 @@ export default function ContactContextPanel({
         </button>
       </div>
 
-      {/* Scrollable content */}
-      <div className="flex-1 overflow-y-auto">
-        {!conversationId && <EmptyNoConversation />}
+      {/* Empty state: no conversation selected */}
+      {!conversationId && <EmptyNoConversation />}
 
-        {conversationId && !contactId && <EmptyNoContact />}
+      {/* Empty state: conversation without a CRM contact */}
+      {conversationId && !contactId && <EmptyNoContact />}
 
-        {conversationId && contactId && (
-          <>
-            {/* Section A — contact identity */}
-            {loadingContact
-              ? <SkeletonContactSection />
-              : errorContact
-                ? <ContactLoadError />
-                : contactData && (
-                  <SectionContact
-                    contact={contactData}
-                    activeChannel={contactData.channel || ''}
-                  />
-                )}
+      {/* Contact data error state */}
+      {conversationId && contactId && errorContact && (
+        <div className="flex flex-col h-full">
+          <ContactLoadError />
+        </div>
+      )}
 
-            {/* Sections B, C, D, E, F — only when contact loaded without error */}
-            {!errorContact && (
+      {/* Main content — only when all identifiers are present and no error */}
+      {showContent && (
+        <>
+          {/* Tab bar */}
+          <TabBar activeTab={activeTab} onTabChange={setActiveTab} />
+
+          {/* Scrollable tab content */}
+          <div className="flex-1 overflow-y-auto">
+
+            {/* Tab 1 — Información del contacto */}
+            {activeTab === 'info' && (
               <>
+                {/* Section A — contact identity */}
+                {loadingContact
+                  ? <SkeletonContactSection />
+                  : contactData && (
+                    <SectionContact
+                      contact={contactData}
+                      activeChannel={contactData.channel || ''}
+                    />
+                  )}
+
                 {/* Section B — linked channels */}
                 <SectionChannels
                   channels={linkedChannels}
                   activeChannel={contactData?.channel || ''}
                   loading={loadingContact}
-                />
-
-                {/* Section C — conversation history */}
-                <SectionHistory
-                  conversations={previousConversations}
-                  activeConversationId={conversationId}
-                  loading={loadingContact}
-                  onNavigate={handleNavigateToConversation}
                 />
 
                 {/* Section D — tags (from Inbox.jsx state — no fetch) */}
@@ -627,23 +902,51 @@ export default function ContactContextPanel({
                   onFilterByTag={onFilterByTag}
                 />
 
-                {/* Section E — internal notes with auto-save */}
+                {/* Section E — internal contact notes */}
                 <SectionNotes
                   notes={notes}
                   onNotesChange={handleNotesChange}
                   noteSaveStatus={noteSaveStatus}
                   disabled={!contactId}
                 />
+              </>
+            )}
 
-                {/* Section F — metrics (loads independently, hidden when null) */}
+            {/* Tab 2 — Historial de conversaciones */}
+            {activeTab === 'history' && (
+              <>
+                {/* Section C — conversation history */}
+                <SectionHistory
+                  conversations={previousConversations}
+                  activeConversationId={conversationId}
+                  loading={loadingContact}
+                  onNavigate={handleNavigateToConversation}
+                />
+
+                {/* Section F — metrics (loads independently) */}
                 {(contactStats || loadingStats) && (
                   <SectionMetrics stats={contactStats} loading={loadingStats} />
                 )}
               </>
             )}
-          </>
-        )}
-      </div>
+
+            {/* Tab 3 — Pipeline / CRM */}
+            {activeTab === 'pipeline' && (
+              <SectionPipeline
+                stages={pipelineStages}
+                currentStageId={currentStageId}
+                crmNotes={crmNotes}
+                onCrmNotesChange={handleCrmNotesChange}
+                crmNotesSaveStatus={crmNotesSaveStatus}
+                onMoveToStage={handleMoveToStage}
+                movingStage={movingStage}
+                loading={loadingPipeline}
+                contactId={contactId}
+              />
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
