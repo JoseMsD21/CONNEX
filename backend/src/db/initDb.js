@@ -1243,6 +1243,33 @@ async function createInstagramChannelsTable(pool) {
   `);
 }
 
+// facebook_channels: stores Facebook Messenger Page integration config per tenant.
+// pageAccessToken and appSecret are sensitive — never return in API responses.
+// verifyToken is used only to verify the webhook subscription with Meta.
+async function createFacebookChannelsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[facebook_channels]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[facebook_channels] (
+        id              NVARCHAR(50)     PRIMARY KEY,
+        tenantId        NVARCHAR(50)     NOT NULL DEFAULT 'default',
+        pageId          NVARCHAR(100)    NULL,
+        pageAccessToken NVARCHAR(500)    NULL,
+        appSecret       NVARCHAR(255)    NULL,
+        verifyToken     NVARCHAR(255)    NULL,
+        isConnected     BIT              DEFAULT 0,
+        lastMessageAt   DATETIME2        NULL,
+        lastError       NVARCHAR(500)    NULL,
+        createdAt       DATETIME2        DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.facebook_channels') AND name = 'IX_FacebookChannels_Tenant')
+      CREATE INDEX IX_FacebookChannels_Tenant ON dbo.facebook_channels(tenantId)
+  `);
+}
+
 async function createConversationStatusesTable(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[conversation_statuses]') AND type = N'U')
@@ -1739,6 +1766,9 @@ async function initDb() {
 
     // Instagram DM channel
     await createInstagramChannelsTable(pool);
+
+    // Facebook Messenger channel
+    await createFacebookChannelsTable(pool);
 
     // INFRA-NOTIF-01 — Web Push subscriptions
     await createPushSubscriptionsTable(pool);
