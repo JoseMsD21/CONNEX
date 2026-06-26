@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown, Sparkles } from 'lucide-react';
-import { chatService } from '../services/chatService';
+import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown, Sparkles, ChevronLeft, ChevronRight, Info } from 'lucide-react';
+import ContactContextPanel from './ContactContextPanel';
 import { socketService } from '../services/socketService';
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
@@ -415,6 +415,14 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   const [suggestions, setSuggestions] = useState([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
 
+  // ARQU-03 — ContactContextPanel responsive state
+  // contextPanelOpen: tablet (1024-1279px) overlay panel toggle
+  // drawerOpen: mobile (<1024px) drawer toggle
+  // activeTagFilter: tag id to filter conversations by; null means no filter
+  const [contextPanelOpen, setContextPanelOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activeTagFilter, setActiveTagFilter] = useState(null);
+
   const messagesEndRef = useRef(null);
 
   // Load quick replies and conversation statuses once on mount
@@ -769,6 +777,24 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     }
   };
 
+  // ARQU-03 — navigate to a conversation by id (from ContactContextPanel history click)
+  // Uses local state when available; falls back to a service fetch.
+  const handleNavigateToConversation = async (convId) => {
+    const existing = conversations.find((c) => c.id === convId);
+    if (existing) { setSelectedConversation(existing); return; }
+    try {
+      const result = await chatService.getConversation(convId);
+      if (result) setSelectedConversation(result);
+    } catch (_err) {
+      // Navigation failure is non-critical; the current conversation stays active
+    }
+  };
+
+  // ARQU-03 — toggle tag filter on the conversation list
+  const handleFilterByTag = (tagId) => {
+    setActiveTagFilter((prev) => (prev === tagId ? null : tagId));
+  };
+
   // Sprint 1D — optimistic update for built-in text status field
   // Uses PUT /chat/conversations/:id/status with body { status }
   const handleBuiltinStatusChange = async (newStatus) => {
@@ -814,7 +840,11 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
         (conv.lastMessage || '').toLowerCase().includes(term);
       const matchesStatus =
         filterStatus === 'all' || conv.status === filterStatus;
-      return matchesSearch && matchesStatus;
+      // ARQU-03 — tag filter (AND with existing filters — orthogonal dimensions)
+      const matchesTag =
+        !activeTagFilter ||
+        (conv.tags || []).some((t) => (t.id || t) === activeTagFilter);
+      return matchesSearch && matchesStatus && matchesTag;
     })
     .sort((a, b) => urgencyRank(a) - urgencyRank(b));
 
@@ -837,10 +867,10 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
         <DemoBanner onDismiss={() => setShowDemoBanner(false)} />
       )}
 
-      <div className="flex flex-1 min-h-0">
+      <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Conversation list */}
-        <div className={`border-r border-slate-700 flex flex-col
-          w-full md:w-96
+        <div className={`border-r border-slate-700 flex flex-col shrink-0
+          w-full md:w-[280px]
           ${selectedConversation ? 'hidden md:flex' : 'flex'}
         `}>
           {/* Feature 3.2 — Filter tabs */}
@@ -989,9 +1019,9 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
           </div>
         </div>
 
-        {/* Conversation detail */}
+        {/* Conversation detail — position:relative needed for the tablet toggle button */}
         {selectedConversation ? (
-          <div className="flex-1 flex flex-col bg-slate-800 w-full">
+          <div className="relative flex-1 flex flex-col bg-slate-800 min-w-0">
             <div className="p-4 border-b border-slate-700 flex items-center gap-3">
               <button
                 onClick={() => setSelectedConversation(null)}
@@ -1043,6 +1073,16 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                   {assignError && <p className="text-red-400 text-xs">{assignError}</p>}
                 </div>
               )}
+
+              {/* ARQU-03 — Info button: opens drawer on mobile (<1024px) */}
+              <button
+                onClick={() => setDrawerOpen(true)}
+                aria-label="Ver contexto del contacto"
+                className="p-1.5 rounded-lg hover:bg-slate-700 text-slate-400 hover:text-slate-200
+                           transition-colors duration-150 lg:hidden shrink-0"
+              >
+                <Info size={18} />
+              </button>
             </div>
 
             {escalatedAlert?.conversationId === selectedConversation.id && (
@@ -1183,6 +1223,22 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                 </button>
               </div>
             </div>
+
+            {/* ARQU-03 — Tablet toggle button (1024-1279px): absolute on right edge of chat */}
+            <button
+              onClick={() => setContextPanelOpen((prev) => !prev)}
+              aria-label={contextPanelOpen ? 'Cerrar panel de contacto' : 'Abrir panel de contacto'}
+              className="absolute right-0 top-1/2 -translate-y-1/2 z-10
+                         hidden lg:flex xl:hidden
+                         items-center justify-center
+                         w-6 h-12 bg-slate-700 hover:bg-slate-600
+                         border border-slate-600 border-r-0
+                         rounded-l-lg cursor-pointer transition-colors duration-150"
+            >
+              {contextPanelOpen
+                ? <ChevronRight size={14} className="text-slate-400" />
+                : <ChevronLeft size={14} className="text-slate-400" />}
+            </button>
           </div>
         ) : (
           <EmptyStateWithCTA
@@ -1191,6 +1247,66 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
             subtitle="Haz clic en una conversación de la lista para responder."
           />
         )}
+
+        {/* ARQU-03 — Desktop panel (>= 1280px): always visible, never closeable */}
+        <div className="hidden xl:flex w-[320px] shrink-0 h-full">
+          <ContactContextPanel
+            isVisible={true}
+            conversationId={selectedConversation?.id || null}
+            contactId={selectedConversation?.contactId || null}
+            conversationTags={conversationTags}
+            activeTagFilter={activeTagFilter}
+            onClose={() => {}}
+            onNavigateToConversation={handleNavigateToConversation}
+            onFilterByTag={handleFilterByTag}
+          />
+        </div>
+
+        {/* ARQU-03 — Tablet overlay panel (1024-1279px): fixed, overlaps chat, z-20 */}
+        <div
+          className="hidden lg:block xl:hidden fixed right-0 top-[64px] bottom-0 w-[320px] z-20"
+          style={{
+            transform: contextPanelOpen ? 'translateX(0)' : 'translateX(100%)',
+            transition: 'transform 200ms ease-out',
+          }}
+        >
+          <ContactContextPanel
+            isVisible={contextPanelOpen}
+            conversationId={selectedConversation?.id || null}
+            contactId={selectedConversation?.contactId || null}
+            conversationTags={conversationTags}
+            activeTagFilter={activeTagFilter}
+            onClose={() => setContextPanelOpen(false)}
+            onNavigateToConversation={handleNavigateToConversation}
+            onFilterByTag={handleFilterByTag}
+          />
+        </div>
+
+        {/* ARQU-03 — Mobile drawer (<1024px): overlay + slide-in from right */}
+        {drawerOpen && (
+          <div
+            className="fixed inset-0 bg-black/60 z-40 lg:hidden"
+            onClick={() => setDrawerOpen(false)}
+          />
+        )}
+        <div
+          className="lg:hidden fixed right-0 top-0 bottom-0 w-[320px] z-50 shadow-2xl"
+          style={{
+            transform: drawerOpen ? 'translateX(0)' : 'translateX(100%)',
+            transition: 'transform 200ms ease-out',
+          }}
+        >
+          <ContactContextPanel
+            isVisible={drawerOpen}
+            conversationId={selectedConversation?.id || null}
+            contactId={selectedConversation?.contactId || null}
+            conversationTags={conversationTags}
+            activeTagFilter={activeTagFilter}
+            onClose={() => setDrawerOpen(false)}
+            onNavigateToConversation={handleNavigateToConversation}
+            onFilterByTag={handleFilterByTag}
+          />
+        </div>
       </div>
     </div>
   );
