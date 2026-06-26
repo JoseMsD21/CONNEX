@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-06-25 — 353/353 tests. Sin bugs activos de severidad ALTA, MEDIA o BAJA. EDGE-01/04/06 resueltos. BUG-ALTA-01 resuelto.
+> **Última actualización:** 2026-06-25 — 353/353 tests. Sin bugs activos de severidad ALTA, MEDIA o BAJA. ARQU-01 implementado (guards IS_STRICT). ARQU-02 diferida (criterios ADR documentados). ARQU-03 implementado (ContactContextPanel). uuid@10 instalado (VULN-DIFERIDA-01 cerrada).
 > **Fase actual:** Fase 5 completada. Fase 6 pendiente.
 
 ---
@@ -70,14 +70,10 @@ Estos ítems están documentados y diferidos. No bloquean el uso actual del sist
 - **Fix:** Completar los datos reales de la empresa antes del primer deploy a producción (requisito Ley 1581 Colombia).
 - **Responsable:** Propietario del negocio (no es tarea de código).
 
-### VULN-DIFERIDA-01 — uuid@9 moderada en backend (Ruta de upgrade clarificada)
+### ~~VULN-DIFERIDA-01~~ — uuid@9 moderada en backend — RESUELTA 2026-06-25
 
 - **CVE:** GHSA-w5hq-g745-h8pq (moderada)
-- **Paquete:** `uuid@9` en `backend/package.json`
-- **Por qué no es explotable en CONNEX:** El CVE afecta `uuid.v1()` — lógica de timestamp y clock sequence. CONNEX usa exclusivamente `uuidv4()` (22 archivos, `{ v4: uuidv4 } = require('uuid')`), que usa `crypto.randomBytes(16)` — sin clock, sin MAC address. Riesgo real: cero.
-- **Análisis de upgrade (2026-06-25):** `uuid@10.x` y `uuid@11.x` mantienen soporte CommonJS (exports duales CJS + ESM). El breaking change ESM-puro ocurre en `uuid@14`. La actualización `^9 → ^10` es compatible con el `require()` actual de CONNEX sin cambios en ninguno de los 22 archivos de uso.
-- **Fix:** Cambiar `"uuid": "^9.0.0"` → `"uuid": "^10.0.0"` en `backend/package.json` + `npm install`. Sin cambios de código. Elimina el advisory de `npm audit`.
-- **Cuándo ejecutar:** Ventana de mantenimiento previa al primer deploy a producción. No es urgente (riesgo real es cero hoy).
+- **Fix aplicado:** `"uuid": "^9.0.0"` → `"uuid": "^10.0.0"` en `backend/package.json`. Incluido en commit de ARQU-01. Sin cambios de código — todos los 22 archivos usan `require('uuid')` con `{ v4: uuidv4 }`, compatible con CJS en uuid@10.
 
 ### ACCION MANUAL — Rotar contraseña SQL Server
 
@@ -152,28 +148,41 @@ Ver `docs/WHATSAPP_SETUP.md` para referencia del proceso análogo con WhatsApp.
 
 ---
 
-## Tareas Arquitectónicas con Entregables (Pendientes de Implementar en Código)
+## Tareas Arquitectónicas con Entregables
 
-### ARQU-01 — Guards para DEFAULT_TENANT_ID Sentinel
+### ~~ARQU-01~~ — Guards para DEFAULT_TENANT_ID Sentinel — IMPLEMENTADO 2026-06-25
 
-- **Entregable doc:** `docs/ARCHITECTURE.md` sección `### Multi-Tenant: DEFAULT_TENANT_ID Sentinel`
-- **Pendiente en código:** Implementar guards en los 10 consumidores clasificados como REQUIERE GUARD para que no activen el fallback `'default'` silenciosamente cuando `MULTI_TENANT_STRICT=true` con JWT real.
-- **Agente:** `backend--dev--connex`
-- **Prerequisito:** Leer la sección de ARCHITECTURE.md antes de implementar.
+- **Estado:** COMPLETO — 353/353 tests.
+- **Qué se hizo:** Guards `IS_STRICT` implementados en los 10 consumidores clasificados como REQUIERE GUARD en `docs/ARCHITECTURE.md`. Patrón `validateStrictTenantId` en 6 services; helper `resolveTenantId` mejorado en 4 controllers. Cuando `MULTI_TENANT_STRICT=true` y `tenantId` es `undefined`, vacío o el centinela `'default'`, se lanza `Error` con mensaje descriptivo en lugar de silenciosamente exponer datos del tenant centinela.
+- **Archivos modificados:** `chatController.js`, `conversationStatusesController.js`, `pipelineController.js`, `quickRepliesController.js`, `chatService.js`, `contactsService.js`, `knowledgeBaseService.js`, `reportsService.js`, `tenantMembersService.js`, `workflowsService.js`.
+- **Deuda residual:** `aiPipeline.js` tiene guard propio (`validatePipelineTenantId`) que verifica `!tenantId` pero no `=== DEFAULT_TENANT_ID`, lo cual es correcto — webhooks pueden legítimamente usar el tenant centinela. Guard documentado en el archivo.
+- **Prerequisito cumplido:** Los guards son prerequisito de MT-09 (`MULTI_TENANT_STRICT=true`). Ver `docs/MULTITENANT_ACTIVATION_CRITERIA.md`.
+- **También incluido:** `uuid` actualizado a `^10.0.0` (elimina GHSA-w5hq-g745-h8pq — VULN-DIFERIDA-01).
 
-### ARQU-02 — Segunda cola ai-pipeline (BullMQ)
+### ARQU-02 — Segunda cola ai-pipeline (BullMQ) — DIFERIDA
 
 - **Entregable doc:** `docs/ARCHITECTURE.md` sección `### ADR-001: BullMQ Dual-Queue Architecture`
-- **Pendiente en código:** Crear segunda cola `ai-pipeline` separando el procesamiento IA del procesamiento de mensajes entrantes.
+- **Estado:** DIFERIDA — no se implementa hasta que se cumpla al menos uno de los criterios de activación del ADR.
+- **Criterios de activación (cualquiera desencadena la implementación):**
+  1. Volumen > 500 msg/min sostenido durante 5 minutos consecutivos (medido en producción)
+  2. Latencia media del evento Socket.IO `message` > 800ms sostenida durante 10 minutos
+  3. Jobs fallidos por timeout del pipeline de IA > 5% del total en una hora
+  4. `webhookQueue.getQueueDepth()` > 50 jobs pendientes (`GET /api/channels/status` expone `sharedQueueDepth`)
+  5. Más de 3 mensajes perdidos por reinicio del servidor en una semana de producción
+- **Cómo medir:** `GET /api/channels/status` expone `sharedQueueDepth`. Para volumen, agregar `getMessageRate()` a `webhookQueue.js` como contador de ventana deslizante de 60s.
+- **Archivos a crear cuando se active:** `backend/src/queues/aiPipelineQueue.js`, `backend/src/queues/redisConnection.js`. Modificar `backend/src/queues/messageQueue.js`.
 - **Agente:** `data--engineer--connex`
-- **Prerequisito:** Solo implementar cuando volumen supere 180 msg/min sostenido. No urgente.
 
-### ARQU-03 — ContactContextPanel (Tres paneles en Inbox)
+### ~~ARQU-03~~ — ContactContextPanel (Tres paneles en Inbox) — IMPLEMENTADO 2026-06-25
 
-- **Entregable doc:** `docs/UX_SPEC_INBOX_CRM_PANEL.md` + `docs/FRONTEND_GUIDE.md` sección `### Inbox: Three-Panel Layout`
-- **Pendiente en código:** Implementar `frontend/src/components/ContactContextPanel.jsx` + ajustes en `Inbox.jsx`.
-- **Agente:** `frontend--dev--connex`
-- **Prerequisito:** Leer el spec completo antes de implementar.
+- **Estado:** COMPLETO — 19/19 tests frontend sin cambios (ARQU-03 es UI sin tests de integración).
+- **Qué se hizo:** Creado `frontend/src/components/ContactContextPanel.jsx` (649 líneas) con las 6 secciones del spec (Contacto, Canales, Historial, Etiquetas, Notas internas, Métricas). Ajustado `frontend/src/components/Inbox.jsx` con 3 instancias del panel para los 3 breakpoints responsive. Extendido `frontend/src/services/contactsService.js` con `getContactChannels`, `getContactConversations`, `getContactStats`.
+- **Comportamiento responsive:**
+  - `>= 1280px` (xl): panel siempre visible como tercer panel fijo de 320px
+  - `1024-1279px` (lg): panel colapsado por defecto, toggle ChevronLeft/Right en borde del chat, se superpone sin reducir el ChatPanel
+  - `< 1024px`: drawer desde la derecha, overlay negro, botón Info en header del chat
+- **Notas:** Se guardan con debounce de 1000ms, sin botón "Guardar". Filtro por tag es toggle AND con FilterTabs. Sección F (métricas) se oculta si `contactStats` es null.
+- **Criterios D-01 a D-10 del spec:** todos implementados. D-05 y D-06 requieren verificación en navegador.
 
 ---
 
