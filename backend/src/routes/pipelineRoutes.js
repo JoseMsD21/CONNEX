@@ -22,4 +22,12 @@ module.exports = async function pipelineRoutes(fastify) {
   // Assign (or remove) a conversation from a pipeline stage.
   // PATCH /api/pipeline/conversations/:id/stage  — stageId: null removes from pipeline.
   fastify.patch('/conversations/:id/stage', { preHandler: authAndTenant, schema: { body: { type: 'object' } } }, pipelineController.assignStage);
+
+  // Move a contact to a pipeline stage (UPSERT — one stage per contact per tenant).
+  // POST /api/pipeline/contacts/:contactId/move  — body: { stageId, notes? }
+  fastify.post('/contacts/:contactId/move', { preHandler: authAndTenant, schema: { body: { type: 'object' } } }, pipelineController.moveContact);
+
+  // Get the full Kanban board: all stages with their assigned contacts.
+  // GET /api/pipeline/board
+  fastify.get('/board', { preHandler: authAndTenant }, pipelineController.getKanbanBoard);
 };

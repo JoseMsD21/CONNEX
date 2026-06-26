@@ -17,6 +17,7 @@ import { useSettings } from '../context/SettingsContext';
 import { TIMEZONE_GROUPS } from '../data/timezones';
 import { useAiConfig } from '../hooks/useAiConfig';
 import { FeedbackAlert } from './channels/panelHelpers';
+import AiUsagePanel from './ui/AiUsagePanel';
 import ChannelCatalogPage from './channels/ChannelCatalogPage';
 import ConfirmModal from './ConfirmModal';
 
@@ -311,9 +312,6 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
     return <div className="flex items-center gap-2 text-slate-400 py-8"><Loader size={16} className="animate-spin" />Cargando configuración de IA...</div>;
   }
 
-  const usagePct = Math.min(100, Math.round((usage.tokensUsed / usage.limit) * 100)) || 0;
-  const usageColor = usagePct > 80 ? 'bg-red-500' : usagePct > 60 ? 'bg-orange-500' : 'bg-indigo-500';
-
   return (
     <div className="space-y-5">
       {!config.apiKeyConfigured && (
@@ -384,17 +382,7 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
           </div>
         </div>
 
-        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-3">
-          <h3 className="font-bold text-white">Uso del mes</h3>
-          <div className="flex justify-between text-sm text-slate-400 mb-1">
-            <span>{usage.tokensUsed.toLocaleString()} tokens usados</span>
-            <span>{usage.limit.toLocaleString()} límite</span>
-          </div>
-          <div className="w-full bg-slate-700 rounded-full h-2.5">
-            <div className={`${usageColor} h-2.5 rounded-full transition-all`} style={{ width: `${usagePct}%` }} />
-          </div>
-          <p className="text-xs text-slate-500">{usagePct}% del límite mensual utilizado</p>
-        </div>
+        <AiUsagePanel config={config} usage={usage} />
 
         <div className="flex justify-end">
           <button type="submit" disabled={saving}

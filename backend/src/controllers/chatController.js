@@ -1,6 +1,7 @@
 const chatService = require('../services/chatService');
 const agentService = require('../services/agentService');
 const conversationStatusesService = require('../services/conversationStatusesService');
+const conversationSummaryService = require('../services/conversationSummaryService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 
@@ -195,6 +196,22 @@ exports.updateConversationCustomStatus = async (request, reply) => {
   } catch (error) {
     request.log.error({ err: error }, 'updateConversationCustomStatus error');
     return sendError(reply, 'Error al actualizar el status personalizado', 500);
+  }
+};
+
+// GET /api/chat/conversations/:id/summary
+// Returns the AI-generated summary for a closed conversation.
+// summary is null when the conversation has not been closed yet,
+// when AI is disabled for the tenant, or when generation failed silently.
+exports.getConversationSummary = async (request, reply) => {
+  try {
+    const { id } = request.params;
+    const tenantId = resolveTenantId(request);
+    const summary = await conversationSummaryService.getSummary(id, tenantId);
+    return sendSuccess(reply, { conversationId: id, summary }, 200);
+  } catch (error) {
+    request.log.error({ err: error }, 'getConversationSummary error');
+    return sendError(reply, 'Error al obtener el resumen de la conversación', 500);
   }
 };
 

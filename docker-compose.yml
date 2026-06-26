@@ -129,9 +129,110 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # ─── Meilisearch — full-text search (INFRA-SEARCH-01) ───────────────────
+  # Provides full-text search for the knowledge base, contacts and conversations.
+  # OPTIONAL — the backend starts normally without Meilisearch (graceful no-op).
+  # Access the mini-dashboard at http://localhost:7700 (dev only, no auth).
+  #
+  # Security notes for production:
+  #   - Set MEILISEARCH_MASTER_KEY in backend/.env to a strong random string.
+  #   - Never expose port 7700 to the public internet — put it behind the reverse proxy.
+  meilisearch:
+    image: getmeili/meilisearch:v1.7
+    ports:
+      - '7700:7700'
+    environment:
+      MEILI_MASTER_KEY: ${MEILISEARCH_MASTER_KEY:-masterkey_dev}
+    volumes:
+      - meilisearch_data:/meili_data
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:7700/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # ─── GlitchTip — self-hosted error tracking (INFRA-MON-01) ──────────────
+  # Self-hosted Sentry alternative. 100% compatible with the Sentry SDK.
+  # Access the UI at http://localhost:8000 after running:
+  #   docker-compose up -d glitchtip glitchtip-worker glitchtip-db glitchtip-redis
+  #   docker-compose exec glitchtip ./manage.py migrate
+  #   docker-compose exec glitchtip ./manage.py createsuperuser
+  #
+  # These services are OPTIONAL — the backend starts normally without them.
+  # To disable, comment out or remove all four glitchtip-* service blocks.
+  #
+  # Required env vars in backend/.env (see backend/.env.example):
+  #   GLITCHTIP_DB_PASSWORD — password for the glitchtip-db container
+  #   GLITCHTIP_SECRET_KEY  — Django secret key (openssl rand -hex 32)
+  #   GLITCHTIP_DSN         — copied from GlitchTip UI after creating a project
+  glitchtip-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: glitchtip
+      POSTGRES_USER: glitchtip
+      POSTGRES_PASSWORD: ${GLITCHTIP_DB_PASSWORD:-glitchtip_dev}
+    volumes:
+      - glitchtip-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U glitchtip']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  glitchtip-redis:
+    image: redis:7-alpine
+    expose:
+      - '6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  glitchtip:
+    image: glitchtip/glitchtip:latest
+    depends_on:
+      glitchtip-db:
+        condition: service_healthy
+      glitchtip-redis:
+        condition: service_healthy
+    ports:
+      - '8000:8000'
+    environment:
+      DATABASE_URL: postgresql://glitchtip:${GLITCHTIP_DB_PASSWORD:-glitchtip_dev}@glitchtip-db/glitchtip
+      REDIS_URL: redis://glitchtip-redis:6379
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:-changeme-generate-with-openssl-rand-hex-32}
+      DEFAULT_FROM_EMAIL: ${GLITCHTIP_EMAIL:-admin@connex.local}
+      GLITCHTIP_DOMAIN: ${GLITCHTIP_DOMAIN:-http://localhost:8000}
+      # Use console email backend in dev — no SMTP needed to see emails in logs.
+      EMAIL_URL: consolemail://
+    restart: unless-stopped
+
+  glitchtip-worker:
+    image: glitchtip/glitchtip:latest
+    depends_on:
+      glitchtip-db:
+        condition: service_healthy
+      glitchtip-redis:
+        condition: service_healthy
+    command: ./bin/run-celery-with-beat.sh
+    environment:
+      DATABASE_URL: postgresql://glitchtip:${GLITCHTIP_DB_PASSWORD:-glitchtip_dev}@glitchtip-db/glitchtip
+      REDIS_URL: redis://glitchtip-redis:6379
+      SECRET_KEY: ${GLITCHTIP_SECRET_KEY:-changeme-generate-with-openssl-rand-hex-32}
+    restart: unless-stopped
+
 volumes:
   # Named volume for SQL Server data files.
   # Deleting this volume removes all persisted data — use with care.
   sqlserver-data:
   # Named volume for Redis AOF/RDB persistence files.
   redis-data:
+  # Named volume for GlitchTip PostgreSQL data.
+  glitchtip-db-data:
+  # Named volume for Meilisearch index data (INFRA-SEARCH-01).
+  meilisearch_data:

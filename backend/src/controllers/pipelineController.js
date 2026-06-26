@@ -91,6 +91,32 @@ exports.deleteStage = async (request, reply) => {
   }
 };
 
+exports.moveContact = async (request, reply) => {
+  try {
+    const { contactId } = request.params;
+    const { stageId, notes } = request.body || {};
+    if (!stageId) return sendError(reply, 'El campo stageId es obligatorio', 400);
+
+    const tenantId = resolveTenantId(request);
+    const record = await pipelineService.moveContact(tenantId, contactId, stageId, notes ?? null);
+    return sendSuccess(reply, { record }, 200);
+  } catch (error) {
+    request.log.error({ err: error }, 'moveContact error');
+    return sendError(reply, 'Error al mover el contacto a la etapa', 500);
+  }
+};
+
+exports.getKanbanBoard = async (request, reply) => {
+  try {
+    const tenantId = resolveTenantId(request);
+    const board = await pipelineService.getKanbanBoard(tenantId);
+    return sendSuccess(reply, board, 200);
+  } catch (error) {
+    request.log.error({ err: error }, 'getKanbanBoard error');
+    return sendError(reply, 'Error al obtener el tablero Kanban', 500);
+  }
+};
+
 exports.assignStage = async (request, reply) => {
   try {
     const { id: conversationId } = request.params;

@@ -1,6 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const { loadDevConfig, saveDevConfig } = require('../utils/devConfigStore');
+const conversationSummaryService = require('./conversationSummaryService');
 
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
@@ -501,6 +502,14 @@ module.exports = {
           .input('status', db.mssql.NVarChar(20), status)
           .input('tenantId', db.mssql.NVarChar(50), tenantId)
           .query('UPDATE dbo.conversations SET status = @status WHERE id = @conversationId AND tenantId = @tenantId');
+
+        // Fire-and-forget: generate AI summary when a conversation is closed.
+        // Does not await — must not block the status update response.
+        if (status === 'closed') {
+          conversationSummaryService.generateAndSaveSummary(conversationId, tenantId, null)
+            .catch(err => console.warn('Summary generation failed (DB path):', err.message));
+        }
+
         return { success: true };
       } catch (err) {
         console.warn('DB updateConversationStatus failed, falling back to memory:', err.message);
@@ -512,6 +521,14 @@ module.exports = {
     if (conv) {
       conv.status = status;
       persistConversationsToDevStore();
+
+      // Fire-and-forget: generate AI summary when a conversation is closed (memory path).
+      // Does not await — must not block the status update response.
+      if (status === 'closed') {
+        conversationSummaryService.generateAndSaveSummary(conversationId, tenantId, null)
+          .catch(err => console.warn('Summary generation failed (memory path):', err.message));
+      }
+
       return { success: true };
     }
     return { success: false, error: 'Conversation not found' };

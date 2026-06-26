@@ -1,5 +1,7 @@
 const { connect, mssql, config } = require('./sqlServer');
 const { runMigrations } = require('./migrationRunner');
+// INFRA-SEARCH-01: initialize Meilisearch indexes after all SQL tables are ready.
+const { initSearchIndexes } = require('../services/searchService');
 
 const DB_NAME_PATTERN = /^[a-zA-Z0-9_]+$/;
 
@@ -1263,6 +1265,61 @@ async function createPipelineStagesTable(pool) {
   `);
 }
 
+// contact_pipeline: tracks which pipeline stage each contact is in.
+// One contact can only be in one stage at a time per tenant.
+// notes is optional context for why the contact was moved.
+// movedAt records the UTC timestamp of the last stage assignment.
+async function createContactPipelineTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[contact_pipeline]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[contact_pipeline] (
+        id         NVARCHAR(36)  NOT NULL PRIMARY KEY,
+        tenantId   NVARCHAR(36)  NOT NULL,
+        contactId  NVARCHAR(36)  NOT NULL,
+        stageId    NVARCHAR(36)  NOT NULL,
+        notes      NVARCHAR(MAX) NULL,
+        movedAt    DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_ContactPipeline_Tenants FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id),
+        CONSTRAINT FK_ContactPipeline_Contacts FOREIGN KEY (contactId) REFERENCES dbo.contacts(id),
+        CONSTRAINT FK_ContactPipeline_Stages FOREIGN KEY (stageId) REFERENCES dbo.pipeline_stages(id),
+        CONSTRAINT UQ_ContactPipeline_Contact UNIQUE (tenantId, contactId)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.contact_pipeline') AND name = 'IX_ContactPipeline_Stage')
+      CREATE INDEX IX_ContactPipeline_Stage ON dbo.contact_pipeline(tenantId, stageId)
+  `);
+}
+
+// conversation_comments: internal agent notes on a conversation.
+// Not visible to the end customer — these are team collaboration messages.
+// mentions stores a JSON array of userId strings (e.g. ["uuid-1", "uuid-2"]).
+// IX_ConvComments_Conversation covers the primary read path: all comments for a conversation.
+async function createConversationCommentsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[conversation_comments]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[conversation_comments] (
+        id             NVARCHAR(36)  NOT NULL PRIMARY KEY,
+        tenantId       NVARCHAR(36)  NOT NULL,
+        conversationId NVARCHAR(36)  NOT NULL,
+        authorId       NVARCHAR(36)  NOT NULL,
+        content        NVARCHAR(MAX) NOT NULL,
+        mentions       NVARCHAR(MAX) NULL,
+        createdAt      DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt      DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_ConvComments_Tenants FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.conversation_comments') AND name = 'IX_ConvComments_Conversation')
+      CREATE INDEX IX_ConvComments_Conversation ON dbo.conversation_comments(tenantId, conversationId, createdAt)
+  `);
+}
+
 // push_subscriptions: stores Web Push API subscriptions per user per browser/device.
 // One user can have multiple subscriptions (phone, tablet, desktop).
 // endpoint is the browser-generated push URL — unique per subscription.
@@ -1302,6 +1359,49 @@ async function migrateConversationsPipelineStageId(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'pipelineStageId')
       ALTER TABLE dbo.conversations ADD pipelineStageId NVARCHAR(36) NULL
+  `);
+}
+
+// Phase 6C — AI Conversation Summary: adds aiSummary column to conversations.
+// Generated fire-and-forget when a conversation is closed (status = 'closed').
+// NULL means no summary has been generated yet (AI disabled, or conversation not yet closed).
+async function migrateConversationsAiSummary(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='conversations' AND COLUMN_NAME='aiSummary')
+      ALTER TABLE dbo.conversations ADD aiSummary NVARCHAR(MAX) NULL
+  `);
+}
+
+// BILLING-PAGOS-01: Stripe customer and subscription ID columns on tenants.
+// stripeCustomerId: Stripe's cus_xxx identifier — used to create checkout sessions without
+//   re-creating the customer on every purchase. Avoids duplicate customer records in Stripe.
+// stripeSubscriptionId: Stripe's sub_xxx identifier — set after checkout.session.completed.
+// Both are nullable: rows created before Stripe integration have neither value populated.
+async function migrateTenantStripeColumns(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='tenants' AND COLUMN_NAME='stripeCustomerId')
+      ALTER TABLE dbo.tenants ADD stripeCustomerId NVARCHAR(200) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='tenants' AND COLUMN_NAME='stripeSubscriptionId')
+      ALTER TABLE dbo.tenants ADD stripeSubscriptionId NVARCHAR(200) NULL
+  `);
+}
+
+// BILLING-PAGOS-02: Wompi payment reference columns on tenants.
+// wompiReference: unique reference sent with each payment link; returned in webhook events
+//   so the handler can match the event back to the correct tenant.
+// wompiTransactionId: Wompi's transaction ID received in transaction.updated APPROVED events;
+//   stored for audit and dispute resolution only — never returned in API responses.
+// Both are nullable: only populated after a Wompi payment is initiated or completed.
+async function migrateTenantWompiColumns(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='tenants' AND COLUMN_NAME='wompiReference')
+      ALTER TABLE dbo.tenants ADD wompiReference NVARCHAR(200) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='tenants' AND COLUMN_NAME='wompiTransactionId')
+      ALTER TABLE dbo.tenants ADD wompiTransactionId NVARCHAR(200) NULL
   `);
 }
 
@@ -1567,12 +1667,33 @@ async function initDb() {
     // INFRA-NOTIF-01 — Web Push subscriptions
     await createPushSubscriptionsTable(pool);
 
+    // Phase 6C — AI Conversation Summary
+    await migrateConversationsAiSummary(pool);
+
+    // BILLING-PAGOS-01/02: Stripe and Wompi payment columns on tenants
+    await migrateTenantStripeColumns(pool);
+    await migrateTenantWompiColumns(pool);
+
+    // Phase 6C — Pipeline de contactos (contact_pipeline) y comentarios internos
+    // contact_pipeline depends on pipeline_stages (created in Sprint 6) and contacts.
+    await createContactPipelineTable(pool);
+    // conversation_comments depends on tenants; conversations FK is logical only
+    // (no constraint added here to avoid backfill risk on existing rows).
+    await createConversationCommentsTable(pool);
+
     // Run versioned migrations after all baseline tables exist
     await runMigrations();
 
     // DB-BALA-01: backfill legacy contacts.channel/channelUserId into contact_channels.
     // Must run after both contacts and contact_channels tables are guaranteed to exist.
     await backfillContactChannels(pool);
+
+    // INFRA-SEARCH-01: initialize Meilisearch indexes (non-fatal — no-op when MEILISEARCH_URL is not set).
+    try {
+      await initSearchIndexes();
+    } catch (searchErr) {
+      console.warn('initDb: Meilisearch index init failed (non-fatal):', searchErr.message);
+    }
 
     console.warn('\n✓ SQL Server: base de datos y tablas inicializadas correctamente');
     return true;

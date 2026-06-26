@@ -54,3 +54,6 @@ nodemon.json
 
 # Cache
 .eslintcache
+
+# Graphify knowledge graph output (generated, not source)
+graphify-out/

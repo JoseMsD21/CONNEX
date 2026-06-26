@@ -1,5 +1,9 @@
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
+// INFRA-MON-01: report unhandled server errors to GlitchTip.
+// No-op when GLITCHTIP_DSN is not configured.
+const errorTracker = require('../utils/errorTracker');
+
 // Generic message returned in production to avoid leaking internal paths or
 // stack traces to potential attackers (SEC-10).
 const GENERIC_SERVER_ERROR = 'Error interno del servidor';
@@ -32,6 +36,16 @@ const errorHandler = async (error, request, reply) => {
     path: request.url,
     ...(IS_PRODUCTION ? {} : { stack: error.stack }),
   });
+
+  // INFRA-MON-01: forward 5xx errors to GlitchTip for error tracking.
+  // 4xx errors are client mistakes, not bugs — skip them to reduce noise.
+  if (statusCode >= 500) {
+    errorTracker.captureError(error, {
+      url: request.url,
+      method: request.method,
+      statusCode,
+    });
+  }
 
   // Rate-limit errors use { message } shape per security spec — no internal detail exposed.
   if (statusCode === HTTP_STATUS_TOO_MANY_REQUESTS) {

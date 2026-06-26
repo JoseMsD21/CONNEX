@@ -157,6 +157,106 @@ async function assignConversationToStage(conversationId, stageId, tenantId) {
   return { conversationId, stageId: stageId ?? null };
 }
 
+// In-memory fallback: contact → stageId mapping used when DB is unavailable.
+const inMemoryContactPipeline = [];
+
+/**
+ * Moves a contact to a pipeline stage (UPSERT semantics — one row per contact/tenant).
+ * Creates a new entry or replaces the existing one.
+ */
+async function moveContact(tenantId, contactId, stageId, notes) {
+  const id = uuidv4();
+  const movedAt = new Date().toISOString();
+
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      await pool.request()
+        .input('id',        db.mssql.NVarChar(36),           id)
+        .input('tenantId',  db.mssql.NVarChar(36),           tenantId)
+        .input('contactId', db.mssql.NVarChar(36),           contactId)
+        .input('stageId',   db.mssql.NVarChar(36),           stageId)
+        .input('notes',     db.mssql.NVarChar(db.mssql.MAX), notes ?? null)
+        .query(`
+          MERGE dbo.contact_pipeline WITH (HOLDLOCK) AS target
+          USING (SELECT @tenantId AS tenantId, @contactId AS contactId) AS source
+            ON (target.tenantId = source.tenantId AND target.contactId = source.contactId)
+          WHEN MATCHED THEN
+            UPDATE SET stageId = @stageId, notes = @notes, movedAt = SYSUTCDATETIME()
+          WHEN NOT MATCHED THEN
+            INSERT (id, tenantId, contactId, stageId, notes)
+            VALUES (@id, @tenantId, @contactId, @stageId, @notes);
+        `);
+      return { id, tenantId, contactId, stageId, notes: notes ?? null, movedAt };
+    } catch (err) {
+      console.warn('DB failed, falling back to memory (moveContact):', err.message);
+    }
+  }
+
+  const idx = inMemoryContactPipeline.findIndex(
+    cp => cp.tenantId === tenantId && cp.contactId === contactId,
+  );
+  const record = { id, tenantId, contactId, stageId, notes: notes ?? null, movedAt };
+  if (idx !== -1) { inMemoryContactPipeline[idx] = record; }
+  else { inMemoryContactPipeline.push(record); }
+  return record;
+}
+
+/**
+ * Returns all pipeline stages with their associated contacts.
+ * Each stage includes a contacts array for Kanban board rendering.
+ */
+async function getKanbanBoard(tenantId) {
+  const stages = await listStagesByTenant(tenantId);
+
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      return await buildKanbanFromDb(pool, tenantId, stages);
+    } catch (err) {
+      console.warn('DB failed, falling back to memory (getKanbanBoard):', err.message);
+    }
+  }
+
+  return buildKanbanFromMemory(tenantId, stages);
+}
+
+async function buildKanbanFromDb(pool, tenantId, stages) {
+  const result = await pool.request()
+    .input('tenantId', db.mssql.NVarChar(36), tenantId)
+    .query(`
+      SELECT cp.stageId, cp.contactId, cp.notes, cp.movedAt,
+             c.name, c.email, c.phone, c.status
+      FROM dbo.contact_pipeline cp
+      JOIN dbo.contacts c ON c.id = cp.contactId
+      WHERE cp.tenantId = @tenantId AND c.deletedAt IS NULL
+      ORDER BY cp.movedAt DESC
+    `);
+
+  return attachContactsToStages(stages, result.recordset);
+}
+
+function buildKanbanFromMemory(tenantId, stages) {
+  const contactRows = inMemoryContactPipeline
+    .filter(cp => cp.tenantId === tenantId)
+    .map(cp => ({ ...cp }));
+  return attachContactsToStages(stages, contactRows);
+}
+
+function attachContactsToStages(stages, contactRows) {
+  const byStage = new Map();
+  for (const row of contactRows) {
+    if (!byStage.has(row.stageId)) byStage.set(row.stageId, []);
+    byStage.get(row.stageId).push(row);
+  }
+  return {
+    stages: stages.map(stage => ({
+      ...stage,
+      contacts: byStage.get(stage.id) ?? [],
+    })),
+  };
+}
+
 // Internal helper: verifies a stage exists and belongs to the tenant.
 async function findStageByIdAndTenant(stageId, tenantId) {
   if (db.isConfigured) {
@@ -180,4 +280,6 @@ module.exports = {
   updateStage,
   deleteStage,
   assignConversationToStage,
+  moveContact,
+  getKanbanBoard,
 };

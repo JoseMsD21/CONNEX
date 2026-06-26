@@ -86,6 +86,7 @@ const updateStatusSchema = {
 module.exports = async function routes(fastify) {
   fastify.get('/conversations',                    { preHandler }, chatController.getConversations);
   fastify.get('/conversations/:id',                { preHandler }, chatController.getConversationById);
+  fastify.get('/conversations/:id/summary',        { preHandler }, chatController.getConversationSummary);
   fastify.post('/conversations',                   { preHandler, schema: createConversationSchema }, chatController.createConversation);
   fastify.post('/conversations/:id/messages',      { preHandler, schema: postMessageSchema }, chatController.postMessage);
   fastify.post('/conversations/:conversationId/assign-agent', { preHandler, schema: assignAgentSchema }, chatController.assignConversation);

@@ -1,6 +1,14 @@
 require('dotenv').config();
 const http = require('http');
 
+// INFRA-MON-01: initialize GlitchTip error tracking as early as possible so
+// any uncaught exceptions during startup are captured.
+const errorTracker = require('./utils/errorTracker');
+errorTracker.init();
+
+// INFRA-MON-02: structured logger with optional Axiom remote ingestion.
+const logger = require('./utils/logger');
+
 // SEC-02: Reject the example placeholder value so a developer who copies .env.example
 // without changing JWT_SECRET cannot accidentally run a production server with a known secret.
 // SEC-03: In production, CORS_ORIGIN must be set to an explicit origin. A wildcard '*' or
@@ -94,6 +102,18 @@ if (process.env.NODE_ENV !== 'production') {
   });
 }
 
+// INFRA-MON-02: log every HTTP response to stdout (and Axiom when configured).
+// onResponse fires after the reply is sent so reply.elapsedTime is available.
+fastify.addHook('onResponse', (request, reply, done) => {
+  logger.info('request', {
+    method: request.method,
+    url: request.url,
+    statusCode: reply.statusCode,
+    duration: reply.elapsedTime,
+  });
+  done();
+});
+
 const messageQueue = require('./queues/messageQueue');
 // Phase 5 — Bloque 5: SLA breach checker job (AN-03)
 const slaBreachChecker = require('./jobs/slaBreachChecker');
@@ -138,6 +158,10 @@ const pipelineRoutes = require('./routes/pipelineRoutes');
 const pushRoutes = require('./routes/pushRoutes');
 // BILLING-IA-05 — Trial period status
 const billingRoutes = require('./routes/billingRoutes');
+// INFRA-SEARCH-01 — Meilisearch full-text search
+const searchRoutes = require('./routes/searchRoutes');
+// Phase 6D — Internal agent comments on conversations
+const commentsRoutes = require('./routes/commentsRoutes');
 
 fastify.register(authRoutes,            { prefix: '/api/auth' });
 fastify.register(chatRoutes,            { prefix: '/api/chat' });
@@ -172,6 +196,8 @@ fastify.register(conversationStatusesRoutes,  { prefix: '/api/chat' });
 fastify.register(pipelineRoutes,              { prefix: '/api/pipeline' });
 fastify.register(pushRoutes,                  { prefix: '/api/push' });
 fastify.register(billingRoutes,               { prefix: '/api/billing' });
+fastify.register(searchRoutes,                { prefix: '/api/search' });
+fastify.register(commentsRoutes,              { prefix: '/api/chat' });
 
 // Health check route
 fastify.get('/api/health', async (request, reply) => {
