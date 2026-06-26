@@ -650,6 +650,77 @@ async function createKnowledgeBaseTable(pool) {
 }
 
 // ---------------------------------------------------------------------------
+// Phase 6B — IA Entrenable: ai_agents, kb_documents, document_chunks
+// ---------------------------------------------------------------------------
+
+// ai_agents: named AI personas per tenant, each with its own system prompt.
+// Only one agent is active at a time (isActive = 1 is a soft flag, not a DB constraint).
+async function createAiAgentsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[ai_agents]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[ai_agents] (
+        id           NVARCHAR(36)   NOT NULL PRIMARY KEY,
+        tenantId     NVARCHAR(36)   NOT NULL,
+        name         NVARCHAR(200)  NOT NULL,
+        systemPrompt NVARCHAR(MAX)  NOT NULL,
+        isActive     BIT            NOT NULL DEFAULT 1,
+        createdAt    DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.ai_agents') AND name = 'IX_AiAgents_Tenant')
+      CREATE INDEX IX_AiAgents_Tenant ON dbo.ai_agents(tenantId, isActive)
+  `);
+}
+
+// kb_documents: raw source documents uploaded by the tenant (text / URL / PDF).
+// Content is stored in full here; document_chunks holds the chunked version for RAG.
+async function createKbDocumentsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[kb_documents]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[kb_documents] (
+        id         NVARCHAR(36)   NOT NULL PRIMARY KEY,
+        tenantId   NVARCHAR(36)   NOT NULL,
+        title      NVARCHAR(500)  NOT NULL,
+        sourceType NVARCHAR(50)   NOT NULL,
+        sourceUrl  NVARCHAR(MAX)  NULL,
+        content    NVARCHAR(MAX)  NOT NULL,
+        createdAt  DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.kb_documents') AND name = 'IX_KbDocuments_Tenant')
+      CREATE INDEX IX_KbDocuments_Tenant ON dbo.kb_documents(tenantId, createdAt)
+  `);
+}
+
+// document_chunks: fixed-size text windows derived from kb_documents for RAG retrieval.
+// chunkIndex is the 0-based position within the parent document.
+async function createDocumentChunksTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[document_chunks]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[document_chunks] (
+        id           NVARCHAR(36)   NOT NULL PRIMARY KEY,
+        documentId   NVARCHAR(36)   NOT NULL,
+        tenantId     NVARCHAR(36)   NOT NULL,
+        chunkIndex   INT            NOT NULL,
+        content      NVARCHAR(4000) NOT NULL,
+        createdAt    DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.document_chunks') AND name = 'IX_DocChunks_Tenant')
+      CREATE INDEX IX_DocChunks_Tenant ON dbo.document_chunks(tenantId, documentId)
+  `);
+}
+
+// ---------------------------------------------------------------------------
 // Phase 4 — CRM Avanzado tables
 // ---------------------------------------------------------------------------
 
@@ -1626,6 +1697,11 @@ async function initDb() {
     await createAiInteractionsTable(pool);
     await createWorkflowsTable(pool);
     await createKnowledgeBaseTable(pool);
+
+    // Phase 6B — IA Entrenable: AI agents + document-based KB with chunking
+    await createAiAgentsTable(pool);
+    await createKbDocumentsTable(pool);
+    await createDocumentChunksTable(pool);
 
     // Phase 4 — CRM Avanzado
     // Step 1: extend contacts schema with new CRM columns and indexes

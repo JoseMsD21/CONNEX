@@ -180,6 +180,7 @@ const ALLOWED_CHANNEL_TABLES = new Set([
   'dbo.whatsapp_channels',
   'dbo.telegram_channels',
   'dbo.instagram_channels',
+  'dbo.facebook_channels',
 ]);
 const ALLOWED_LOOKUP_FIELDS = new Set(['id', 'tenantId']);
 
