@@ -112,4 +112,28 @@ module.exports = async (fastify) => {
     '/wompi/webhook',
     billingController.wompiWebhook,
   );
+
+  // ---------------------------------------------------------------------------
+  // Plans portal (BILLING-PAGOS-03)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * GET /api/billing/plans
+   * Returns the full plan catalogue and the current plan key for the tenant.
+   */
+  fastify.get(
+    '/plans',
+    { preHandler: [auth, resolveTenant] },
+    billingController.getPlans,
+  );
+
+  /**
+   * POST /api/billing/cancel
+   * Cancels the active Stripe subscription for the authenticated tenant.
+   */
+  fastify.post(
+    '/cancel',
+    { preHandler: [auth, resolveTenant] },
+    billingController.cancelSubscription,
+  );
 };

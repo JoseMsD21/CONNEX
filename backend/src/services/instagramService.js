@@ -15,7 +15,8 @@ const {
 } = require('../utils/channelConfigBase');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
-const GRAPH_API_VERSION = 'v18.0';
+// Keep in sync with facebookService.js — both use the same Meta Graph API.
+const GRAPH_API_VERSION = 'v20.0';
 const DEV_STORE_KEY = 'instagram';
 const CHANNEL_NAME = 'instagram';
 // pageAccessToken, appSecret and verifyToken must never appear in API responses.

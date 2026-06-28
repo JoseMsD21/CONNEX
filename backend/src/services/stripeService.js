@@ -265,9 +265,46 @@ const buildSubscriptionStatus = (row) => ({
   isActive:       Boolean(row.stripeSubscriptionId),
 });
 
+/**
+ * Cancels the active Stripe subscription for the tenant and downgrades the plan to 'free'.
+ * Returns { cancelled: true, subscriptionId } on success or { error } when Stripe is
+ * not configured or the tenant has no active subscription to cancel.
+ */
+async function cancelSubscription(tenantId) {
+  if (!isStripeConfigured()) return buildNotConfiguredResponse();
+
+  const subscriptionStatus = await getSubscriptionStatus(tenantId);
+  if (!subscriptionStatus.subscriptionId) {
+    return { error: 'No active subscription found for this tenant' };
+  }
+
+  const stripe = getStripeClient();
+  const subscriptionId = subscriptionStatus.subscriptionId;
+
+  await stripe.subscriptions.cancel(subscriptionId);
+  await persistCancelledState(tenantId);
+
+  return { cancelled: true, subscriptionId };
+}
+
+const persistCancelledState = async (tenantId) => {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      await persistStripeDataToDb(pool, tenantId, { plan: 'free', subscriptionId: null });
+      return;
+    } catch (err) {
+      console.warn('stripeService.persistCancelledState: DB write failed, using memory:', err.message);
+    }
+  }
+  const existing = subscriptionMemory.get(tenantId) || {};
+  subscriptionMemory.set(tenantId, { ...existing, plan: 'free', subscriptionId: null });
+};
+
 module.exports = {
   getOrCreateCustomer,
   createCheckoutSession,
   handleWebhookEvent,
   getSubscriptionStatus,
+  cancelSubscription,
 };

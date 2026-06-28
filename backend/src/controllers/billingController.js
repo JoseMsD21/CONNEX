@@ -8,6 +8,8 @@
  *   POST /api/billing/webhook            — Stripe webhook (public, raw body required)
  *   POST /api/billing/wompi/link         — create a Wompi payment link
  *   POST /api/billing/wompi/webhook      — Wompi webhook (public)
+ *   GET  /api/billing/plans              — available plans + current plan for the tenant
+ *   POST /api/billing/cancel             — cancel the active Stripe subscription
  */
 
 'use strict';
@@ -16,6 +18,7 @@ const { sendSuccess, sendError } = require('../utils/response');
 const trialService  = require('../services/trialService');
 const stripeService = require('../services/stripeService');
 const wompiService  = require('../services/wompiService');
+const plansService  = require('../services/plansService');
 
 // ---------------------------------------------------------------------------
 // Trial
@@ -180,6 +183,49 @@ exports.wompiWebhook = async (request, reply) => {
 
     if (result?.error) return sendError(reply, result.error, 400);
     return reply.status(200).send({ received: true });
+  } catch (error) {
+    return sendError(reply, error.message, 500);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Plans portal (BILLING-PAGOS-03)
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /api/billing/plans
+ * Returns all available plans enriched with the tenant's current plan key.
+ *
+ * Response: { plans: [...], currentPlan: 'trial' }
+ *
+ * curl -X GET http://localhost:4000/api/billing/plans \
+ *   --cookie "connex_access=TOKEN"
+ */
+exports.getPlans = async (request, reply) => {
+  try {
+    const tenantId = request.tenantId;
+    const result   = await plansService.getPlansWithCurrentPlan(tenantId);
+    return sendSuccess(reply, result, 200);
+  } catch (error) {
+    return sendError(reply, error.message, 500);
+  }
+};
+
+/**
+ * POST /api/billing/cancel
+ * Cancels the active Stripe subscription for the authenticated tenant.
+ * Returns { cancelled: true, subscriptionId } on success.
+ *
+ * curl -X POST http://localhost:4000/api/billing/cancel \
+ *   --cookie "connex_access=TOKEN"
+ */
+exports.cancelSubscription = async (request, reply) => {
+  try {
+    const tenantId = request.tenantId;
+    const result   = await stripeService.cancelSubscription(tenantId);
+
+    if (result?.error) return sendError(reply, result.error, 400);
+    return sendSuccess(reply, result, 200);
   } catch (error) {
     return sendError(reply, error.message, 500);
   }

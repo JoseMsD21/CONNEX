@@ -1,12 +1,14 @@
 /**
  * Unified channel status service.
- * Aggregates status from WhatsApp, Telegram, and Instagram services into a single response.
- * Uses each service's own in-memory config as the source of truth when DB is unavailable.
+ * Aggregates status from WhatsApp, Telegram, Instagram, and Facebook Messenger services
+ * into a single response. Uses each service's own in-memory config as the source of truth
+ * when DB is unavailable.
  */
 
 const whatsappService   = require('./whatsappService');
 const telegramService   = require('./telegramService');
 const instagramService  = require('./instagramService');
+const facebookService   = require('./facebookService');
 const messageQueue      = require('../queues/messageQueue');
 
 /**
@@ -41,10 +43,11 @@ const buildChannelEntry = (name, fullConfig, queueDepth) => ({
  * @returns {Promise<{ channels: Array<object> }>}
  */
 const getChannelsStatus = async () => {
-  const [waConfig, tgConfig, igConfig, queueDepth] = await Promise.all([
+  const [waConfig, tgConfig, igConfig, fbConfig, queueDepth] = await Promise.all([
     whatsappService.getFullConfig(),
     telegramService.getFullConfig(),
     instagramService.getFullConfig(),
+    facebookService.getFullConfig(),
     messageQueue.getQueueDepth(),
   ]);
 
@@ -53,6 +56,7 @@ const getChannelsStatus = async () => {
       buildChannelEntry('whatsapp',  waConfig, queueDepth),
       buildChannelEntry('telegram',  tgConfig, queueDepth),
       buildChannelEntry('instagram', igConfig, queueDepth),
+      buildChannelEntry('facebook',  fbConfig, queueDepth),
     ],
   };
 };

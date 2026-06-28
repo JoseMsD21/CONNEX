@@ -1395,6 +1395,48 @@ async function createContactPipelineTable(pool) {
 // Not visible to the end customer — these are team collaboration messages.
 // mentions stores a JSON array of userId strings (e.g. ["uuid-1", "uuid-2"]).
 // IX_ConvComments_Conversation covers the primary read path: all comments for a conversation.
+// Phase 6D — FlowBuilder: stepsMetadata column on workflows table.
+// Stores the serialized steps array from the visual builder for round-trip reconstruction.
+// NULL means the workflow was created before the FlowBuilder feature existed.
+async function migrateWorkflowsStepsMetadata(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.workflows') AND name = 'stepsMetadata')
+      ALTER TABLE dbo.workflows ADD stepsMetadata NVARCHAR(MAX) NULL
+  `);
+}
+
+// Phase 6D — Email channel: SMTP outbound + IMAP inbound config per tenant.
+// smtpPass and imapPass are sensitive — never returned in API responses (filtered by emailService).
+// UNIQUE on tenantId: exactly one email config per tenant.
+async function createEmailConfigsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[email_configs]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[email_configs] (
+        id         NVARCHAR(36)  NOT NULL PRIMARY KEY,
+        tenantId   NVARCHAR(36)  NOT NULL UNIQUE,
+        smtpHost   NVARCHAR(200) NULL,
+        smtpPort   INT           NOT NULL DEFAULT 587,
+        smtpUser   NVARCHAR(200) NULL,
+        smtpPass   NVARCHAR(MAX) NULL,
+        imapHost   NVARCHAR(200) NULL,
+        imapPort   INT           NOT NULL DEFAULT 993,
+        imapUser   NVARCHAR(200) NULL,
+        imapPass   NVARCHAR(MAX) NULL,
+        fromName   NVARCHAR(200) NULL,
+        fromEmail  NVARCHAR(200) NULL,
+        isActive   BIT           NOT NULL DEFAULT 1,
+        createdAt  DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt  DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.email_configs') AND name = 'IX_EmailConfigs_Tenant')
+      CREATE UNIQUE INDEX IX_EmailConfigs_Tenant ON dbo.email_configs(tenantId)
+  `);
+}
+
 async function createConversationCommentsTable(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[conversation_comments]') AND type = N'U')
@@ -1646,6 +1688,64 @@ async function migrateTenantPhase5Indexes(pool) {
   `);
 }
 
+// Phase 6D — Campañas masivas de WhatsApp.
+// campaigns: one row per broadcast campaign; status drives the state machine:
+//   draft → sending → completed | failed.
+// recipientCount is set when recipients are added; sentCount/failedCount are
+// incremented atomically by sendCampaign() as each message resolves.
+async function createCampaignsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[campaigns]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[campaigns] (
+        id             NVARCHAR(36)  NOT NULL PRIMARY KEY,
+        tenantId       NVARCHAR(36)  NOT NULL,
+        name           NVARCHAR(300) NOT NULL,
+        message        NVARCHAR(MAX) NOT NULL,
+        channel        NVARCHAR(50)  NOT NULL DEFAULT 'whatsapp',
+        status         NVARCHAR(50)  NOT NULL DEFAULT 'draft',
+        scheduledAt    DATETIME2     NULL,
+        sentAt         DATETIME2     NULL,
+        recipientCount INT           NOT NULL DEFAULT 0,
+        sentCount      INT           NOT NULL DEFAULT 0,
+        failedCount    INT           NOT NULL DEFAULT 0,
+        createdAt      DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_Campaigns_Tenants FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.campaigns') AND name = 'IX_Campaigns_Tenant_Status')
+      CREATE INDEX IX_Campaigns_Tenant_Status ON dbo.campaigns(tenantId, status, createdAt)
+  `);
+}
+
+// campaign_recipients: one row per contact per campaign.
+// status: 'pending' → 'sent' | 'failed'.
+// error stores the API error message when status = 'failed'.
+// IX_CampaignRecipients_Campaign covers the primary read path: all recipients for a campaign.
+async function createCampaignRecipientsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[campaign_recipients]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[campaign_recipients] (
+        id         NVARCHAR(36)  NOT NULL PRIMARY KEY,
+        campaignId NVARCHAR(36)  NOT NULL,
+        contactId  NVARCHAR(36)  NOT NULL,
+        phone      NVARCHAR(50)  NULL,
+        status     NVARCHAR(50)  NOT NULL DEFAULT 'pending',
+        sentAt     DATETIME2     NULL,
+        error      NVARCHAR(500) NULL,
+        CONSTRAINT FK_CampaignRecipients_Campaigns FOREIGN KEY (campaignId) REFERENCES dbo.campaigns(id) ON DELETE CASCADE
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.campaign_recipients') AND name = 'IX_CampaignRecipients_Campaign')
+      CREATE INDEX IX_CampaignRecipients_Campaign ON dbo.campaign_recipients(campaignId, status)
+  `);
+}
+
 // DB-BALA-01: one-time idempotent backfill — migrate legacy channel identity
 // columns (contacts.channel + contacts.channelUserId) into the contact_channels
 // table introduced in Phase 4.  Rows that already have a matching entry in
@@ -1780,12 +1880,23 @@ async function initDb() {
     await migrateTenantStripeColumns(pool);
     await migrateTenantWompiColumns(pool);
 
+    // Phase 6D — Campañas masivas de WhatsApp
+    await createCampaignsTable(pool);
+    await createCampaignRecipientsTable(pool);
+
     // Phase 6C — Pipeline de contactos (contact_pipeline) y comentarios internos
     // contact_pipeline depends on pipeline_stages (created in Sprint 6) and contacts.
     await createContactPipelineTable(pool);
     // conversation_comments depends on tenants; conversations FK is logical only
     // (no constraint added here to avoid backfill risk on existing rows).
     await createConversationCommentsTable(pool);
+
+    // Phase 6D — Email channel config (SMTP + IMAP per tenant)
+    await createEmailConfigsTable(pool);
+
+    // Phase 6D — FlowBuilder: stepsMetadata column on workflows for round-trip
+    // reconstruction of the visual builder state. NULL = predates FlowBuilder.
+    await migrateWorkflowsStepsMetadata(pool);
 
     // Run versioned migrations after all baseline tables exist
     await runMigrations();

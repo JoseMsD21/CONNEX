@@ -48,6 +48,8 @@ const serializeWorkflow = (row) => ({
   actionType: row.actionType,
   actionValue: row.actionValue,
   isActive: Boolean(row.isActive),
+  // stepsMetadata may be NULL for workflows created before FlowBuilder
+  stepsMetadata: row.stepsMetadata || null,
   createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt,
   updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : row.updatedAt,
 });
@@ -62,7 +64,7 @@ const listWorkflows = async (tenantId = DEFAULT_TENANT_ID) => {
       const result = await pool.request()
         .input('tenantId', db.mssql.NVarChar(50), tenantId)
         .query(`
-          SELECT id, tenantId, name, triggerType, triggerValue, actionType, actionValue, isActive, createdAt, updatedAt
+          SELECT id, tenantId, name, triggerType, triggerValue, actionType, actionValue, isActive, stepsMetadata, createdAt, updatedAt
           FROM dbo.workflows
           WHERE tenantId = @tenantId
           ORDER BY createdAt ASC
@@ -86,7 +88,7 @@ const getWorkflowById = async (id, tenantId = DEFAULT_TENANT_ID) => {
         .input('id', db.mssql.NVarChar(50), id)
         .input('tenantId', db.mssql.NVarChar(50), tenantId)
         .query(`
-          SELECT id, tenantId, name, triggerType, triggerValue, actionType, actionValue, isActive, createdAt, updatedAt
+          SELECT id, tenantId, name, triggerType, triggerValue, actionType, actionValue, isActive, stepsMetadata, createdAt, updatedAt
           FROM dbo.workflows
           WHERE id = @id AND tenantId = @tenantId
         `);
@@ -103,7 +105,7 @@ const getWorkflowById = async (id, tenantId = DEFAULT_TENANT_ID) => {
 
 const createWorkflow = async (tenantId = DEFAULT_TENANT_ID, data) => {
   validateStrictTenantId(tenantId, 'workflowsService.createWorkflow');
-  const { name, triggerType, triggerValue, actionType, actionValue, isActive = true } = data;
+  const { name, triggerType, triggerValue, actionType, actionValue, isActive = true, stepsMetadata } = data;
 
   if (!VALID_TRIGGER_TYPES.has(triggerType)) {
     throw new Error(`triggerType inválido: ${triggerType}. Valores: ${[...VALID_TRIGGER_TYPES].join(', ')}`);
@@ -119,10 +121,11 @@ const createWorkflow = async (tenantId = DEFAULT_TENANT_ID, data) => {
     tenantId,
     name,
     triggerType,
-    triggerValue: triggerValue || null,
+    triggerValue:  triggerValue  || null,
     actionType,
-    actionValue: actionValue || null,
-    isActive: Boolean(isActive),
+    actionValue:   actionValue   || null,
+    isActive:      Boolean(isActive),
+    stepsMetadata: stepsMetadata || null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -131,17 +134,20 @@ const createWorkflow = async (tenantId = DEFAULT_TENANT_ID, data) => {
     try {
       const pool = await db.connect();
       await pool.request()
-        .input('id', db.mssql.NVarChar(50), workflow.id)
-        .input('tenantId', db.mssql.NVarChar(50), workflow.tenantId)
-        .input('name', db.mssql.NVarChar(200), workflow.name)
-        .input('triggerType', db.mssql.NVarChar(50), workflow.triggerType)
-        .input('triggerValue', db.mssql.NVarChar(db.mssql.MAX), workflow.triggerValue)
-        .input('actionType', db.mssql.NVarChar(50), workflow.actionType)
-        .input('actionValue', db.mssql.NVarChar(db.mssql.MAX), workflow.actionValue)
-        .input('isActive', db.mssql.Bit, workflow.isActive ? 1 : 0)
+        .input('id',            db.mssql.NVarChar(50),           workflow.id)
+        .input('tenantId',      db.mssql.NVarChar(50),           workflow.tenantId)
+        .input('name',          db.mssql.NVarChar(200),          workflow.name)
+        .input('triggerType',   db.mssql.NVarChar(50),           workflow.triggerType)
+        .input('triggerValue',  db.mssql.NVarChar(db.mssql.MAX), workflow.triggerValue)
+        .input('actionType',    db.mssql.NVarChar(50),           workflow.actionType)
+        .input('actionValue',   db.mssql.NVarChar(db.mssql.MAX), workflow.actionValue)
+        .input('isActive',      db.mssql.Bit,                    workflow.isActive ? 1 : 0)
+        .input('stepsMetadata', db.mssql.NVarChar(db.mssql.MAX), workflow.stepsMetadata)
         .query(`
-          INSERT INTO dbo.workflows (id, tenantId, name, triggerType, triggerValue, actionType, actionValue, isActive)
-          VALUES (@id, @tenantId, @name, @triggerType, @triggerValue, @actionType, @actionValue, @isActive)
+          INSERT INTO dbo.workflows
+            (id, tenantId, name, triggerType, triggerValue, actionType, actionValue, isActive, stepsMetadata)
+          VALUES
+            (@id, @tenantId, @name, @triggerType, @triggerValue, @actionType, @actionValue, @isActive, @stepsMetadata)
         `);
       invalidateCacheForTenant(tenantId);
       return workflow;
@@ -174,12 +180,13 @@ const updateWorkflow = async (id, tenantId = DEFAULT_TENANT_ID, updates) => {
 
   const updated = {
     ...existing,
-    name: updates.name !== undefined ? updates.name : existing.name,
-    triggerType: updates.triggerType !== undefined ? updates.triggerType : existing.triggerType,
-    triggerValue: updates.triggerValue !== undefined ? updates.triggerValue : existing.triggerValue,
-    actionType: updates.actionType !== undefined ? updates.actionType : existing.actionType,
-    actionValue: updates.actionValue !== undefined ? updates.actionValue : existing.actionValue,
-    isActive: updates.isActive !== undefined ? Boolean(updates.isActive) : existing.isActive,
+    name:          updates.name          !== undefined ? updates.name                  : existing.name,
+    triggerType:   updates.triggerType   !== undefined ? updates.triggerType           : existing.triggerType,
+    triggerValue:  updates.triggerValue  !== undefined ? updates.triggerValue          : existing.triggerValue,
+    actionType:    updates.actionType    !== undefined ? updates.actionType            : existing.actionType,
+    actionValue:   updates.actionValue   !== undefined ? updates.actionValue           : existing.actionValue,
+    isActive:      updates.isActive      !== undefined ? Boolean(updates.isActive)     : existing.isActive,
+    stepsMetadata: updates.stepsMetadata !== undefined ? updates.stepsMetadata         : existing.stepsMetadata,
     updatedAt: new Date().toISOString(),
   };
 
@@ -194,13 +201,14 @@ const updateWorkflow = async (id, tenantId = DEFAULT_TENANT_ID, updates) => {
         .input('triggerValue', db.mssql.NVarChar(db.mssql.MAX), updated.triggerValue)
         .input('actionType', db.mssql.NVarChar(50), updated.actionType)
         .input('actionValue', db.mssql.NVarChar(db.mssql.MAX), updated.actionValue)
-        .input('isActive', db.mssql.Bit, updated.isActive ? 1 : 0)
-        .input('updatedAt', db.mssql.DateTime2, new Date())
+        .input('isActive',      db.mssql.Bit,                    updated.isActive ? 1 : 0)
+        .input('stepsMetadata', db.mssql.NVarChar(db.mssql.MAX), updated.stepsMetadata || null)
+        .input('updatedAt',     db.mssql.DateTime2,              new Date())
         .query(`
           UPDATE dbo.workflows
           SET name = @name, triggerType = @triggerType, triggerValue = @triggerValue,
               actionType = @actionType, actionValue = @actionValue, isActive = @isActive,
-              updatedAt = @updatedAt
+              stepsMetadata = @stepsMetadata, updatedAt = @updatedAt
           WHERE id = @id AND tenantId = @tenantId
         `);
       invalidateCacheForTenant(tenantId);
@@ -371,6 +379,105 @@ const matchesTrigger = (workflow, message) => {
   return false;
 };
 
+// ─── validateWorkflowSteps ────────────────────────────────────────────────────
+
+/**
+ * Validate a steps array from the FlowBuilder before persisting.
+ * Rules:
+ *   - Must have at least one step with type 'trigger'
+ *   - Must have at least one step with type 'action'
+ *   - Every step must have a non-empty type and a config field
+ *
+ * @param {Array<{ type: string, config: string }>} steps
+ * @returns {{ valid: boolean, errors: string[] }}
+ */
+const validateWorkflowSteps = (steps) => {
+  const errors = [];
+
+  if (!Array.isArray(steps) || steps.length === 0) {
+    return { valid: false, errors: ['steps debe ser un array con al menos un elemento'] };
+  }
+
+  const hasTrigger = steps.some((s) => s.type === 'trigger');
+  const hasAction  = steps.some((s) => s.type === 'action');
+
+  if (!hasTrigger) errors.push('Se requiere al menos un paso de tipo trigger');
+  if (!hasAction)  errors.push('Se requiere al menos un paso de tipo action');
+
+  steps.forEach((step, i) => {
+    if (!step.type) errors.push(`El paso ${i + 1} no tiene type`);
+    if (!step.config && step.config !== 0) errors.push(`El paso ${i + 1} no tiene config`);
+  });
+
+  return { valid: errors.length === 0, errors };
+};
+
+// ─── executeWorkflowSteps ─────────────────────────────────────────────────────
+
+/**
+ * Execute the steps of a workflow programmatically against a context payload.
+ * Designed for manual testing via POST /api/workflows/:id/execute.
+ *
+ * Only 'action' steps are executed against the context — 'trigger' steps are
+ * validated but don't produce side effects in the test execution path.
+ *
+ * @param {string} tenantId
+ * @param {string} workflowId
+ * @param {object} context  — payload supplied by the caller for testing
+ * @returns {Promise<{ executed: boolean, workflowId: string, actionsRun: Array }>}
+ */
+const executeWorkflowSteps = async (tenantId, workflowId, context) => {
+  validateStrictTenantId(tenantId, 'workflowsService.executeWorkflowSteps');
+
+  const workflow = await getWorkflowById(workflowId, tenantId);
+  if (!workflow) throw new Error(`Workflow ${workflowId} no encontrado`);
+
+  const steps = parseStepsMetadata(workflow.stepsMetadata);
+
+  if (steps.length === 0) {
+    // No FlowBuilder steps — fall back to the classic single-action execution
+    const result = await executeClassicWorkflow(workflow, context, tenantId);
+    return { executed: true, workflowId, actionsRun: [result] };
+  }
+
+  const actionsRun = await executeStepsList(steps, workflow, context, tenantId);
+  return { executed: true, workflowId, actionsRun };
+};
+
+const parseStepsMetadata = (stepsMetadata) => {
+  if (!stepsMetadata) return [];
+  try {
+    const parsed = JSON.parse(stepsMetadata);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_err) {
+    return [];
+  }
+};
+
+const executeClassicWorkflow = async (workflow, context, tenantId) => {
+  const fakeConversation = context?.conversation || { id: context?.conversationId };
+  const result = await executeAction(workflow, fakeConversation, tenantId);
+  return { stepType: 'action', actionType: workflow.actionType, result };
+};
+
+const executeStepsList = async (steps, workflow, context, tenantId) => {
+  const actionsRun = [];
+  const fakeConversation = context?.conversation || { id: context?.conversationId };
+
+  for (const step of steps) {
+    if (step.type !== 'action') continue;
+    const fakeWorkflow = {
+      ...workflow,
+      actionType:  step.config  || workflow.actionType,
+      actionValue: step.detail  || workflow.actionValue,
+    };
+    const result = await executeAction(fakeWorkflow, fakeConversation, tenantId);
+    actionsRun.push({ stepType: 'action', config: step.config, result });
+  }
+
+  return actionsRun;
+};
+
 module.exports = {
   listWorkflows,
   getWorkflowById,
@@ -380,6 +487,8 @@ module.exports = {
   toggleWorkflow,
   evaluateWorkflows,
   invalidateCacheForTenant,
+  validateWorkflowSteps,
+  executeWorkflowSteps,
   // Exported for unit testing of individual action handlers
   executeAction,
 };

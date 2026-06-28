@@ -112,6 +112,36 @@ exports.toggleWorkflow = async (request, reply) => {
   }
 };
 
+// ─── POST /api/workflows/validate ────────────────────────────────────────────
+
+exports.validateSteps = async (request, reply) => {
+  try {
+    const { steps } = request.body || {};
+    if (!steps) return sendError(reply, 'El campo steps es obligatorio', 400);
+    const result = workflowsService.validateWorkflowSteps(steps);
+    sendSuccess(reply, result, 200);
+  } catch (error) {
+    request.log.error({ err: error }, 'workflowsController.validateSteps error');
+    sendError(reply, 'Error al validar steps', 500);
+  }
+};
+
+// ─── POST /api/workflows/:id/execute ─────────────────────────────────────────
+
+exports.executeWorkflow = async (request, reply) => {
+  try {
+    const tenantId = request.tenantId;
+    const { id } = request.params;
+    const context = request.body || {};
+    const result = await workflowsService.executeWorkflowSteps(tenantId, id, context);
+    sendSuccess(reply, result, 200);
+  } catch (error) {
+    request.log.error({ err: error }, 'workflowsController.executeWorkflow error');
+    const statusCode = error.message.includes('no encontrado') ? 404 : 500;
+    sendError(reply, error.message || 'Error al ejecutar workflow', statusCode);
+  }
+};
+
 /*
  * curl examples:
  *
@@ -120,4 +150,14 @@ exports.toggleWorkflow = async (request, reply) => {
  *           -d '{"name":"Respuesta precio","triggerType":"keyword","triggerValue":"precio","actionType":"auto_reply","actionValue":"Nuestros precios están en el catálogo. ¿En qué puedo ayudarte?"}' \
  *           http://localhost:4000/api/workflows
  * Toggle: curl -s -X PATCH -b "connex_access=<token>" http://localhost:4000/api/workflows/<id>/toggle
+ *
+ * Validate steps:
+ *   curl -s -X POST -b "connex_access=<token>" -H "Content-Type: application/json" \
+ *     -d '{"steps":[{"type":"trigger","config":"keyword"},{"type":"action","config":"auto_reply"}]}' \
+ *     http://localhost:4000/api/workflows/validate
+ *
+ * Execute (manual test):
+ *   curl -s -X POST -b "connex_access=<token>" -H "Content-Type: application/json" \
+ *     -d '{"conversationId":"<conv-id>"}' \
+ *     http://localhost:4000/api/workflows/<id>/execute
  */
