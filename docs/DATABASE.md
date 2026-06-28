@@ -1,8 +1,8 @@
 # CONNEX — Database Reference
 
-> **Version:** 1.9  
-> **Last updated:** 2026-06-23 — Auditoría integral: 4 tablas nuevas documentadas (quick_replies, conversation_statuses, instagram_channels, pipeline_stages). Corrección en billing_events.createdAt: DEFAULT SYSUTCDATETIME() (no GETUTCDATE()). Sección de índices pendientes críticos agregada.  
-> **Engine:** SQL Server (mssql 9.x) con fallback in-memory  
+> **Version:** 2.0  
+> **Last updated:** 2026-06-27 — Sprint Fases 6B-6E: 6 tablas nuevas (ai_agents, kb_documents, document_chunks, facebook_channels, contact_pipeline, conversation_comments) + 4 columnas nuevas en tablas existentes (conversations.aiSummary, tenants.stripeCustomerId/stripeSubscriptionId/trialEndsAt). Total: 35 tablas documentadas.  
+> **Engine:** SQL Server (mssql 12.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
 
@@ -33,6 +33,14 @@
   - [workflows](#workflows)
   - [knowledge_base](#knowledge_base)
   - [billing_events](#billing_events)
+  - [notifications](#notifications)
+  - [ai_agents](#ai_agents)
+  - [kb_documents](#kb_documents)
+  - [document_chunks](#document_chunks)
+  - [facebook_channels](#facebook_channels)
+  - [contact_pipeline](#contact_pipeline)
+  - [conversation_comments](#conversation_comments)
+- [Columnas nuevas en tablas existentes (Sprint 6B-6E)](#columnas-nuevas-en-tablas-existentes-sprint-6b-6e)
 - [Indexes](#indexes)
 - [SQL Type Conventions](#sql-type-conventions)
 - [Migration Strategy](#migration-strategy)
@@ -907,6 +915,164 @@ Notificaciones individuales mostradas en el icono de campana del header. Distint
 
 ---
 
+### ai_agents
+
+Agentes IA configurables por tenant. Cada agente tiene su propio systemPrompt y puede activarse/desactivarse sin borrar la configuración.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY NOT NULL | — | UUID generado con uuidv4() |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
+| name | NVARCHAR(100) | NOT NULL | — | Nombre del agente IA |
+| systemPrompt | NVARCHAR(MAX) | NOT NULL | — | Prompt del sistema que guía el comportamiento del agente |
+| isActive | BIT | NOT NULL | `1` | 1 = activo; 0 = desactivado |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Timestamp de creación |
+
+**Relaciones:**
+- `ai_agents.tenantId` → `tenants.id`
+
+**Endpoints:** `GET /api/kb/agents` · `POST /api/kb/agents` · `PUT /api/kb/agents/:id` · `DELETE /api/kb/agents/:id`
+
+---
+
+### kb_documents
+
+Documentos de la Knowledge Base entrenada por el tenant (Fase 6B). Se diferencia de `knowledge_base` (artículos manuales de Fase 3) en que estos documentos se fragmentan automáticamente en chunks para RAG semántico y son gestionados por el pipeline de IA.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY NOT NULL | — | UUID generado con uuidv4() |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
+| title | NVARCHAR(200) | NOT NULL | — | Título del documento |
+| sourceType | NVARCHAR(20) | NOT NULL | — | Origen: `text` / `url` / `pdf` |
+| sourceUrl | NVARCHAR(500) | NULL | — | URL de origen si sourceType es `url` |
+| content | NVARCHAR(MAX) | NOT NULL | — | Contenido completo del documento |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Timestamp de creación |
+
+**Relaciones:**
+- `kb_documents.tenantId` → `tenants.id`
+- `kb_documents.id` ← `document_chunks.documentId` (ON DELETE CASCADE)
+
+**Endpoints:** `GET /api/kb/documents` · `POST /api/kb/documents` · `DELETE /api/kb/documents/:id`
+
+---
+
+### document_chunks
+
+Fragmentos de `kb_documents` generados automáticamente al crear un documento. Son la unidad mínima de búsqueda semántica para RAG.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY NOT NULL | — | UUID generado con uuidv4() |
+| documentId | NVARCHAR(50) | NOT NULL, FK→kb_documents.id | — | Documento origen |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner (denormalizado para consultas rápidas sin JOIN) |
+| chunkIndex | INT | NOT NULL | — | Posición del chunk dentro del documento (base 0) |
+| content | NVARCHAR(MAX) | NOT NULL | — | Texto del fragmento |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Timestamp de creación |
+
+**Relaciones:**
+- `document_chunks.documentId` → `kb_documents.id` (ON DELETE CASCADE — al eliminar el documento se eliminan todos sus chunks)
+- `document_chunks.tenantId` → `tenants.id`
+
+**Nota:** Los chunks son de solo lectura desde la API. Se crean y eliminan exclusivamente vía `knowledgeBaseDocumentService.js`.
+
+---
+
+### facebook_channels
+
+Configuración del canal Facebook Messenger por tenant. Sigue el mismo patrón de seguridad que `whatsapp_channels` e `instagram_channels`.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY NOT NULL | — | UUID generado con uuidv4() |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
+| pageId | NVARCHAR(100) | NOT NULL | — | ID de la Página de Facebook |
+| pageAccessToken | NVARCHAR(500) | NOT NULL | — | Token de acceso a la Página — **NUNCA en GET** |
+| appSecret | NVARCHAR(200) | NULL | — | App Secret de Meta — usado para verificar firma HMAC-SHA256 — **NUNCA en GET** |
+| verifyToken | NVARCHAR(200) | NOT NULL | — | Token de verificación del webhook — **NUNCA en GET** |
+| isConnected | BIT | NOT NULL | `0` | 1 = canal activo con credenciales reales |
+| lastMessageAt | DATETIME2 | NULL | — | Timestamp del último mensaje procesado |
+| lastError | NVARCHAR(500) | NULL | — | Último error registrado en el canal |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Timestamp de creación |
+
+**Relaciones:**
+- `facebook_channels.tenantId` → `tenants.id`
+
+**Notas de seguridad:** `pageAccessToken`, `appSecret` y `verifyToken` NUNCA se devuelven en respuestas GET. La firma HMAC-SHA256 del header `x-hub-signature-256` se verifica con `appSecret` en `facebookController.receiveWebhook`.
+
+**Endpoints:** `GET /api/facebook/webhook` · `POST /api/facebook/webhook` · `GET /api/facebook/config` · `PUT /api/facebook/config` · `POST /api/facebook/send`
+
+---
+
+### contact_pipeline
+
+Asociación entre un contacto y una etapa del pipeline CRM. UNIQUE(tenantId, contactId) garantiza que un contacto solo puede estar en una etapa a la vez por tenant.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY NOT NULL | — | UUID generado con uuidv4() |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
+| contactId | NVARCHAR(50) | NOT NULL, FK→contacts.id | — | Contacto en el pipeline |
+| stageId | NVARCHAR(50) | NOT NULL, FK→pipeline_stages.id | — | Etapa actual |
+| notes | NVARCHAR(MAX) | NULL | — | Notas del agente sobre el contacto en esta etapa |
+| movedAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Timestamp del último movimiento de etapa |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Timestamp de entrada al pipeline |
+
+**Constraints:**
+- `UQ_ContactPipeline_TenantContact`: UNIQUE(tenantId, contactId) — un contacto por etapa
+
+**Relaciones:**
+- `contact_pipeline.tenantId` → `tenants.id`
+- `contact_pipeline.contactId` → `contacts.id`
+- `contact_pipeline.stageId` → `pipeline_stages.id`
+
+---
+
+### conversation_comments
+
+Notas internas de agentes sobre conversaciones. Visibles solo para el equipo de agentes — no se envían al cliente. Soporta menciones de otros agentes por userId.
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| id | NVARCHAR(50) | PRIMARY KEY NOT NULL | — | UUID generado con uuidv4() |
+| tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
+| conversationId | NVARCHAR(50) | NOT NULL, FK→conversations.id | — | Conversación a la que pertenece la nota |
+| authorId | NVARCHAR(50) | NOT NULL, FK→users.id | — | Agente que creó la nota |
+| content | NVARCHAR(MAX) | NOT NULL | — | Texto de la nota (máx 5000 chars validados en schema de ruta) |
+| mentions | NVARCHAR(MAX) | NULL | — | JSON array de userId de agentes mencionados |
+| createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Timestamp de creación |
+
+**Relaciones:**
+- `conversation_comments.tenantId` → `tenants.id`
+- `conversation_comments.conversationId` → `conversations.id`
+- `conversation_comments.authorId` → `users.id`
+
+**Endpoints:** `GET /api/chat/conversations/:id/comments` · `POST /api/chat/conversations/:id/comments` · `DELETE /api/chat/conversations/:id/comments/:commentId`
+
+---
+
+## Columnas nuevas en tablas existentes (Sprint 6B-6E)
+
+### conversations.aiSummary
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| aiSummary | NVARCHAR(MAX) | NULL | — | Resumen IA generado por `conversationSummaryService.js` al cerrar la conversación. Fire-and-forget: si falla, no afecta el flujo de cierre. |
+
+**Endpoint:** `GET /api/chat/conversations/:id/summary`
+
+### tenants — columnas de billing
+
+| Columna | Tipo SQL | Constraints | Default | Descripción |
+|---------|----------|-------------|---------|-------------|
+| stripeCustomerId | NVARCHAR(100) | NULL | — | Customer ID en Stripe — se asigna al crear el primer checkout session |
+| stripeSubscriptionId | NVARCHAR(100) | NULL | — | Subscription ID de Stripe activa |
+| trialEndsAt | DATETIME2 | NULL | — | Fecha/hora de fin del período de prueba gratuito |
+
+**Nota:** Estos campos se actualizan automáticamente vía los webhooks de Stripe (`/api/billing/webhook`) cuando el pago se confirma o cancela.
+
+---
+
 ## Indexes
 
 | Índice | Tabla | Columnas | Propósito |
@@ -1162,6 +1328,6 @@ Tablas planeadas para fases futuras (no existen todavía en initDb.js):
 
 | Tabla | Fase | Columnas principales |
 |-------|------|---------------------|
-| `billing_plans` | Fase 5 | id, name, price, maxAgents, maxConversations, features |
+| `push_subscriptions` | Fase 6E / INFRA-NOTIF-01 | id, userId, tenantId, endpoint, keys, createdAt — Web Push subscriptions |
 
-> **Nota:** Todas las tablas de Fase 3 y Fase 4 (`tags`, `conversation_tags`, `pqr_tickets`, `contact_channels`, `contact_custom_field_definitions`, `agent_capacity`, `tenant_assignment_config`, `workflows`, `knowledge_base`, `ai_configs`, `ai_interactions`, `roles`, `tenant_invitations`, `api_tokens`) ya están implementadas en `initDb.js` y documentadas en la sección **Table Reference** de este archivo.
+> **Nota:** Todas las tablas de Fases 3, 4, 5, 6A, 6B, 6C, 6D y 6E ya están implementadas en `initDb.js` y documentadas en la sección **Table Reference** de este archivo. Las 6 tablas del Sprint 6B-6E (`ai_agents`, `kb_documents`, `document_chunks`, `facebook_channels`, `contact_pipeline`, `conversation_comments`) fueron agregadas en el commit `9f4eda5`.

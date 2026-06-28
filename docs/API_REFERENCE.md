@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 2.0  
-> **Last updated:** 2026-06-23 — Sprint 6: nueva sección Pipeline de Ventas — GET/POST /api/pipeline/stages, PUT/DELETE /api/pipeline/stages/:id, PATCH /api/pipeline/conversations/:id/stage.  
+> **Version:** 2.1  
+> **Last updated:** 2026-06-27 — Sprint 6B-6E: nuevas secciones KB Entrenable (/api/kb), Facebook Messenger (/api/facebook), Email (/api/channels/email), Campañas Bulk (/api/campaigns), Búsqueda Meilisearch (/api/search), Notas internas (/api/chat/conversations/:id/comments), Resumen IA (/api/chat/conversations/:id/summary), Billing Stripe+Wompi (/api/billing).  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -32,6 +32,14 @@
 - [Users — /api/users](#users)
 - [Agent Status — /api/agent](#agent-status)
 - [Tenant Members — /api/tenants](#tenant-members) *(incluye PATCH role, POST invitations/accept)*
+- [Knowledge Base Entrenable — /api/kb](#knowledge-base-entrenable)
+- [Facebook Messenger — /api/facebook](#facebook-messenger)
+- [Email — /api/channels/email](#email)
+- [Campañas Bulk WhatsApp — /api/campaigns](#campanas-bulk-whatsapp)
+- [Búsqueda Full-Text — /api/search](#busqueda-full-text)
+- [Notas Internas — /api/chat/conversations/:id/comments](#notas-internas-en-conversaciones)
+- [Resumen IA de Conversación](#resumen-ia-de-conversacion)
+- [Billing — /api/billing](#billing)
 - [Socket.IO Events](#socketio-events)
 - [Rate Limiting](#rate-limiting)
 
@@ -2937,6 +2945,579 @@ curl -X POST http://localhost:4000/api/tenants/invitations/accept \
 Elimina un miembro del tenant (soft-delete `isActive=0`).
 
 **Response 200:** `{ "success": true, "data": { "removed": true } }`
+
+---
+
+## Knowledge Base Entrenable — /api/kb
+
+**Prefijo:** `/api/kb`  
+Todos los endpoints **requieren JWT + resolveTenant**.  
+Se diferencia de `/api/knowledge-base` (artículos manuales de Fase 3) en que estos documentos son fragmentados en chunks para RAG semántico.
+
+---
+
+### GET /api/kb/documents
+
+Lista todos los documentos KB del tenant autenticado.
+
+**Response 200:** `{ "success": true, "data": { "documents": [...], "total": N } }`
+
+```bash
+curl -b "connex_access=<token>" http://localhost:4000/api/kb/documents
+```
+
+---
+
+### POST /api/kb/documents
+
+Agrega un documento con chunking automático. El servicio divide el `content` en fragmentos y los guarda en `document_chunks`.
+
+**Body:**
+```json
+{
+  "title": "Manual de producto",
+  "sourceType": "text",
+  "content": "Contenido completo del documento...",
+  "sourceUrl": null
+}
+```
+
+- `sourceType`: `text` | `url` | `pdf`
+- `sourceUrl`: requerido si `sourceType` es `url`
+
+**Response 201:** `{ "success": true, "data": { "document": { id, title, sourceType, createdAt } } }`
+
+**Response 400:** campo `title` o `content` faltante, o `sourceType` inválido.
+
+```bash
+curl -X POST http://localhost:4000/api/kb/documents \
+  -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"FAQ","sourceType":"text","content":"Pregunta 1: ..."}'
+```
+
+---
+
+### DELETE /api/kb/documents/:id
+
+Elimina el documento y todos sus chunks (CASCADE).
+
+**Response 200:** `{ "success": true, "data": { "message": "Documento eliminado correctamente" } }`  
+**Response 404:** documento no encontrado.
+
+---
+
+### GET /api/kb/agents
+
+Lista los agentes IA configurados para el tenant.
+
+**Response 200:** `{ "success": true, "data": { "agents": [...] } }`
+
+---
+
+### POST /api/kb/agents
+
+Crea un agente IA con su systemPrompt.
+
+**Body:**
+```json
+{
+  "name": "Agente de Soporte",
+  "systemPrompt": "Eres un asistente de soporte técnico...",
+  "isActive": true
+}
+```
+
+**Response 201:** `{ "success": true, "data": { "agent": { id, name, systemPrompt, isActive } } }`
+
+---
+
+### PUT /api/kb/agents/:id
+
+Actualiza un agente IA. Acepta campos parciales.
+
+**Response 200:** `{ "success": true, "data": { "agent": { ... } } }`  
+**Response 404:** agente no encontrado.
+
+---
+
+### DELETE /api/kb/agents/:id
+
+Elimina un agente IA del tenant.
+
+**Response 200:** `{ "success": true, "data": { "message": "Agente eliminado" } }`
+
+---
+
+## Facebook Messenger — /api/facebook
+
+**Prefijo:** `/api/facebook`  
+El webhook (GET + POST) es público. Config y send requieren JWT.  
+El body parser de este plugin captura el raw Buffer para verificar la firma HMAC-SHA256.
+
+---
+
+### GET /api/facebook/webhook
+
+Verificación del webhook por Meta. Responde al `hub.challenge` si `hub.verify_token` coincide con el configurado.
+
+**Response 200:** texto plano con el valor de `hub.challenge`.
+
+---
+
+### POST /api/facebook/webhook
+
+Recibe mensajes entrantes de Facebook Messenger. HMAC-SHA256 verificado con `appSecret`.
+
+**Response 200:** `{ "status": "ok" }` — se devuelve inmediatamente; el procesamiento es asincrónico (webhookQueue).
+
+---
+
+### GET /api/facebook/config
+
+Devuelve la configuración del canal con campos sensibles omitidos.
+
+**Auth:** JWT  
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "config": {
+      "pageId": "123456789",
+      "isConnected": true,
+      "lastMessageAt": "2026-06-27T10:00:00.000Z",
+      "lastError": null
+    }
+  }
+}
+```
+
+Campos omitidos: `pageAccessToken`, `appSecret`, `verifyToken`.
+
+---
+
+### PUT /api/facebook/config
+
+Guarda o actualiza la configuración del canal Facebook Messenger.
+
+**Auth:** JWT + resolveTenant  
+**Body:**
+```json
+{
+  "pageId": "123456789",
+  "pageAccessToken": "EAABwzLixnjY...",
+  "appSecret": "abc123def456...",
+  "verifyToken": "mi_verify_token_secreto"
+}
+```
+
+**Response 200:** `{ "success": true, "data": { "config": { pageId, isConnected } } }`
+
+```bash
+curl -X PUT http://localhost:4000/api/facebook/config \
+  -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"pageId":"123","pageAccessToken":"EAA...","verifyToken":"secreto"}'
+```
+
+---
+
+### POST /api/facebook/send
+
+Envía un mensaje por Facebook Messenger.
+
+**Auth:** JWT + resolveTenant + checkUsageLimits  
+**Body:**
+```json
+{
+  "recipientId": "psid_del_usuario_de_facebook",
+  "message": "Hola, en qué te puedo ayudar?"
+}
+```
+
+**Response 200:** `{ "success": true, "data": { "sent": true } }`
+
+---
+
+## Email — /api/channels/email
+
+**Prefijo:** `/api/channels/email`  
+Registrado como subrutas dentro del prefijo `/api/channels`.  
+Todos los endpoints **requieren JWT + resolveTenant**.
+
+---
+
+### GET /api/channels/email/config
+
+Devuelve la configuración SMTP/IMAP del tenant con credenciales omitidas.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "config": {
+      "smtpHost": "smtp.gmail.com",
+      "smtpPort": 587,
+      "smtpUser": "noreply@empresa.com",
+      "imapHost": "imap.gmail.com",
+      "imapPort": 993,
+      "imapUser": "soporte@empresa.com",
+      "isConnected": true
+    }
+  }
+}
+```
+
+Campos omitidos: `smtpPass`, `imapPass`.
+
+---
+
+### POST /api/channels/email/config
+
+Guarda la configuración SMTP/IMAP del tenant.
+
+**Body:**
+```json
+{
+  "smtpHost": "smtp.gmail.com",
+  "smtpPort": 587,
+  "smtpUser": "noreply@empresa.com",
+  "smtpPass": "contraseña_o_app_password",
+  "imapHost": "imap.gmail.com",
+  "imapPort": 993,
+  "imapUser": "soporte@empresa.com",
+  "imapPass": "contraseña_o_app_password"
+}
+```
+
+**Response 200:** `{ "success": true, "data": { "saved": true } }`
+
+---
+
+### POST /api/channels/email/send
+
+Envía un email saliente vía SMTP.
+
+**Body:**
+```json
+{
+  "to": "cliente@ejemplo.com",
+  "subject": "Respuesta a tu solicitud",
+  "text": "Hola, te respondemos...",
+  "html": "<p>Hola, te respondemos...</p>"
+}
+```
+
+**Response 200:** `{ "success": true, "data": { "sent": true } }`
+
+---
+
+## Campañas Bulk WhatsApp — /api/campaigns
+
+**Prefijo:** `/api/campaigns`  
+Todos los endpoints **requieren JWT + resolveTenant**.  
+Las campañas se envían en lotes de 10 contactos con delay de 300ms entre lotes para respetar los límites de la API de Meta.
+
+---
+
+### GET /api/campaigns
+
+Lista las campañas del tenant, ordenadas por fecha de creación descendente.
+
+**Response 200:** `{ "success": true, "data": { "campaigns": [...] } }`
+
+---
+
+### POST /api/campaigns
+
+Crea un borrador de campaña.
+
+**Body:**
+```json
+{
+  "name": "Promoción Junio",
+  "message": "Hola {{name}}, tenemos una oferta especial para ti.",
+  "channel": "whatsapp",
+  "scheduledAt": "2026-07-01T09:00:00.000Z"
+}
+```
+
+- `channel`: opcional, default `whatsapp`
+- `scheduledAt`: opcional, ISO string
+
+**Response 201:** `{ "success": true, "data": { "campaign": { id, name, status: "draft", ... } } }`
+
+---
+
+### POST /api/campaigns/:id/send
+
+Despacha el envío de la campaña en background. Retorna inmediatamente.
+
+**Response 200:** `{ "success": true, "data": { "dispatched": true } }`  
+**Response 409:** campaña ya está activa o fue completada.
+
+---
+
+### GET /api/campaigns/:id/stats
+
+Devuelve estadísticas agregadas del envío.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "stats": {
+      "total": 150,
+      "sent": 143,
+      "failed": 7,
+      "pending": 0
+    }
+  }
+}
+```
+
+---
+
+### DELETE /api/campaigns/:id
+
+Elimina un borrador. Solo funciona si la campaña está en estado `draft`.
+
+**Response 200:** `{ "success": true, "data": { "deleted": true } }`  
+**Response 409:** campaña activa o completada no puede eliminarse.
+
+---
+
+## Búsqueda Full-Text — /api/search
+
+**Prefijo:** `/api/search`  
+**Auth:** JWT + resolveTenant  
+Requiere `MEILISEARCH_URL` en `.env`. Si no está definida, el endpoint retorna resultados vacíos (no-op) sin error.
+
+---
+
+### GET /api/search
+
+Busca en el índice especificado. Soporta tolerancia a errores tipográficos y ranking por relevancia.
+
+**Query params:**
+- `q` (string, requerido): término de búsqueda
+- `index` (string, opcional): índice a buscar — default `kb_articles`
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "results": [
+      { "id": "uuid", "title": "Artículo relevante", "content": "..." }
+    ],
+    "total": 5,
+    "query": "configuracion"
+  }
+}
+```
+
+```bash
+curl -b "connex_access=<token>" \
+  "http://localhost:4000/api/search?q=configuracion&index=kb_articles"
+```
+
+---
+
+## Notas Internas en Conversaciones — /api/chat/conversations/:id/comments
+
+Parte del prefijo `/api/chat`. Auth: JWT + resolveTenant.
+
+---
+
+### GET /api/chat/conversations/:conversationId/comments
+
+Lista las notas internas de una conversación. Visibles solo para agentes del tenant.
+
+**Response 200:** `{ "success": true, "data": { "comments": [...] } }`
+
+---
+
+### POST /api/chat/conversations/:conversationId/comments
+
+Agrega una nota interna.
+
+**Body:**
+```json
+{
+  "content": "El cliente tiene un historial de reclamos previos.",
+  "mentions": ["userId1", "userId2"]
+}
+```
+
+- `content`: requerido, máximo 5000 caracteres
+- `mentions`: opcional, array de userId de agentes a mencionar
+
+**Response 201:** `{ "success": true, "data": { "comment": { id, content, authorId, mentions, createdAt } } }`
+
+---
+
+### DELETE /api/chat/conversations/:conversationId/comments/:commentId
+
+Elimina una nota interna. Solo el autor puede eliminar sus propias notas.
+
+**Response 200:** `{ "success": true, "data": { "deleted": true } }`  
+**Response 403:** el usuario autenticado no es el autor de la nota.
+
+---
+
+## Resumen IA de Conversación
+
+### GET /api/chat/conversations/:id/summary
+
+Devuelve el resumen IA de la conversación generado automáticamente al cerrarla.
+
+**Auth:** JWT  
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "summary": "El cliente consultó sobre el estado de su pedido #12345..."
+  }
+}
+```
+
+**Response 200 (sin resumen):** `{ "success": true, "data": { "summary": null } }` — cuando la conversación no ha sido cerrada o el resumen aún no se generó.
+
+---
+
+## Billing — /api/billing
+
+**Prefijo:** `/api/billing`  
+La mayoría de endpoints requieren JWT + resolveTenant. Los webhooks (Stripe y Wompi) son públicos — la verificación ocurre por firma en el servicio.
+
+---
+
+### GET /api/billing/trial-status
+
+Estado del período de prueba del tenant.
+
+**Auth:** JWT + resolveTenant  
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "isInTrial": true,
+    "trialEndsAt": "2026-07-04T00:00:00.000Z",
+    "daysRemaining": 7
+  }
+}
+```
+
+---
+
+### POST /api/billing/checkout
+
+Crea una sesión de pago Stripe y devuelve la URL de la página de pago.
+
+**Auth:** JWT + resolveTenant  
+**Body:**
+```json
+{
+  "plan": "pro",
+  "successUrl": "https://app.connex.co/billing/success",
+  "cancelUrl": "https://app.connex.co/billing/cancel"
+}
+```
+
+**Response 200:** `{ "success": true, "data": { "checkoutUrl": "https://checkout.stripe.com/..." } }`
+
+---
+
+### GET /api/billing/subscription
+
+Estado actual de la suscripción Stripe del tenant.
+
+**Auth:** JWT + resolveTenant  
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "status": "active",
+    "plan": "pro",
+    "currentPeriodEnd": "2026-07-27T00:00:00.000Z",
+    "cancelAtPeriodEnd": false
+  }
+}
+```
+
+---
+
+### POST /api/billing/webhook
+
+Webhook público de Stripe. Verifica la firma con `STRIPE_WEBHOOK_SECRET` y procesa eventos `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`.
+
+**Response 200:** `{ "received": true }`  
+**Response 400:** firma inválida.
+
+---
+
+### POST /api/billing/wompi/link
+
+Crea un link de pago Wompi para tenants colombianos.
+
+**Auth:** JWT + resolveTenant  
+**Body:**
+```json
+{
+  "plan": "pro",
+  "amountInCents": 9900000,
+  "currency": "COP"
+}
+```
+
+**Response 200:** `{ "success": true, "data": { "paymentUrl": "https://checkout.wompi.co/...", "reference": "CONNEX-abc123" } }`
+
+---
+
+### POST /api/billing/wompi/webhook
+
+Webhook público de Wompi. Verifica `X-Event-Checksum` HMAC-SHA256 y procesa `transaction.updated`.
+
+**Response 200:** `{ "received": true }`
+
+---
+
+### GET /api/billing/plans
+
+Catálogo de planes con el plan activo del tenant autenticado.
+
+**Auth:** JWT + resolveTenant  
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "plans": [
+      { "key": "free", "name": "Free", "price": 0, "features": [...] },
+      { "key": "pro", "name": "Pro", "price": 49, "features": [...] },
+      { "key": "enterprise", "name": "Enterprise", "price": 199, "features": [...] }
+    ],
+    "currentPlan": "pro"
+  }
+}
+```
+
+---
+
+### POST /api/billing/cancel
+
+Cancela la suscripción Stripe activa al final del período corriente.
+
+**Auth:** JWT + resolveTenant  
+**Response 200:** `{ "success": true, "data": { "cancelAtPeriodEnd": true } }`  
+**Response 400:** sin suscripción activa.
 
 ---
 

@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-25 (sexagésima primera pasada — DT-MT-07 resuelto: POST /api/auth/switch-tenant ahora devuelve tenantName; authService.js frontend guarda tenantName en localStorage. DT-MT-09-WH: diseño arquitectónico aprobado — diferido hasta MT-03/MT-04. DB-BAJA-01: plan de migración 4 pasos aprobado por arquitecto — listo para implementar. VULN-DIFERIDA-01: uuid@10 es CJS-compatible — upgrade sencillo para ventana de mantenimiento pre-producción.) — **353/353 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos. ✅ DT-MT-07 resuelto.** Sin deuda técnica activa de auditoría. 1 vulnerabilidad moderada residual: uuid@9 GHSA-w5hq-g745-h8pq (no explotable — upgrade a uuid@10 para pre-producción). Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
+> **Última actualización:** 2026-06-27 (sexagésima segunda pasada — Sprint Fases 6B-6E completado: canal Facebook Messenger, IA Entrenable (KB docs + ai_agents + RAG chunking), billing Stripe/Wompi, campañas bulk WhatsApp, canal Email, búsqueda Meilisearch, notas internas en conversaciones, resúmenes IA, GlitchTip, Axiom, guards ARQU-01 DEFAULT_TENANT_ID. 6 tablas nuevas + 4 columnas en tablas existentes. uuid actualizado a ^10.0.0.) — **353/353 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
 
 ---
 
@@ -12,7 +12,9 @@ Plataforma omnichannel de atención al cliente. Los agentes humanos responden co
 **Canales implementados:**
 - WhatsApp: webhook + config + send (HMAC-SHA256) — producción
 - Telegram: webhook + config + send (secretToken) — producción
-- Instagram: webhook + config + send (HMAC-SHA256) — implementado, pendiente de alta con Meta App Review y documentación completa
+- Instagram: webhook + config + send (HMAC-SHA256) — implementado, pendiente de alta con Meta App Review
+- Facebook Messenger: webhook + config + send (HMAC-SHA256) — implementado en Sprint 6B-6E
+- Email: SMTP outbound + IMAP inbound — implementado en Sprint 6B-6E
 
 ---
 
@@ -52,17 +54,24 @@ CONNEX/
 │   │   ├── apiTokensController.js    CRUD /api/tokens — Fase 5 (prefix real registrado en index.js)
 │   │   ├── assignmentController.js   GET/PUT /api/tenants/:id/assignment-config + agent-load — Fase 4
 │   │   ├── authController.js         login, register, changePassword, refresh, switch-tenant
+│   │   ├── billingController.js      trial-status, checkout Stripe, subscription, webhooks Stripe+Wompi, planes, cancel — Fase 6E
+│   │   ├── campaignController.js     CRUD + send /api/campaigns — campañas bulk WhatsApp — Fase 6D
 │   │   ├── channelsController.js     GET /api/channels/status
-│   │   ├── chatController.js         conversations + messages
+│   │   ├── chatController.js         conversations + messages + summary
+│   │   ├── commentsController.js     notas internas GET/POST/DELETE /api/chat/conversations/:id/comments — Fase 6C
 │   │   ├── quickRepliesController.js GET/POST/DELETE /api/chat/quick-replies
 │   │   ├── conversationStatusesController.js GET /api/chat/conversation-statuses, POST, PATCH /conversations/:id/status
 │   │   ├── contactsController.js     CRUD /api/contacts + channels/conversations/stats — Fase 4
 │   │   ├── crmContactsController.js  CRUD campos custom /api/tenants/:id/contact-fields — Fase 4
+│   │   ├── emailController.js        GET/POST /api/channels/email/config + POST /send — Fase 6D
 │   │   ├── exportController.js       GET /api/chat/conversations/export CSV
+│   │   ├── facebookController.js     verifyWebhook, receiveWebhook, getConfig, saveConfig, sendReply — Fase 6C
 │   │   ├── knowledgeBaseController.js CRUD + search /api/knowledge-base — Fase 3
+│   │   ├── knowledgeBaseDocumentController.js documents CRUD + ai agents CRUD /api/kb — Fase 6B
 │   │   ├── notificationsController.js GET/PUT /api/notifications/prefs
 │   │   ├── pqrController.js          CRUD /api/pqr + consulta pública por radicado — Fase 4
 │   │   ├── reportsController.js      GET /api/reports/stats
+│   │   ├── searchController.js       GET /api/search?q=&index= — Meilisearch — Fase 6E
 │   │   ├── tagsController.js         CRUD /api/tags + asociación a conversaciones — Fase 4
 │   │   ├── telegramController.js     usa webhookQueue + webhookHelper
 │   │   ├── tenantMembersController.js CRUD miembros + invitaciones /api/tenants — Fase 5
@@ -71,40 +80,60 @@ CONNEX/
 │   │   └── workflowsController.js    CRUD + toggle /api/workflows — Fase 3
 │   ├── services/             ← business logic + dual DB/memory
 │   │   ├── agentService.js
+│   │   ├── aiAgentService.js         CRUD agentes IA por tenant (name, systemPrompt, isActive) — Fase 6B
 │   │   ├── authService.js            JWT, bcrypt, refresh token lifecycle (Redis→DB→memory), tenant helpers, validatePasswordPolicy, cookie helpers — extraído de authController Sprint 2A
-│   │   ├── aiService.js              Claude API + ai_configs + ai_interactions — Fase 3
+│   │   ├── aiService.js              Claude/Groq/Cloudflare/Gemini + ai_configs + ai_interactions + appendDocumentChunkContext (RAG Phase 6B) — Fase 3 + 6B
 │   │   ├── aiSuggestionsService.js   generateSuggestions(conversationId, tenantId, currentDraft) — 3 reply suggestions RAG+historial — Fase 3 Sprint 5
 │   │   ├── analyticsService.js       volume/responseTime/agentPerf/messageMetrics — Bloque 5
 │   │   ├── apiTokensService.js       CRUD api_tokens + hash SHA-256 — Fase 5
 │   │   ├── assignmentService.js      asignación automática por carga de agente — Fase 4
+│   │   ├── campaignService.js        campañas bulk WhatsApp: batch 10, delay 300ms — Fase 6D
 │   │   ├── channelStatusService.js   getChannelsStatus() — Fase 2
-│   │   ├── chatService.js            todas las funciones aceptan tenantId (Fase 5)
+│   │   ├── chatService.js            todas las funciones aceptan tenantId; dispara conversationSummaryService al cerrar — Fase 5 + 6C
+│   │   ├── commentsService.js        notas internas en conversaciones con mentions[] — Fase 6C
+│   │   ├── conversationSummaryService.js resúmenes IA fire-and-forget al cerrar conversación; guarda en conversations.aiSummary — Fase 6C
 │   │   ├── quickRepliesService.js    CRUD quick_replies con fallback en memoria — Fase 6A
 │   │   ├── conversationStatusesService.js CRUD conversation_statuses con fallback en memoria — Fase 6A
 │   │   ├── contactsService.js        todas las funciones aceptan tenantId (Fase 5)
 │   │   ├── crmContactsService.js     contact_channels + contact_custom_field_definitions — Fase 4
+│   │   ├── emailService.js           SMTP outbound + IMAP inbound — Fase 6D
+│   │   ├── facebookService.js        canal Facebook Messenger: verifyWebhook, processIncomingWebhook, sendMessage, HMAC-SHA256 — Fase 6C
+│   │   ├── knowledgeBaseDocumentService.js documentos KB con chunking automático para RAG — Fase 6B
 │   │   ├── knowledgeBaseService.js   CRUD + search + searchRelevant() RAG — Fase 3
 │   │   ├── notificationsService.js
+│   │   ├── plansService.js           catálogo de planes + plan activo del tenant — Fase 6E
 │   │   ├── pqrService.js             CRUD pqr_tickets + radicado + SLA — Fase 4
 │   │   ├── reportsService.js
+│   │   ├── searchService.js          búsqueda full-text Meilisearch; no-op si MEILISEARCH_URL ausente — Fase 6E
+│   │   ├── stripeService.js          checkout sessions + webhook + subscription status — Fase 6E
 │   │   ├── tagsService.js            CRUD tags + conversation_tags — Fase 4
 │   │   ├── telegramService.js        retry + lastMessageAt + lastError; isConnected=true solo si botToken+botUsername no vacíos (hasRealCredentials)
 │   │   ├── tenantMembersService.js   list/invite/remove/updateRole/acceptInvitation — Fase 5
 │   │   ├── userService.js            perfil de usuario autenticado
 │   │   ├── whatsappService.js        retry + lastMessageAt + lastError; isConnected=true solo si phoneNumberId+businessAccountId+accessToken+verifyToken no vacíos
+│   │   ├── wompiService.js           payment links Wompi + webhook HMAC-SHA256 para tenants colombianos — Fase 6E
 │   │   └── workflowsService.js       CRUD + evaluateWorkflows() + cache TTL 60s — Fase 3
 │   ├── routes/               ← Fastify route declarations
 │   │   ├── authRoutes.js             /api/auth (rate-limited; incluye /switch-tenant)
+│   │   ├── billingRoutes.js          /api/billing — trial, checkout, subscription, webhooks Stripe+Wompi, planes — Fase 6E
+│   │   ├── campaignRoutes.js         /api/campaigns — bulk WhatsApp — Fase 6D
 │   │   ├── chatRoutes.js             /api/chat (usa [auth, resolveTenant])
+│   │   ├── commentsRoutes.js         /api/chat/conversations/:id/comments — notas internas — Fase 6C
 │   │   ├── quickRepliesRoutes.js     /api/chat/quick-replies — Fase 6A
 │   │   ├── conversationStatusesRoutes.js /api/chat/conversation-statuses — Fase 6A
 │   │   ├── contactsRoutes.js         /api/contacts (usa [auth, resolveTenant])
+│   │   ├── emailRoutes.js            /api/channels/email — config + send — Fase 6D
+│   │   ├── facebookRoutes.js         /api/facebook — HMAC-SHA256 body parser — Fase 6C
+│   │   ├── kbRoutes.js               /api/kb — documents + ai agents — Fase 6B
 │   │   ├── whatsappRoutes.js         /api/whatsapp
 │   │   ├── telegramRoutes.js         /api/telegram
+│   │   ├── instagramRoutes.js        /api/instagram
 │   │   ├── channelsRoutes.js         /api/channels (Fase 2)
 │   │   ├── reportsRoutes.js          /api/reports (usa [auth, resolveTenant])
 │   │   ├── analyticsRoutes.js        /api/analytics (usa [auth, resolveTenant]) — Bloque 5
 │   │   ├── notificationsRoutes.js    /api/notifications
+│   │   ├── pushRoutes.js             /api/push — Web Push subscriptions — Fase 6E
+│   │   ├── searchRoutes.js           /api/search — Meilisearch — Fase 6E
 │   │   ├── tenantMembersRoutes.js    /api/tenants (CRUD miembros)
 │   │   ├── aiRoutes.js               /api/ai — Fase 3
 │   │   ├── knowledgeBaseRoutes.js    /api/knowledge-base — Fase 3
@@ -140,6 +169,8 @@ CONNEX/
 │   │   ├── aiPipeline.js         runPipeline() — orquesta workflows→KB→sentimiento→Claude — Fase 3
 │   │   ├── sentimentAnalyzer.js  analyze() — clasificación sentiment via Claude — Fase 3
 │   │   ├── embeddingHelper.js    generateEmbedding() — embeddings para RAG semántico — Fase 3
+│   │   ├── errorTracker.js       captureException(err, context) → GlitchTip/Sentry; no-op si GLITCHTIP_DSN ausente — Fase 6E
+│   │   ├── logger.js             logger estructurado; transport a Axiom si AXIOM_TOKEN definido; no-op si ausente — Fase 6E
 │   │   └── businessHoursHelper.js isWithinBusinessHours(businessHours, timezone): retorna true si la hora actual está dentro del horario configurado; retorna true cuando businessHours es null (modo 24/7). Funciones internas: getCurrentTimeInTimezone(), isDayEnabled(), isTimeInRange() — Sprint 4
 │   └── scripts/
 │       └── ngrok-setup.js        helper de desarrollo para tunnel público — Fase 2
@@ -154,13 +185,16 @@ CONNEX/
 │   │   ├── Contacts.jsx          CRUD contactos completo — crear, editar (modal inline), eliminar con confirmación
 │   │   ├── Reports.jsx           UI métricas conectada a /api/reports/stats
 │   │   ├── Analytics.jsx         Dashboard analytics avanzado con recharts — Bloque 5
-│   │   ├── Settings.jsx          tabs: General, Seguridad, Integraciones, Brain (IA config), Horario Comercial — Sprint 4
+│   │   ├── Settings.jsx          navegación lateral jerárquica: 4 grupos (General, IA, Canales, Equipo), filtro adminOnly — Fase 6B/FRONT-10
 │   │   ├── KnowledgeBase.jsx     CRUD artículos + búsqueda debounced — Fase 3
+│   │   ├── WorkflowBuilder.jsx   3 tipos de paso: trigger/condition/action con colores diferenciados; iconos actualizados — Fase 6B/FRONT-11
 │   │   ├── Workflows.jsx         CRUD automatizaciones + toggle on/off — Fase 3
 │   │   ├── PQR.jsx               lista + formulario + detalle de tickets PQR — FE-05
 │   │   ├── Pipeline.jsx          tablero Kanban de ventas — columnas por etapa, tarjetas draggable (HTML5 nativo), columna `Sin etapa`, actualización optimista + revert en fallo — Sprint 6
 │   │   ├── Sidebar.jsx + Header.jsx — items: BookOpen (KB), Zap (Automatizaciones), FileText (PQR); Header con AgentStatusDropdown
 │   │   ├── EmptyStateWithCTA.jsx componente reutilizable de estado vacío
+│   │   ├── ui/
+│   │   │   └── AiUsagePanel.jsx      badge plan, barra de tokens IA, CTA upgrade — Fase 6E
 │   │   ├── channels/             ← catálogo visual de canales (Fase 2.5)
 │   │   │   ├── ChannelCatalogPage.jsx  orquestador principal (reemplaza bloque integrations en Settings.jsx)
 │   │   │   ├── ChannelCard.jsx         tarjeta individual de canal con estado conectado/no conectado
@@ -177,6 +211,7 @@ CONNEX/
 │   ├── services/
 │   │   ├── api.js                axios + withCredentials + interceptor refresh silencioso (TOKEN_EXPIRED)
 │   │   ├── authService.js        login(), register(), changePassword()
+│   │   ├── billingService.js     cliente de todos los endpoints /api/billing/* — Fase 6E
 │   │   ├── chatService.js
 │   │   ├── contactsService.js
 │   │   ├── socketService.js
@@ -194,7 +229,7 @@ CONNEX/
 │   │   ├── quickRepliesService.js    getAll(), create(), remove() — Fase 6A
 │   │   ├── conversationStatusesService.js getAll(), create(), updateConversationStatus() — Fase 6A
 │   │   ├── businessHoursService.js   getBusinessHoursConfig(tenantId), saveBusinessHoursConfig(tenantId, { businessHours, timezone, afterHoursMessage }) → GET/PUT config de horario comercial vía /api/tenants/:id/assignment-config. Exporta ORDERED_DAY_KEYS, DEFAULT_BUSINESS_HOURS, DEFAULT_TIMEZONE — Sprint 4
-│   │   └── pipelineService.js         getStages(), createStage(data), updateStage(id, data), deleteStage(id), assignConversationToStage(conversationId, stageId) — Sprint 6
+│   │   └── pipelineService.js         getStages(), createStage(data), updateStage(id, data), deleteStage(id), assignConversationToStage(conversationId, stageId), moveContact(contactId, stageId), getKanbanBoard() — Sprint 6 + Fase 6C
 │   ├── data/
 │   │   ├── mockConversations.js  datos demo para Inbox cuando el backend está vacío
 │   │   ├── i18n.js
@@ -455,6 +490,39 @@ useEffect(() => {
 | PATCH | /api/pqr/:id/status | JWT | Cambiar estado — body: `{ status, resolution? }` → res: `{ ticket }` |
 | GET | /api/pqr/:id/notes | JWT | Listar notas internas de un ticket → res: `{ notes[] }` |
 | POST | /api/pqr/:id/notes | JWT | Agregar nota interna — body: `{ content, isInternal? }` → res: `{ note }` |
+| GET | /api/chat/conversations/:id/summary | JWT | Resumen IA de la conversación — Fase 6C |
+| GET | /api/chat/conversations/:id/comments | JWT+resolveTenant | Notas internas de la conversación — Fase 6C |
+| POST | /api/chat/conversations/:id/comments | JWT+resolveTenant | Agregar nota interna — body: `{ content, mentions? }` — Fase 6C |
+| DELETE | /api/chat/conversations/:id/comments/:commentId | JWT+resolveTenant | Eliminar nota interna (solo el autor) — Fase 6C |
+| GET | /api/facebook/webhook | No | Verificación Meta (hub.challenge) — Fase 6C |
+| POST | /api/facebook/webhook | No | Mensajes entrantes Facebook Messenger — HMAC-SHA256 — Fase 6C |
+| GET | /api/facebook/config | JWT | Config Facebook Messenger del tenant — Fase 6C |
+| PUT | /api/facebook/config | JWT+resolveTenant | Guardar config Facebook — body: `{ pageId, pageAccessToken, appSecret, verifyToken }` — Fase 6C |
+| POST | /api/facebook/send | JWT+resolveTenant | Enviar mensaje por Facebook Messenger — Fase 6C |
+| GET | /api/channels/email/config | JWT+resolveTenant | Config Email SMTP/IMAP del tenant — secrets omitidos — Fase 6D |
+| POST | /api/channels/email/config | JWT+resolveTenant | Guardar config Email — body: `{ smtpHost, smtpPort, smtpUser, smtpPass, imapHost, imapPort, imapUser, imapPass }` — Fase 6D |
+| POST | /api/channels/email/send | JWT+resolveTenant | Enviar email saliente — body: `{ to, subject, text, html? }` — Fase 6D |
+| GET | /api/campaigns | JWT+resolveTenant | Listar campañas del tenant — Fase 6D |
+| POST | /api/campaigns | JWT+resolveTenant | Crear borrador de campaña — body: `{ name, message, channel?, scheduledAt? }` — Fase 6D |
+| POST | /api/campaigns/:id/send | JWT+resolveTenant | Disparar envío de campaña en background — Fase 6D |
+| GET | /api/campaigns/:id/stats | JWT+resolveTenant | Estadísticas de envío de la campaña — Fase 6D |
+| DELETE | /api/campaigns/:id | JWT+resolveTenant | Eliminar borrador — 409 si campaña activa o completada — Fase 6D |
+| GET | /api/kb/documents | JWT+resolveTenant | Listar documentos KB del tenant — Fase 6B |
+| POST | /api/kb/documents | JWT+resolveTenant | Agregar documento con chunking automático — body: `{ title, sourceType, content, sourceUrl? }` — Fase 6B |
+| DELETE | /api/kb/documents/:id | JWT+resolveTenant | Eliminar documento y sus chunks — Fase 6B |
+| GET | /api/kb/agents | JWT+resolveTenant | Listar agentes IA del tenant — Fase 6B |
+| POST | /api/kb/agents | JWT+resolveTenant | Crear agente IA — body: `{ name, systemPrompt, isActive? }` — Fase 6B |
+| PUT | /api/kb/agents/:id | JWT+resolveTenant | Actualizar agente IA — Fase 6B |
+| DELETE | /api/kb/agents/:id | JWT+resolveTenant | Eliminar agente IA — Fase 6B |
+| GET | /api/search | JWT+resolveTenant | Búsqueda full-text — query: `?q=texto&index=kb_articles` — no-op si sin Meilisearch — Fase 6E |
+| GET | /api/billing/trial-status | JWT+resolveTenant | Estado del período de prueba del tenant — Fase 6E |
+| POST | /api/billing/checkout | JWT+resolveTenant | Crear sesión de pago Stripe — body: `{ plan, successUrl, cancelUrl }` — Fase 6E |
+| GET | /api/billing/subscription | JWT+resolveTenant | Estado actual de la suscripción Stripe — Fase 6E |
+| POST | /api/billing/webhook | No | Webhook Stripe — verificado con STRIPE_WEBHOOK_SECRET — Fase 6E |
+| POST | /api/billing/wompi/link | JWT+resolveTenant | Crear link de pago Wompi — body: `{ plan, amountInCents, currency }` — Fase 6E |
+| POST | /api/billing/wompi/webhook | No | Webhook Wompi — verificado con HMAC-SHA256 — Fase 6E |
+| GET | /api/billing/plans | JWT+resolveTenant | Catálogo de planes + plan activo del tenant — Fase 6E |
+| POST | /api/billing/cancel | JWT+resolveTenant | Cancelar suscripción Stripe activa — Fase 6E |
 
 **Rate limit auth:** 5 req/IP/15min en `/login`, `/register` y `/refresh`.
 
@@ -496,6 +564,21 @@ useEffect(() => {
 | pqr_notes | id, ticketId↑(pqr_tickets), tenantId↑, authorId, authorName, content, isInternal, createdAt | Notas internas de agentes sobre tickets PQR — ON DELETE CASCADE |
 | billing_events | id, tenantId↑, eventType, resourceType, resourceId, quantity, metadata, createdAt | Eventos de consumo para billing — IX_BillingEvents_Tenant_Date — Bloque 5 |
 | notifications | id, userId↑, tenantId↑, type, title, body, isRead, resourceId, resourceType, createdAt | Notificaciones en tiempo real — IX_Notifications_User_Read — FE-BAJA-01 |
+| ai_agents | id, tenantId↑, name, systemPrompt, isActive | Agentes IA configurables por tenant — Fase 6B |
+| kb_documents | id, tenantId↑, title, sourceType, sourceUrl, content | Documentos RAG. sourceType: text/url/pdf — Fase 6B |
+| document_chunks | id, documentId↑(kb_documents), tenantId↑, chunkIndex, content | Fragmentos para búsqueda semántica — FK en CASCADE — Fase 6B |
+| facebook_channels | id, tenantId↑, pageId, pageAccessToken⚠️, appSecret⚠️, verifyToken⚠️, isConnected | pageAccessToken, appSecret, verifyToken NUNCA en GET — Fase 6C |
+| contact_pipeline | id, tenantId↑, contactId↑, stageId↑, notes, movedAt | UNIQUE(tenantId, contactId) — pipeline CRM — Fase 6C |
+| conversation_comments | id, tenantId↑, conversationId↑, authorId↑, content, mentions(JSON) | Notas internas de agentes; mentions es array de userId — Fase 6C |
+
+**Columnas nuevas en tablas existentes (Sprint 6B-6E):**
+
+| Tabla | Columna nueva | Tipo | Notas |
+|-------|--------------|------|-------|
+| `conversations` | `aiSummary` | `NVARCHAR(MAX)` | Resumen IA generado al cerrar conversación — Fase 6C |
+| `tenants` | `stripeCustomerId` | `NVARCHAR(100)` | ID de cliente en Stripe — Fase 6E |
+| `tenants` | `stripeSubscriptionId` | `NVARCHAR(100)` | ID de suscripción activa en Stripe — Fase 6E |
+| `tenants` | `trialEndsAt` | `DATETIME2` | Fecha de fin del período de prueba — Fase 6E |
 
 **↑** = Foreign Key | **⚠️** = Campo sensible, nunca devolver en GET
 
@@ -605,7 +688,15 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 
 ## Estado del Proyecto
 
-**Fase actual:** Fase 5 — Empresarial/Multi-tenant COMPLETA — Fases 1, 2, 2.5, 3 y 4 CERRADAS y completas. Sprint 4 completado 2026-06-23: horario comercial con respuesta automática (businessHoursHelper.js, businessHoursService.js frontend, handleAfterHoursReply en ambos controllers, tab en Settings.jsx, 18 tests). EDGE-01/04/06 resueltos 2026-06-25. Sprint 5 completado 2026-06-23: asistente IA en tiempo real — POST /api/ai/suggest-reply + AiSuggestionsPanel en Inbox.jsx + aiSuggestionsService.js (backend y frontend) + 3 tests. Sprint 6 completado 2026-06-23: Pipeline de ventas Kanban — tabla pipeline_stages + pipelineStageId en conversations, pipelineService + pipelineController + pipelineRoutes, Pipeline.jsx drag&drop HTML5, 7 tests. 353/353 tests (incluye instagram, pipeline y agent_notifications — BUG-ALTA-01 resuelto).
+**Fase actual:** Sprint Fases 6B-6E COMPLETADO 2026-06-27 — Fases 1-5 + 6A CERRADAS. 353/353 tests backend + 19/19 tests frontend. Ver `docs/COMPLETED.md` sección "Sprint Fases 6B-6E" para el historial completo.
+
+**Sprint 6B-6E (commit 9f4eda5) — Resumen:**
+- Fase 6B: IA Entrenable — `knowledgeBaseDocumentService.js` (chunking RAG), `aiAgentService.js` (CRUD agentes IA), `kbRoutes.js` (/api/kb), `aiService.js` ampliado con Groq/Cloudflare Workers AI/Gemini + `appendDocumentChunkContext`
+- Fase 6C: Canales + CRM + IA — `facebookService.js` (Facebook Messenger HMAC-SHA256), `facebookRoutes.js`, `commentsService.js` (notas internas), `conversationSummaryService.js` (resúmenes IA fire-and-forget), pipelineService ampliado, ContactContextPanel tabs + brand icons
+- Fase 6D: Campañas + Email — `campaignService.js` (bulk batch 10, delay 300ms), `emailService.js` (SMTP/IMAP), `emailRoutes.js`, `campaignRoutes.js`
+- Fase 6E: Billing + Infra — `stripeService.js`, `wompiService.js`, `plansService.js`, `billingRoutes.js`, `searchService.js` (Meilisearch no-op), `errorTracker.js` (GlitchTip no-op), `logger.js` (Axiom no-op), `AiUsagePanel.jsx`, `billingService.js` (frontend)
+- Guards ARQU-01: 10 consumidores de DEFAULT_TENANT_ID protegidos para MULTI_TENANT_STRICT=true
+- DB: 6 tablas nuevas (ai_agents, kb_documents, document_chunks, facebook_channels, contact_pipeline, conversation_comments); 4 columnas nuevas (conversations.aiSummary, tenants.stripeCustomerId, tenants.stripeSubscriptionId, tenants.trialEndsAt)
 
 **Fase 5 — Estado por bloque (actualizado 2026-06-22, Sprint fixes Telegram + ngrok + inbox):**
 

@@ -2,7 +2,7 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-06-24
+> **Última actualización:** 2026-06-27 — Sprint Fases 6B-6E completado
 
 ---
 
@@ -395,3 +395,119 @@ Modelo completo en `docs/BILLING.md`. Tabla `billing_events`, middleware `checkU
 ## Acción Manual Pendiente (no es una tarea de código)
 
 > Pendiente desde 2026-06-14. La contraseña `***REMOVED***` del usuario `connex_user` en SQL Server SQLEXPRESS local estuvo expuesta en el commit `103d271` desde 2026-02-22. El repositorio es privado pero la contraseña debe rotarse antes de cualquier deploy o exposición del repositorio.
+
+---
+
+## Sprint Fases 6B-6E (2026-06-27)
+
+Commit principal: `9f4eda5` — feat(fase6b): IA Entrenable (KB docs + AI agents) + canal Facebook Messenger.
+
+### Backend — Servicios nuevos
+
+| Archivo | Responsabilidad |
+|---------|----------------|
+| `backend/src/services/aiAgentService.js` | CRUD de agentes IA por tenant — nombre, systemPrompt, isActive. Patrón dual DB/memoria. |
+| `backend/src/services/knowledgeBaseDocumentService.js` | Documentos KB con chunking automático para RAG (Phase 6B). Divide el contenido en chunks de longitud configurable. |
+| `backend/src/services/facebookService.js` | Canal Facebook Messenger — sigue el mismo patrón que whatsappService/telegramService: verifyWebhook, processIncomingWebhook, sendMessage, HMAC-SHA256. |
+| `backend/src/services/conversationSummaryService.js` | Genera resúmenes IA fire-and-forget al cerrar una conversación. Guarda en `conversations.aiSummary`. |
+| `backend/src/services/searchService.js` | Búsqueda full-text vía Meilisearch. No-op si `MEILISEARCH_URL` no está definida — fallback transparente. |
+| `backend/src/services/stripeService.js` | Stripe billing: checkout sessions, webhook HMAC, estado de suscripción. |
+| `backend/src/services/wompiService.js` | Wompi billing para tenants colombianos: payment links, webhook HMAC-SHA256. |
+| `backend/src/services/commentsService.js` | Notas internas de agentes en conversaciones. Soporta `mentions[]` (array de userId). |
+| `backend/src/services/campaignService.js` | Campañas bulk WhatsApp: batch de 10 contactos, delay 300ms entre lotes. |
+| `backend/src/services/emailService.js` | Canal Email SMTP outbound + IMAP inbound. |
+| `backend/src/services/plansService.js` | Catálogo de planes de CONNEX + plan activo del tenant. |
+| `backend/src/utils/errorTracker.js` | GlitchTip/Sentry error tracking. No-op si `GLITCHTIP_DSN` no está definida. |
+| `backend/src/utils/logger.js` | Logger estructurado con ingesta Axiom. No-op si `AXIOM_TOKEN` no está definido. |
+
+### Backend — Controllers y routes nuevos
+
+| Prefijo | Archivo de rutas | Controller |
+|---------|-----------------|-----------|
+| `/api/kb` | `kbRoutes.js` | `knowledgeBaseDocumentController.js` — documents CRUD + ai agents CRUD |
+| `/api/facebook` | `facebookRoutes.js` | `facebookController.js` — verifyWebhook, receiveWebhook, getConfig, saveConfig, sendReply |
+| `/api/channels/email` | `emailRoutes.js` | `emailController.js` — getConfig, saveConfig, sendEmail |
+| `/api/campaigns` | `campaignRoutes.js` | `campaignController.js` — listCampaigns, createCampaign, sendCampaign, getCampaignStats, deleteCampaign |
+| `/api/search` | `searchRoutes.js` | `searchController.js` — GET /api/search?q=&index= |
+| `/api/chat` (ampliado) | `commentsRoutes.js` | `commentsController.js` — getComments, addComment, deleteComment |
+| `/api/billing` | `billingRoutes.js` | `billingController.js` — trial-status, checkout, subscription, webhook Stripe, wompi/link, wompi/webhook, plans, cancel |
+
+### Backend — Archivos modificados
+
+- `backend/src/services/aiService.js` — `appendDocumentChunkContext()`: enriquece el system prompt del pipeline IA con chunks relevantes de `kb_documents` (RAG Phase 6B). Agregados proveedores: Groq (`llama-3.1-70b-versatile`), Cloudflare Workers AI, Google Gemini Flash (`gemini-1.5-flash`). `AI_DEFAULTS_BY_PLAN` define modelo por defecto según plan.
+- `backend/src/services/chatService.js` — dispara `conversationSummaryService.summarize()` fire-and-forget al cerrar una conversación.
+- `backend/src/controllers/chatController.js` — nuevo handler `GET /api/chat/conversations/:id/summary`.
+- `backend/src/routes/chatRoutes.js` — ruta `/conversations/:id/summary` registrada.
+- `backend/src/db/initDb.js` — 6 tablas nuevas: `ai_agents`, `kb_documents`, `document_chunks`, `facebook_channels`, `contact_pipeline`, `conversation_comments`; columnas nuevas: `conversations.aiSummary NVARCHAR(MAX)`, `tenants.stripeCustomerId`, `tenants.stripeSubscriptionId`, `tenants.trialEndsAt`.
+- `backend/src/middleware/errorHandler.js` — reporta errores 5xx a GlitchTip vía `errorTracker.js`.
+- `backend/src/index.js` — registra `kbRoutes`, `facebookRoutes`, `emailRoutes`, `campaignRoutes`, `searchRoutes`, `commentsRoutes`, `billingRoutes`, `pushRoutes`.
+- `backend/package.json` — `stripe@^22.3.0` añadido.
+
+### Frontend — Componentes y servicios nuevos
+
+- `frontend/src/components/ui/AiUsagePanel.jsx` — badge del plan actual, barra de progreso de tokens, CTA de upgrade.
+- `frontend/src/services/billingService.js` — cliente de todos los endpoints `/api/billing/*`.
+- `frontend/src/services/pipelineService.js` — ampliado con `moveContact()` y `getKanbanBoard()`.
+
+### Frontend — Componentes modificados
+
+- `frontend/src/components/WorkflowBuilder.jsx` — 3 tipos de paso: trigger / condition / action con colores diferenciados; iconos actualizados.
+- `frontend/src/components/Settings.jsx` — navegación lateral jerárquica: 4 grupos (General, IA, Canales, Equipo), filtro `adminOnly` por rol.
+- `frontend/src/components/ContactContextPanel.jsx` — tabs Info / Historial / Pipeline; brand icons de `react-icons/si`; `ContactStatusBadge` por estado del contacto.
+
+### Seguridad / Multi-tenant
+
+- Guards `ARQU-01` implementados en 10 consumidores de `DEFAULT_TENANT_ID`. Cuando `MULTI_TENANT_STRICT=true` y `tenantId` es `null`, `undefined`, vacío o el centinela `'default'`, se lanza `Error` descriptivo en lugar de exponer datos del tenant centinela.
+
+### Base de Datos — Tablas y columnas nuevas
+
+| Tabla nueva | Columnas clave | Notas |
+|-------------|---------------|-------|
+| `dbo.ai_agents` | id, tenantId, name, systemPrompt, isActive | Agentes IA configurables por tenant |
+| `dbo.kb_documents` | id, tenantId, title, sourceType, sourceUrl, content | Documentos RAG. `sourceType`: text/url/pdf |
+| `dbo.document_chunks` | id, documentId, tenantId, chunkIndex, content | Fragmentos para búsqueda semántica RAG |
+| `dbo.facebook_channels` | id, tenantId, pageId, pageAccessToken, appSecret, verifyToken, isConnected | `pageAccessToken` y `appSecret` NUNCA en GET |
+| `dbo.contact_pipeline` | id, tenantId, contactId, stageId, notes, movedAt | UNIQUE(tenantId, contactId) — pipeline CRM |
+| `dbo.conversation_comments` | id, tenantId, conversationId, authorId, content, mentions | Notas internas de agentes |
+
+**Columnas nuevas en tablas existentes:**
+
+| Tabla | Columna nueva | Tipo | Notas |
+|-------|--------------|------|-------|
+| `conversations` | `aiSummary` | `NVARCHAR(MAX)` | Resumen IA generado al cerrar conversación |
+| `tenants` | `stripeCustomerId` | `NVARCHAR(100)` | ID de cliente en Stripe |
+| `tenants` | `stripeSubscriptionId` | `NVARCHAR(100)` | ID de suscripción activa en Stripe |
+| `tenants` | `trialEndsAt` | `DATETIME2` | Fecha de fin del período de prueba |
+| `tenants` | `wompiReference` | `NVARCHAR(100)` | Referencia de pago Wompi (Colombia) |
+| `tenants` | `wompiTransactionId` | `NVARCHAR(100)` | ID de transacción aprobada en Wompi |
+| `tenants` | `plan` | `NVARCHAR(50) DEFAULT 'trial'` | Plan activo del tenant |
+
+### Tablas de campaña, notificaciones push y email
+
+| Tabla nueva | Columnas clave | Notas |
+|-------------|---------------|-------|
+| `dbo.campaigns` | id, tenantId, name, channelType, messageTemplate, status, scheduledAt | Campañas bulk — estado: draft/running/completed/failed |
+| `dbo.campaign_recipients` | id, campaignId, tenantId, contactId, status, sentAt, errorMessage | Un registro por destinatario + estado de envío |
+| `dbo.push_subscriptions` | id, tenantId, userId, endpoint, keys | VAPID Web Push — índice `IX_PushSubscriptions_User` |
+| `dbo.email_configs` | id, tenantId, smtpHost, smtpPort, smtpUser, imapHost, imapPort, imapUser | SMTP/IMAP por tenant — `smtpPass`/`imapPass` NUNCA en GET |
+
+### Bugs resueltos en Sprint Fases 6B-6E
+
+| ID | Componente | Descripción | Resuelto |
+|----|-----------|-------------|---------|
+| BILLING-IA-05B | `aiService.js` | `checkAiTokenBudget` usaba `||` — trataba `limit=0` (sin límite) como falso, bloqueando tenants | 2026-06-27 |
+| CANAL-FB-01 | `index.js` | `facebookRoutes` importado pero nunca registrado con `fastify.register()` | 2026-06-27 |
+| CANAL-FB-02 | `index.js` | `facebookService.initializeFromDb()` faltaba en el bloque de restauración al arrancar | 2026-06-27 |
+| CANAL-IG-01 | `instagramService.js` | Graph API versión v18.0 inconsistente con `facebookService.js` que usaba v20.0 | 2026-06-27 |
+| SENTIMENT-01 | `sentimentAnalyzer.js` | Importaba `@anthropic-ai/sdk` directamente — refactorizado a `aiService.generateResponse` | 2026-06-27 |
+
+### Decisiones de arquitectura tomadas en este sprint
+
+- **Multi-proveedor IA**: Groq, Cloudflare Workers AI y Google Gemini Flash añadidos como alternativas configurables al lado de Claude (Anthropic) y OpenAI. El dispatcher central `dispatchToProvider()` en `aiService.js` selecciona el proveedor según `tenantConfig.aiProvider`.
+- **Wompi vs Stripe**: Stripe para tenants internacionales; Wompi para Colombia (PSE/Nequi). Ambos coexisten bajo `/api/billing`.
+- **Web Push nativo**: VAPID keys + `web-push` npm — sin Firebase Cloud Messaging. Requiere `VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` en `.env`.
+- **Meilisearch fetch-only**: El servicio de búsqueda usa `fetch` nativo en vez del SDK oficial para mantener la dependencia mínima. Completamente opcional vía `MEILISEARCH_URL`.
+- **GlitchTip lazy-require**: `errorTracker.js` importa `@sentry/node` con `require()` dentro del `init()` para que el servidor no falle si el paquete no está instalado y `GLITCHTIP_DSN` no está definida.
+- **Fire-and-forget para IA no crítica**: Los resúmenes de conversación (`conversationSummaryService`) y los logs remotos (`logger.js` → Axiom) se ejecutan con `setImmediate` / `Promise` sin `await` para no bloquear el response HTTP.
+
+---
