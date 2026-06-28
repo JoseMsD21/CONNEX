@@ -2,12 +2,12 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-06-25 — 353/353 tests. Sin bugs activos de severidad ALTA, MEDIA o BAJA. ARQU-01 implementado (guards IS_STRICT). ARQU-02 diferida (criterios ADR documentados). ARQU-03 implementado (ContactContextPanel). uuid@10 instalado (VULN-DIFERIDA-01 cerrada).
-> **Fase actual:** Fase 5 completada. Fase 6 pendiente.
+> **Última actualización:** 2026-06-27 — Sprint Fases 6B-6E completado. 353/353 tests (backend). Sin bugs activos de severidad ALTA, MEDIA o BAJA.
+> **Fase actual:** Fases 6B-6E completadas en sprint. Pendiente: BILLING-IA-08/09, BYOK Enterprise, ARQU-02 diferida, acciones manuales de producción.
 
 ---
 
-## Estado del Proyecto al 2026-06-24
+## Estado del Proyecto al 2026-06-27
 
 | Fase | Estado |
 |------|--------|
@@ -17,11 +17,11 @@
 | Fase 3 — IA y Automatización | CERRADA — 100% completa |
 | Fase 4 — CRM Avanzado | CERRADA — 100% completa |
 | Fase 5 — Empresarial/Multi-tenant | COMPLETA — todos los bloques implementados |
-| Sprint 4 — Horario Comercial | COMPLETO — 18 tests |
-| Sprint 5 — Asistente IA | COMPLETO — 3 tests |
-| Sprint 6 — Pipeline Kanban | COMPLETO — 7 tests |
-| Sprint 7 — Upgrade dependencias | COMPLETO — 0 CVEs high/critical |
-| Fase 6 — Post-Producción | PENDIENTE — ver sección abajo |
+| Fase 6A — UX Quick Wins | COMPLETA — Login split-screen, inbox tabs, quick replies, estados |
+| Fase 6B — IA Multi-proveedor + KB | COMPLETA 2026-06-27 — Groq/Cloudflare/Gemini, RAG, ai_agents, trial 7d |
+| Fase 6C — Canales + CRM + IA | COMPLETA 2026-06-27 — Instagram/Facebook, Pipeline Kanban, resumen IA |
+| Fase 6D — Campañas + Email + Flujos | COMPLETA 2026-06-27 — Campañas bulk, Email SMTP/IMAP, FlowBuilder ejecutor |
+| Fase 6E — Billing + Infra | COMPLETA 2026-06-27 — Stripe, Wompi, GlitchTip, Axiom, Meilisearch, Web Push |
 
 ---
 
@@ -216,44 +216,24 @@ Todas las tareas UX Quick Win de Fase 6A están COMPLETADAS:
 - UX-6A-03: Respuestas rápidas con trigger "/" — COMPLETO
 - UX-6A-04: Estados de conversación con colores — COMPLETO
 
-### Fases 6B-6E (no iniciadas)
+### ~~Fases 6B-6E~~ — COMPLETADAS 2026-06-27
 
-Ver `docs/FASE6_POST_PRODUCCION.md` para el análisis completo con prioridades y timelines.
-
----
-
-## UX Specs Pendientes de Implementar en Código
-
-Estos specs están diseñados y listos — falta la implementación en frontend.
-
-### FRONT-09 — Migración de paleta completa
-
-- **Spec:** `docs/UX_SPEC_PALETTE_MIGRATION.md`
-- **Estado:** 8 archivos del dashboard ya migrados (FRONT-08 — 2026-06-24). Quedan 25 archivos.
-- **Regla:** gray-* → slate-*, blue-* → indigo-* (excepciones: green-* WhatsApp, pink-* Instagram, colores semánticos)
-- **Agente:** `frontend--dev--connex`
-
-### FRONT-10 — Settings: Navegación por categorías jerárquicas
-
-- **Spec:** `docs/UX_SPEC_SETTINGS_CATEGORIES.md`
-- **Estado:** Diseño completo con 4 grupos colapsables. Sin implementar.
-- **Agente:** `frontend--dev--connex`
-
-### FRONT-11 — Workflow Builder visual (layout vertical)
-
-- **Spec:** `docs/UX_SPEC_WORKFLOW_BUILDER.md`
-- **Estado:** Diseño completo con layout vertical lineal (Trigger → Action). Sin implementar.
-- **Agente:** `frontend--dev--connex`
-
-### FRONT-12 — ContactContextPanel en Inbox (tres paneles)
-
-- **Spec:** `docs/UX_SPEC_INBOX_CRM_PANEL.md` + `docs/FRONTEND_GUIDE.md` sección `### Inbox: Three-Panel Layout`
-- **Estado:** Diseño completo (ARQU-03). Sin implementar.
-- **Agente:** `frontend--dev--connex`
+Ver `docs/COMPLETED.md` sección "Sprint Fases 6B-6E (2026-06-27)" para el historial completo.
 
 ---
 
-## Fase 6B — Monetización e IA Multi-Proveedor
+## ~~UX Specs~~ — COMPLETADAS 2026-06-27
+
+### ~~FRONT-09~~ — COMPLETADO 2026-06-27: gray→slate, blue→indigo en todos los .jsx
+### ~~FRONT-10~~ — COMPLETADO 2026-06-27: Settings con navegación lateral jerárquica
+### ~~FRONT-11~~ — COMPLETADO 2026-06-27: WorkflowBuilder con steps dinámicos trigger/condition/action
+### ~~FRONT-12~~ — COMPLETADO 2026-06-27: ContactContextPanel con 3 tabs + brand icons + status badge
+
+---
+
+## Fase 6B~6E — Tareas Aún Pendientes (Post-Sprint)
+
+## Fase 6B — IA Multi-Proveedor (Pendientes residuales)
 
 > Decisión de arquitectura tomada 2026-06-25. Ver explicación completa en `docs/BILLING.md`.
 >
