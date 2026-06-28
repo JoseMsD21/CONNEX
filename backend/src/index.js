@@ -162,6 +162,14 @@ const billingRoutes = require('./routes/billingRoutes');
 const searchRoutes = require('./routes/searchRoutes');
 // Phase 6D — Internal agent comments on conversations
 const commentsRoutes = require('./routes/commentsRoutes');
+// Phase 6B — IA Entrenable: documents + AI agents
+const kbRoutes = require('./routes/kbRoutes');
+// Phase 6 — Meta channels: Facebook Messenger + Instagram DM
+const facebookRoutes = require('./routes/facebookRoutes');
+// Phase 6D — Email channel (SMTP + IMAP)
+const emailRoutes = require('./routes/emailRoutes');
+// Phase 6D — Campañas masivas de WhatsApp
+const campaignRoutes = require('./routes/campaignRoutes');
 
 fastify.register(authRoutes,            { prefix: '/api/auth' });
 fastify.register(chatRoutes,            { prefix: '/api/chat' });
@@ -198,6 +206,10 @@ fastify.register(pushRoutes,                  { prefix: '/api/push' });
 fastify.register(billingRoutes,               { prefix: '/api/billing' });
 fastify.register(searchRoutes,                { prefix: '/api/search' });
 fastify.register(commentsRoutes,              { prefix: '/api/chat' });
+fastify.register(kbRoutes,                    { prefix: '/api/kb' });
+fastify.register(emailRoutes,                 { prefix: '/api/channels' });
+fastify.register(facebookRoutes,              { prefix: '/api/facebook' });
+fastify.register(campaignRoutes,              { prefix: '/api/campaigns' });
 
 // Health check route
 fastify.get('/api/health', async (request, reply) => {
@@ -438,10 +450,12 @@ const start = async () => {
       const telegramService = require('./services/telegramService');
       const whatsappService = require('./services/whatsappService');
       const instagramService = require('./services/instagramService');
+      const facebookService = require('./services/facebookService');
       await Promise.all([
         telegramService.initializeFromDb(),
         whatsappService.initializeFromDb(),
         instagramService.initializeFromDb(),
+        facebookService.initializeFromDb(),
       ]);
       fastify.log.info('Channel configs restored into memory');
     } catch (err) {

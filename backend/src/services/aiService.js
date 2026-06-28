@@ -348,17 +348,25 @@ const generateResponse = async (prompt, tenantConfig) => {
  * Multi-turn reply generator — used by aiPipeline.js.
  * Routes to the configured provider; preserves existing call signature.
  *
+ * Before dispatching to the LLM, enriches the system prompt with relevant
+ * document chunks from the trainable KB (Phase 6B) when tenantId is real.
+ * Falls back silently if the KB lookup fails — never blocks the reply.
+ *
  * @param {Array<{role,content}>} conversationHistory
  * @param {string|null} systemPrompt
  * @param {object} config - ai_configs record (must include tenantId for budget check)
- * @param {string} [kbContext]
+ * @param {string} [kbContext] - context already provided by the caller (KB articles)
  * @returns {Promise<{content: string|null, tokensUsed: number, model: string|null}>}
  */
 const generateReply = async (conversationHistory, systemPrompt, config, kbContext = '') => {
   const provider = config?.provider || 'claude';
   const modelName = config?.modelName || null;
   const tenantId = config?.tenantId || null;
-  const effectivePrompt = buildEffectiveSystemPrompt(systemPrompt, kbContext);
+
+  // Phase 6B: enrich with document-chunk context when tenant is real
+  const enrichedKbContext = await appendDocumentChunkContext(tenantId, conversationHistory, kbContext);
+
+  const effectivePrompt = buildEffectiveSystemPrompt(systemPrompt, enrichedKbContext);
   const messages = conversationHistory.map(normalizeHistoryMessage);
 
   try {
@@ -367,6 +375,53 @@ const generateReply = async (conversationHistory, systemPrompt, config, kbContex
     console.error(`aiService.generateReply [${provider}] error:`, err.message);
     return { content: null, tokensUsed: 0, model: null };
   }
+};
+
+/**
+ * Looks up relevant document chunks for the last user message and appends
+ * them to the existing KB context string.
+ * Returns the original kbContext unchanged when tenantId is absent or 'default'.
+ *
+ * @param {string|null} tenantId
+ * @param {Array<{role,content}>} history
+ * @param {string} existingKbContext
+ * @returns {Promise<string>}
+ */
+const appendDocumentChunkContext = async (tenantId, history, existingKbContext) => {
+  if (!tenantId || tenantId === 'default') return existingKbContext;
+
+  try {
+    const lastUserMessage = findLastUserMessage(history);
+    if (!lastUserMessage) return existingKbContext;
+
+    const { buildKnowledgeContext } = require('./knowledgeBaseDocumentService');
+    const chunkContext = await buildKnowledgeContext(tenantId, lastUserMessage);
+    if (!chunkContext) return existingKbContext;
+
+    return existingKbContext
+      ? `${existingKbContext}\n\nCONTEXTO DE BASE DE CONOCIMIENTO:\n${chunkContext}`
+      : `CONTEXTO DE BASE DE CONOCIMIENTO:\n${chunkContext}`;
+  } catch (err) {
+    console.warn('aiService.appendDocumentChunkContext: KB lookup failed (non-fatal):', err.message);
+    return existingKbContext;
+  }
+};
+
+/**
+ * Returns the content of the last user-role message in the history array.
+ * Used to derive the search query for document-chunk retrieval.
+ *
+ * @param {Array<{role,content}>} history
+ * @returns {string|null}
+ */
+const findLastUserMessage = (history) => {
+  if (!Array.isArray(history) || history.length === 0) return null;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const msg = history[i];
+    const role = msg.role || (msg.senderId === 'ai' ? 'assistant' : 'user');
+    if (role === 'user') return msg.content || msg.text || null;
+  }
+  return null;
 };
 
 // ─── Helper builders ──────────────────────────────────────────────────────────
