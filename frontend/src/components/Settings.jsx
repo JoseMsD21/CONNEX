@@ -17,7 +17,6 @@ import { useSettings } from '../context/SettingsContext';
 import { TIMEZONE_GROUPS } from '../data/timezones';
 import { useAiConfig } from '../hooks/useAiConfig';
 import { FeedbackAlert } from './channels/panelHelpers';
-import AiUsagePanel from './ui/AiUsagePanel';
 import ChannelCatalogPage from './channels/ChannelCatalogPage';
 import ConfirmModal from './ConfirmModal';
 
@@ -36,10 +35,7 @@ const NOTIF_DEFAULTS = {
   agentAssigned: true,
 };
 
-// Tabs that require owner or admin to be visible (per ROLES_AND_PERMISSIONS.md §3.4, 3.5, 3.8)
-const ADMIN_ONLY_SECTIONS = new Set(['integrations', 'ai', 'api']);
-
-// Roles that can manage team members (§3.13)
+// Roles that can manage team members (per ROLES_AND_PERMISSIONS.md §3.13)
 const TEAM_MANAGE_ROLES = new Set(['owner', 'admin']);
 
 // Spanish display names for each day key used by the backend
@@ -56,6 +52,12 @@ const DAY_LABELS = {
 // Maximum length for afterHoursMessage — mirrors the DB column limit
 const MAX_AFTER_HOURS_MSG_LENGTH = 500;
 
+// Visual length of token IDs shown in the table
+const TOKEN_VISUAL_ID_LENGTH = 8;
+
+// Default color for new conversation statuses
+const DEFAULT_NEW_STATUS_COLOR = '#6366F1';
+
 /**
  * Returns the current user's tenant role from the auth context.
  * Falls back to 'viewer' (most restrictive) if tenantRole is unavailable —
@@ -64,49 +66,66 @@ const MAX_AFTER_HOURS_MSG_LENGTH = 500;
 const getCurrentTenantRole = () => authService.getUser()?.tenantRole || 'viewer';
 
 // ---------------------------------------------------------------------------
-// Hierarchical nav structure — each group has a label and a list of items.
-// Items that are admin-only are filtered at render time using ADMIN_ONLY_SECTIONS.
+// Hierarchical nav structure — 4 groups per UX_SPEC_SETTINGS_CATEGORIES.md
+// Items with adminOnly:true are filtered at render time.
+// Groups with adminOnly:true are hidden entirely for agent/viewer roles.
 // ---------------------------------------------------------------------------
 
 const NAV_GROUPS = [
   {
+    id: 'cuenta',
     label: 'Cuenta',
+    adminOnly: false,
     items: [
-      { id: 'general',       icon: User,         label: 'Perfil' },
-      { id: 'security',      icon: Lock,         label: 'Seguridad' },
-      { id: 'notifications', icon: Bell,         label: 'Notificaciones' },
+      { id: 'general',       icon: User,          label: 'Perfil' },
+      { id: 'security',      icon: Lock,          label: 'Seguridad' },
+      { id: 'notifications', icon: Bell,          label: 'Notificaciones' },
     ],
   },
   {
+    id: 'workspace',
     label: 'Workspace',
+    adminOnly: false,
     items: [
-      { id: 'workspace',     icon: Building2,    label: 'General' },
-      { id: 'team',          icon: Users,        label: 'Miembros' },
-      { id: 'integrations',  icon: Zap,          label: 'Canales',   adminOnly: true },
+      { id: 'integrations',   icon: Zap,     label: 'Canales',  adminOnly: true },
+      { id: 'business-hours', icon: Clock,   label: 'Horario',  adminOnly: true },
+      { id: 'team',           icon: Users,   label: 'Equipo',   adminOnly: false },
     ],
   },
   {
-    label: 'Inteligencia Artificial',
-    items: [
-      { id: 'ai',            icon: Brain,        label: 'Configuración IA', adminOnly: true },
-    ],
-  },
-  {
+    id: 'automatizacion',
     label: 'Automatización',
+    adminOnly: false,
     items: [
-      { id: 'business-hours', icon: Clock,       label: 'Horario Comercial' },
-      { id: 'quick-replies',  icon: MessageSquare, label: 'Respuestas rápidas' },
-      { id: 'conv-statuses',  icon: Activity,    label: 'Estados' },
-      { id: 'pipeline',       icon: GitBranch,   label: 'Pipeline' },
+      { id: 'ai',            icon: Brain,         label: 'Asistente IA',      adminOnly: true },
+      { id: 'quick-replies', icon: MessageSquare, label: 'Respuestas Rápidas', adminOnly: false },
+      { id: 'conv-statuses', icon: Activity,      label: 'Estados Conv.',      adminOnly: false },
     ],
   },
   {
-    label: 'Desarrolladores',
+    id: 'developer',
+    label: 'Developer',
+    adminOnly: true,
     items: [
-      { id: 'api',           icon: Key,          label: 'API Tokens', adminOnly: true },
+      { id: 'api', icon: Key, label: 'API Tokens', adminOnly: true },
     ],
   },
 ];
+
+/**
+ * Filters NAV_GROUPS to only include groups and items the current user can see.
+ * Groups with adminOnly:true are removed for non-admin users.
+ * Items with adminOnly:true are removed within visible groups.
+ * Empty groups (after item filtering) are also removed.
+ */
+const buildVisibleGroups = (isAdminOrOwner) =>
+  NAV_GROUPS
+    .filter((group) => !group.adminOnly || isAdminOrOwner)
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.adminOnly || isAdminOrOwner),
+    }))
+    .filter((group) => group.items.length > 0);
 
 // ---------------------------------------------------------------------------
 // Shared sub-components
@@ -312,6 +331,9 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
     return <div className="flex items-center gap-2 text-slate-400 py-8"><Loader size={16} className="animate-spin" />Cargando configuración de IA...</div>;
   }
 
+  const usagePct = Math.min(100, Math.round((usage.tokensUsed / usage.limit) * 100)) || 0;
+  const usageColor = usagePct > 80 ? 'bg-red-500' : usagePct > 60 ? 'bg-orange-500' : 'bg-indigo-500';
+
   return (
     <div className="space-y-5">
       {!config.apiKeyConfigured && (
@@ -382,7 +404,17 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
           </div>
         </div>
 
-        <AiUsagePanel config={config} usage={usage} />
+        <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-3">
+          <h3 className="font-bold text-white">Uso del mes</h3>
+          <div className="flex justify-between text-sm text-slate-400 mb-1">
+            <span>{usage.tokensUsed.toLocaleString()} tokens usados</span>
+            <span>{usage.limit.toLocaleString()} límite</span>
+          </div>
+          <div className="w-full bg-slate-700 rounded-full h-2.5">
+            <div className={`${usageColor} h-2.5 rounded-full transition-all`} style={{ width: `${usagePct}%` }} />
+          </div>
+          <p className="text-xs text-slate-500">{usagePct}% del límite mensual utilizado</p>
+        </div>
 
         <div className="flex justify-end">
           <button type="submit" disabled={saving}
@@ -938,8 +970,6 @@ function TeamTab() {
 // API Tokens Panel
 // ---------------------------------------------------------------------------
 
-const TOKEN_VISUAL_ID_LENGTH = 8;
-
 /** Shows the raw token once — user must copy and confirm before dismissal. */
 function RawTokenModal({ rawToken, onClose, t }) {
   const [copied, setCopied] = useState(false);
@@ -1348,8 +1378,6 @@ function QuickRepliesPanel() {
 // Conversation Statuses Panel
 // ---------------------------------------------------------------------------
 
-const DEFAULT_NEW_STATUS_COLOR = '#6366F1';
-
 function ConversationStatusesPanel() {
   const [items, setItems]         = useState([]);
   const [loading, setLoading]     = useState(true);
@@ -1484,61 +1512,115 @@ function ConversationStatusesPanel() {
 }
 
 // ---------------------------------------------------------------------------
-// Hierarchical Sidebar Navigation
+// Settings Nav — hierarchical sidebar per UX_SPEC_SETTINGS_CATEGORIES.md §3–6
 // ---------------------------------------------------------------------------
 
 /**
- * Renders a single navigation item in the sidebar.
- * Uses indigo accent for active state and slate for inactive/hover.
+ * A single nav item button.
+ *
+ * Active state:   bg-indigo-600/10, text-indigo-400, border-l-2 border-indigo-500, pl-[10px].
+ * Inactive state: text-slate-400 with hover bg-slate-700/50 and text-slate-200.
+ * Tablet mode:    label hidden via `hidden lg:block`, button centered (`justify-center lg:justify-start`).
+ * aria-label is always set — required for tablet mode where the label text is hidden.
  */
-function NavItem({ item, isActive, onClick }) {
+function SettingsNavItem({ item, isActive, onClick }) {
   const Icon = item.icon;
+
+  const activeClasses = [
+    'w-full flex items-center justify-center lg:justify-start gap-2.5',
+    'pl-[10px] pr-3 py-2 rounded-lg text-sm',
+    'text-indigo-400 bg-indigo-600/10 border-l-2 border-indigo-500 font-medium',
+    'transition-colors duration-150',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+    'focus-visible:ring-offset-1 focus-visible:ring-offset-slate-800',
+  ].join(' ');
+
+  const inactiveClasses = [
+    'w-full flex items-center justify-center lg:justify-start gap-2.5',
+    'px-3 py-2.5 lg:py-2 rounded-lg text-sm',
+    'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50',
+    'transition-colors duration-150',
+    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+    'focus-visible:ring-offset-1 focus-visible:ring-offset-slate-800',
+  ].join(' ');
+
   return (
     <button
       onClick={() => onClick(item.id)}
-      className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm w-full text-left transition-colors duration-100 ${
-        isActive
-          ? 'bg-indigo-50/10 text-indigo-400 font-medium border border-indigo-500/20'
-          : 'text-slate-400 hover:bg-slate-700/60 hover:text-slate-200'
-      }`}
+      className={isActive ? activeClasses : inactiveClasses}
+      aria-label={item.label}
+      aria-current={isActive ? 'page' : undefined}
+      title={item.label}
     >
-      <Icon size={15} className={isActive ? 'text-indigo-400' : 'text-slate-500'} />
-      {item.label}
+      <Icon size={16} className={`shrink-0 ${isActive ? 'text-indigo-400' : ''}`} />
+      <span className="hidden lg:block">{item.label}</span>
     </button>
   );
 }
 
 /**
- * Sidebar column with grouped navigation.
- * Hides admin-only items for agents/viewers.
+ * Sidebar navigation — desktop and tablet only (md+).
+ *
+ * Desktop (lg+):  w-56, group labels visible, items with icon + label.
+ * Tablet (md–lg): w-14, group labels hidden, items icon-only, groups separated by divider.
+ * Mobile (<md):   entirely hidden — replaced by <SettingsMobileNav>.
  */
-function SettingsSidebar({ activeSection, onNavigate, isAdminOrOwner }) {
+function SettingsNav({ activeItem, onNavigate, visibleGroups }) {
   return (
-    <nav className="w-56 shrink-0 space-y-5 sticky top-20">
-      {NAV_GROUPS.map((group) => {
-        const visibleItems = group.items.filter(
-          (item) => !item.adminOnly || isAdminOrOwner
-        );
-        if (visibleItems.length === 0) return null;
-        return (
-          <div key={group.label}>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 px-3 py-2">
+    <nav
+      className="hidden md:flex flex-col w-14 lg:w-56 shrink-0 bg-slate-800 border-r border-slate-700 overflow-y-auto transition-[width] duration-200"
+      aria-label="Navegación de configuración"
+    >
+      <div className="p-3 pt-4 space-y-4">
+        {visibleGroups.map((group, groupIndex) => (
+          <div key={group.id}>
+            {/* Tablet: thin divider between groups instead of text label */}
+            {groupIndex > 0 && (
+              <div className="border-t border-slate-700 my-2 mx-2 lg:hidden" />
+            )}
+            {/* Desktop: uppercase section label */}
+            <p className="hidden lg:block px-3 mb-1 text-xs font-semibold text-slate-500 uppercase tracking-wide">
               {group.label}
             </p>
             <div className="space-y-0.5">
-              {visibleItems.map((item) => (
-                <NavItem
+              {group.items.map((item) => (
+                <SettingsNavItem
                   key={item.id}
                   item={item}
-                  isActive={activeSection === item.id}
+                  isActive={activeItem === item.id}
                   onClick={onNavigate}
                 />
               ))}
             </div>
           </div>
-        );
-      })}
+        ))}
+      </div>
     </nav>
+  );
+}
+
+/**
+ * Mobile navigation — native <select> with <optgroup> per visible group.
+ * Shown only below md (768px); hidden on md+ where the sidebar takes over.
+ */
+function SettingsMobileNav({ activeItem, onNavigate, visibleGroups }) {
+  return (
+    <div className="md:hidden px-4 py-3 border-b border-slate-700 bg-slate-800">
+      <select
+        value={activeItem}
+        onChange={(e) => onNavigate(e.target.value)}
+        className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        aria-label="Sección de configuración"
+      >
+        {visibleGroups.map((group) => (
+          <optgroup key={group.id} label={group.label}>
+            {group.items.map((item) => (
+              <option key={item.id} value={item.id}>{item.label}</option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </div>
   );
 }
 
@@ -1552,11 +1634,18 @@ export default function Settings() {
   const currentTenantRole = getCurrentTenantRole();
   const isAdminOrOwner = TEAM_MANAGE_ROLES.has(currentTenantRole);
 
+  // Build the visible navigation groups filtered by the user's role
+  const visibleGroups = buildVisibleGroups(isAdminOrOwner);
+
   // Default section: 'general' (Perfil in Cuenta group)
   const [activeSection, setActiveSection] = useState('general');
-  const { config: aiConfig, usage: aiUsage, loading: aiLoading, saving: aiSaving, saved: aiSaved, error: aiError, saveConfig: saveAiConfig } = useAiConfig();
 
-  // General form — initialized from persisted settings
+  const {
+    config: aiConfig, usage: aiUsage, loading: aiLoading,
+    saving: aiSaving, saved: aiSaved, error: aiError, saveConfig: saveAiConfig,
+  } = useAiConfig();
+
+  // General (Perfil) form — initialized from persisted settings
   const [generalForm, setGeneralForm] = useState({
     companyName: settings.companyName || '',
     email: settings.email || '',
@@ -1566,7 +1655,7 @@ export default function Settings() {
   const [generalSaving, setGeneralSaving] = useState(false);
   const [generalFeedback, setGeneralFeedback] = useState(null);
 
-  // Notifications form — synced from backend
+  // Notifications form — synced from backend on section activation
   const [notifications, setNotifications] = useState(NOTIF_DEFAULTS);
   const [notifLoading, setNotifLoading] = useState(false);
   const [notifSaving, setNotifSaving] = useState(false);
@@ -1613,7 +1702,7 @@ export default function Settings() {
     setGeneralSaving(true);
     setGeneralFeedback(null);
 
-    // Persist timezone and language locally
+    // Persist timezone and language locally via context
     saveSettings({ timezone: generalForm.timezone, language: generalForm.language });
 
     const profilePayload = {};
@@ -1661,20 +1750,34 @@ export default function Settings() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="flex gap-8">
+    <div className="flex flex-col h-full bg-slate-900">
 
-        {/* Hierarchical sidebar navigation */}
-        <SettingsSidebar
-          activeSection={activeSection}
+      {/* Settings header — full width above both nav and content */}
+      <div className="h-14 flex items-center px-6 border-b border-slate-700 bg-slate-900 shrink-0">
+        <h1 className="text-lg font-semibold text-slate-100">Configuración</h1>
+      </div>
+
+      {/* Mobile nav: <select> with optgroups — visible only below md */}
+      <SettingsMobileNav
+        activeItem={activeSection}
+        onNavigate={setActiveSection}
+        visibleGroups={visibleGroups}
+      />
+
+      {/* Two-column layout: nav sidebar + content area */}
+      <div className="flex flex-1 min-h-0">
+
+        {/* Sidebar — hidden on mobile, icon-only on tablet, full on desktop */}
+        <SettingsNav
+          activeItem={activeSection}
           onNavigate={setActiveSection}
-          isAdminOrOwner={isAdminOrOwner}
+          visibleGroups={visibleGroups}
         />
 
-        {/* Section content */}
-        <div className="flex-1 min-w-0 space-y-6">
+        {/* Content area */}
+        <div className="flex-1 overflow-y-auto p-6 bg-slate-900">
 
-          {/* PERFIL (General) */}
+          {/* PERFIL */}
           {activeSection === 'general' && (
             <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
               <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
@@ -1787,25 +1890,20 @@ export default function Settings() {
             </div>
           )}
 
-          {/* WORKSPACE GENERAL — placeholder for workspace-level settings */}
-          {activeSection === 'workspace' && (
-            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-              <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
-                <Building2 size={20} className="text-indigo-400" />
-                General del Workspace
-              </h2>
-              <p className="text-slate-400 text-sm">
-                Configuración global del workspace (nombre, logo, dominio). Próximamente disponible.
-              </p>
-            </div>
-          )}
-
-          {/* CANALES (Integrations) — admin only */}
+          {/* CANALES — admin/owner only */}
           {activeSection === 'integrations' && isAdminOrOwner && (
             <ChannelCatalogPage />
           )}
 
-          {/* INTELIGENCIA ARTIFICIAL — admin only */}
+          {/* HORARIO COMERCIAL — admin/owner only */}
+          {activeSection === 'business-hours' && isAdminOrOwner && (
+            <BusinessHoursTab />
+          )}
+
+          {/* EQUIPO */}
+          {activeSection === 'team' && <TeamTab />}
+
+          {/* ASISTENTE IA — admin/owner only */}
           {activeSection === 'ai' && isAdminOrOwner && (
             <AiConfigPanel
               config={aiConfig}
@@ -1818,33 +1916,13 @@ export default function Settings() {
             />
           )}
 
-          {/* HORARIO COMERCIAL */}
-          {activeSection === 'business-hours' && <BusinessHoursTab />}
-
           {/* RESPUESTAS RAPIDAS */}
           {activeSection === 'quick-replies' && <QuickRepliesPanel />}
 
-          {/* ESTADOS */}
+          {/* ESTADOS DE CONVERSACIÓN */}
           {activeSection === 'conv-statuses' && <ConversationStatusesPanel />}
 
-          {/* PIPELINE — placeholder (managed via API for now) */}
-          {activeSection === 'pipeline' && (
-            <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
-              <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
-                <GitBranch size={20} className="text-indigo-400" />
-                Configuración de Pipeline
-              </h2>
-              <p className="text-slate-400 text-sm">
-                Las etapas del pipeline se gestionan desde la vista de Pipeline. Próximamente
-                podrás crear y reordenar etapas desde aquí.
-              </p>
-            </div>
-          )}
-
-          {/* EQUIPO */}
-          {activeSection === 'team' && <TeamTab />}
-
-          {/* API TOKENS — admin only */}
+          {/* API TOKENS — admin/owner only */}
           {activeSection === 'api' && isAdminOrOwner && <ApiTokensPanel />}
 
         </div>

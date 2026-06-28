@@ -3,7 +3,9 @@ import {
   User, Link2, MessageSquare, Tag, StickyNote, BarChart2,
   X, AlertCircle, UserX, Phone, Mail, Building2, Calendar,
   CheckCircle2, Clock, Activity, BarChart, ChevronRight,
+  Circle,
 } from 'lucide-react';
+import { SiWhatsapp, SiTelegram, SiInstagram, SiFacebook } from 'react-icons/si';
 import contactsService from '../services/contactsService';
 import pipelineService from '../services/pipelineService';
 
@@ -20,6 +22,16 @@ const CHANNEL_META = {
   web:       { label: 'Web',       color: 'bg-slate-500/20 text-slate-300',    dot: 'bg-slate-400' },
 };
 
+// Brand icons per channel — uses react-icons/si for logos, Circle fallback for generic
+const CHANNEL_ICONS = {
+  telegram:  SiTelegram,
+  whatsapp:  SiWhatsapp,
+  instagram: SiInstagram,
+  facebook:  SiFacebook,
+  email:     null,
+  web:       null,
+};
+
 // Debounce delay before auto-saving contact notes (ms)
 const NOTE_SAVE_DEBOUNCE_MS = 1000;
 
@@ -33,6 +45,12 @@ const HISTORY_STATUS_COLORS = {
   closed:    'bg-emerald-400',
   resolved:  'bg-emerald-400',
   escalated: 'bg-red-400',
+};
+
+// Contact active/inactive badge styles
+const CONTACT_STATUS_STYLES = {
+  active:   'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
+  inactive: 'bg-slate-700/60 text-slate-400 border border-slate-600/50',
 };
 
 // Tab definitions — id maps to the active tab state
@@ -72,6 +90,12 @@ const formatShortDate = (isoTimestamp) => {
   return new Date(isoTimestamp).toLocaleDateString('es-CO', {
     day: '2-digit', month: 'short', year: 'numeric',
   });
+};
+
+// Returns first 80 chars of a string, appending ellipsis if truncated
+const truncatePreview = (text, maxLength = 80) => {
+  if (!text) return '';
+  return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
 };
 
 // ---------------------------------------------------------------------------
@@ -176,7 +200,22 @@ function ContactField({ icon: Icon, value, fallback }) {
   );
 }
 
-// Section A — contact identity (avatar + name + channel badge + fields)
+// Badge showing whether a contact is active or inactive
+function ContactStatusBadge({ status }) {
+  const isActive   = status !== 'inactive';
+  const label      = isActive ? 'Activo' : 'Inactivo';
+  const badgeClass = isActive
+    ? CONTACT_STATUS_STYLES.active
+    : CONTACT_STATUS_STYLES.inactive;
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${badgeClass}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-400' : 'bg-slate-500'}`} />
+      {label}
+    </span>
+  );
+}
+
+// Section A — contact identity (avatar + name + channel badge + status badge + fields)
 function SectionContact({ contact, activeChannel }) {
   const meta = getChannelMeta(activeChannel);
   return (
@@ -187,12 +226,15 @@ function SectionContact({ contact, activeChannel }) {
                         text-white font-semibold text-base shrink-0">
           {buildInitials(contact.name)}
         </div>
-        <div className="flex flex-col gap-0.5 min-w-0">
+        <div className="flex flex-col gap-1 min-w-0">
           <span className="text-base font-semibold text-slate-100 truncate">{contact.name}</span>
-          <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs
-                            font-medium self-start ${meta.color}`}>
-            {meta.label}
-          </span>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs
+                              font-medium ${meta.color}`}>
+              {meta.label}
+            </span>
+            <ContactStatusBadge status={contact.status} />
+          </div>
         </div>
       </div>
       <ContactField icon={Phone} value={contact.phone} fallback="Sin teléfono" />
@@ -222,6 +264,7 @@ function SectionChannels({ channels, activeChannel, loading }) {
               {channels.map((ch) => {
                 const meta     = getChannelMeta(ch.channel);
                 const isActive = ch.channel === activeChannel;
+                const BrandIcon = CHANNEL_ICONS[ch.channel] || null;
                 return (
                   <span
                     key={ch.id || ch.channel}
@@ -229,7 +272,9 @@ function SectionChannels({ channels, activeChannel, loading }) {
                                 text-xs font-medium ${meta.color}
                                 ${isActive ? 'ring-1 ring-current ring-opacity-30' : 'opacity-60'}`}
                   >
-                    {isActive && <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />}
+                    {BrandIcon
+                      ? <BrandIcon size={10} />
+                      : isActive && <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />}
                     {meta.label}
                   </span>
                 );
@@ -314,6 +359,18 @@ function SectionNotes({ notes, onNotesChange, noteSaveStatus, disabled }) {
 // Section sub-components (Tab 2 — History)
 // ---------------------------------------------------------------------------
 
+// Channel chip shown inline in each history item
+function HistoryChannelChip({ channel }) {
+  const meta      = getChannelMeta(channel);
+  const BrandIcon = CHANNEL_ICONS[channel] || null;
+  return (
+    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium ${meta.color}`}>
+      {BrandIcon ? <BrandIcon size={9} /> : <Circle size={9} />}
+      {meta.label}
+    </span>
+  );
+}
+
 // Section C — previous conversations
 function SectionHistory({ conversations, activeConversationId, loading, onNavigate }) {
   return (
@@ -326,7 +383,14 @@ function SectionHistory({ conversations, activeConversationId, loading, onNaviga
       {loading
         ? <SkeletonHistorySection />
         : conversations.length === 0
-          ? <p className="text-xs text-slate-500 px-4 py-3">Sin conversaciones previas</p>
+          ? (
+            <div className="flex flex-col items-center gap-2 px-4 py-6">
+              <MessageSquare size={24} className="text-slate-600" />
+              <p className="text-xs text-slate-500 text-center leading-relaxed">
+                Sin conversaciones previas con este contacto
+              </p>
+            </div>
+          )
           : conversations.map((conv) => (
             <HistoryItem
               key={conv.id}
@@ -341,7 +405,12 @@ function SectionHistory({ conversations, activeConversationId, loading, onNaviga
 
 function HistoryItem({ conv, isActive, onNavigate }) {
   const dotClass = HISTORY_STATUS_COLORS[conv.status] || 'bg-slate-400';
-  const preview  = conv.lastMessage || conv.name || '(Sin mensaje)';
+
+  // Use aiSummary if available; otherwise first 80 chars of lastMessage
+  const preview = conv.aiSummary
+    ? truncatePreview(conv.aiSummary, 80)
+    : truncatePreview(conv.lastMessage || conv.name, 80) || '(Sin mensaje)';
+
   return (
     <div
       role="button"
@@ -354,11 +423,15 @@ function HistoryItem({ conv, isActive, onNavigate }) {
           ? 'bg-indigo-600/10 border-l-2 border-indigo-500 hover:bg-indigo-600/15'
           : 'hover:bg-slate-700/50'}`}
     >
-      <span className={`w-2 h-2 rounded-full shrink-0 mt-1 ${dotClass}`} />
-      <div className="flex flex-col min-w-0 flex-1">
-        <span className="text-xs text-slate-300 truncate">{preview}</span>
-        <span className="text-xs text-slate-500 mt-0.5">{formatShortDate(conv.createdAt)}</span>
+      <span className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${dotClass}`} />
+      <div className="flex flex-col min-w-0 flex-1 gap-1">
+        <span className="text-xs text-slate-300 truncate leading-relaxed">{preview}</span>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {conv.channel && <HistoryChannelChip channel={conv.channel} />}
+          <span className="text-xs text-slate-500">{formatRelativeTime(conv.createdAt)}</span>
+        </div>
       </div>
+      <ChevronRight size={12} className="text-slate-600 shrink-0 mt-1" />
     </div>
   );
 }
@@ -413,6 +486,105 @@ function MetricCell({ icon: Icon, value, label }) {
 // Section sub-components (Tab 3 — Pipeline)
 // ---------------------------------------------------------------------------
 
+// Single stage button within the stage-mover list
+function StageButton({ stage, isCurrentStage, movingStage, contactId, onMoveToStage }) {
+  return (
+    <button
+      disabled={isCurrentStage || movingStage || !contactId}
+      onClick={() => onMoveToStage(stage.id)}
+      className={`flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm
+                  text-left transition-colors duration-150
+                  ${isCurrentStage
+                    ? 'bg-indigo-600/15 border border-indigo-500/40 text-indigo-300 cursor-default'
+                    : 'bg-slate-700/50 hover:bg-slate-700 text-slate-300 border border-transparent hover:border-slate-600'}
+                  disabled:opacity-50 disabled:cursor-not-allowed`}
+    >
+      <span
+        className="w-2.5 h-2.5 rounded-full shrink-0"
+        style={{ backgroundColor: stage.color }}
+      />
+      <span className="truncate">{stage.name}</span>
+      {isCurrentStage && (
+        <span className="ml-auto text-xs text-indigo-400 shrink-0">Actual</span>
+      )}
+    </button>
+  );
+}
+
+// Stage mover: list of all stages the agent can move the contact to
+function StageSelector({ stages, currentStageId, movingStage, contactId, onMoveToStage }) {
+  return (
+    <div className="px-4 py-3">
+      {stages.length === 0 ? (
+        <p className="text-xs text-slate-500">No hay etapas configuradas</p>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {stages.map((stage) => (
+            <StageButton
+              key={stage.id}
+              stage={stage}
+              isCurrentStage={stage.id === currentStageId}
+              movingStage={movingStage}
+              contactId={contactId}
+              onMoveToStage={onMoveToStage}
+            />
+          ))}
+        </div>
+      )}
+      {movingStage && (
+        <p className="text-xs text-slate-500 mt-2">Actualizando etapa...</p>
+      )}
+    </div>
+  );
+}
+
+// CRM notes textarea with debounced save indicator
+function CrmNotesField({ notes, onNotesChange, saveStatus, disabled }) {
+  return (
+    <div className="px-4 py-3 space-y-2">
+      <textarea
+        value={notes}
+        onChange={(e) => onNotesChange(e.target.value)}
+        disabled={disabled}
+        aria-label="Notas CRM del pipeline"
+        placeholder={disabled
+          ? 'Vincula un contacto para agregar notas'
+          : 'Agrega notas de seguimiento comercial...'}
+        className="w-full bg-slate-900/60 border border-slate-600 rounded-lg
+                   px-3 py-2 text-sm text-slate-200 placeholder-slate-600
+                   focus:outline-none focus:ring-1 focus:ring-indigo-500
+                   focus:border-indigo-500 resize-none min-h-[80px] max-h-[160px]
+                   disabled:opacity-40 disabled:cursor-not-allowed"
+      />
+      <div className="text-right h-4">
+        {saveStatus === 'saving' && <span className="text-xs text-slate-500">Guardando...</span>}
+        {saveStatus === 'saved'   && <span className="text-xs text-emerald-500">Guardado</span>}
+        {saveStatus === 'error'   && <span className="text-xs text-red-400">Error al guardar</span>}
+      </div>
+    </div>
+  );
+}
+
+// Current stage badge shown at the top of the Pipeline tab
+function CurrentStageBadge({ stages, currentStageId }) {
+  const currentStage = stages.find((s) => s.id === currentStageId) || null;
+  return (
+    <div className="px-4 py-3">
+      {currentStage ? (
+        <div className="flex items-center gap-2">
+          <span
+            className="w-3 h-3 rounded-full shrink-0"
+            style={{ backgroundColor: currentStage.color }}
+          />
+          <span className="text-sm font-semibold text-slate-100">{currentStage.name}</span>
+        </div>
+      ) : (
+        <p className="text-sm text-slate-500 italic">Sin etapa asignada</p>
+      )}
+    </div>
+  );
+}
+
 function SectionPipeline({
   stages,
   currentStageId,
@@ -426,94 +598,27 @@ function SectionPipeline({
 }) {
   if (loading) return <SkeletonPipelineSection />;
 
-  const currentStage = stages.find((s) => s.id === currentStageId) || null;
-
   return (
     <div className="flex flex-col gap-0">
-      {/* Current stage display */}
       <SectionHeader icon={BarChart} label="Etapa actual" />
-      <div className="px-4 py-3">
-        {currentStage ? (
-          <div className="flex items-center gap-2">
-            <span
-              className="w-3 h-3 rounded-full shrink-0"
-              style={{ backgroundColor: currentStage.color }}
-            />
-            <span className="text-sm font-semibold text-slate-100">{currentStage.name}</span>
-          </div>
-        ) : (
-          <p className="text-sm text-slate-500 italic">Sin etapa asignada</p>
-        )}
-      </div>
+      <CurrentStageBadge stages={stages} currentStageId={currentStageId} />
 
-      {/* Stage selector */}
       <SectionHeader icon={ChevronRight} label="Mover a etapa" />
-      <div className="px-4 py-3">
-        {stages.length === 0 ? (
-          <p className="text-xs text-slate-500">No hay etapas configuradas</p>
-        ) : (
-          <div className="flex flex-col gap-1.5">
-            {stages.map((stage) => {
-              const isCurrentStage = stage.id === currentStageId;
-              return (
-                <button
-                  key={stage.id}
-                  disabled={isCurrentStage || movingStage || !contactId}
-                  onClick={() => onMoveToStage(stage.id)}
-                  className={`flex items-center gap-2 w-full px-3 py-2 rounded-lg text-sm
-                              text-left transition-colors duration-150
-                              ${isCurrentStage
-                                ? 'bg-indigo-600/15 border border-indigo-500/40 text-indigo-300 cursor-default'
-                                : 'bg-slate-700/50 hover:bg-slate-700 text-slate-300 border border-transparent hover:border-slate-600'}
-                              disabled:opacity-50 disabled:cursor-not-allowed`}
-                >
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: stage.color }}
-                  />
-                  <span className="truncate">{stage.name}</span>
-                  {isCurrentStage && (
-                    <span className="ml-auto text-xs text-indigo-400 shrink-0">Actual</span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {movingStage && (
-          <p className="text-xs text-slate-500 mt-2">Actualizando etapa...</p>
-        )}
-      </div>
+      <StageSelector
+        stages={stages}
+        currentStageId={currentStageId}
+        movingStage={movingStage}
+        contactId={contactId}
+        onMoveToStage={onMoveToStage}
+      />
 
-      {/* CRM notes */}
       <SectionHeader icon={StickyNote} label="Notas CRM" />
-      <div className="px-4 py-3 space-y-2">
-        <textarea
-          value={crmNotes}
-          onChange={(e) => onCrmNotesChange(e.target.value)}
-          disabled={!contactId}
-          aria-label="Notas CRM del pipeline"
-          placeholder={contactId
-            ? 'Agrega notas de seguimiento comercial...'
-            : 'Vincula un contacto para agregar notas'}
-          className="w-full bg-slate-900/60 border border-slate-600 rounded-lg
-                     px-3 py-2 text-sm text-slate-200 placeholder-slate-600
-                     focus:outline-none focus:ring-1 focus:ring-indigo-500
-                     focus:border-indigo-500 resize-none min-h-[80px] max-h-[160px]
-                     disabled:opacity-40 disabled:cursor-not-allowed"
-        />
-        <div className="text-right h-4">
-          {crmNotesSaveStatus === 'saving' && (
-            <span className="text-xs text-slate-500">Guardando...</span>
-          )}
-          {crmNotesSaveStatus === 'saved' && (
-            <span className="text-xs text-emerald-500">Guardado</span>
-          )}
-          {crmNotesSaveStatus === 'error' && (
-            <span className="text-xs text-red-400">Error al guardar</span>
-          )}
-        </div>
-      </div>
+      <CrmNotesField
+        notes={crmNotes}
+        onNotesChange={onCrmNotesChange}
+        saveStatus={crmNotesSaveStatus}
+        disabled={!contactId}
+      />
     </div>
   );
 }
@@ -527,7 +632,7 @@ function EmptyNoConversation() {
     <div className="flex flex-col items-center justify-center h-full gap-3 px-6">
       <User size={32} className="text-slate-600" />
       <p className="text-sm text-slate-500 text-center leading-relaxed">
-        Selecciona una conversación para ver el contexto del contacto
+        Selecciona una conversacion para ver el contexto del contacto
       </p>
     </div>
   );
@@ -538,7 +643,7 @@ function EmptyNoContact() {
     <div className="flex flex-col items-center justify-center h-full gap-4 px-6">
       <UserX size={32} className="text-slate-600" />
       <p className="text-sm text-slate-500 text-center leading-relaxed">
-        Esta conversación no tiene un contacto vinculado en el CRM
+        Esta conversacion no tiene un contacto vinculado en el CRM
       </p>
       <button
         disabled
@@ -700,7 +805,10 @@ export default function ContactContextPanel({
     return () => { cancelled = true; };
   }, [contactId]);
 
-  // Load pipeline data when the pipeline tab is opened or contactId changes
+  // Load pipeline data when contactId changes
+  // Reads the full Kanban board and finds which stage the current contact belongs to.
+  // This approach is necessary because there is no dedicated GET /pipeline/contacts/:id/stage
+  // endpoint in the current API; getKanbanBoard() covers the lookup via board traversal.
   useEffect(() => {
     if (!contactId) {
       setPipelineStages([]);
@@ -722,7 +830,7 @@ export default function ContactContextPanel({
 
         setPipelineStages(Array.isArray(stages) ? stages : []);
 
-        // Find which stage this contact currently belongs to from the board
+        // Traverse board stages to locate the current contact's stage and CRM notes
         const boardStages    = board?.stages ?? [];
         let foundStageId     = null;
         let foundCrmNotes    = '';
@@ -815,7 +923,7 @@ export default function ContactContextPanel({
         await pipelineService.moveContact(contactId, stageId, crmNotes);
         setCurrentStageId(stageId);
       } catch (_err) {
-        // Stage change failure is non-critical — current stage remains
+        // Stage change failure is non-critical — current stage remains unchanged
       } finally {
         setMovingStage(false);
       }
@@ -875,10 +983,10 @@ export default function ContactContextPanel({
           {/* Scrollable tab content */}
           <div className="flex-1 overflow-y-auto">
 
-            {/* Tab 1 — Información del contacto */}
+            {/* Tab 1 — Informacion del contacto */}
             {activeTab === 'info' && (
               <>
-                {/* Section A — contact identity */}
+                {/* Section A — contact identity with status badge */}
                 {loadingContact
                   ? <SkeletonContactSection />
                   : contactData && (
@@ -888,7 +996,7 @@ export default function ContactContextPanel({
                     />
                   )}
 
-                {/* Section B — linked channels */}
+                {/* Section B — linked channels with brand icons */}
                 <SectionChannels
                   channels={linkedChannels}
                   activeChannel={contactData?.channel || ''}
@@ -915,7 +1023,7 @@ export default function ContactContextPanel({
             {/* Tab 2 — Historial de conversaciones */}
             {activeTab === 'history' && (
               <>
-                {/* Section C — conversation history */}
+                {/* Section C — conversation history with channel chips and relative time */}
                 <SectionHistory
                   conversations={previousConversations}
                   activeConversationId={conversationId}
@@ -923,7 +1031,7 @@ export default function ContactContextPanel({
                   onNavigate={handleNavigateToConversation}
                 />
 
-                {/* Section F — metrics (loads independently) */}
+                {/* Section F — metrics (loads independently without blocking history) */}
                 {(contactStats || loadingStats) && (
                   <SectionMetrics stats={contactStats} loading={loadingStats} />
                 )}
