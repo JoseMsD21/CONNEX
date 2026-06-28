@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
 > **Version:** 2.1  
-> **Last updated:** 2026-06-27 — Sprint 6B-6E: nuevas secciones KB Entrenable (/api/kb), Facebook Messenger (/api/facebook), Email (/api/channels/email), Campañas Bulk (/api/campaigns), Búsqueda Meilisearch (/api/search), Notas internas (/api/chat/conversations/:id/comments), Resumen IA (/api/chat/conversations/:id/summary), Billing Stripe+Wompi (/api/billing).  
+> **Last updated:** 2026-06-27 — Sprint 6B-6E: nuevas secciones KB Entrenable (/api/kb), Facebook Messenger (/api/facebook), Email (/api/channels/email), Campañas Bulk (/api/campaigns), Búsqueda Meilisearch (/api/search), Notas internas (/api/chat/conversations/:id/comments), Resumen IA (/api/chat/conversations/:id/summary), Billing Stripe+Wompi (/api/billing), Web Push VAPID (/api/push).  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -39,6 +39,7 @@
 - [Búsqueda Full-Text — /api/search](#busqueda-full-text)
 - [Notas Internas — /api/chat/conversations/:id/comments](#notas-internas-en-conversaciones)
 - [Resumen IA de Conversación](#resumen-ia-de-conversacion)
+- [Web Push — /api/push](#web-push)
 - [Billing — /api/billing](#billing)
 - [Socket.IO Events](#socketio-events)
 - [Rate Limiting](#rate-limiting)
@@ -3518,6 +3519,79 @@ Cancela la suscripción Stripe activa al final del período corriente.
 **Auth:** JWT + resolveTenant  
 **Response 200:** `{ "success": true, "data": { "cancelAtPeriodEnd": true } }`  
 **Response 400:** sin suscripción activa.
+
+---
+
+## Web Push — /api/push
+
+Notificaciones push nativas del browser usando el protocolo Web Push (VAPID). Requiere generar claves VAPID con `npx web-push generate-vapid-keys` y definir `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` en `.env`.
+
+**Dependencia backend:** `web-push`  
+**Variables de entorno:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`
+
+---
+
+### GET /api/push/vapid-public-key
+
+Devuelve la clave pública VAPID que el browser necesita para crear una `PushSubscription`. Este endpoint es **público** — la clave pública no es un secreto.
+
+**Auth:** ninguna  
+**Response 200:**
+```json
+{ "success": true, "data": { "vapidPublicKey": "BExampleBase64UrlEncodedKey..." } }
+```
+**Response 503:** `{ "success": false, "message": "Web Push no está configurado en este servidor" }` — si `VAPID_PUBLIC_KEY` no está definida en `.env`.
+
+```bash
+curl http://localhost:4000/api/push/vapid-public-key
+```
+
+---
+
+### POST /api/push/subscribe
+
+Guarda o actualiza una suscripción Web Push para el usuario autenticado. Se llama después de que el browser llama a `serviceWorkerRegistration.pushManager.subscribe()`.
+
+**Auth:** JWT + resolveTenant  
+**Body:**
+```json
+{
+  "subscription": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/...",
+    "keys": {
+      "p256dh": "BExampleP256DHKey...",
+      "auth": "ExampleAuthKey..."
+    }
+  }
+}
+```
+**Response 201:** `{ "success": true, "data": { "subscribed": true } }`  
+**Response 400:** si `subscription` es inválido (falta `endpoint` o `keys`).
+
+```bash
+curl -X POST http://localhost:4000/api/push/subscribe \
+  -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"subscription":{"endpoint":"https://fcm...","keys":{"p256dh":"B...","auth":"A..."}}}'
+```
+
+---
+
+### DELETE /api/push/unsubscribe
+
+Elimina una suscripción push específica (identificada por `endpoint`). Se llama cuando el usuario desactiva notificaciones push en Settings.
+
+**Auth:** JWT + resolveTenant  
+**Body:** `{ "endpoint": "https://fcm.googleapis.com/fcm/send/..." }`  
+**Response 200:** `{ "success": true, "data": { "unsubscribed": true } }`  
+**Response 400:** si `endpoint` no se envía en el body.
+
+```bash
+curl -X DELETE http://localhost:4000/api/push/unsubscribe \
+  -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"endpoint":"https://fcm.googleapis.com/fcm/send/..."}'
+```
 
 ---
 

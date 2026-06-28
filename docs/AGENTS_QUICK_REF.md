@@ -28,7 +28,7 @@ Plataforma omnichannel de atención al cliente. Los agentes humanos responden co
 | Base de datos | SQL Server (mssql) | 12.x |
 | Auth | jsonwebtoken + bcryptjs | 9.x / 2.4.3 |
 | Rate limiting | @fastify/rate-limit | 10.x |
-| IDs | uuid v4 | 9.x |
+| IDs | uuid v4 | 10.x |
 | Frontend | React | 18.2 |
 | Build | Vite | 8.0 |
 | CSS | Tailwind CSS | 3.3 |

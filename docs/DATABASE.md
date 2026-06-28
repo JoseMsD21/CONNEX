@@ -1,7 +1,7 @@
 # CONNEX — Database Reference
 
 > **Version:** 2.0  
-> **Last updated:** 2026-06-27 — Sprint Fases 6B-6E: 6 tablas nuevas (ai_agents, kb_documents, document_chunks, facebook_channels, contact_pipeline, conversation_comments) + 4 columnas nuevas en tablas existentes (conversations.aiSummary, tenants.stripeCustomerId/stripeSubscriptionId/trialEndsAt). Total: 35 tablas documentadas.  
+> **Last updated:** 2026-06-27 — Sprint Fases 6B-6E: 10 tablas nuevas (ai_agents, kb_documents, document_chunks, facebook_channels, contact_pipeline, conversation_comments, push_subscriptions, email_configs, campaigns, campaign_recipients) + 4 columnas nuevas en tablas existentes (conversations.aiSummary, tenants.stripeCustomerId/stripeSubscriptionId/trialEndsAt). Total: 39 tablas documentadas.  
 > **Engine:** SQL Server (mssql 12.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
@@ -1322,12 +1322,100 @@ Los siguientes índices no existen en el schema actual y representan riesgos de 
 
 ---
 
-## Planned Tables (Roadmap)
+### push_subscriptions
 
-Tablas planeadas para fases futuras (no existen todavía en initDb.js):
+Suscripciones Web Push (VAPID) por usuario y dispositivo. Un usuario puede tener múltiples suscripciones (teléfono, tablet, desktop). `p256dhKey` y `authKey` son las claves de cifrado devueltas por `PushSubscription.toJSON().keys` del browser — requeridas por `web-push` para cifrar payloads. `userAgent` se almacena solo para debugging, nunca se expone en respuestas.
 
-| Tabla | Fase | Columnas principales |
-|-------|------|---------------------|
-| `push_subscriptions` | Fase 6E / INFRA-NOTIF-01 | id, userId, tenantId, endpoint, keys, createdAt — Web Push subscriptions |
+| Columna | Tipo | Constraints | Descripción |
+|---------|------|-------------|-------------|
+| id | NVARCHAR(36) | PK NOT NULL | UUID |
+| tenantId | NVARCHAR(36) | NOT NULL | Tenant owner |
+| userId | NVARCHAR(36) | NOT NULL | Usuario propietario de la suscripción |
+| endpoint | NVARCHAR(MAX) | NOT NULL | URL única de push generada por el browser |
+| p256dhKey | NVARCHAR(MAX) | NOT NULL | Clave de cifrado ECDH P-256 |
+| authKey | NVARCHAR(MAX) | NOT NULL | Clave de autenticación HMAC |
+| userAgent | NVARCHAR(500) | NULL | Identificación del dispositivo — nunca en respuestas |
+| createdAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | Fecha de registro |
 
-> **Nota:** Todas las tablas de Fases 3, 4, 5, 6A, 6B, 6C, 6D y 6E ya están implementadas en `initDb.js` y documentadas en la sección **Table Reference** de este archivo. Las 6 tablas del Sprint 6B-6E (`ai_agents`, `kb_documents`, `document_chunks`, `facebook_channels`, `contact_pipeline`, `conversation_comments`) fueron agregadas en el commit `9f4eda5`.
+**Índices:**
+- `IX_PushSubscriptions_User`: INDEX en `(tenantId, userId)` — carga rápida de todas las suscripciones de un usuario
+
+**Nota de seguridad:** `p256dhKey` y `authKey` son material criptográfico — nunca se loguean ni se devuelven en respuestas GET.
+
+---
+
+### email_configs
+
+Configuración SMTP/IMAP del canal Email por tenant. Un tenant tiene como máximo una fila (UNIQUE tenantId). Las contraseñas (`smtpPass`, `imapPass`) nunca se devuelven en GET.
+
+| Columna | Tipo | Constraints | Descripción |
+|---------|------|-------------|-------------|
+| id | NVARCHAR(36) | PK NOT NULL | UUID |
+| tenantId | NVARCHAR(36) | NOT NULL UNIQUE | Tenant owner (1 fila por tenant) |
+| smtpHost | NVARCHAR(200) | NULL | Host del servidor SMTP |
+| smtpPort | INT | DEFAULT 587 | Puerto SMTP (587 = STARTTLS, 465 = TLS implícito) |
+| smtpUser | NVARCHAR(200) | NULL | Usuario SMTP (generalmente el email remitente) |
+| smtpPass | NVARCHAR(MAX) | NULL | Contraseña SMTP — **NUNCA en GET** |
+| imapHost | NVARCHAR(200) | NULL | Host del servidor IMAP |
+| imapPort | INT | DEFAULT 993 | Puerto IMAP (993 = TLS) |
+| imapUser | NVARCHAR(200) | NULL | Usuario IMAP |
+| imapPass | NVARCHAR(MAX) | NULL | Contraseña IMAP — **NUNCA en GET** |
+| fromName | NVARCHAR(200) | NULL | Nombre visible en campo "De:" de emails salientes |
+| fromEmail | NVARCHAR(200) | NULL | Dirección email en campo "De:" |
+| isActive | BIT | DEFAULT 1 | Si el canal email está habilitado |
+| createdAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | |
+| updatedAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | |
+
+**Índices:**
+- `IX_EmailConfigs_Tenant`: UNIQUE INDEX en `tenantId`
+
+---
+
+### campaigns
+
+Campañas de mensajes masivos por canal. El campo `status` controla la máquina de estados: `draft → running → completed | failed`. `sentCount` + `failedCount` se actualizan en tiempo real durante el envío (un lote de 10 contactos cada 300ms).
+
+| Columna | Tipo | Constraints | Descripción |
+|---------|------|-------------|-------------|
+| id | NVARCHAR(36) | PK NOT NULL | UUID |
+| tenantId | NVARCHAR(36) | NOT NULL FK | Tenant owner |
+| name | NVARCHAR(300) | NOT NULL | Nombre descriptivo de la campaña |
+| message | NVARCHAR(MAX) | NOT NULL | Texto del mensaje a enviar |
+| channel | NVARCHAR(50) | DEFAULT 'whatsapp' | Canal de envío (actualmente solo `whatsapp`) |
+| status | NVARCHAR(50) | DEFAULT 'draft' | `draft`, `running`, `completed`, `failed` |
+| scheduledAt | DATETIME2 | NULL | Fecha de envío programado (NULL = inmediato) |
+| sentAt | DATETIME2 | NULL | Momento en que se inició el envío real |
+| recipientCount | INT | DEFAULT 0 | Total de destinatarios registrados |
+| sentCount | INT | DEFAULT 0 | Mensajes enviados exitosamente |
+| failedCount | INT | DEFAULT 0 | Mensajes con error |
+| createdAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | |
+
+**FK:** `campaigns.tenantId → tenants.id`
+
+**Índices:**
+- `IX_Campaigns_Tenant_Status`: INDEX en `(tenantId, status, createdAt)` — listado paginado de campañas por estado
+
+---
+
+### campaign_recipients
+
+Un registro por contacto por campaña. El estado pasa de `pending` a `sent` o `failed`. El campo `phone` es un snapshot del teléfono al momento de la inclusión (el contacto podría cambiar su número después). `ON DELETE CASCADE` desde `campaigns` limpia automáticamente los destinatarios al eliminar la campaña.
+
+| Columna | Tipo | Constraints | Descripción |
+|---------|------|-------------|-------------|
+| id | NVARCHAR(36) | PK NOT NULL | UUID |
+| campaignId | NVARCHAR(36) | NOT NULL FK CASCADE | Campaña padre |
+| contactId | NVARCHAR(36) | NOT NULL | Contacto destinatario |
+| phone | NVARCHAR(50) | NULL | Teléfono al momento del envío (snapshot) |
+| status | NVARCHAR(50) | DEFAULT 'pending' | `pending`, `sent`, `failed` |
+| sentAt | DATETIME2 | NULL | Momento del envío exitoso |
+| error | NVARCHAR(500) | NULL | Detalle del error si `status = 'failed'` |
+
+**FK:** `campaign_recipients.campaignId → campaigns.id ON DELETE CASCADE`
+
+**Índices:**
+- `IX_CampaignRecipients_Campaign`: INDEX en `(campaignId, status)` — stats de campaña (`sentCount`, `failedCount`)
+
+---
+
+> **Nota:** Todas las tablas de Fases 1 a 6E están implementadas en `initDb.js` y documentadas en este archivo. No hay tablas planeadas pendientes de implementación — las 39 tablas documentadas corresponden exactamente a las existentes en el schema de producción.
