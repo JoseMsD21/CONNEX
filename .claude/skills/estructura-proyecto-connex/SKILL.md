@@ -34,6 +34,12 @@ No uses la estructura de conversaciones anteriores — el proyecto ha crecido si
 - `backend/src/utils/aiPipeline.js` — pipeline de procesamiento IA (clasificación, sentiment, embeddings) (Fase 3)
 - `backend/src/utils/sentimentAnalyzer.js` — análisis de sentimiento de mensajes entrantes (Fase 3)
 - `backend/src/utils/embeddingHelper.js` — generación y búsqueda de embeddings para IA (Fase 3)
+- `backend/src/utils/cacheManager.js` — caché LRU in-process + Redis opcional; exports: get, set, invalidate, invalidatePattern y constantes TTL_* (Sprint Escalabilidad)
+- `backend/src/utils/tenantUtils.js` — helpers RLS: assertTenantScope(), validateTenantId() (Sprint Escalabilidad)
+- `backend/src/queues/jobQueue.js` — cola general async: registerWorker, enqueueJob, getJobStatus, startJobWorker, closeJobQueue (Sprint Escalabilidad)
+- `backend/src/controllers/jobsController.js` — controller para GET /api/jobs/:jobId/status (Sprint Escalabilidad)
+- `backend/src/routes/jobsRoutes.js` — rutas /api/jobs (Sprint Escalabilidad)
+- `backend/src/db/migrations/001_performance_indexes.sql` — 19 índices de performance para SQL Server (Sprint Escalabilidad)
 
 **Frontend — Components:**
 - `frontend/src/components/Pipeline.jsx` — tablero Kanban de etapas de pipeline (Sprint 6)

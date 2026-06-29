@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-27 (sexagésima segunda pasada — Sprint Fases 6B-6E completado: canal Facebook Messenger, IA Entrenable (KB docs + ai_agents + RAG chunking), billing Stripe/Wompi, campañas bulk WhatsApp, canal Email, búsqueda Meilisearch, notas internas en conversaciones, resúmenes IA, GlitchTip, Axiom, guards ARQU-01 DEFAULT_TENANT_ID. 6 tablas nuevas + 4 columnas en tablas existentes. uuid actualizado a ^10.0.0.) — **353/353 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
+> **Última actualización:** 2026-06-29 (sexagésima tercera pasada — Sprint Escalabilidad y Seguridad: cacheManager LRU+Redis, jobQueue async, tenantUtils RLS, controller/routes para jobs, 19 índices SQL Server performance, 2 endpoints nuevos (/api/jobs/:id/status, POST /api/reports/generate), fix RLS en assignmentService, headers Helmet mejorados. 12 tests nuevos.) — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
 
 ---
 
@@ -70,7 +70,8 @@ CONNEX/
 │   │   ├── knowledgeBaseDocumentController.js documents CRUD + ai agents CRUD /api/kb — Fase 6B
 │   │   ├── notificationsController.js GET/PUT /api/notifications/prefs
 │   │   ├── pqrController.js          CRUD /api/pqr + consulta pública por radicado — Fase 4
-│   │   ├── reportsController.js      GET /api/reports/stats
+│   │   ├── jobsController.js         GET /api/jobs/:jobId/status — Sprint Escalabilidad
+│   │   ├── reportsController.js      GET /api/reports/stats, POST /api/reports/generate
 │   │   ├── searchController.js       GET /api/search?q=&index= — Meilisearch — Fase 6E
 │   │   ├── tagsController.js         CRUD /api/tags + asociación a conversaciones — Fase 4
 │   │   ├── telegramController.js     usa webhookQueue + webhookHelper
@@ -129,6 +130,7 @@ CONNEX/
 │   │   ├── telegramRoutes.js         /api/telegram
 │   │   ├── instagramRoutes.js        /api/instagram
 │   │   ├── channelsRoutes.js         /api/channels (Fase 2)
+│   │   ├── jobsRoutes.js             /api/jobs — status de jobs async — Sprint Escalabilidad
 │   │   ├── reportsRoutes.js          /api/reports (usa [auth, resolveTenant])
 │   │   ├── analyticsRoutes.js        /api/analytics (usa [auth, resolveTenant]) — Bloque 5
 │   │   ├── notificationsRoutes.js    /api/notifications
@@ -155,11 +157,15 @@ CONNEX/
 │   ├── db/
 │   │   ├── sqlServer.js          { connect, mssql, isConfigured }
 │   │   ├── initDb.js             CREATE TABLE IF NOT EXISTS (tablas Fase 1-4 + migraciones)
-│   │   └── seed.js               7 usuarios de prueba
+│   │   ├── seed.js               7 usuarios de prueba
+│   │   └── migrations/
+│   │       └── 001_performance_indexes.sql  19 índices de performance para SQL Server — Sprint Escalabilidad
 │   ├── config/
 │   │   └── constants.js          DEFAULT_TENANT_ID y otras constantes globales
 │   ├── jobs/
 │   │   └── slaBreachChecker.js   setInterval — detecta PQR con SLA vencido y emite alerta (Fase 4)
+│   ├── queues/
+│   │   └── jobQueue.js           registerWorker(), enqueueJob(), getJobStatus(), startJobWorker(), closeJobQueue() — cola general async in-process — Sprint Escalabilidad
 │   ├── utils/
 │   │   ├── response.js           sendSuccess(), sendError()
 │   │   ├── webhookHelper.js      emitToRoom(), emitBroadcast() — Fase 2
@@ -171,6 +177,8 @@ CONNEX/
 │   │   ├── embeddingHelper.js    generateEmbedding() — embeddings para RAG semántico — Fase 3
 │   │   ├── errorTracker.js       captureException(err, context) → GlitchTip/Sentry; no-op si GLITCHTIP_DSN ausente — Fase 6E
 │   │   ├── logger.js             logger estructurado; transport a Axiom si AXIOM_TOKEN definido; no-op si ausente — Fase 6E
+│   │   ├── cacheManager.js       get(), set(), invalidate(), invalidatePattern() — LRU in-process + Redis opcional. TTLs: TTL_CHANNELS(300s), TTL_QUICK_REPLIES(600s), TTL_KNOWLEDGE_BASE(900s), TTL_METRICS(120s), TTL_USER_PROFILE(60s) — Sprint Escalabilidad
+│   │   ├── tenantUtils.js        assertTenantScope(tenantId, resourceTenantId), validateTenantId(tenantId) — helpers RLS — Sprint Escalabilidad
 │   │   └── businessHoursHelper.js isWithinBusinessHours(businessHours, timezone): retorna true si la hora actual está dentro del horario configurado; retorna true cuando businessHours es null (modo 24/7). Funciones internas: getCurrentTimeInTimezone(), isDayEnabled(), isTimeInRange() — Sprint 4
 │   └── scripts/
 │       └── ngrok-setup.js        helper de desarrollo para tunnel público — Fase 2
@@ -438,6 +446,8 @@ useEffect(() => {
 | GET | /api/telegram/info | JWT | Info del bot |
 | POST | /api/telegram/send | JWT | Enviar mensaje Telegram |
 | GET | /api/reports/stats | JWT | Métricas: totales, por canal, por día (query: `?range=day\|week\|month\|year`) |
+| POST | /api/reports/generate | JWT | Encolar generación de reporte async — res: `202 { success: true, jobId }` — Sprint Escalabilidad |
+| GET | /api/jobs/:jobId/status | JWT | Consultar estado de job async — res: `{ jobId, type, status, createdAt, completedAt, result, error }` — Sprint Escalabilidad |
 | GET | /api/analytics/volume | JWT | Volumen conversaciones por día y por canal — Bloque 5 |
 | GET | /api/analytics/response-time | JWT | Tiempo promedio primera respuesta global + por agente — Bloque 5 |
 | GET | /api/analytics/agent-perf | JWT | Rendimiento por agente: assigned/resolved/pending/resolutionRate — Bloque 5 |
@@ -690,7 +700,7 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 
 ## Estado del Proyecto
 
-**Fase actual:** Sprint Fases 6B-6E COMPLETADO 2026-06-27 — Fases 1-5 + 6A CERRADAS. 353/353 tests backend + 19/19 tests frontend. Ver `docs/COMPLETED.md` sección "Sprint Fases 6B-6E" para el historial completo.
+**Fase actual:** Sprint Escalabilidad y Seguridad COMPLETADO 2026-06-29 — Fases 1-5 + 6A-6E CERRADAS. 365/365 tests backend + 19/19 tests frontend. Ver `docs/COMPLETED.md` sección "Sprint Fases 6B-6E" para el historial completo del sprint anterior.
 
 **Sprint 6B-6E (commit 9f4eda5) — Resumen:**
 - Fase 6B: IA Entrenable — `knowledgeBaseDocumentService.js` (chunking RAG), `aiAgentService.js` (CRUD agentes IA), `kbRoutes.js` (/api/kb), `aiService.js` ampliado con Groq/Cloudflare Workers AI/Gemini + `appendDocumentChunkContext`

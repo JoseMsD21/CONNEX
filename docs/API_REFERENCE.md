@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 2.1  
-> **Last updated:** 2026-06-27 — Sprint 6B-6E: nuevas secciones KB Entrenable (/api/kb), Facebook Messenger (/api/facebook), Email (/api/channels/email), Campañas Bulk (/api/campaigns), Búsqueda Meilisearch (/api/search), Notas internas (/api/chat/conversations/:id/comments), Resumen IA (/api/chat/conversations/:id/summary), Billing Stripe+Wompi (/api/billing), Web Push VAPID (/api/push).  
+> **Version:** 2.2  
+> **Last updated:** 2026-06-29 — Sprint Escalabilidad y Seguridad: POST /api/reports/generate (async 202), GET /api/jobs/:id/status. Sección nueva Jobs agregada.  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -19,6 +19,7 @@
 - [WhatsApp — /api/whatsapp](#whatsapp)
 - [Telegram — /api/telegram](#telegram)
 - [Reports — /api/reports](#reports)
+- [Jobs — /api/jobs](#jobs)
 - [Analytics — /api/analytics](#analytics)
 - [Notifications — /api/notifications](#notifications)
 - [Channels — /api/channels](#channels)
@@ -1411,6 +1412,88 @@ curl "http://localhost:4000/api/reports/stats?range=month" \
 
 # Rango diario
 curl "http://localhost:4000/api/reports/stats?range=day" \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+---
+
+### POST /api/reports/generate
+
+Encola la generación de un reporte en background. Responde `202 Accepted` inmediatamente con un `jobId` para consultar el estado. El trabajo se procesa de forma asíncrona a través de `jobQueue.js`.
+
+**Auth requerida:** Sí (JWT)
+
+**Response 202:**
+```json
+{
+  "success": true,
+  "jobId": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+```bash
+curl -X POST http://localhost:4000/api/reports/generate \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+> El `jobId` retornado se usa en `GET /api/jobs/:jobId/status` para consultar el resultado.
+
+---
+
+## Jobs
+
+**Prefijo:** `/api/jobs`  
+Todos los endpoints **requieren JWT**.
+
+Endpoints para consultar el estado de trabajos asíncronos encolados via `jobQueue.js`.
+
+---
+
+### GET /api/jobs/:jobId/status
+
+Consulta el estado de un job asíncrono por su ID.
+
+**Auth requerida:** Sí (JWT)
+
+**Params:**
+| Param | Tipo | Descripción |
+|-------|------|-------------|
+| jobId | string (UUID) | ID del job retornado por el endpoint que lo creó |
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "jobId": "550e8400-e29b-41d4-a716-446655440000",
+    "type": "report:generate",
+    "status": "completed",
+    "createdAt": "2026-06-29T10:00:00.000Z",
+    "completedAt": "2026-06-29T10:00:05.123Z",
+    "result": { "generated": true },
+    "error": null
+  }
+}
+```
+
+**Valores de `status`:** `pending` | `processing` | `completed` | `failed`
+
+**Response 404:** `{ "success": false, "message": "Job no encontrado" }`
+
+```bash
+# Consultar estado del job
+curl "http://localhost:4000/api/jobs/550e8400-e29b-41d4-a716-446655440000/status" \
+  -H "Authorization: Bearer TU_JWT"
+```
+
+**Flujo típico de uso:**
+```bash
+# 1. Encolar el trabajo
+JOB_ID=$(curl -s -X POST http://localhost:4000/api/reports/generate \
+  -H "Authorization: Bearer TU_JWT" | jq -r '.jobId')
+
+# 2. Consultar hasta que status sea completed o failed
+curl "http://localhost:4000/api/jobs/$JOB_ID/status" \
   -H "Authorization: Bearer TU_JWT"
 ```
 

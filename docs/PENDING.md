@@ -2,12 +2,12 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-06-27 — Sprint Fases 6B-6E completado. 353/353 tests (backend). Sin bugs activos de severidad ALTA, MEDIA o BAJA.
-> **Fase actual:** Fases 6B-6E completadas en sprint. Pendiente: BILLING-IA-08/09, BYOK Enterprise, ARQU-02 diferida, acciones manuales de producción.
+> **Última actualización:** 2026-06-29 — Sprint Escalabilidad y Seguridad completado. 365/365 tests (backend). cacheManager LRU+Redis, jobQueue async, tenantUtils RLS, 19 índices SQL Server, fix RLS assignmentService, headers Helmet mejorados. Sin bugs activos.
+> **Fase actual:** Fases 6B-6E + Sprint Escalabilidad completados. Pendiente: BILLING-IA-08/09, BYOK Enterprise, ARQU-02 diferida, acciones manuales de producción.
 
 ---
 
-## Estado del Proyecto al 2026-06-27
+## Estado del Proyecto al 2026-06-29
 
 | Fase | Estado |
 |------|--------|
@@ -22,6 +22,7 @@
 | Fase 6C — Canales + CRM + IA | COMPLETA 2026-06-27 — Instagram/Facebook, Pipeline Kanban, resumen IA |
 | Fase 6D — Campañas + Email + Flujos | COMPLETA 2026-06-27 — Campañas bulk, Email SMTP/IMAP, FlowBuilder ejecutor |
 | Fase 6E — Billing + Infra | COMPLETA 2026-06-27 — Stripe, Wompi, GlitchTip, Axiom, Meilisearch, Web Push |
+| Sprint Escalabilidad y Seguridad | COMPLETO 2026-06-29 — cacheManager LRU+Redis, jobQueue async, tenantUtils RLS, 19 índices SQL Server performance, fix RLS assignmentService, headers Helmet mejorados, 2 endpoints nuevos (/api/jobs/:id/status, POST /api/reports/generate). 365/365 tests. |
 
 ---
 
