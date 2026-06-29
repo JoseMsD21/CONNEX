@@ -57,3 +57,8 @@ nodemon.json
 
 # Graphify knowledge graph output (generated, not source)
 graphify-out/
+
+# AI agent skills (developer tooling, not CONNEX code)
+.agents/
+.claude/skills/
+skills-lock.json
