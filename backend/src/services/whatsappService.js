@@ -1,4 +1,5 @@
 const https = require('https');
+const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const chatService = require('./chatService');
 const { findOrCreateConversationByParticipant, retryWithBackoff, isExternalIdDuplicate, markExternalIdSeen } = require('../utils/channelBase');
@@ -20,8 +21,7 @@ const CHANNEL_NAME = 'whatsapp';
 // must never be exposed in API responses to prevent webhook spoofing.
 const SENSITIVE_FIELDS = ['accessToken', 'appSecret', 'verifyToken'];
 
-// In-memory config fallback when SQL Server is not available
-let channelConfigMemory = {
+const EMPTY_WA_CONFIG = {
   phoneNumberId: '',
   businessAccountId: '',
   accessToken: '',
@@ -32,57 +32,100 @@ let channelConfigMemory = {
   lastError: null,
 };
 
+// Per-tenant config map — key is tenantId.
+// Replaces the previous singleton to give each tenant independent credentials.
+const channelConfigsMemory = new Map();
+
+const getMemoryConfig = (tenantId) =>
+  channelConfigsMemory.get(tenantId) || { ...EMPTY_WA_CONFIG, tenantId };
+
+const setMemoryConfig = (tenantId, config) =>
+  channelConfigsMemory.set(tenantId, { ...config, tenantId });
+
 // ---------------------------------------------------------------------------
 // DB helpers
 // ---------------------------------------------------------------------------
 
-const DEFAULT_CHANNEL_ID = 'default';
-
-const runDbQuery = async (pool) => {
+const queryByTenantId = async (pool, tenantId) => {
   const result = await pool.request()
-    .input('id', db.mssql.NVarChar(50), DEFAULT_CHANNEL_ID)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
     .query(
-      'SELECT phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret, isConnected, lastMessageAt, lastError FROM dbo.whatsapp_channels WHERE id = @id'
+      'SELECT phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret, isConnected, lastMessageAt, lastError, tenantId FROM dbo.whatsapp_channels WHERE tenantId = @tenantId'
     );
   return result.recordset[0] || null;
 };
 
-const upsertConfigToDb = async (pool, config) => {
+const queryByPhoneNumberId = async (pool, phoneNumberId) => {
+  const result = await pool.request()
+    .input('phoneNumberId', db.mssql.NVarChar(200), phoneNumberId)
+    .query(
+      'SELECT phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret, isConnected, lastMessageAt, lastError, tenantId FROM dbo.whatsapp_channels WHERE phoneNumberId = @phoneNumberId'
+    );
+  return result.recordset[0] || null;
+};
+
+const upsertConfigToDb = async (pool, tenantId, config) => {
   await pool.request()
-    .input('phoneNumberId', db.mssql.NVarChar(200), config.phoneNumberId)
-    .input('businessAccountId', db.mssql.NVarChar(200), config.businessAccountId)
-    .input('accessToken', db.mssql.NVarChar(500), config.accessToken)
-    .input('verifyToken', db.mssql.NVarChar(200), config.verifyToken)
-    .input('appSecret', db.mssql.NVarChar(200), config.appSecret)
-    .input('isConnected', db.mssql.Bit, config.isConnected ? 1 : 0)
+    .input('id',               db.mssql.NVarChar(50),  uuidv4())
+    .input('tenantId',         db.mssql.NVarChar(50),  tenantId)
+    .input('phoneNumberId',    db.mssql.NVarChar(200), config.phoneNumberId)
+    .input('businessAccountId',db.mssql.NVarChar(200), config.businessAccountId)
+    .input('accessToken',      db.mssql.NVarChar(500), config.accessToken)
+    .input('verifyToken',      db.mssql.NVarChar(200), config.verifyToken)
+    .input('appSecret',        db.mssql.NVarChar(200), config.appSecret)
+    .input('isConnected',      db.mssql.Bit,           config.isConnected ? 1 : 0)
     .query(`
       MERGE dbo.whatsapp_channels AS target
-      USING (VALUES ('default')) AS source(id) ON target.id = source.id
+      USING (VALUES (@tenantId)) AS source(tenantId) ON target.tenantId = source.tenantId
       WHEN MATCHED THEN UPDATE SET
         phoneNumberId = @phoneNumberId, businessAccountId = @businessAccountId,
         accessToken = @accessToken, verifyToken = @verifyToken,
         appSecret = @appSecret,
         isConnected = @isConnected, updatedAt = SYSUTCDATETIME()
-      WHEN NOT MATCHED THEN INSERT (id, phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret, isConnected)
-        VALUES ('default', @phoneNumberId, @businessAccountId, @accessToken, @verifyToken, @appSecret, @isConnected);
+      WHEN NOT MATCHED THEN INSERT (id, tenantId, phoneNumberId, businessAccountId, accessToken, verifyToken, appSecret, isConnected)
+        VALUES (@id, @tenantId, @phoneNumberId, @businessAccountId, @accessToken, @verifyToken, @appSecret, @isConnected);
     `);
-};
-
-const setMemory = (config) => {
-  channelConfigMemory = { ...channelConfigMemory, ...config };
 };
 
 // ---------------------------------------------------------------------------
 // Config API — delegates to channelConfigBase
 // ---------------------------------------------------------------------------
 
-// Returns config without sensitive credentials — safe for API responses
-const fetchChannelConfig = () =>
-  fetchSafeConfig(runDbQuery, SENSITIVE_FIELDS, channelConfigMemory, CHANNEL_NAME);
+// Returns config without sensitive credentials — safe for API responses.
+const fetchChannelConfig = (tenantId = DEFAULT_TENANT_ID) =>
+  fetchSafeConfig(
+    (pool) => queryByTenantId(pool, tenantId),
+    SENSITIVE_FIELDS,
+    getMemoryConfig(tenantId),
+    CHANNEL_NAME
+  );
 
-// Returns full config including secrets — for internal use only
-const getFullConfig = () =>
-  getFullConfigBase(runDbQuery, channelConfigMemory, CHANNEL_NAME);
+// Returns full config including secrets — for internal use only.
+const getFullConfig = (tenantId = DEFAULT_TENANT_ID) =>
+  getFullConfigBase(
+    (pool) => queryByTenantId(pool, tenantId),
+    getMemoryConfig(tenantId),
+    CHANNEL_NAME
+  );
+
+// Resolves a full config from an incoming webhook's phoneNumberId.
+// Checks in-memory Map first, falls back to DB. Used by receiveWebhook
+// to route messages to the correct tenant without a JWT.
+const getChannelByPhoneNumberId = async (phoneNumberId) => {
+  if (!phoneNumberId) return null;
+  for (const [, config] of channelConfigsMemory.entries()) {
+    if (config.phoneNumberId === phoneNumberId) return config;
+  }
+  if (!db.isConfigured) return null;
+  try {
+    const pool = await db.connect();
+    const row = await queryByPhoneNumberId(pool, phoneNumberId);
+    if (row) { setMemoryConfig(row.tenantId, row); return row; }
+  } catch (err) {
+    console.warn('DB getChannelByPhoneNumberId (whatsapp) failed:', err.message);
+  }
+  return null;
+};
 
 const WA_REQUIRED_FIELDS = ['phoneNumberId', 'businessAccountId', 'accessToken', 'verifyToken'];
 // BUG-MEDIO-13: fields to merge from PUT payload; mergeChannelConfig handles the
@@ -90,22 +133,33 @@ const WA_REQUIRED_FIELDS = ['phoneNumberId', 'businessAccountId', 'accessToken',
 // when a new WhatsApp config field is added.
 const WA_MERGE_FIELDS = ['phoneNumberId', 'businessAccountId', 'accessToken', 'verifyToken', 'appSecret'];
 
-// undefined → preserve existing value; any other value (including '') → overwrite
-const buildUpdatedConfig = (incoming) => {
-  const merged = mergeChannelConfig(incoming, channelConfigMemory, WA_MERGE_FIELDS);
+const buildUpdatedConfig = (incoming, memConfig) => {
+  const merged = mergeChannelConfig(incoming, memConfig, WA_MERGE_FIELDS);
   merged.isConnected = hasRealCredentials(merged, WA_REQUIRED_FIELDS);
   return merged;
 };
 
-const persistChannelConfig = async (configPayload) => {
-  const updated = buildUpdatedConfig(configPayload);
-  return persistConfig(updated, upsertConfigToDb, setMemory, DEV_STORE_KEY, CHANNEL_NAME);
+// configPayload first keeps backward compatibility with existing call sites that omit tenantId.
+const persistChannelConfig = async (configPayload, tenantId = DEFAULT_TENANT_ID) => {
+  const memConfig = getMemoryConfig(tenantId);
+  const updated = buildUpdatedConfig(configPayload, memConfig);
+  return persistConfig(
+    updated,
+    (pool, config) => upsertConfigToDb(pool, tenantId, config),
+    (config) => setMemoryConfig(tenantId, config),
+    DEV_STORE_KEY,
+    CHANNEL_NAME
+  );
 };
 
-// Loads config from DB (or dev file store) into channelConfigMemory at startup.
-// Called once from index.js after initDb() completes.
-const initializeFromDb = () =>
-  initializeConfigFromDb(runDbQuery, setMemory, DEV_STORE_KEY, CHANNEL_NAME);
+// Called once from index.js after initDb(). Loads config into memory at startup.
+const initializeFromDb = (tenantId = DEFAULT_TENANT_ID) =>
+  initializeConfigFromDb(
+    (pool) => queryByTenantId(pool, tenantId),
+    (config) => setMemoryConfig(tenantId, config),
+    DEV_STORE_KEY,
+    CHANNEL_NAME
+  );
 
 // ---------------------------------------------------------------------------
 // WhatsApp API helpers
@@ -144,8 +198,9 @@ const postToWhatsAppApi = (phoneNumberId, accessToken, payload) => {
   });
 };
 
-const recordSendError = (errorMessage) => {
-  channelConfigMemory.lastError = errorMessage;
+const recordSendError = (tenantId, errorMessage) => {
+  const memConfig = getMemoryConfig(tenantId);
+  setMemoryConfig(tenantId, { ...memConfig, lastError: errorMessage });
 };
 
 const sendWhatsAppMessage = async (toPhone, messageText, config) => {
@@ -159,7 +214,7 @@ const sendWhatsAppMessage = async (toPhone, messageText, config) => {
       })
     );
   } catch (err) {
-    recordSendError(err.message);
+    recordSendError(config.tenantId || DEFAULT_TENANT_ID, err.message);
     throw err;
   }
 };
@@ -183,15 +238,14 @@ const extractWebhookPayload = (webhookBody) => {
   };
 };
 
-// BUG-MEDIO-11: delegates to shared updateLastMessageAtInDb to eliminate duplication.
-const updateLastMessageAt = async () => {
-  channelConfigMemory.lastMessageAt = new Date().toISOString();
-  channelConfigMemory.lastError = null;
+const updateLastMessageAt = async (tenantId) => {
+  const memConfig = getMemoryConfig(tenantId);
+  setMemoryConfig(tenantId, { ...memConfig, lastMessageAt: new Date().toISOString(), lastError: null });
 
   if (!db.isConfigured) return;
   try {
     const pool = await db.connect();
-    await updateLastMessageAtInDb(pool, 'dbo.whatsapp_channels', 'id', DEFAULT_CHANNEL_ID);
+    await updateLastMessageAtInDb(pool, 'dbo.whatsapp_channels', 'tenantId', tenantId);
   } catch (err) {
     console.warn('DB updateLastMessageAt (whatsapp) failed:', err.message);
   }
@@ -199,7 +253,6 @@ const updateLastMessageAt = async () => {
 
 // MT-03: tenantId added so conversations and messages are created in the correct tenant.
 // In single-tenant mode (MULTI_TENANT_STRICT=false) the caller passes DEFAULT_TENANT_ID.
-// MT-04 will resolve tenantId from phoneNumberId for true multi-tenant webhook routing.
 // BACK-07: check externalId before inserting — prevents duplicate messages when
 // Meta delivers the same webhook twice (their delivery guarantee is at-least-once).
 const processIncomingWebhook = async (webhookBody, tenantId = DEFAULT_TENANT_ID) => {
@@ -215,13 +268,14 @@ const processIncomingWebhook = async (webhookBody, tenantId = DEFAULT_TENANT_ID)
   const conversation = await findOrCreateConversationByParticipant(fromPhone, contactName, 'whatsapp', tenantId);
   const message = await chatService.addMessage(conversation.id, { senderId: fromPhone, content: textContent, externalId }, tenantId);
   markExternalIdSeen(externalId);
-  await updateLastMessageAt();
+  await updateLastMessageAt(tenantId);
   return { conversation, message };
 };
 
 module.exports = {
   fetchChannelConfig,
   getFullConfig,
+  getChannelByPhoneNumberId,
   persistChannelConfig,
   initializeFromDb,
   sendWhatsAppMessage,

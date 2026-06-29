@@ -1,4 +1,5 @@
 const https = require('https');
+const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const chatService = require('./chatService');
 const { findOrCreateConversationByParticipant, retryWithBackoff, isExternalIdDuplicate, markExternalIdSeen } = require('../utils/channelBase');
@@ -19,9 +20,10 @@ const CHANNEL_NAME = 'telegram';
 // secretToken validates incoming webhook calls from Telegram — must never be
 // exposed in API responses to prevent webhook spoofing by a third party.
 const SENSITIVE_FIELDS = ['botToken', 'secretToken'];
+// Allow enough time for Telegram API round-trip (getMe + setWebhook) under poor network.
+const TELEGRAM_API_TIMEOUT_MS = 25000;
 
-// In-memory config fallback when SQL Server is not available
-let channelConfigMemory = {
+const EMPTY_TG_CONFIG = {
   botToken: '',
   botUsername: '',
   webhookUrl: '',
@@ -31,55 +33,98 @@ let channelConfigMemory = {
   lastError: null,
 };
 
+// Per-tenant config map — key is tenantId.
+// Replaces the previous singleton to give each tenant an independent Telegram bot.
+const channelConfigsMemory = new Map();
+
+const getMemoryConfig = (tenantId) =>
+  channelConfigsMemory.get(tenantId) || { ...EMPTY_TG_CONFIG, tenantId };
+
+const setMemoryConfig = (tenantId, config) =>
+  channelConfigsMemory.set(tenantId, { ...config, tenantId });
+
 // ---------------------------------------------------------------------------
 // DB helpers
 // ---------------------------------------------------------------------------
 
-const DEFAULT_CHANNEL_ID = 'default';
-
-const runDbQuery = async (pool) => {
+const queryByTenantId = async (pool, tenantId) => {
   const result = await pool.request()
-    .input('id', db.mssql.NVarChar(50), DEFAULT_CHANNEL_ID)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
     .query(
-      'SELECT botToken, botUsername, webhookUrl, secretToken, isConnected, lastMessageAt, lastError FROM dbo.telegram_channels WHERE id = @id'
+      'SELECT botToken, botUsername, webhookUrl, secretToken, isConnected, lastMessageAt, lastError, tenantId FROM dbo.telegram_channels WHERE tenantId = @tenantId'
     );
   return result.recordset[0] || null;
 };
 
-const upsertConfigToDb = async (pool, config) => {
+const queryBySecretToken = async (pool, secretToken) => {
+  const result = await pool.request()
+    .input('secretToken', db.mssql.NVarChar(200), secretToken)
+    .query(
+      'SELECT botToken, botUsername, webhookUrl, secretToken, isConnected, lastMessageAt, lastError, tenantId FROM dbo.telegram_channels WHERE secretToken = @secretToken'
+    );
+  return result.recordset[0] || null;
+};
+
+const upsertConfigToDb = async (pool, tenantId, config) => {
   await pool.request()
-    .input('botToken', db.mssql.NVarChar(500), config.botToken)
+    .input('id',          db.mssql.NVarChar(50),  uuidv4())
+    .input('tenantId',    db.mssql.NVarChar(50),  tenantId)
+    .input('botToken',    db.mssql.NVarChar(500), config.botToken)
     .input('botUsername', db.mssql.NVarChar(100), config.botUsername)
-    .input('webhookUrl', db.mssql.NVarChar(500), config.webhookUrl)
+    .input('webhookUrl',  db.mssql.NVarChar(500), config.webhookUrl)
     .input('secretToken', db.mssql.NVarChar(200), config.secretToken)
-    .input('isConnected', db.mssql.Bit, config.isConnected ? 1 : 0)
+    .input('isConnected', db.mssql.Bit,           config.isConnected ? 1 : 0)
     .query(`
       MERGE dbo.telegram_channels AS target
-      USING (VALUES ('default')) AS source(id) ON target.id = source.id
+      USING (VALUES (@tenantId)) AS source(tenantId) ON target.tenantId = source.tenantId
       WHEN MATCHED THEN UPDATE SET
         botToken = @botToken, botUsername = @botUsername,
         webhookUrl = @webhookUrl, secretToken = @secretToken,
         isConnected = @isConnected, updatedAt = SYSUTCDATETIME()
-      WHEN NOT MATCHED THEN INSERT (id, botToken, botUsername, webhookUrl, secretToken, isConnected)
-        VALUES ('default', @botToken, @botUsername, @webhookUrl, @secretToken, @isConnected);
+      WHEN NOT MATCHED THEN INSERT (id, tenantId, botToken, botUsername, webhookUrl, secretToken, isConnected)
+        VALUES (@id, @tenantId, @botToken, @botUsername, @webhookUrl, @secretToken, @isConnected);
     `);
-};
-
-const setMemory = (config) => {
-  channelConfigMemory = { ...channelConfigMemory, ...config };
 };
 
 // ---------------------------------------------------------------------------
 // Config API — delegates to channelConfigBase
 // ---------------------------------------------------------------------------
 
-// Returns config without sensitive credentials — safe for API responses
-const fetchChannelConfig = () =>
-  fetchSafeConfig(runDbQuery, SENSITIVE_FIELDS, channelConfigMemory, CHANNEL_NAME);
+// Returns config without sensitive credentials — safe for API responses.
+const fetchChannelConfig = (tenantId = DEFAULT_TENANT_ID) =>
+  fetchSafeConfig(
+    (pool) => queryByTenantId(pool, tenantId),
+    SENSITIVE_FIELDS,
+    getMemoryConfig(tenantId),
+    CHANNEL_NAME
+  );
 
-// Returns full config including secrets — for internal use only
-const getFullConfig = () =>
-  getFullConfigBase(runDbQuery, channelConfigMemory, CHANNEL_NAME);
+// Returns full config including secrets — for internal use only.
+const getFullConfig = (tenantId = DEFAULT_TENANT_ID) =>
+  getFullConfigBase(
+    (pool) => queryByTenantId(pool, tenantId),
+    getMemoryConfig(tenantId),
+    CHANNEL_NAME
+  );
+
+// Resolves a full config from an incoming webhook's secretToken.
+// Finding a config by secretToken IS the authentication step — if returned, request is valid.
+// Checks in-memory Map first, falls back to DB.
+const getChannelBySecretToken = async (secretToken) => {
+  if (!secretToken) return null;
+  for (const [, config] of channelConfigsMemory.entries()) {
+    if (config.secretToken === secretToken) return config;
+  }
+  if (!db.isConfigured) return null;
+  try {
+    const pool = await db.connect();
+    const row = await queryBySecretToken(pool, secretToken);
+    if (row) { setMemoryConfig(row.tenantId, row); return row; }
+  } catch (err) {
+    console.warn('DB getChannelBySecretToken (telegram) failed:', err.message);
+  }
+  return null;
+};
 
 const TG_REQUIRED_FIELDS = ['botToken', 'botUsername'];
 // AUDIT-MEDIO-13: Fields to merge from PUT payload. mergeChannelConfig handles
@@ -87,32 +132,37 @@ const TG_REQUIRED_FIELDS = ['botToken', 'botUsername'];
 // when a new Telegram config field is added.
 const TG_MERGE_FIELDS = ['botToken', 'botUsername', 'webhookUrl', 'secretToken'];
 
-// undefined → preserve existing value; any other value (including '') → overwrite.
-// Delegates to the shared mergeChannelConfig helper to eliminate the duplicated
-// per-field ternary logic that existed in the previous implementation.
-const buildUpdatedConfig = (incoming) => {
-  const merged = mergeChannelConfig(incoming, channelConfigMemory, TG_MERGE_FIELDS);
+const buildUpdatedConfig = (incoming, memConfig) => {
+  const merged = mergeChannelConfig(incoming, memConfig, TG_MERGE_FIELDS);
   merged.isConnected = hasRealCredentials(merged, TG_REQUIRED_FIELDS);
   return merged;
 };
 
-const persistChannelConfig = async (configPayload) => {
-  const updated = buildUpdatedConfig(configPayload);
-  return persistConfig(updated, upsertConfigToDb, setMemory, DEV_STORE_KEY, CHANNEL_NAME);
+// configPayload first keeps backward compatibility with existing call sites that omit tenantId.
+const persistChannelConfig = async (configPayload, tenantId = DEFAULT_TENANT_ID) => {
+  const memConfig = getMemoryConfig(tenantId);
+  const updated = buildUpdatedConfig(configPayload, memConfig);
+  return persistConfig(
+    updated,
+    (pool, config) => upsertConfigToDb(pool, tenantId, config),
+    (config) => setMemoryConfig(tenantId, config),
+    DEV_STORE_KEY,
+    CHANNEL_NAME
+  );
 };
 
-// Loads config from DB (or dev file store) into channelConfigMemory at startup.
-// Called once from index.js after initDb() completes.
-const initializeFromDb = () =>
-  initializeConfigFromDb(runDbQuery, setMemory, DEV_STORE_KEY, CHANNEL_NAME);
+// Called once from index.js after initDb(). Loads config into memory at startup.
+const initializeFromDb = (tenantId = DEFAULT_TENANT_ID) =>
+  initializeConfigFromDb(
+    (pool) => queryByTenantId(pool, tenantId),
+    (config) => setMemoryConfig(tenantId, config),
+    DEV_STORE_KEY,
+    CHANNEL_NAME
+  );
 
 // ---------------------------------------------------------------------------
 // Telegram Bot API helpers
 // ---------------------------------------------------------------------------
-
-// Allow enough time for Telegram API round-trip (getMe + setWebhook) under poor
-// network conditions. The frontend axios timeout is 30s for config saves.
-const TELEGRAM_API_TIMEOUT_MS = 25000;
 
 const callTelegramApi = (botToken, method, payload) => {
   const bodyStr = JSON.stringify(payload);
@@ -150,17 +200,12 @@ const callTelegramApi = (botToken, method, payload) => {
   });
 };
 
-const recordSendError = (errorMessage) => {
-  channelConfigMemory.lastError = errorMessage;
-};
-
 const sendTelegramMessage = async (chatId, text, botToken) => {
   try {
     return await retryWithBackoff(() =>
       callTelegramApi(botToken, 'sendMessage', { chat_id: chatId, text })
     );
   } catch (err) {
-    recordSendError(err.message);
     throw err;
   }
 };
@@ -196,16 +241,15 @@ const extractWebhookPayload = (updateBody) => {
   };
 };
 
-// AUDIT-MEDIO-11: Delegates DB update to the shared updateLastMessageAtInDb helper
-// to eliminate the duplicated UPDATE pattern across channel services.
-const updateLastMessageAt = async () => {
-  channelConfigMemory.lastMessageAt = new Date().toISOString();
-  channelConfigMemory.lastError = null;
+// AUDIT-MEDIO-11: Delegates DB update to the shared updateLastMessageAtInDb helper.
+const updateLastMessageAt = async (tenantId) => {
+  const memConfig = getMemoryConfig(tenantId);
+  setMemoryConfig(tenantId, { ...memConfig, lastMessageAt: new Date().toISOString(), lastError: null });
 
   if (!db.isConfigured) return;
   try {
     const pool = await db.connect();
-    await updateLastMessageAtInDb(pool, 'dbo.telegram_channels', 'id', DEFAULT_CHANNEL_ID);
+    await updateLastMessageAtInDb(pool, 'dbo.telegram_channels', 'tenantId', tenantId);
   } catch (err) {
     console.warn('DB updateLastMessageAt (telegram) failed:', err.message);
   }
@@ -213,7 +257,6 @@ const updateLastMessageAt = async () => {
 
 // MT-03: tenantId added so conversations and messages are created in the correct tenant.
 // In single-tenant mode (MULTI_TENANT_STRICT=false) the caller passes DEFAULT_TENANT_ID.
-// MT-04 will resolve tenantId from secretToken for true multi-tenant webhook routing.
 // BACK-07: check externalId before inserting — prevents duplicate messages when
 // Telegram re-delivers the same update (their delivery guarantee is at-least-once).
 const processIncomingWebhook = async (updateBody, tenantId = DEFAULT_TENANT_ID) => {
@@ -229,13 +272,14 @@ const processIncomingWebhook = async (updateBody, tenantId = DEFAULT_TENANT_ID) 
   const conversation = await findOrCreateConversationByParticipant(chatId, contactName, 'telegram', tenantId);
   const message = await chatService.addMessage(conversation.id, { senderId: chatId, content: text, externalId }, tenantId);
   markExternalIdSeen(externalId);
-  await updateLastMessageAt();
+  await updateLastMessageAt(tenantId);
   return { conversation, message };
 };
 
 module.exports = {
   fetchChannelConfig,
   getFullConfig,
+  getChannelBySecretToken,
   persistChannelConfig,
   initializeFromDb,
   sendTelegramMessage,

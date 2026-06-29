@@ -2,7 +2,33 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-06-29 — ARQU-02 completado: segunda cola BullMQ ai-pipeline implementada y desacoplada de la cola incoming-messages.
+> **Última actualización:** 2026-06-29 — DT-MT-09-WH resuelto: config WhatsApp/Telegram scopeada por tenant con Map en memoria y MERGE por tenantId en DB.
+
+---
+
+## DT-MT-09-WH — Config WhatsApp/Telegram scopeada por tenant (Completado 2026-06-29)
+
+### Problema resuelto
+
+`whatsappService.js` y `telegramService.js` usaban un singleton en memoria (`channelConfigMemory`) y queries con `id = 'default'` hardcodeado — todos los tenants compartían una sola fila en DB. Violaba la restricción 4 de `ARCHITECTURE_MULTITENANT.md`.
+
+### Qué se cambió
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/services/whatsappService.js` | Singleton → `Map` por `tenantId`. `queryByTenantId(pool, tenantId)`, `upsertConfigToDb(pool, tenantId, config)` con MERGE por `tenantId`. `getChannelByPhoneNumberId(phoneNumberId)` nuevo para routing de webhooks. Todas las funciones públicas aceptan `tenantId` con default `DEFAULT_TENANT_ID`. |
+| `backend/src/services/telegramService.js` | Mismo patrón. `getChannelBySecretToken(secretToken)` nuevo: lookup por secretToken es simultáneamente la autenticación del webhook. |
+| `backend/src/controllers/whatsappController.js` | `getConfig` y `saveConfig` pasan `request.tenantId`. `receiveWebhook` extrae `phoneNumberId` del body y resuelve tenant vía `getChannelByPhoneNumberId`. `verifyWebhook` usa `DEFAULT_TENANT_ID`. |
+| `backend/src/controllers/telegramController.js` | `getConfig`, `saveConfig`, `disconnectBot` pasan `request.tenantId`. `receiveWebhook` usa `getChannelBySecretToken` — elimina la verificación separada del secretToken (encontrar el config es la validación). |
+
+### Compatibilidad hacia atrás
+
+- `persistChannelConfig(configPayload, tenantId?)` — `tenantId` es segundo parámetro opcional; call sites sin tenantId usan `DEFAULT_TENANT_ID`. Tests existentes pasan sin modificación.
+- `MULTI_TENANT_STRICT=false` sigue funcionando con `tenantId='default'` en todos los flujos.
+
+### Tests
+
+365/365 pasan. Sin cambios en tests existentes.
 
 ---
 

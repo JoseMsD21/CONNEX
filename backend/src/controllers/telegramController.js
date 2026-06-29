@@ -58,11 +58,12 @@ const handleAfterHoursReply = async (result, tenantId, botToken, server) => {
 
 // Telegram sends updates to this endpoint. Secured by mandatory secret token header.
 exports.receiveWebhook = async (request, reply) => {
-  const config = await telegramService.getFullConfig();
   const incomingSecret = request.headers[TELEGRAM_SECRET_HEADER];
+  // Resolving by secretToken both authenticates the request and identifies the tenant.
+  // Null result means the token is missing or does not match any configured bot.
+  const config = await telegramService.getChannelBySecretToken(incomingSecret);
 
-  // Token validation runs synchronously BEFORE enqueuing — never skip this
-  if (!config.secretToken || incomingSecret !== config.secretToken) {
+  if (!config) {
     request.log.warn('Telegram webhook rejected — invalid or missing secret token');
     return reply.status(403).send({ error: 'Forbidden' });
   }
@@ -74,7 +75,6 @@ exports.receiveWebhook = async (request, reply) => {
   const body = request.body || {};
   const server = request.server;
   const logger = request.log;
-  // MT-03: use config.tenantId when available; MT-04 will resolve from secretToken lookup.
   const webhookTenantId = config.tenantId || DEFAULT_TENANT_ID;
   // Capture botToken before request object is recycled
   const botToken = config.botToken;
@@ -108,7 +108,7 @@ exports.receiveWebhook = async (request, reply) => {
 
 exports.getConfig = async (request, reply) => {
   try {
-    const config = await telegramService.fetchChannelConfig();
+    const config = await telegramService.fetchChannelConfig(request.tenantId);
     sendSuccess(reply, { config }, 200);
   } catch (error) {
     request.log.error({ err: error }, 'telegram getConfig error');
@@ -117,14 +117,14 @@ exports.getConfig = async (request, reply) => {
 };
 
 // Clears the Telegram bot connection and resets the channel to disconnected state
-const disconnectBot = async (reply, log) => {
+const disconnectBot = async (tenantId, reply, log) => {
   const cleared = await telegramService.persistChannelConfig({
     botToken: '',
     botUsername: '',
     webhookUrl: '',
     secretToken: '',
     isConnected: false,
-  });
+  }, tenantId);
   log.info('Telegram bot disconnected — config cleared');
   const { botToken: _omit, secretToken: _omitSecret, ...safeConfig } = cleared;
   return sendSuccess(reply, { config: safeConfig, botInfo: null }, 200);
@@ -140,7 +140,7 @@ exports.saveConfig = async (request, reply) => {
 
     // Whitespace-only token signals a disconnect request from the UI
     if (!botToken.trim()) {
-      return disconnectBot(reply, request.log);
+      return disconnectBot(request.tenantId, reply, request.log);
     }
 
     // Verify bot token is valid by calling getMe
@@ -151,7 +151,7 @@ exports.saveConfig = async (request, reply) => {
       return sendError(reply, `Token inválido: ${err.message}`, 400);
     }
 
-    const existing = await telegramService.getFullConfig();
+    const existing = await telegramService.getFullConfig(request.tenantId);
     const autoSecret = existing?.secretToken || crypto.randomUUID();
     const appBaseUrl = process.env.APP_URL || '';
     const autoWebhookUrl = appBaseUrl ? `${appBaseUrl}/api/telegram/webhook` : '';
@@ -161,7 +161,7 @@ exports.saveConfig = async (request, reply) => {
       botUsername: botInfo.username || '',
       webhookUrl: autoWebhookUrl,
       secretToken: autoSecret,
-    });
+    }, request.tenantId);
 
     // Register webhook with Telegram if APP_URL is configured
     if (autoWebhookUrl) {

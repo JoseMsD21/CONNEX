@@ -71,7 +71,8 @@ exports.verifyWebhook = async (request, reply) => {
   // BUG-MEDIO-09: Use getFullConfig (not fetchChannelConfig) so verifyToken is available
   // (fetchChannelConfig strips all SENSITIVE_FIELDS including verifyToken).
   // Use timingSafeEqual instead of === to prevent timing-based token oracle attacks.
-  const config = await whatsappService.getFullConfig();
+  // Webhook has no JWT — use DEFAULT_TENANT_ID; multi-tenant strict routing is deferred.
+  const config = await whatsappService.getFullConfig(DEFAULT_TENANT_ID);
 
   const isTokenValid = config.verifyToken &&
     token &&
@@ -92,7 +93,11 @@ exports.verifyWebhook = async (request, reply) => {
 
 exports.receiveWebhook = async (request, reply) => {
   const signature = request.headers[WHATSAPP_SIGNATURE_HEADER];
-  const config = await whatsappService.getFullConfig();
+  // Resolve tenant from phoneNumberId in the webhook body — each tenant has its own phone.
+  // Falls back to DEFAULT_TENANT_ID when phoneNumberId is absent (dev/test bodies).
+  const phoneNumberId = request.body?.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id;
+  const config = (await whatsappService.getChannelByPhoneNumberId(phoneNumberId))
+    || (await whatsappService.getFullConfig(DEFAULT_TENANT_ID));
 
   // If appSecret is configured, enforce HMAC-SHA256 verification (SEC-06).
   // If appSecret is empty, skip verification and warn — allows testing without
@@ -145,7 +150,7 @@ exports.receiveWebhook = async (request, reply) => {
 
 exports.getConfig = async (request, reply) => {
   try {
-    const config = await whatsappService.fetchChannelConfig();
+    const config = await whatsappService.fetchChannelConfig(request.tenantId);
     sendSuccess(reply, { config }, 200);
   } catch (error) {
     request.log.error({ err: error }, 'getConfig error');
@@ -165,7 +170,7 @@ exports.saveConfig = async (request, reply) => {
       accessToken,
       verifyToken,
       appSecret: appSecret !== undefined ? appSecret : '',
-    });
+    }, request.tenantId);
     const { accessToken: _omitToken, appSecret: _omitSecret, ...safeConfig } = saved;
     sendSuccess(reply, { config: safeConfig }, 200);
   } catch (error) {

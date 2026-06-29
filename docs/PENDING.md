@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-06-29 — ARQU-02 completado: cola ai-pipeline BullMQ implementada. 365/365 tests. Sin bugs activos.
+> **Última actualización:** 2026-06-29 — DT-MT-09-WH resuelto: config WhatsApp/Telegram scopeada por tenant. 365/365 tests. Sin bugs activos.
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E completados. Pendiente genuino detallado abajo.
 
 ---
@@ -23,19 +23,7 @@
 
 ## Deuda Técnica Activa
 
-### DT-MT-09-WH — Config WhatsApp/Telegram no scopeada por tenant
-
-- **Componente:** `backend/src/services/whatsappService.js`, `backend/src/services/telegramService.js`
-- **Problema:** `whatsappService.js` usa `DEFAULT_CHANNEL_ID = 'default'` hardcodeado — todos los tenants comparten la misma fila en `dbo.whatsapp_channels`. Viola la restricción 4 de `ARCHITECTURE_MULTITENANT.md`.
-- **Precondición:** MT-03 (services con `tenantId` como parámetro) y MT-04 (controllers con `resolveTenant`) deben completarse primero.
-- **Alcance cuando se retome:**
-  - `whatsappService.js`: `getFullConfig(tenantId)`, `fetchChannelConfig(tenantId)`, `persistChannelConfig(tenantId, payload)`. `queryFn` filtra `WHERE tenantId = @tenantId AND isActive = 1`. MERGE hace upsert por `(tenantId, phoneNumberId)` con UUID v4.
-  - `telegramService.js`: patrón idéntico con `WHERE tenantId = @tenantId`.
-  - Controllers: `saveConfig` y `getConfig` pasan `request.tenantId` (disponible vía `resolveTenant`).
-  - `receiveWebhook` / `verifyWebhook`: resuelven `tenantId` vía `getChannelByPhoneNumberId(phoneNumberId)`.
-  - Fallback en memoria: cambiar objeto singleton a array `inMemoryWhatsappChannels = [{ id, tenantId, phoneNumberId, ... }]`.
-- **Prioridad:** Diferida — requiere MT-03 y MT-04 primero.
-- **Agente:** `backend--dev--connex`
+> No hay deuda técnica activa. DT-MT-09-WH resuelto el 2026-06-29.
 
 ---
 
