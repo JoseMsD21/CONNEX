@@ -138,8 +138,11 @@ fastify.addHook('onResponse', (request, reply, done) => {
 });
 
 const messageQueue = require('./queues/messageQueue');
+const jobQueue     = require('./queues/jobQueue');
 // Phase 5 — Bloque 5: SLA breach checker job (AN-03)
 const slaBreachChecker = require('./jobs/slaBreachChecker');
+// Register report:generate worker by side-effect import
+require('./services/reportsService');
 
 // Routes
 const chatRoutes = require('./routes/chatRoutes');
@@ -193,6 +196,8 @@ const facebookRoutes = require('./routes/facebookRoutes');
 const emailRoutes = require('./routes/emailRoutes');
 // Phase 6D — Campañas masivas de WhatsApp
 const campaignRoutes = require('./routes/campaignRoutes');
+// Async job queue — status polling endpoint
+const jobsRoutes = require('./routes/jobsRoutes');
 
 fastify.register(authRoutes,            { prefix: '/api/auth' });
 fastify.register(chatRoutes,            { prefix: '/api/chat' });
@@ -233,6 +238,7 @@ fastify.register(kbRoutes,                    { prefix: '/api/kb' });
 fastify.register(emailRoutes,                 { prefix: '/api/channels' });
 fastify.register(facebookRoutes,              { prefix: '/api/facebook' });
 fastify.register(campaignRoutes,              { prefix: '/api/campaigns' });
+fastify.register(jobsRoutes,                  { prefix: '/api' });
 
 // Health check route — exempt from rate limiting (infrastructure probes must not be blocked).
 fastify.get('/api/health', { config: { rateLimit: false } }, async (request, reply) => {
@@ -457,6 +463,13 @@ const start = async () => {
       await messageQueue.startWorker(fastify);
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'messageQueue worker failed to start — using in-memory fallback');
+    }
+
+    // Start general-purpose job queue worker — falls back silently if Redis is unavailable.
+    try {
+      await jobQueue.startJobWorker();
+    } catch (err) {
+      fastify.log.warn({ err: err.message }, 'jobQueue worker failed to start — using in-memory fallback');
     }
 
     // Seed initial users so in-memory fallback has working credentials

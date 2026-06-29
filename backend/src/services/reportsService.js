@@ -1,4 +1,12 @@
 const db = require('../db/sqlServer');
+const { registerWorker } = require('../queues/jobQueue');
+
+// Register placeholder worker for async report generation jobs.
+// Real implementation goes here when async reporting is built out.
+registerWorker('report:generate', async ({ tenantId }) => {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  return { generated: true, tenantId };
+});
 
 // AUDIT-MEDIO-12: RANGE_TO_DAYS and DEFAULT_RANGE_DAYS are now centralized in
 // constants.js to avoid duplication with analyticsService.js.

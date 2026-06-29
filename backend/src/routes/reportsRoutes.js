@@ -7,4 +7,6 @@ const preHandler = [auth, resolveTenant];
 
 module.exports = async function routes(fastify) {
   fastify.get('/stats', { preHandler }, reportsController.getStats);
+  // POST /api/reports/generate — enqueues async report job, responds 202 + jobId.
+  fastify.post('/generate', { preHandler }, reportsController.generateReport);
 };
