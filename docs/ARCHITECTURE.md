@@ -1,8 +1,8 @@
 # CONNEX — System Architecture
 
-> **Version:** 2.9  
-> **Last updated:** 2026-06-13 — MT-09 COMPLETADO (APROBADO CON FIXES: resolveTenant en preHandler de /send para WhatsApp y Telegram; operador ?? en chatController). MT-10 COMPLETADO (documentación post-MT). R-03 COMPLETADO (RoleSelector en Settings.jsx). Fase 5 OPERATIVA — todos los bloques completos. Sección 11 actualizada con flujo verificado multi-tenant.  
-> **Status:** Fases 1, 2, 3 y 4 CERRADAS — Fase 5 (Empresarial/Multi-tenant) OPERATIVA — todos los bloques completos (2026-06-13)  
+> **Version:** 3.0  
+> **Last updated:** 2026-06-29 — Sprint Escalabilidad + Seguridad + BYOK + DT-MT-09-WH + ARQU-02 completos. Versiones de stack corregidas (Fastify 5.x, Node >=18.19, Vite 8, mssql 12.x). Directorio queues/ documentado. Utils nuevos agregados (cacheManager, tenantUtils, cryptoUtils, errorTracker, logger). 15+ rutas de Fase 6 y Sprint Escalabilidad agregadas. Room naming Socket.IO corregido. TD-08 y TD-11 cerrados. MT-03 a MT-10 marcados como COMPLETOS. Prefix apiTokensRoutes corregido a /api/tokens.  
+> **Status:** Fases 1–5 CERRADAS. Fase 6 (Post-Producción) EN CURSO — Sprint Escalabilidad + Seguridad + BYOK completados (2026-06-29). 365/365 tests.  
 > **Owner:** arquitecto--connex · product-owner--architect-superior--connex
 
 ---
@@ -37,7 +37,7 @@ CONNEX es una plataforma omnichannel de atención al cliente que unifica convers
 - **Escalabilidad incremental:** el código actual ya tiene ganchos para multi-tenant, pero no los expone hasta que sea necesario. Toda tabla tiene `tenantId`.
 - **Seguridad por defecto:** el servidor no arranca si falta `JWT_SECRET`. Las rutas privadas requieren declaración explícita de `preHandler: auth`.
 
-**Estado actual:** Fase 5 (Empresarial/Multi-tenant) — OPERATIVA. Fases 1–4 completamente cerradas. El flujo completo Login → Dashboard → Chat en tiempo real + WhatsApp + Telegram + IA + Workflows + CRM 360° + PQR + Analytics está operativo. Multi-tenant MT-01 a MT-10 COMPLETOS — Fase 5 OPERATIVA (2026-06-13).
+**Estado actual:** Fase 6 Post-Producción — EN CURSO. Fases 1–5 completamente cerradas. 365/365 tests. El flujo completo Login → Dashboard → Chat en tiempo real + WhatsApp + Telegram + Facebook + Instagram + Email + IA + Workflows + CRM 360° + PQR + Analytics + Billing + Web Push está operativo. Sprint Escalabilidad completo (2026-06-29): cache LRU+Redis, colas BullMQ duales, 19 índices SQL Server, BYOK AES-256 para Enterprise, config multi-tenant scopeada por tenant.
 
 ---
 
@@ -54,7 +54,7 @@ CONNEX es una plataforma omnichannel de atención al cliente que unifica convers
              │ (Axios + Socket.IO)│ (webhook)          │ (webhook)
              ▼                   ▼                    ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
-│                      BACKEND (Fastify 4)                                │
+│                      BACKEND (Fastify 5.x)                              │
 │                      http://localhost:4000                              │
 │                                                                         │
 │  ┌──────────────────────────────────────────────────────────────────┐  │
@@ -114,15 +114,20 @@ CONNEX es una plataforma omnichannel de atención al cliente que unifica convers
 
 | Tecnología | Versión | Rol | Razón de elección |
 |-----------|---------|-----|-------------------|
-| Node.js | >= 16.x | Runtime | Ecosistema maduro, async nativo |
-| Fastify | 4.24 | HTTP Server | 2-3x más rápido que Express, schema validation built-in |
+| Node.js | >= 18.19.0 | Runtime | Ecosistema maduro, async nativo |
+| Fastify | 5.8.5 | HTTP Server | 2-3x más rápido que Express, schema validation built-in |
 | Socket.IO | 4.7 | Real-time | Compatible con proxies y load balancers (no WebSockets puros) |
-| mssql | 9.x | DB client | Driver oficial para SQL Server |
+| mssql | 12.x | DB client | Driver oficial para SQL Server (CVE GHSA-m5vv-6r4h-3vj9 cerrado) |
 | jsonwebtoken | 9.x | JWT | Estándar de la industria |
 | bcryptjs | 2.4.3 | Password hash | Brute-force resistant, pure JS (sin binarios nativos) |
-| @fastify/rate-limit | 9.x | Rate limiting | Integrado con Fastify, configuración por ruta |
-| @fastify/cors | 8.x | CORS | Control de orígenes permitidos |
-| uuid | 9.x | ID generation | UUID v4 — seguro para multi-tenant |
+| @fastify/rate-limit | 10.x | Rate limiting | Integrado con Fastify, global: true — 100 req/IP/min |
+| @fastify/cors | 11.x | CORS | Control de orígenes permitidos |
+| @fastify/helmet | 13.x | Security headers | CSP, HSTS, noSniff, xssProtection |
+| @fastify/cookie | 10.x | Cookies | Lectura de cookies HttpOnly en handlers |
+| @fastify/swagger | 9.x | API docs | OpenAPI 3.0 — solo en NODE_ENV != production |
+| ioredis | — | Redis client | Cache LRU+Redis (cacheManager) + BullMQ connection |
+| bullmq | — | Queue | Cola incoming-messages + ai-pipeline (si REDIS_URL definida) |
+| uuid | 10.x | ID generation | UUID v4 — seguro para multi-tenant |
 | dotenv | 16.x | Config | Variables de entorno desde `.env` |
 
 ### Frontend
@@ -130,12 +135,13 @@ CONNEX es una plataforma omnichannel de atención al cliente que unifica convers
 | Tecnología | Versión | Rol | Razón de elección |
 |-----------|---------|-----|-------------------|
 | React | 18.2 | UI framework | Ecosistema, team familiarity |
-| Vite | 4.3 | Build tool | HMR ultrarrápido, zero config |
+| Vite | 8.0 | Build tool | HMR ultrarrápido, zero config |
 | Tailwind CSS | 3.3 | Styling | Utility-first, dark theme nativo |
 | React Router | 6.14 | Routing | Estándar de facto para SPA React |
 | axios | 1.4 | HTTP client | Interceptors para JWT, mejor DX que fetch |
 | socket.io-client | 4.8.3 | WebSocket | Pair con servidor Socket.IO |
 | lucide-react | 0.575 | Icons | Ligero, consistente, tree-shakeable |
+| react-icons/si | 5.x | Icons (logos) | Simple Icons — logos de marcas (WhatsApp, Telegram, etc.) |
 
 ### Infrastructure (dev)
 
@@ -197,37 +203,59 @@ Incoming HTTP Request
 
 ```
 backend/src/
-├── index.js          — Bootstrap, plugins, routes, Socket.IO init
+├── index.js          — Bootstrap, plugins, routes, Socket.IO init, ngrok auto-detect
 ├── controllers/      — HTTP layer: extraer params, validar, llamar service
 │   ├── authController.js        — login, register, refresh, switchTenant
-│   ├── chatController.js        — conversations + messages + assign + export
+│   ├── chatController.js        — conversations + messages + assign + export + summary
 │   ├── contactsController.js    — CRM básico
 │   ├── whatsappController.js    — webhook + config + send
 │   ├── telegramController.js    — webhook + config + send
+│   ├── instagramController.js   — webhook + config + send — Fase 6C
+│   ├── facebookController.js    — webhook + config + send — Fase 6C
+│   ├── emailController.js       — SMTP/IMAP config + send — Fase 6D
 │   ├── channelsController.js    — GET /api/channels/status
-│   ├── reportsController.js     — GET /api/reports/stats
+│   ├── reportsController.js     — GET /api/reports/stats, POST /api/reports/generate
+│   ├── jobsController.js        — GET /api/jobs/:jobId/status — Sprint Escalabilidad
 │   ├── analyticsController.js   — 4 endpoints analytics avanzado — Fase 5
 │   ├── notificationsController.js — GET/PUT /api/notifications/prefs
-│   ├── aiController.js          — GET/PUT /api/ai/config, GET /api/ai/usage — Fase 3
-│   ├── knowledgeBaseController.js — CRUD + search — Fase 3
+│   ├── aiController.js          — GET/PUT /api/ai/config (+ BYOK), GET /api/ai/usage, POST /api/ai/suggest-reply — Fase 3 + BILLING-IA-08
+│   ├── knowledgeBaseController.js — CRUD + search /api/knowledge-base — Fase 3
+│   ├── knowledgeBaseDocumentController.js — documents CRUD + ai agents CRUD /api/kb — Fase 6B
 │   ├── workflowsController.js   — CRUD + toggle — Fase 3
 │   ├── userController.js        — PATCH /api/users/me
 │   ├── pqrController.js         — CRUD + estado público — Fase 4
 │   ├── assignmentController.js  — config asignación + agent-load — Fase 4
 │   ├── agentController.js       — PUT /api/agent/status — Fase 4
-│   └── crmContactsController.js — canales, historial 360°, stats, campos custom — Fase 4
+│   ├── crmContactsController.js — canales, historial 360°, stats, campos custom — Fase 4
+│   ├── quickRepliesController.js  — GET/POST/DELETE /api/chat/quick-replies — Fase 6A
+│   ├── conversationStatusesController.js — conversation-statuses CRUD — Fase 6A
+│   ├── commentsController.js    — notas internas /api/chat/conversations/:id/comments — Fase 6C
+│   ├── campaignController.js    — campañas bulk WhatsApp — Fase 6D
+│   ├── searchController.js      — GET /api/search (Meilisearch) — Fase 6E
+│   ├── billingController.js     — Stripe + Wompi + planes — Fase 6E
+│   ├── apiTokensController.js   — CRUD /api/tokens — Fase 5
+│   └── tenantMembersController.js — CRUD miembros + invitaciones — Fase 5
 ├── services/         — Business logic: SQL o fallback in-memory
 ├── routes/           — Route declarations con preHandlers
 ├── middleware/
-│   ├── auth.js          — JWT verification → request.user
-│   ├── resolveTenant.js — MT-04: tenantId del JWT → request.tenantId — Fase 5
-│   ├── requireRole.js   — MT-R02: rol mínimo requerido — Fase 5
-│   └── errorHandler.js  — Fastify setErrorHandler centralizado
+│   ├── auth.js           — JWT verification → request.user
+│   ├── resolveTenant.js  — tenantId del JWT → request.tenantId — Fase 5
+│   ├── requireRole.js    — rol mínimo requerido — Fase 5
+│   ├── checkUsageLimits.js — límites de uso por plan del tenant — Fase 5
+│   ├── authApiToken.js   — Bearer token M2M → request.tenantId — Fase 5
+│   └── errorHandler.js   — Fastify setErrorHandler + GlitchTip reporting
 ├── db/
 │   ├── sqlServer.js  — Pool mssql, exports: { connect, mssql, config, isConfigured }
-│   ├── initDb.js     — Idempotent table creation (IF NOT EXISTS) — 30+ tablas Fases 1–4
+│   ├── initDb.js     — Idempotent table creation (IF NOT EXISTS) — 40+ tablas Fases 1–6
 │   ├── migrationRunner.js — Mecanismo de migraciones versionadas
+│   ├── migrations/
+│   │   └── 001_performance_indexes.sql — 19 índices SQL Server — Sprint Escalabilidad
 │   └── seed.js       — Pre-populate 7 usuarios de prueba
+├── queues/           — Sistema de colas asíncronas
+│   ├── messageQueue.js     — Cola BullMQ incoming-messages (+ fallback webhookQueue) — Fase 2 + ARQU-02
+│   ├── aiPipelineQueue.js  — Cola BullMQ ai-pipeline separada — ARQU-02
+│   ├── redisConnection.js  — Factory createRedisConnection() para BullMQ — ARQU-02
+│   └── jobQueue.js         — Cola general async in-process con BullMQ — Sprint Escalabilidad
 └── utils/
     ├── response.js         — sendSuccess(), sendError()
     ├── webhookHelper.js    — emitToRoom(), emitBroadcast() — Fase 2
@@ -235,7 +263,12 @@ backend/src/
     ├── channelConfigBase.js — fetchSafeConfig/getFullConfig/persistConfig/initializeConfigFromDb — Fase 2
     ├── webhookQueue.js     — enqueue(), getQueueDepth(), isProcessing() — Fase 2
     ├── aiPipeline.js       — runPipeline() workflows→KB→sentimiento→Claude — Fase 3
-    └── sentimentAnalyzer.js — analyze() via Claude API — Fase 3
+    ├── sentimentAnalyzer.js — analyze() via Claude API — Fase 3
+    ├── cacheManager.js     — Cache LRU+Redis dos capas: get(), set(), invalidate(), invalidatePattern() — Sprint Escalabilidad
+    ├── tenantUtils.js      — assertTenantScope(), validateTenantId() para RLS — Sprint Escalabilidad
+    ├── cryptoUtils.js      — AES-256-CBC encryptApiKey()/decryptApiKey() con IV aleatorio — BILLING-IA-08
+    ├── errorTracker.js     — GlitchTip/Sentry no-op si GLITCHTIP_DSN no definida — Fase 6E
+    └── logger.js           — Logger estructurado Axiom; no-op si AXIOM_TOKEN no definido — Fase 6E
 ```
 
 ### Registro de rutas en index.js
@@ -243,15 +276,15 @@ backend/src/
 ```js
 // Fase 1
 fastify.register(authRoutes,          { prefix: '/api/auth' });          // login, register, refresh, logout, change-password, switch-tenant
-fastify.register(chatRoutes,          { prefix: '/api/chat' });          // conversations + messages + assign + export
+fastify.register(chatRoutes,          { prefix: '/api/chat' });          // conversations + messages + assign + export + summary
 fastify.register(contactsRoutes,      { prefix: '/api/contacts' });      // CRM básico
 fastify.register(whatsappRoutes,      { prefix: '/api/whatsapp' });
 fastify.register(telegramRoutes,      { prefix: '/api/telegram' });
-fastify.register(reportsRoutes,       { prefix: '/api/reports' });
+fastify.register(reportsRoutes,       { prefix: '/api/reports' });       // stats + generate (async job)
 fastify.register(notificationsRoutes, { prefix: '/api/notifications' });
 fastify.register(usersRoutes,         { prefix: '/api/users' });         // PATCH /api/users/me
 // Fase 2
-fastify.register(channelsRoutes,      { prefix: '/api/channels' });      // panel de estado canales
+fastify.register(channelsRoutes,      { prefix: '/api/channels' });      // status + emailRoutes bajo /email
 // Fase 3
 fastify.register(aiRoutes,            { prefix: '/api/ai' });
 fastify.register(workflowsRoutes,     { prefix: '/api/workflows' });
@@ -266,7 +299,19 @@ fastify.register(conversationTagsRoutes, { prefix: '/api/chat' });       // tags
 // Fase 5
 fastify.register(analyticsRoutes,     { prefix: '/api/analytics' });     // 4 endpoints analytics
 fastify.register(tenantMembersRoutes, { prefix: '/api/tenants' });       // CRUD miembros
-fastify.register(apiTokensRoutes,     { prefix: '/api/tenants' });       // CRUD API tokens (si aplica)
+fastify.register(apiTokensRoutes,     { prefix: '/api/tokens' });        // CRUD API tokens — prefijo CORRECTO: /api/tokens (no /api/tenants)
+// Fase 6 — Sprint Fases 6B-6E (2026-06-27) + Sprint Escalabilidad (2026-06-29)
+fastify.register(kbRoutes,            { prefix: '/api/kb' });            // documents CRUD + ai agents CRUD (RAG Phase 6B)
+fastify.register(facebookRoutes,      { prefix: '/api/facebook' });      // Facebook Messenger — Fase 6C
+fastify.register(instagramRoutes,     { prefix: '/api/instagram' });     // Instagram Direct — Fase 6C
+fastify.register(commentsRoutes,      { prefix: '/api/chat' });          // notas internas /conversations/:id/comments — Fase 6C
+fastify.register(campaignRoutes,      { prefix: '/api/campaigns' });     // campañas bulk WhatsApp — Fase 6D
+fastify.register(emailRoutes,         { prefix: '/api/channels' });      // email: /channels/email/config + /send — Fase 6D
+fastify.register(searchRoutes,        { prefix: '/api/search' });        // Meilisearch full-text — Fase 6E
+fastify.register(billingRoutes,       { prefix: '/api/billing' });       // Stripe + Wompi + planes — Fase 6E
+fastify.register(pushRoutes,          { prefix: '/api/push' });          // Web Push VAPID — Fase 6E
+fastify.register(jobsRoutes,          { prefix: '/api/jobs' });          // status de jobs async — Sprint Escalabilidad
+fastify.register(pipelineRoutes,      { prefix: '/api/pipeline' });      // Kanban de ventas — Sprint 6
 fastify.get('/api/health', ...);
 ```
 
@@ -502,8 +547,11 @@ fastify.decorate('io', io);
 
 | Room | Formato | Subscribers |
 |------|---------|-------------|
-| Conversación | `conversation:{conversationId}` | Agentes que tienen abierta esa conversación |
-| Broadcast | (sin room) | Todos los clientes conectados |
+| Conversación (tenant-scoped) | `tenant:{tenantId}:conversation:{conversationId}` | Agentes del tenant que tienen abierta esa conversación |
+| Tenant broadcast | `tenant:{tenantId}` | Todos los sockets del tenant |
+| Broadcast global | (sin room) | Todos los clientes conectados |
+
+> **Nota:** El formato legacy `conversation:{conversationId}` fue eliminado en Fase 2 (BUG-CRITICO-RT-02). Todo el código usa el formato tenant-scoped. La documentación anterior que mostraba el formato sin prefijo de tenant estaba desactualizada.
 
 ### Event catalog
 
@@ -512,10 +560,15 @@ fastify.decorate('io', io);
 | `joinConversation` | client→server | — | Cliente abre una conversación |
 | `leaveConversation` | client→server | — | Cliente cierra una conversación |
 | `sendMessage` | client→server | — | P2P alternativo al REST |
-| `message` | server→room | `conversation:{id}` | REST POST /messages o webhook |
-| `agentAssigned` | server→room | `conversation:{id}` | PUT /assign |
-| `newWhatsAppMessage` | server→all | broadcast | Webhook WhatsApp recibido |
-| `newTelegramMessage` | server→all | broadcast | Webhook Telegram recibido |
+| `message` | server→room | `tenant:{tenantId}:conversation:{id}` | REST POST /messages o webhook |
+| `agentAssigned` | server→room | `tenant:{tenantId}:conversation:{id}` | PUT /assign |
+| `conversationAssigned` | server→room | `tenant:{tenantId}:conversation:{id}` | POST /assign-agent |
+| `newWhatsAppMessage` | server→broadcast | `tenant:{tenantId}` | Webhook WhatsApp recibido |
+| `newTelegramMessage` | server→broadcast | `tenant:{tenantId}` | Webhook Telegram recibido |
+| `newFacebookMessage` | server→broadcast | `tenant:{tenantId}` | Webhook Facebook Messenger recibido |
+| `newInstagramMessage` | server→broadcast | `tenant:{tenantId}` | Webhook Instagram Direct recibido |
+| `conversationEscalated` | server→broadcast | `tenant:{tenantId}` | Pipeline IA detecta escalación |
+| `conversationDeleted` | server→broadcast | `tenant:{tenantId}` | DELETE /conversations/:id |
 
 ### Flujo de mensaje en tiempo real
 
@@ -527,12 +580,12 @@ Agente escribe mensaje en Inbox.jsx
     ▼ chatController.postMessage()
     │   chatService.addMessage() → INSERT + UPDATE lastMessage
     │
-    ▼ request.server.io.to('conversation:{id}').emit('message', {
+    ▼ request.server.io.to('tenant:{tenantId}:conversation:{id}').emit('message', {
     │     conversationId,
     │     message: { id, content, senderId, createdAt }
     │   })
     │
-    ▼ Todos los sockets en room 'conversation:{id}' reciben el evento
+    ▼ Todos los sockets del tenant en room de la conversación reciben el evento
       → Inbox.jsx actualiza la lista de mensajes en tiempo real
 ```
 
@@ -939,13 +992,13 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}`
 | ~~TD-01~~ | ~~🔴 Alto~~ | ~~Seguridad~~ | ~~JWT_SECRET en historial de git~~ | **CERRADO** — credenciales rotadas | — |
 | ~~TD-02~~ | ~~🟡 Medio~~ | ~~Auth~~ | ~~No hay refresh token~~ | **CERRADO** — access 15min + refresh 7d HttpOnly | — |
 | ~~TD-03~~ | ~~🟡 Medio~~ | ~~DB~~ | ~~`trustServerCertificate: true` hardcodeado~~ | **CERRADO** — condicional `process.env.NODE_ENV !== 'production'` | — |
-| ~~TD-10~~ | ~~🟡 Medio~~ | ~~Backend~~ | ~~No hay helmet/CSP headers~~ | **CERRADO** — `@fastify/helmet@11` registrado; CSP en prod | — |
-| TD-06 | 🟠 Bajo | Testing | No hay CI/CD configurado | Deploy manual propenso a errores | GitHub Actions en Fase 5 (I-02) |
-| TD-07 | 🟠 Bajo | DB | `migrationRunner.js` existe pero no se usa en CI | Difícil rastrear migraciones en producción | Activar en pipeline CI/CD Fase 5 |
-| TD-08 | 🟠 Bajo | Backend | Logger no estructurado (console.warn/error) | Logs de producción difíciles de indexar | Evaluar pino logger en Fase 5 |
-| TD-11 | 🟠 Bajo | Auth | `refreshTokenStore` en memoria no sobrevive reinicios | Sin escalado horizontal | Migrar a Redis en Fase 5 (SEC-17-refresh) |
-| TD-12 | 🟠 Bajo | Multi-tenant | `tenantId='default'` hardcodeado en 6 services | Sin aislamiento real entre tenants | Parametrizar en MT-03/MT-04 |
-| TD-13 | 🟡 Medio | IA | Búsqueda KB es LIKE keyword, no embeddings semánticos | Precisión RAG limitada | Implementar embeddings Fase 5 con pgvector o similar |
+| ~~TD-10~~ | ~~🟡 Medio~~ | ~~Backend~~ | ~~No hay helmet/CSP headers~~ | **CERRADO** — `@fastify/helmet@13` con CSP, HSTS, noSniff, xssProtection | — |
+| ~~TD-08~~ | ~~🟠 Bajo~~ | ~~Backend~~ | ~~Logger no estructurado (console.warn/error)~~ | **CERRADO** — `logger.js` con ingesta Axiom implementado en Fase 6E; `errorTracker.js` con GlitchTip para 5xx | — |
+| ~~TD-11~~ | ~~🟠 Bajo~~ | ~~Auth~~ | ~~`refreshTokenStore` en memoria no sobrevive reinicios~~ | **CERRADO** — refresh token store migrado a jerarquía Redis → DB → Map (DT-SEC-17 resuelto 2026-06-17) | — |
+| ~~TD-12~~ | ~~🟠 Bajo~~ | ~~Multi-tenant~~ | ~~`tenantId='default'` hardcodeado en 6 services~~ | **CERRADO** — MT-03/MT-04 completados. Guards IS_STRICT implementados. `tenantUtils.assertTenantScope()` en Sprint Escalabilidad | — |
+| TD-06 | 🟠 Bajo | Testing | CI/CD configurado pero `deploy-staging.yml` tiene step de deploy como placeholder | Deploy a staging no automatizado | Completar step de deploy en deploy-staging.yml |
+| TD-07 | 🟠 Bajo | DB | `migrationRunner.js` existe pero no se usa en CI | Difícil rastrear migraciones en producción | Activar en pipeline CI/CD |
+| TD-13 | 🟡 Medio | IA | Búsqueda KB es LIKE keyword, no embeddings semánticos | Precisión RAG limitada | `embeddingHelper.js` existe para RAG semántico — pendiente de integración completa |
 
 ---
 
@@ -1012,23 +1065,41 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}`
 | Exportación CSV conversaciones (BOM UTF-8, filtros, filename español) | ✅ |
 | Frontend Tags en Inbox (FE-01) + AgentStatus en Header (FE-02) + Panel PQR (FE-05) | ✅ |
 
-### Fase 5 — Empresarial / Multi-tenant (ACTIVA)
+### Fase 5 — Empresarial / Multi-tenant (CERRADA — 100% completa)
 
 | Item | Estado |
 |------|--------|
 | MT-01: `resolveTenant.js` + índices DB + columnas límites en `tenants` | ✅ |
 | MT-02: `tenantId`/`tenantName`/`tenantRole` en JWT + `switch-tenant` | ✅ |
+| MT-03: Parametrizar tenantId en services (chatService, contactsService, reportsService) | ✅ |
+| MT-04: Aplicar `[auth, resolveTenant]` como preHandler en todas las rutas | ✅ |
+| MT-05: `socket.tenantId` en handshake + rooms tenant-scoped `tenant:{id}:conversation:{id}` | ✅ |
+| MT-06: Panel gestión miembros + invitaciones por email | ✅ |
+| MT-07: Frontend panel Settings miembros + API tokens (`TenantSwitcher.jsx`, `AcceptInvitation.jsx`) | ✅ |
+| MT-08: `multitenant.test.js` — tests de aislamiento cross-tenant | ✅ |
+| MT-09: Guards `IS_STRICT` en controllers/services + fixes resolveTenant en /send WhatsApp y Telegram | ✅ |
+| MT-10: Documentación post-MT actualizada | ✅ |
 | Analytics avanzado backend (AN-01) + frontend Analytics.jsx (AN-02) | ✅ |
-| API pública REST + Swagger/OpenAPI (`apiTokensRoutes.js`) | ✅ |
-| MT-03: Parametrizar tenantId en services (chatService, contactsService, reportsService) | Pendiente |
-| MT-04: Aplicar `[auth, resolveTenant]` como preHandler en todas las rutas | Pendiente |
-| MT-05: `socket.tenantId` en handshake + filtrar rooms por tenant | Pendiente |
-| MT-06: Panel gestión miembros + invitaciones por email | Pendiente |
-| MT-07: Frontend panel Settings miembros + API tokens | Pendiente |
-| MT-08: `multitenant.test.js` — tests de aislamiento cross-tenant | Pendiente |
-| MT-09: Activar `MULTI_TENANT_STRICT=true` en producción | Pendiente |
-| Facturación y planes (Stripe o similar) | Pendiente |
+| API pública REST + Swagger/OpenAPI (`apiTokensRoutes.js`) — prefix `/api/tokens` | ✅ |
+| Facturación y planes (Stripe + Wompi) | ✅ — Fase 6E |
 | Mobile app (React Native o PWA) | Pendiente |
+
+### Fase 6 — Post-Producción (EN CURSO)
+
+| Item | Estado |
+|------|--------|
+| Quick Replies + Conversation Statuses (Fase 6A) | ✅ |
+| KB Entrenable + AI Agents + RAG Phase 6B | ✅ |
+| Facebook Messenger + Instagram Direct + Notas Internas (Fase 6C) | ✅ |
+| Email SMTP/IMAP + Campañas Bulk WhatsApp (Fase 6D) | ✅ |
+| Billing Stripe+Wompi + Web Push VAPID + Búsqueda Meilisearch + GlitchTip + Axiom (Fase 6E) | ✅ |
+| BYOK (Bring Your Own Key) AES-256 para plan Enterprise (BILLING-IA-08) | ✅ |
+| Config WhatsApp/Telegram scopeada por tenant (DT-MT-09-WH) | ✅ |
+| Segunda cola ai-pipeline BullMQ separada (ARQU-02) | ✅ |
+| Cache LRU+Redis + tenantUtils RLS + 19 índices SQL Server (Sprint Escalabilidad) | ✅ |
+| UX Specs pendientes (palette migration, settings navigation, workflow builder, inbox CRM) | En progreso |
+| Pipeline Kanban de ventas (Sprint 6) | ✅ |
+| MULTI_TENANT_STRICT=true en producción | Pendiente — ver MULTITENANT_ACTIVATION_CRITERIA.md |
 
 ---
 

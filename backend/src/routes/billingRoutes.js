@@ -57,6 +57,19 @@ module.exports = async (fastify) => {
   // Stripe
   // ---------------------------------------------------------------------------
 
+  const checkoutSchema = {
+    body: {
+      type: 'object',
+      required: ['plan', 'successUrl', 'cancelUrl'],
+      additionalProperties: false,
+      properties: {
+        plan:       { type: 'string', maxLength: 30 },
+        successUrl: { type: 'string', maxLength: 500 },
+        cancelUrl:  { type: 'string', maxLength: 500 },
+      },
+    },
+  };
+
   /**
    * POST /api/billing/checkout
    * Creates a Stripe Checkout session and returns the hosted payment page URL.
@@ -64,7 +77,7 @@ module.exports = async (fastify) => {
    */
   fastify.post(
     '/checkout',
-    { preHandler: [auth, resolveTenant] },
+    { preHandler: [auth, resolveTenant], schema: checkoutSchema },
     billingController.createCheckoutSession,
   );
 
@@ -94,6 +107,19 @@ module.exports = async (fastify) => {
   // Wompi
   // ---------------------------------------------------------------------------
 
+  const wompiLinkSchema = {
+    body: {
+      type: 'object',
+      required: ['plan', 'amountInCents'],
+      additionalProperties: false,
+      properties: {
+        plan:          { type: 'string', maxLength: 30 },
+        amountInCents: { type: 'number', minimum: 1 },
+        currency:      { type: 'string', maxLength: 10 },
+      },
+    },
+  };
+
   /**
    * POST /api/billing/wompi/link
    * Creates a Wompi payment link and returns the URL + reference.
@@ -101,7 +127,7 @@ module.exports = async (fastify) => {
    */
   fastify.post(
     '/wompi/link',
-    { preHandler: [auth, resolveTenant] },
+    { preHandler: [auth, resolveTenant], schema: wompiLinkSchema },
     billingController.createWompiLink,
   );
 

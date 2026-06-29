@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-29 (sexagésima tercera pasada — Sprint Escalabilidad y Seguridad: cacheManager LRU+Redis, jobQueue async, tenantUtils RLS, controller/routes para jobs, 19 índices SQL Server performance, 2 endpoints nuevos (/api/jobs/:id/status, POST /api/reports/generate), fix RLS en assignmentService, headers Helmet mejorados. 12 tests nuevos.) — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
+> **Última actualización:** 2026-06-29 (sexagésima cuarta pasada — Auditoría de docs: queues/ con 4 archivos documentados (messageQueue, aiPipelineQueue, redisConnection, jobQueue); cryptoUtils.js AES-256 agregado a utils. Documentación corregida: ARCHITECTURE.md versiones stack (Fastify 5.x, Node >=18.19, Vite 8), room naming Socket.IO tenant-scoped, TD-08/TD-11 cerrados, MT-03..MT-10 como COMPLETOS, prefix apiTokensRoutes corregido. SECURITY.md: campos sensibles Fase 6 (instagram/facebook/email/ai_configs.customApiKey), checklist ENCRYPTION_KEY+VAPID keys, MT-05 como COMPLETADO. API_REFERENCE.md: rate limiting global documentado, eventos Socket.IO Fase 6 agregados.) — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server.
 
 ---
 
@@ -165,6 +165,9 @@ CONNEX/
 │   ├── jobs/
 │   │   └── slaBreachChecker.js   setInterval — detecta PQR con SLA vencido y emite alerta (Fase 4)
 │   ├── queues/
+│   │   ├── messageQueue.js       cola BullMQ incoming-messages + fallback webhookQueue in-process — Fase 2 + ARQU-02
+│   │   ├── aiPipelineQueue.js    cola BullMQ ai-pipeline separada: enqueueAiJob(), startAiWorker(), close() — ARQU-02
+│   │   ├── redisConnection.js    factory createRedisConnection(url) para BullMQ (no singleton — BullMQ requiere instancias separadas) — ARQU-02
 │   │   └── jobQueue.js           registerWorker(), enqueueJob(), getJobStatus(), startJobWorker(), closeJobQueue() — cola general async in-process — Sprint Escalabilidad
 │   ├── utils/
 │   │   ├── response.js           sendSuccess(), sendError()
@@ -179,6 +182,7 @@ CONNEX/
 │   │   ├── logger.js             logger estructurado; transport a Axiom si AXIOM_TOKEN definido; no-op si ausente — Fase 6E
 │   │   ├── cacheManager.js       get(), set(), invalidate(), invalidatePattern() — LRU in-process + Redis opcional. TTLs: TTL_CHANNELS(300s), TTL_QUICK_REPLIES(600s), TTL_KNOWLEDGE_BASE(900s), TTL_METRICS(120s), TTL_USER_PROFILE(60s) — Sprint Escalabilidad
 │   │   ├── tenantUtils.js        assertTenantScope(tenantId, resourceTenantId), validateTenantId(tenantId) — helpers RLS — Sprint Escalabilidad
+│   │   ├── cryptoUtils.js        encryptApiKey(plaintext), decryptApiKey(ciphertext) — AES-256-CBC con IV aleatorio (crypto nativo Node.js). Requiere ENCRYPTION_KEY en .env — BILLING-IA-08
 │   │   └── businessHoursHelper.js isWithinBusinessHours(businessHours, timezone): retorna true si la hora actual está dentro del horario configurado; retorna true cuando businessHours es null (modo 24/7). Funciones internas: getCurrentTimeInTimezone(), isDayEnabled(), isTimeInRange() — Sprint 4
 │   └── scripts/
 │       └── ngrok-setup.js        helper de desarrollo para tunnel público — Fase 2

@@ -1,7 +1,7 @@
 # CONNEX — Security Model
 
-> **Version:** 2.2  
-> **Last updated:** 2026-06-17 — DT-SEC-17 resuelto: refreshTokenStore migrado a jerarquía Redis → DB → Map en memoria. 257/257 tests. Sin vulnerabilidades activas.  
+> **Version:** 2.3  
+> **Last updated:** 2026-06-29 — Campos sensibles Fase 6 documentados (instagram_channels, facebook_channels, email_configs, ai_configs.customApiKey). Checklist pre-deploy actualizado con ENCRYPTION_KEY y VAPID keys. MT-05 Socket.IO marcado como COMPLETADO. SEC-NEW-01 schemas Fastify: segunda ronda completa.  
 > **Owner:** seguridad--connex  
 > **Ante cualquier duda entre conveniencia y seguridad: elige seguridad.**
 
@@ -284,6 +284,14 @@ Campos que **nunca** se exponen en respuestas de la API:
 | whatsapp_channels | accessToken | GET /api/whatsapp/config | Excluir del objeto de respuesta |
 | whatsapp_channels | appSecret | GET /api/whatsapp/config | Excluir del objeto de respuesta |
 | telegram_channels | botToken | GET /api/telegram/config | Excluir del objeto de respuesta |
+| instagram_channels | pageAccessToken | GET /api/instagram/config | Excluir del objeto de respuesta |
+| instagram_channels | appSecret | GET /api/instagram/config | Excluir del objeto de respuesta |
+| facebook_channels | pageAccessToken | GET /api/facebook/config | Excluir del objeto de respuesta |
+| facebook_channels | appSecret | GET /api/facebook/config | Excluir del objeto de respuesta |
+| email_configs | smtpPass | GET /api/channels/email/config | Excluir del objeto de respuesta |
+| email_configs | imapPass | GET /api/channels/email/config | Excluir del objeto de respuesta |
+| ai_configs | customApiKey | GET /api/ai/config | Nunca devolver (ni ciphertext). Solo devolver `hasCustomKey: boolean` |
+| api_tokens | tokenHash | Cualquier GET de tokens | Excluir de SELECT. El rawToken solo se muestra una vez al crear (POST /api/tokens) |
 
 ### Mensajes de error de autenticación:
 
@@ -372,11 +380,11 @@ MULTI_TENANT_STRICT=true (activar en MT-08 con tests multi-tenant):
 6. fallback       → .filter(item => item.tenantId === tenantId) en arrays in-memory
 ```
 
-#### Socket.IO multi-tenant (MT-05 — pendiente)
+#### Socket.IO multi-tenant (MT-05 — COMPLETO)
 
-Actualmente `joinConversation` valida que la conversación existe pero NO verifica `tenantId`. Al activar MT-05:
-- Room naming cambia a `tenant:${tenantId}:conversation:${conversationId}`
-- Handler verifica `socket.tenantId === conversation.tenantId`
+`joinConversation` valida que la conversación existe Y verifica que `socket.tenantId === conversation.tenantId`.
+- Room naming: `tenant:${tenantId}:conversation:${conversationId}` (implementado desde Fase 2 — BUG-CRITICO-RT-02)
+- El middleware del socket verifica que el `requestedTenantId` coincida con `socket.tenantId`
 - Un usuario de Tenant A no puede unirse a rooms de Tenant B
 
 #### Superadmin restrictions
@@ -513,6 +521,10 @@ Antes de hacer cualquier deploy a producción, verificar:
 - [ ] `MSSQL_PASSWORD` rotada y diferente a versiones anteriores
 - [ ] `CORS_ORIGIN` apunta solo al dominio del frontend (sin `*`)
 - [ ] `NODE_ENV=production`
+- [ ] `ENCRYPTION_KEY` definido con 32 bytes aleatorios en hex (64 chars) — requerido para BYOK (Fase 6 Enterprise). Generar con: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+- [ ] `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` definidos — requeridos para Web Push. Generar con: `npx web-push generate-vapid-keys`
+- [ ] `VAPID_SUBJECT` definido (ej. `mailto:admin@tudominio.com`)
+- [ ] `REDIS_URL` configurado en producción para activar cache LRU+Redis y colas BullMQ duales
 
 ### Base de datos
 - [ ] `MSSQL_TRUST_CERT=false` (o eliminar la opción para usar el default seguro)

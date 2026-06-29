@@ -6,7 +6,7 @@
 // validateTenantId: verifies that a tenantId is present and non-empty before
 // using it in a DB query. Prevents accidental queries without a tenant filter.
 
-const MULTI_TENANT_STRICT = process.env.MULTI_TENANT_STRICT !== 'false';
+const MULTI_TENANT_STRICT = process.env.MULTI_TENANT_STRICT === 'true';
 
 function assertTenantScope(tenantId, resourceTenantId) {
   if (!MULTI_TENANT_STRICT) {

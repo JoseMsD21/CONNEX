@@ -132,27 +132,31 @@ const tryInitBullMQ = async () => {
   const redisUrl = process.env.REDIS_URL;
   try {
     const { Queue, Worker } = require('bullmq');
-    const IORedis = require('ioredis');
+    const { createRedisConnection } = require('./redisConnection');
 
-    const connection = new IORedis(redisUrl, {
-      maxRetriesPerRequest: null,
-      lazyConnect: true,
-      retryStrategy: () => null,
-      connectTimeout: 3000,
-    });
-    await connection.connect();
+    // BullMQ requires separate IORedis instances: Workers use blocking commands
+    // (BLMOVE/BRPOP) that monopolise the connection — sharing with Queue or
+    // status reads causes silent stalls under load.
+    const queueConnection  = createRedisConnection(redisUrl);
+    const workerConnection = createRedisConnection(redisUrl);
+    const statusConnection = createRedisConnection(redisUrl);
 
-    // Separate connection for status reads/writes (ioredis blocks in subscriber mode)
-    redisClient = connection;
-    bullQueue  = new Queue(QUEUE_NAME, { connection });
-    bullWorker = new Worker(QUEUE_NAME, dispatchBullJob, { connection });
+    await Promise.all([
+      queueConnection.connect(),
+      workerConnection.connect(),
+      statusConnection.connect(),
+    ]);
+
+    redisClient = statusConnection;
+    bullQueue   = new Queue(QUEUE_NAME, { connection: queueConnection });
+    bullWorker  = new Worker(QUEUE_NAME, dispatchBullJob, { connection: workerConnection });
 
     bullWorker.on('failed', (job, err) => {
       console.error(`jobQueue worker: job ${job?.id} failed — ${err.message}`);
     });
 
     redisIsAvailable = true;
-    console.warn(`jobQueue: BullMQ active — Redis at ${process.env.REDIS_URL}`);
+    console.warn(`jobQueue: BullMQ active — Redis at ${redisUrl}`);
   } catch (err) {
     console.warn(`jobQueue: Redis unavailable (${err.message}) — using in-memory fallback`);
     redisIsAvailable = false;

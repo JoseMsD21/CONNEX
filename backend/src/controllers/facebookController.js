@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const facebookService = require('../services/facebookService');
 const chatService = require('../services/chatService');
 const assignmentService = require('../services/assignmentService');
@@ -58,7 +59,14 @@ exports.verifyWebhook = async (request, reply) => {
   // Must use getFullConfig — verifyToken is a sensitive field filtered out by fetchChannelConfig
   const config = await facebookService.getFullConfig();
 
-  if (mode === 'subscribe' && token === config.verifyToken) {
+  const isValidToken = config.verifyToken && token && (() => {
+    try {
+      return crypto.timingSafeEqual(Buffer.from(token), Buffer.from(config.verifyToken));
+    } catch (_) {
+      return false;
+    }
+  })();
+  if (mode === 'subscribe' && isValidToken) {
     reply.status(200).send(challenge);
   } else {
     reply.status(403).send('Webhook verification failed');

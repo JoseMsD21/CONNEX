@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 2.3  
-> **Last updated:** 2026-06-29 — BILLING-IA-08: GET /api/ai/config agrega `hasCustomKey`; PUT /api/ai/config acepta `customApiKey` con comportamiento BYOK (undefined/null/string), 403 si plan no es enterprise.  
+> **Version:** 2.4  
+> **Last updated:** 2026-06-29 — Correcciones de auditoría: room naming Socket.IO corregido de `conversation:{id}` a `tenant:{tenantId}:conversation:{id}` en todos los eventos. Rate limiting global documentado (100 req/IP/min para endpoints autenticados, 1000/min para webhooks). Eventos nuevos de Fase 6 agregados (newFacebookMessage, newInstagramMessage, conversationEscalated, conversationDeleted, conversationAssigned).  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -529,7 +529,7 @@ curl -X POST http://localhost:4000/api/chat/conversations \
 ### POST /api/chat/conversations/:id/messages
 
 Envía un mensaje a una conversación.  
-**Side effect:** Emite evento Socket.IO `message` al room `conversation:{id}`.
+**Side effect:** Emite evento Socket.IO `message` al room `tenant:{tenantId}:conversation:{id}`.
 
 **Request:**
 ```json
@@ -1699,11 +1699,13 @@ curl http://localhost:4000/api/channels/status \
 
 **URL de conexión:** `http://localhost:4000` (mismo servidor)
 
+> **Room naming:** El servidor usa rooms tenant-scoped con el formato `tenant:{tenantId}:conversation:{conversationId}`. El formato legacy `conversation:{id}` fue eliminado en Fase 2 (BUG-CRITICO-RT-02). El cliente envía solo el `conversationId` y el servidor construye el room name completo.
+
 ### Eventos del cliente → servidor
 
 | Evento | Payload | Descripción |
 |--------|---------|-------------|
-| `joinConversation` | `{ conversationId: string }` | Unirse al room de una conversación |
+| `joinConversation` | `{ conversationId: string }` | Unirse al room de una conversación (el servidor construye `tenant:{tenantId}:conversation:{conversationId}`) |
 | `leaveConversation` | `{ conversationId: string }` | Salir del room |
 | `sendMessage` | `{ conversationId: string, content: string, senderId?: string }` | Broadcast P2P alternativo al REST |
 
@@ -1711,18 +1713,23 @@ curl http://localhost:4000/api/channels/status \
 
 | Evento | Destino | Payload | Descripción |
 |--------|---------|---------|-------------|
-| `message` | room `conversation:{id}` | `{ conversationId, message }` | Nuevo mensaje en conversación |
-| `agentAssigned` | room `conversation:{id}` | `{ conversationId, agentId }` | Agente asignado |
-| `newWhatsAppMessage` | broadcast (todos) | `{ conversation }` | Nueva conversación WhatsApp |
-| `newTelegramMessage` | broadcast (todos) | `{ conversation }` | Nueva conversación Telegram |
+| `message` | room `tenant:{tenantId}:conversation:{id}` | `{ conversationId, message }` | Nuevo mensaje en conversación |
+| `agentAssigned` | room `tenant:{tenantId}:conversation:{id}` | `{ conversationId, agentId }` | Agente asignado (legacy PUT /assign) |
+| `conversationAssigned` | room `tenant:{tenantId}:conversation:{id}` | `{ conversationId, memberId }` | Miembro del tenant asignado (POST /assign-agent) |
+| `newWhatsAppMessage` | broadcast `tenant:{tenantId}` | `{ conversation }` | Nueva conversación WhatsApp |
+| `newTelegramMessage` | broadcast `tenant:{tenantId}` | `{ conversation }` | Nueva conversación Telegram |
+| `newFacebookMessage` | broadcast `tenant:{tenantId}` | `{ conversation }` | Nueva conversación Facebook Messenger |
+| `newInstagramMessage` | broadcast `tenant:{tenantId}` | `{ conversation }` | Nueva conversación Instagram Direct |
+| `conversationEscalated` | broadcast `tenant:{tenantId}` | `{ conversationId }` | Pipeline IA detectó escalación |
+| `conversationDeleted` | broadcast `tenant:{tenantId}` | `{ conversationId }` | Conversación eliminada |
 
 ### Ejemplo de conexión (frontend):
 ```js
 import { io } from 'socket.io-client';
 
-const socket = io('http://localhost:4000');
+const socket = io('http://localhost:4000', { withCredentials: true });
 
-// Unirse a una conversación
+// Unirse a una conversación (el servidor construye el room tenant-scoped)
 socket.emit('joinConversation', { conversationId: 'conv-uuid' });
 
 // Escuchar mensajes
@@ -3709,17 +3716,22 @@ curl -X DELETE http://localhost:4000/api/push/unsubscribe \
 
 | Endpoint | Límite | Ventana |
 |----------|--------|---------|
-| POST /api/auth/login | 5 solicitudes por IP | 15 minutos |
-| POST /api/auth/register | 5 solicitudes por IP | 15 minutos |
-| POST /api/auth/refresh | 15 solicitudes por IP | 15 minutos |
-| Todos los demás | Sin límite configurado actualmente | — |
+| POST /api/auth/login | 5 req/IP | 15 minutos |
+| POST /api/auth/register | 5 req/IP | 15 minutos |
+| POST /api/auth/refresh | 15 req/IP | 15 minutos |
+| Webhooks de canales (WhatsApp, Telegram, Instagram, Facebook) | 1000 req/IP | 1 minuto |
+| Webhooks de billing (Stripe, Wompi) | 1000 req/IP | 1 minuto |
+| GET /api/health | Sin límite | — |
+| **Todos los demás endpoints autenticados** | **100 req/IP** | **1 minuto** |
+
+> Rate limiting global implementado con `@fastify/rate-limit 10.x` configurado con `global: true`. Activo desde Sprint Escalabilidad 2026-06-29.
 
 Respuesta al superar el límite:
 ```json
 {
   "statusCode": 429,
   "error": "Too Many Requests",
-  "message": "Rate limit exceeded, retry in N seconds"
+  "message": "Demasiadas solicitudes. Intenta de nuevo en un momento."
 }
 ```
 

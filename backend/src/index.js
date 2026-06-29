@@ -472,6 +472,16 @@ const start = async () => {
       fastify.log.warn({ err: err.message }, 'jobQueue worker failed to start — using in-memory fallback');
     }
 
+    // Start AI pipeline queue worker — must be started explicitly so BullMQ
+    // jobs enqueued by messageQueue are consumed when Redis is available.
+    // Without this, ai-pipeline jobs accumulate in Redis but never execute.
+    try {
+      const { startAiWorker } = require('./queues/aiPipelineQueue');
+      await startAiWorker(fastify);
+    } catch (err) {
+      fastify.log.warn({ err: err.message }, 'aiPipelineQueue worker failed to start — AI pipeline fallback active');
+    }
+
     // Seed initial users so in-memory fallback has working credentials
     try {
       await runSeed();
