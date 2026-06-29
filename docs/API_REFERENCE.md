@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 2.2  
-> **Last updated:** 2026-06-29 — Sprint Escalabilidad y Seguridad: POST /api/reports/generate (async 202), GET /api/jobs/:id/status. Sección nueva Jobs agregada.  
+> **Version:** 2.3  
+> **Last updated:** 2026-06-29 — BILLING-IA-08: GET /api/ai/config agrega `hasCustomKey`; PUT /api/ai/config acepta `customApiKey` con comportamiento BYOK (undefined/null/string), 403 si plan no es enterprise.  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -1747,7 +1747,7 @@ socket.disconnect();
 
 ### GET /api/ai/config
 
-Devuelve la configuración de IA del tenant. El campo `apiKeyConfigured` indica si `ANTHROPIC_API_KEY` está definida en el servidor sin exponer su valor.
+Devuelve la configuración de IA del tenant. El campo `apiKeyConfigured` indica si `ANTHROPIC_API_KEY` está definida en el servidor. El campo `hasCustomKey` indica si el tenant tiene su propia API key BYOK configurada. Ninguno de los dos campos expone valores de key en texto plano.
 
 **Response 200:**
 ```json
@@ -1766,12 +1766,15 @@ Devuelve la configuración de IA del tenant. El campo `apiKeyConfigured` indica 
       "escalationKeywords": [],
       "monthlyTokenLimit": 100000,
       "apiKeyConfigured": false,
+      "hasCustomKey": false,
       "createdAt": "2026-06-04T00:00:00.000Z",
       "updatedAt": "2026-06-04T00:00:00.000Z"
     }
   }
 }
 ```
+
+> **Seguridad:** `customApiKey` (ciphertext) nunca se incluye en la respuesta. Solo se expone el booleano `hasCustomKey`.
 
 ```bash
 curl -s -b "connex_access=<token>" http://localhost:4000/api/ai/config
@@ -1781,9 +1784,17 @@ curl -s -b "connex_access=<token>" http://localhost:4000/api/ai/config
 
 ### PUT /api/ai/config
 
-Actualiza la configuración de IA del tenant (upsert). Solo acepta campos del whitelist: `isEnabled`, `autoReplyEnabled`, `escalationEnabled`, `escalationKeywords`, `systemPrompt`, `monthlyTokenLimit`. El campo `provider` es inmutable.
+Actualiza la configuración de IA del tenant (upsert). Acepta campos del whitelist: `isEnabled`, `autoReplyEnabled`, `escalationEnabled`, `escalationKeywords`, `systemPrompt`, `monthlyTokenLimit`, `customApiKey`. El campo `provider` es inmutable.
 
-**Request:**
+**Comportamiento del campo `customApiKey`:**
+
+| Valor enviado | Efecto |
+|--------------|--------|
+| Campo omitido (`undefined`) | No toca el campo `customApiKey` existente |
+| `null` o `""` (string vacío) | Borra la key del tenant (guarda NULL en DB) |
+| String no vacío | Valida que `plan='enterprise'`, cifra con AES-256-CBC y guarda en DB |
+
+**Request (configuración base):**
 ```json
 {
   "isEnabled": true,
@@ -1795,12 +1806,26 @@ Actualiza la configuración de IA del tenant (upsert). Solo acepta campos del wh
 }
 ```
 
+**Request (guardar BYOK — solo plan Enterprise):**
+```json
+{
+  "customApiKey": "sk-ant-api03-..."
+}
+```
+
+**Request (eliminar BYOK):**
+```json
+{
+  "customApiKey": null
+}
+```
+
 **Response 200:**
 ```json
 {
   "success": true,
   "data": {
-    "config": { "...mismos campos que GET..." }
+    "config": { "...mismos campos que GET, con hasCustomKey actualizado..." }
   }
 }
 ```
@@ -1809,6 +1834,8 @@ Actualiza la configuración de IA del tenant (upsert). Solo acepta campos del wh
 | Código | Mensaje |
 |--------|---------|
 | 400 | "No se proporcionaron campos válidos para actualizar" |
+| 403 | "Requiere plan Enterprise" — cuando `customApiKey` es string y el tenant no es plan enterprise |
+| 500 | Error interno — cuando `ENCRYPTION_KEY` no está definida en el servidor |
 
 ```bash
 curl -s -X PUT -b "connex_access=<token>" \

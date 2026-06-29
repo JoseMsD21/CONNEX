@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-06-29 — DT-MT-09-WH resuelto: config WhatsApp/Telegram scopeada por tenant. 365/365 tests. Sin bugs activos.
+> **Última actualización:** 2026-06-29 — BILLING-IA-08 BYOK implementado: cryptoUtils AES-256, customApiKey en ai_configs, panel Enterprise en Settings. Sin tareas residuales en Fase 6B.
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E completados. Pendiente genuino detallado abajo.
 
 ---
@@ -30,20 +30,6 @@
 ## Tareas Arquitectónicas
 
 > No hay tareas arquitectónicas pendientes. ARQU-02 completado el 2026-06-29.
-
----
-
-## Fase 6B — Pendiente residual
-
-### BILLING-IA-08 — BYOK para Enterprise (Bring Your Own Key)
-
-- **Descripción:** Campo opcional `customApiKey NVARCHAR(500) NULL` en `ai_configs`. En Settings, plan Enterprise puede ingresar su propia API key. `aiService.js` prioriza `customApiKey` sobre la key de CONNEX. La key se guarda encriptada (AES-256 con `ENCRYPTION_KEY` en `.env`).
-- **Archivos afectados:**
-  - `backend/src/db/initDb.js` — migración `customApiKey` en `ai_configs`
-  - `backend/src/services/aiService.js` — usar `customApiKey` si definida
-  - `backend/src/controllers/aiController.js` — aceptar `customApiKey` en PUT, nunca devolver en GET
-  - `frontend/src/components/Settings.jsx` — campo BYOK visible solo para `plan='enterprise'`
-- **Agente:** `seguridad--connex` + `backend--dev--connex`
 
 ---
 

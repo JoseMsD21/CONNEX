@@ -455,8 +455,8 @@ useEffect(() => {
 | GET | /api/notifications/prefs | JWT | Preferencias de notificación del usuario |
 | PUT | /api/notifications/prefs | JWT | Guardar preferencias de notificación |
 | GET | /api/channels/status | JWT | Estado de canales: isConnected, lastMessageAt, lastError, sharedQueueDepth |
-| GET | /api/ai/config | JWT | Config IA del tenant — `apiKeyConfigured` indica si ANTHROPIC_API_KEY está definida — Fase 3 |
-| PUT | /api/ai/config | JWT | Actualiza config IA — campos: isEnabled, autoReplyEnabled, escalationEnabled, escalationKeywords, systemPrompt, monthlyTokenLimit — Fase 3 |
+| GET | /api/ai/config | JWT | Config IA del tenant — `apiKeyConfigured` indica si ANTHROPIC_API_KEY está definida; `hasCustomKey` indica si el tenant tiene BYOK configurado — Fase 3 + BILLING-IA-08 |
+| PUT | /api/ai/config | JWT | Actualiza config IA — campos: isEnabled, autoReplyEnabled, escalationEnabled, escalationKeywords, systemPrompt, monthlyTokenLimit, customApiKey (BYOK: undefined/null/string; string requiere plan enterprise) — Fase 3 + BILLING-IA-08 |
 | GET | /api/ai/usage | JWT | Tokens usados en el mes: tokensUsed, limit, percentage, resetDate — Fase 3 |
 | POST | /api/ai/suggest-reply | JWT | Genera 3 sugerencias de respuesta IA — body: `{ conversationId, currentDraft? }` — res: `{ suggestions: string[] }` — throttle 1500ms/sesión — Fase 3 |
 | GET | /api/pipeline/stages | JWT | Listar etapas del pipeline del tenant — Sprint 6 |

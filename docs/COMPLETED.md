@@ -2,7 +2,7 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-06-29 — DT-MT-09-WH resuelto: config WhatsApp/Telegram scopeada por tenant con Map en memoria y MERGE por tenantId en DB.
+> **Última actualización:** 2026-06-29 — BILLING-IA-08 BYOK implementado: cryptoUtils AES-256, customApiKey cifrada en ai_configs, panel Enterprise en Settings. Commit 06c6299.
 
 ---
 
@@ -614,5 +614,28 @@ Commit principal: `9f4eda5` — feat(fase6b): IA Entrenable (KB docs + AI agents
 - **Meilisearch fetch-only**: El servicio de búsqueda usa `fetch` nativo en vez del SDK oficial para mantener la dependencia mínima. Completamente opcional vía `MEILISEARCH_URL`.
 - **GlitchTip lazy-require**: `errorTracker.js` importa `@sentry/node` con `require()` dentro del `init()` para que el servidor no falle si el paquete no está instalado y `GLITCHTIP_DSN` no está definida.
 - **Fire-and-forget para IA no crítica**: Los resúmenes de conversación (`conversationSummaryService`) y los logs remotos (`logger.js` → Axiom) se ejecutan con `setImmediate` / `Promise` sin `await` para no bloquear el response HTTP.
+
+---
+
+## BILLING-IA-08 — BYOK para Enterprise (Completado 2026-06-29)
+
+**Commit:** `06c6299`
+
+### Qué se implementó
+
+Soporte para que tenants con `plan='enterprise'` configuren su propia API key de Anthropic (Bring Your Own Key). La key se almacena cifrada con AES-256-CBC; nunca se devuelve en texto plano en ningún endpoint GET.
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/utils/cryptoUtils.js` | **Nuevo.** AES-256-CBC con IV aleatorio de 16 bytes (crypto nativo Node.js). Formato: `iv_hex:ciphertext_hex`. Exporta `encryptApiKey(plaintext)` y `decryptApiKey(ciphertext)`. Si `ENCRYPTION_KEY` no está definida lanza Error inmediatamente; si el descifrado falla lanza Error descriptivo. |
+| `backend/src/db/initDb.js` | `migrateAiConfigsCustomApiKey(pool)` agrega `customApiKey NVARCHAR(500) NULL` a `ai_configs` con `IF NOT EXISTS` (zero-downtime). Fallback en memoria incluye `customApiKey: null`. |
+| `backend/src/services/aiService.js` | `resolveAnthropicClient(customApiKey)`: si el tenant tiene `customApiKey` la descifra y la usa; si falla cae al cliente global. `DEFAULT_AI_CONFIG` incluye `customApiKey: null`. `upsertAiConfigInDb` maneja el campo en UPDATE e INSERT. |
+| `backend/src/controllers/aiController.js` | `GET /api/ai/config` devuelve `hasCustomKey: true/false` (nunca el ciphertext). `PUT /api/ai/config` acepta `customApiKey` opcional: `undefined` no toca el campo; `null` o `''` borra la key (guarda NULL); string valida `plan='enterprise'`, cifra y guarda. 403 si plan distinto de enterprise. 500 si `ENCRYPTION_KEY` no definida. |
+| `frontend/src/components/Settings.jsx` | Panel BYOK en sección IA, visible solo para `plan='enterprise'`. Input tipo password con toggle Eye/EyeOff. Si `hasCustomKey: true` muestra placeholder `"••••••••••••••••"`. Botones "Guardar key" y "Eliminar key". Hook `useBillingPlan()` consulta `GET /api/billing/plan` como fuente de verdad del plan. |
+| `backend/.env.example` | Variable `ENCRYPTION_KEY=` documentada con comandos de generación. |
+
+### Regla de seguridad aplicada
+
+`customApiKey` nunca se devuelve en texto plano ni como ciphertext en ningún GET. El endpoint solo devuelve `hasCustomKey: boolean`. La columna en DB se trata con la misma política que `passwordHash` y `tokenHash`.
 
 ---

@@ -1,7 +1,7 @@
 # CONNEX — Database Reference
 
-> **Version:** 2.0  
-> **Last updated:** 2026-06-27 — Sprint Fases 6B-6E: 10 tablas nuevas (ai_agents, kb_documents, document_chunks, facebook_channels, contact_pipeline, conversation_comments, push_subscriptions, email_configs, campaigns, campaign_recipients) + 4 columnas nuevas en tablas existentes (conversations.aiSummary, tenants.stripeCustomerId/stripeSubscriptionId/trialEndsAt). Total: 39 tablas documentadas.  
+> **Version:** 2.1  
+> **Last updated:** 2026-06-29 — BILLING-IA-08: columna `customApiKey NVARCHAR(500) NULL` agregada a `ai_configs` (BYOK Enterprise, AES-256-CBC). Total: 39 tablas documentadas.  
 > **Engine:** SQL Server (mssql 12.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
@@ -605,13 +605,16 @@ Configuración del módulo de IA por tenant. Un registro por tenant (garantizado
 | escalationEnabled | BIT | NOT NULL | `1` | Activa escalado a agente humano por keywords o sentimiento |
 | escalationKeywords | NVARCHAR(MAX) | NULL | — | JSON array: `["urgente","cancelar","queja"]` |
 | monthlyTokenLimit | INT | NOT NULL | `100000` | Límite mensual de tokens de output; alerta al 80%, silencia al 100% |
+| customApiKey | NVARCHAR(500) | NULL | — | API key del tenant cifrada con AES-256-CBC (BYOK). Formato: `iv_hex:ciphertext_hex`. Nunca se devuelve en GET — solo se expone `hasCustomKey: boolean`. Requiere `ENCRYPTION_KEY` en `.env`. |
 | createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Fecha de creación |
 | updatedAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Última actualización |
 
 **Constraints:**
 - `UQ_AiConfigs_Tenant`: UNIQUE(tenantId) — exactamente un registro por tenant
 
-**Fallback in-memory:** `DEFAULT_AI_CONFIG` en `aiService.js` con `isEnabled: false` — garantiza que sin DB el módulo IA está inactivo.
+**Migración:** `migrateAiConfigsCustomApiKey(pool)` en `initDb.js` agrega la columna con `IF NOT EXISTS` (zero-downtime). Se ejecuta automáticamente en cada arranque del servidor.
+
+**Fallback in-memory:** `DEFAULT_AI_CONFIG` en `aiService.js` con `isEnabled: false` y `customApiKey: null` — garantiza que sin DB el módulo IA está inactivo.
 
 **Endpoints:** `GET /api/ai/config` · `PUT /api/ai/config`
 
