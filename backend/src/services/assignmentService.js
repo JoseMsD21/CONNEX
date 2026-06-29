@@ -388,13 +388,16 @@ async function autoAssignConversation(conversationId, tenantId, server) {
 async function performAssignment(pool, conversationId, memberId, tenantId, config, server) {
   const now = new Date().toISOString();
 
+  // RLS: include tenantId in WHERE so a misrouted conversationId from another
+  // tenant cannot be silently reassigned (defense-in-depth after autoAssign validates).
   await pool.request()
     .input('conversationId', db.mssql.NVarChar(50), conversationId)
     .input('memberId',       db.mssql.NVarChar(50), memberId)
+    .input('tenantId',       db.mssql.NVarChar(50), tenantId)
     .query(`
       UPDATE dbo.conversations
       SET assignedToMember = @memberId
-      WHERE id = @conversationId
+      WHERE id = @conversationId AND tenantId = @tenantId
     `);
 
   // Increment counter and set busy if at limit
@@ -424,11 +427,13 @@ async function performAssignment(pool, conversationId, memberId, tenantId, confi
 }
 
 async function handleOverflow(conversationId, tenantId, config, pool, server) {
+  // RLS: include tenantId so overflow cannot affect a conversation in a different tenant.
   await pool.request()
     .input('conversationId', db.mssql.NVarChar(50), conversationId)
+    .input('tenantId',       db.mssql.NVarChar(50), tenantId)
     .query(`
       UPDATE dbo.conversations SET status = 'waiting'
-      WHERE id = @conversationId
+      WHERE id = @conversationId AND tenantId = @tenantId
     `);
   if (server?.io) {
     emitBroadcast(server, 'conversationQueued', { conversationId, tenantId });

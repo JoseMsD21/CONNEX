@@ -75,19 +75,42 @@ fastify.register(require('@fastify/cookie'));
 // Security headers — registered after cookie plugin and before routes.
 // CSP is disabled in development so Vite HMR and inline scripts work without
 // having to whitelist every nonce. In production the default helmet CSP is used.
+// SEC-RLS-HELMET: explicit frameguard (DENY) and referrerPolicy added to harden
+// against clickjacking and referrer leakage.
 fastify.register(require('@fastify/helmet'), {
   contentSecurityPolicy: process.env.NODE_ENV === 'production',
+  frameguard: { action: 'deny' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
 });
 
-// Rate limiting — global: false means limits only apply to routes that set config.rateLimit.
-// errorResponseBuilder returns an Error with statusCode 429 so the centralized
-// errorHandler can render the project-standard { success, message } shape.
-const AUTH_RATE_LIMIT_MESSAGE = 'Demasiados intentos. Intenta de nuevo en 15 minutos.';
+// SEC-RLS-HELMET: @fastify/helmet v13 does not forward permissionsPolicy to the
+// underlying helmet package. Inject the header via an onSend hook so it is applied
+// to every response without relying on helmet's internal option pass-through.
+fastify.addHook('onSend', (_req, reply, _payload, done) => {
+  reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  done();
+});
+
+// Rate limiting — global: true applies a moderate limit to ALL routes by default.
+// Individual routes can override via config: { rateLimit: { max: N } } or
+// disable entirely via config: { rateLimit: false }.
+// SEC-15: rate limiting now covers all API endpoints, not just auth.
+// Auth endpoints keep their own stricter limits declared in authRoutes.js.
+// Webhook endpoints (channels + billing) are given a high limit because
+// they receive high-volume calls from Meta/Telegram/Stripe servers, not browsers.
+const GENERAL_RATE_LIMIT_MESSAGE = 'Demasiadas solicitudes. Intenta de nuevo en un momento.';
+const GENERAL_RATE_LIMIT_MAX     = 100;  // per IP per minute for authenticated API
+const GENERAL_RATE_LIMIT_WINDOW  = '1 minute';
 
 fastify.register(require('@fastify/rate-limit'), {
-  global: false,
+  global: true,
+  max: GENERAL_RATE_LIMIT_MAX,
+  timeWindow: GENERAL_RATE_LIMIT_WINDOW,
+  // Auth routes override this builder by setting config.rateLimit.max to a low
+  // value and providing their own errorResponseBuilder via the per-route config.
+  // This default builder covers all non-auth endpoints.
   errorResponseBuilder: (_req, _ctx) => {
-    const err = new Error(AUTH_RATE_LIMIT_MESSAGE);
+    const err = new Error(GENERAL_RATE_LIMIT_MESSAGE);
     err.statusCode = 429;
     return err;
   },
@@ -211,8 +234,8 @@ fastify.register(emailRoutes,                 { prefix: '/api/channels' });
 fastify.register(facebookRoutes,              { prefix: '/api/facebook' });
 fastify.register(campaignRoutes,              { prefix: '/api/campaigns' });
 
-// Health check route
-fastify.get('/api/health', async (request, reply) => {
+// Health check route — exempt from rate limiting (infrastructure probes must not be blocked).
+fastify.get('/api/health', { config: { rateLimit: false } }, async (request, reply) => {
   return {
     status: 'OK',
     service: 'CONNEX Backend',

@@ -392,6 +392,8 @@ useEffect(() => {
 | Queries SQL con parámetros nombrados | SQL injection |
 | Rutas privadas con `{ preHandler: auth }` | Acceso no autorizado a datos |
 | Política de contraseñas | mínimo 8 chars + 1 dígito + 1 mayúscula + 1 especial (`-*?!@#$/(){}=.,;%_^+`) — validado en backend con `validatePasswordPolicy()` y en frontend con checklist visual en tiempo real |
+| Schemas de Fastify en todos los POST/PUT | Payloads sin límite pueden causar DoS en DB (maxLength en todos los campos) |
+| Rate limiting global activo | `@fastify/rate-limit` con `global: true` — 100 req/IP/min API; 5/15min auth; 1000/min webhooks; health exento |
 
 ---
 

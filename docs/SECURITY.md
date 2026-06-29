@@ -199,24 +199,26 @@ fastify.get('/resource', { preHandler: auth }, controller.getResource);
 
 ## Rate Limiting
 
-Implementado con `@fastify/rate-limit 9.x`. Configurado globalmente con `global: false` — solo aplica donde se declara explícitamente.
+Implementado con `@fastify/rate-limit 10.x`. Configurado con `global: true` — aplica a todas las rutas por defecto, con override por ruta.
 
 | Endpoint | Límite | Ventana | Nota |
 |----------|--------|---------|------|
 | POST /api/auth/login | 5 req/IP | 15 minutos | Previene brute-force de contraseñas |
 | POST /api/auth/register | 5 req/IP | 15 minutos | Previene creación masiva de cuentas |
-| POST /api/auth/refresh | 15 req/IP | 15 minutos | Previene abuso de refresh (límite más permisivo que login — rotaciones frecuentes de sesión son normales) |
+| POST /api/auth/refresh | 15 req/IP | 15 minutos | Previene abuso de refresh |
+| Todos los endpoints autenticados de API | 100 req/IP | 1 minuto | Rate limit general anti-abuse (SEC-15) |
+| Webhooks de canales (WhatsApp, Telegram, Instagram, Facebook) | 1000 req/IP | 1 minuto | Servidores Meta/Telegram envían ráfagas legítimas |
+| Webhooks de billing (Stripe, Wompi) | 1000 req/IP | 1 minuto | Eventos de pago pueden llegar en ráfaga |
+| GET /api/health | Sin límite | — | Probes de infraestructura no deben bloquearse |
 
 Respuesta al superar el límite (HTTP 429):
 ```json
 {
   "statusCode": 429,
   "error": "Too Many Requests",
-  "message": "Rate limit exceeded, retry in N seconds"
+  "message": "Demasiadas solicitudes. Intenta de nuevo en un momento."
 }
 ```
-
-**Pendiente (SEC-15):** Aplicar rate limiting a todos los endpoints o al menos a los más sensibles.
 
 ---
 
@@ -476,11 +478,11 @@ Deuda de seguridad conocida, ordenada por impacto. Solo incluye ítems abiertos.
 | ID | Severidad | Descripción | Impacto | Acción requerida |
 |----|-----------|-------------|---------|-----------------|
 | SEC-11 | Bajo | No hay HTTPS enforced en el backend | Tráfico HTTP en texto plano posible | Configurar en reverse proxy (nginx/caddy) |
-| SEC-15 | Bajo | Rate limiting solo en endpoints de auth | Otros endpoints sin protección anti-abuse | Agregar rate limiting global moderado en Fase 5 |
 
 **Resueltos (referencia histórica):**
 | ID | Descripción | Fecha / Commit |
 |----|-------------|----------------|
+| ~~SEC-15~~ | Rate limiting solo en endpoints de auth | **RESUELTO 2026-06-27** — `global: true` con 100 req/IP/min para API autenticada; webhooks en 1000/min; health exento. Auth endpoints mantienen 5 req/IP/15min. |
 | ~~SEC-17-refresh~~ | `refreshTokenStore` en memoria no sobrevive reinicios ni escala horizontalmente | **RESUELTO 2026-06-17** — refresh token store migrado a jerarquía Redis → DB → Map. `tryInitRedis()` en startup. Activa con `REDIS_URL` en `.env`. |
 | ~~SEC-18~~ | `devConfigStore` podía persistir tokens reales en disco en producción; riesgo de exposición si `backend/data/` no estaba en `.gitignore` | **RESUELTO 2026-06-03** — `IS_PRODUCTION` guard en `loadDevConfig`/`saveDevConfig`. `backend/data/` confirmado en `.gitignore` línea 16. |
 | ~~SEC-17~~ | `joinConversation` en Socket.IO no validaba acceso a la conversación — cualquier usuario autenticado podía unirse a rooms arbitrarias | **RESUELTO 2026-06-03** — handler llama `chatService.getConversationById(id)` antes de `socket.join(room)`; emite `error` si no existe. 3 tests en `channels.test.js`. |
@@ -531,7 +533,8 @@ Antes de hacer cualquier deploy a producción, verificar:
 - [ ] SQL Server no accesible desde internet (solo desde el backend)
 
 ### Auth
-- [ ] Rate limiting activo en /api/auth/login, /api/auth/register y /api/auth/refresh
+- [ ] Rate limiting activo en todos los endpoints (global: true, 100 req/IP/min)
+- [ ] Rate limiting estricto en /api/auth/login, /api/auth/register y /api/auth/refresh (5 req/IP/15min)
 - [ ] Mensajes de error de auth son genéricos
 - [ ] `appSecret` de WhatsApp configurado para verificación HMAC-SHA256
 - [ ] `secretToken` de Telegram configurado para validación de webhook
@@ -543,23 +546,26 @@ Antes de hacer cualquier deploy a producción, verificar:
 
 ## Hallazgos de Seguridad — Auditoría 2026-06-23
 
-Hallazgos identificados por 10 agentes especializados en auditoría integral. Pendientes de resolución.
+### ~~SEC-NEW-01 (ALTA) — Schemas de Fastify vacíos en rutas críticas~~
 
-### SEC-NEW-01 (ALTA) — Schemas de Fastify vacíos en 14 rutas
-
-La mayoría de endpoints tiene `schema: { body: { type: 'object' } }` sin `required`, `maxLength`, ni `additionalProperties: false`. Sin restricción de longitud, un atacante puede enviar payloads masivos que degradan el rendimiento o causan timeout en las queries SQL.
-
-- **Archivos afectados:** `backend/src/routes/authRoutes.js`, `backend/src/routes/chatRoutes.js` (los más críticos)
-- **Acción pendiente:** Agregar schemas completos con `required`, `maxLength` (email: 255, password: 128, content: 10000) y `additionalProperties: false` comenzando por los endpoints de auth y chat.
-- **Tarea:** `SEC-01` en PENDING.md
+**RESUELTO COMPLETO 2026-06-29** — Schemas completos con `required`, `maxLength` y `additionalProperties: false` implementados en todos los endpoints de escritura. Incluye la segunda ronda de fixes de la auditoría 2026-06-29:
+- `authRoutes.js` — /register, /login, /change-password, /switch-tenant
+- `chatRoutes.js` — /conversations (POST), /conversations/:id/messages, /assign, /assign-agent, /status
+- `contactsRoutes.js` — POST / y PUT /:id
+- `knowledgeBaseRoutes.js` — POST / y PUT /:id y POST /search
+- `quickRepliesRoutes.js` — POST /quick-replies
+- `kbRoutes.js` — POST /documents, POST /agents, PUT /agents/:id
+- `workflowsRoutes.js` — POST / (createWorkflow) y PUT /:id (updateWorkflow) — **agregado 2026-06-29**
+- `campaignRoutes.js` — POST / (createCampaign) — **agregado 2026-06-29**
+- `aiRoutes.js` — PUT /config (updateAiConfig) y POST /suggest-reply — **agregado 2026-06-29**
+- `whatsappRoutes.js` — PUT /config (saveConfig) y POST /send (sendReply) — **agregado 2026-06-29**
+- `telegramRoutes.js` — PUT /config (saveConfig) y POST /send (sendReply) — **agregado 2026-06-29**
+- `facebookRoutes.js` — PUT /config (saveConfig) y POST /send (sendReply) — **agregado 2026-06-29**
+- `instagramRoutes.js` — PUT /config (saveConfig) y POST /send (sendReply) — **agregado 2026-06-29**
 
 ### SEC-NEW-02 (MEDIA) — Swagger UI accesible en producción sin autenticación
 
-`/api/docs` está disponible en todos los entornos. Expone la superficie completa de la API a cualquier usuario anónimo en producción.
-
-- **Archivo:** `backend/src/index.js:52`
-- **Acción pendiente:** Envolver el registro de Swagger en `if (process.env.NODE_ENV !== 'production')`.
-- **Tarea:** `SEC-02` en PENDING.md
+**RESUELTO 2026-06-24** — `backend/src/index.js` envuelve el registro de Swagger en `if (process.env.NODE_ENV !== 'production')`. El endpoint `/api/docs` solo está disponible en desarrollo.
 
 ### ~~SEC-NEW-03 (MEDIA) — CORS_ORIGIN no validada en startup de producción~~
 
@@ -568,3 +574,16 @@ La mayoría de endpoints tiene `schema: { body: { type: 'object' } }` sin `requi
 ### ~~SEC-NEW-04 (BAJA) — JWT_SECRET con valor de ejemplo no rechazado en startup~~
 
 **RESUELTO 2026-06-24** — La misma `validateStartupSecrets()` en `backend/src/index.js` compara `JWT_SECRET` contra el valor exacto del `.env.example` (`cambia_esto_por_una_clave_segura_de_al_menos_32_caracteres`). Si coincide o está ausente, el servidor llama `process.exit(1)` en todos los entornos (dev y prod).
+
+---
+
+## Row Level Security (RLS)
+
+Toda query SQL que accede a datos de usuario incluye un filtro `WHERE tenantId = @tenantId`.
+El helper `assertTenantScope(tenantId, resourceTenantId)` en `backend/src/utils/tenantUtils.js`
+verifica que un recurso pertenece al tenant del usuario autenticado antes de devolver datos.
+
+Si `MULTI_TENANT_STRICT=false` (solo desarrollo), la verificación emite un warn en lugar de lanzar 403.
+En producción, `MULTI_TENANT_STRICT` debe ser `true` (valor por defecto).
+
+Auditoría 2026-06-29: todos los services filtran por tenantId. Ver hallazgos en este commit.

@@ -21,15 +21,51 @@ module.exports = async (fastify) => {
     }
   });
 
-  // Public — Meta calls these directly to verify the webhook and deliver messages
-  fastify.get('/webhook', verifyWebhook);
-  fastify.post('/webhook', receiveWebhook);
+  // Public — Meta calls these directly to verify the webhook and deliver messages.
+  // High rate limit because Meta servers send bursts of updates from many IG accounts.
+  const WEBHOOK_RATE_LIMIT = { max: 1000, timeWindow: '1 minute' };
+  fastify.get('/webhook',  { config: { rateLimit: WEBHOOK_RATE_LIMIT } }, verifyWebhook);
+  fastify.post('/webhook', { config: { rateLimit: WEBHOOK_RATE_LIMIT } }, receiveWebhook);
+
+  // Maximum field lengths — prevents oversized input from reaching the controller (SEC-NEW-01).
+  const MAX_TOKEN_LENGTH   = 500;
+  const MAX_ID_LENGTH      = 100;
+  const MAX_CONTENT_LENGTH = 10000;
+
+  // SEC-NEW-01: Schema for PUT /config — Instagram channel credentials (write-only fields).
+  const saveConfigSchema = {
+    body: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        pageId:          { type: 'string', maxLength: MAX_ID_LENGTH },
+        pageAccessToken: { type: 'string', maxLength: MAX_TOKEN_LENGTH },
+        appSecret:       { type: 'string', maxLength: MAX_TOKEN_LENGTH },
+        verifyToken:     { type: 'string', maxLength: MAX_TOKEN_LENGTH },
+      },
+    },
+  };
+
+  // SEC-NEW-01: Schema for POST /send — outbound message to an Instagram DM recipient.
+  // Field is named `text` (not `message`) to match the Instagram Graph API convention.
+  const sendReplySchema = {
+    body: {
+      type: 'object',
+      required: ['conversationId', 'recipientId', 'text'],
+      additionalProperties: false,
+      properties: {
+        conversationId: { type: 'string', maxLength: 50 },
+        recipientId:    { type: 'string', maxLength: MAX_ID_LENGTH },
+        text:           { type: 'string', maxLength: MAX_CONTENT_LENGTH },
+      },
+    },
+  };
 
   // Protected — only authenticated agents can read/write config and send replies
   fastify.get('/config', { preHandler: auth }, getConfig);
-  fastify.put('/config', { preHandler: [auth, resolveTenant] }, saveConfig);
+  fastify.put('/config', { preHandler: [auth, resolveTenant], schema: saveConfigSchema }, saveConfig);
   fastify.post('/send', {
     preHandler: [auth, resolveTenant, checkUsageLimits('message')],
-    schema: { body: { type: 'object' } },
+    schema: sendReplySchema,
   }, sendReply);
 };

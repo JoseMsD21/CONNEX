@@ -82,9 +82,11 @@ module.exports = async (fastify) => {
    * POST /api/billing/webhook
    * Public — receives Stripe webhook events.
    * Stripe-Signature header is verified inside stripeService.handleWebhookEvent().
+   * High rate limit: Stripe may send bursts of events during payment processing.
    */
   fastify.post(
     '/webhook',
+    { config: { rateLimit: { max: 1000, timeWindow: '1 minute' } } },
     billingController.stripeWebhook,
   );
 
@@ -107,9 +109,11 @@ module.exports = async (fastify) => {
    * POST /api/billing/wompi/webhook
    * Public — receives Wompi webhook events (transaction.updated).
    * X-Event-Checksum header is verified inside wompiService.handleWebhookEvent().
+   * High rate limit: Wompi may send multiple events per transaction.
    */
   fastify.post(
     '/wompi/webhook',
+    { config: { rateLimit: { max: 1000, timeWindow: '1 minute' } } },
     billingController.wompiWebhook,
   );
 
