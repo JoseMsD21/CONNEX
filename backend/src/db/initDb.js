@@ -438,6 +438,12 @@ async function migrateContactsCRM(pool) {
 
 // T15 delta: adds channel + channelUserId to contacts and the unique index
 // that prevents duplicate contacts per (tenant, channel, channelUserId).
+// DB-BAJA-01: these columns and the UQ_Contacts_ChannelIdentity index are
+// retired by migration 002_drop_contacts_legacy_columns.sql. This function
+// is kept to ensure environments that were never seeded with those columns
+// can still reach the migration cleanly (ADD is idempotent; the migration
+// then drops them). New environments skip the ADD because the column will
+// not exist and the DROP in the migration is also a no-op via IF EXISTS.
 async function migrateContactsChannelIdentity(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'channel')
@@ -449,8 +455,10 @@ async function migrateContactsChannelIdentity(pool) {
   `);
   // Unique index on (tenantId, channel, channelUserId) — NULL values are excluded
   // automatically by SQL Server filtered unique indexes, so duplicate NULLs are allowed.
+  // Skipped if migration 002 has already dropped the columns (index will not exist).
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'UQ_Contacts_ChannelIdentity')
+    AND EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'channel')
       CREATE UNIQUE INDEX UQ_Contacts_ChannelIdentity
         ON dbo.contacts(tenantId, channel, channelUserId)
         WHERE channel IS NOT NULL AND channelUserId IS NOT NULL
@@ -1898,12 +1906,13 @@ async function initDb() {
     // reconstruction of the visual builder state. NULL = predates FlowBuilder.
     await migrateWorkflowsStepsMetadata(pool);
 
-    // Run versioned migrations after all baseline tables exist
-    await runMigrations();
-
     // DB-BALA-01: backfill legacy contacts.channel/channelUserId into contact_channels.
-    // Must run after both contacts and contact_channels tables are guaranteed to exist.
+    // Must run after both contacts and contact_channels tables exist, but BEFORE
+    // runMigrations() so that migration 002 can safely drop the source columns.
     await backfillContactChannels(pool);
+
+    // Run versioned migrations after all baseline tables exist and data has been backfilled.
+    await runMigrations();
 
     // INFRA-SEARCH-01: initialize Meilisearch indexes (non-fatal — no-op when MEILISEARCH_URL is not set).
     try {

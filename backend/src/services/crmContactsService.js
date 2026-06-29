@@ -37,8 +37,8 @@ async function findOrCreateContactByChannel(tenantId, channel, channelUserId, di
         .query(`
           SELECT c.id, c.tenantId, c.name, c.email, c.phone, c.whatsappPhone,
                  c.telegramId, c.webIdentifier, c.company, c.notes, c.tags,
-                 c.customFields, c.lastInteractionAt, c.status, c.channel,
-                 c.channelUserId, c.sourceChannel, c.lastName, c.jobTitle,
+                 c.customFields, c.lastInteractionAt, c.status,
+                 c.sourceChannel, c.lastName, c.jobTitle,
                  c.industry, c.address, c.city, c.country, c.leadScore,
                  c.customerValue, c.primaryContactId, c.mergedAt, c.mergedBy,
                  c.deletedAt, c.createdAt, c.updatedAt
@@ -124,7 +124,7 @@ async function createContactWithChannel(pool, tenantId, channel, channelUserId, 
     .query(`
       SELECT id, tenantId, name, email, phone, whatsappPhone, telegramId,
              webIdentifier, company, notes, tags, customFields, lastInteractionAt,
-             status, channel, channelUserId, sourceChannel, lastName, jobTitle,
+             status, sourceChannel, lastName, jobTitle,
              industry, address, city, country, leadScore, customerValue,
              primaryContactId, mergedAt, mergedBy, deletedAt, createdAt, updatedAt
       FROM dbo.contacts WHERE id = @id

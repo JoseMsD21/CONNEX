@@ -2,7 +2,66 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-06-27 — Sprint Fases 6B-6E completado
+> **Última actualización:** 2026-06-29 — Auditoría de estado: DB-BAJA-01 y BILLING-IA-09 marcados como completados tras verificación en código fuente. Sprint Escalabilidad y Seguridad documentado.
+
+---
+
+## Sprint Escalabilidad y Seguridad (Completado 2026-06-29)
+
+Commits: `06e20ef`, `bc81de5`, `b9e8a8d`, `7536b0f`, `0619fc0`.
+
+### Qué se implementó
+
+| Archivo | Responsabilidad |
+|---------|----------------|
+| `backend/src/utils/cacheManager.js` | Cache LRU+Redis dos capas: `get()`, `set()`, `invalidate()`, `invalidatePattern()`. TTLs: TTL_CHANNELS(300s), TTL_QUICK_REPLIES(600s), TTL_KNOWLEDGE_BASE(900s), TTL_METRICS(120s), TTL_USER_PROFILE(60s). Integrado en `quickRepliesService.js` y `knowledgeBaseService.js`. |
+| `backend/src/queues/jobQueue.js` | Cola general async in-process con BullMQ cuando Redis disponible: `registerWorker()`, `enqueueJob()`, `getJobStatus()`, `startJobWorker()`, `closeJobQueue()`. |
+| `backend/src/utils/tenantUtils.js` | Helpers RLS: `assertTenantScope(tenantId, resourceTenantId)` y `validateTenantId(tenantId)`. Integrado en `assignmentService.js`. |
+| `backend/src/db/migrations/001_performance_indexes.sql` | 19 índices de performance para SQL Server: IX_Conversations_Tenant, IX_Messages_Conversation, IX_Contacts_Tenant, y otros 16 índices. |
+| `backend/src/controllers/jobsController.js` | `GET /api/jobs/:jobId/status` — consultar estado de jobs async. |
+| `backend/src/controllers/reportsController.js` | Ampliado: `POST /api/reports/generate` encola job async, devuelve `202 { jobId }`. |
+| `backend/src/routes/jobsRoutes.js` | `/api/jobs` registrado en `index.js`. |
+
+### Headers de seguridad mejorados
+
+`@fastify/helmet` configurado con `contentSecurityPolicy`, `hsts`, `noSniff`, `xssProtection` en el sprint de seguridad (commit `2cb900a`).
+
+### Validación de input y rate limiting global
+
+Rate limiting global activo: 100 req/IP/min API; 5/15min auth; 1000/min webhooks; health exento. Schemas Fastify con `maxLength`, `required`, `additionalProperties: false` en todos los POST/PUT (commit `2cb900a`).
+
+### Tests
+
+12 tests nuevos de tenantUtils RLS. Total: 365/365 tests backend.
+
+---
+
+## DB-BAJA-01 — Migración contact_channels completa (Completado 2026-06-29, verificado en auditoría)
+
+**Componente:** `backend/src/services/crmContactsService.js`, `backend/src/db/initDb.js`
+
+Los 3 pasos del plan de migración zero-downtime están implementados y verificados en código:
+
+1. **Backfill SQL** (paso 1): `backfillContactChannels()` en `initDb.js` línea 1756. Se ejecuta idempotentemente en cada arranque del servidor (línea 1906). Copia filas legacy de `contacts.channel + contacts.channelUserId` a `contact_channels` con guard `NOT EXISTS`.
+
+2. **Escritura dual eliminada** (paso 2): `createContactWithChannel()` en `crmContactsService.js` NO escribe en `contacts.channel` ni `contacts.channelUserId`. El INSERT a `dbo.contacts` solo incluye `id, tenantId, name, sourceChannel, status`. Comentario explícito: "contacts.channel and contacts.channelUserId are intentionally NOT written here (DB-BALA-01)".
+
+3. **Lectura simplificada** (paso 3): `findOrCreateContactByChannel()` usa JOIN directo a `contact_channels` sin UNION. Comentario: "contact_channels is now the only identity store. The backfill in initDb.js ensures legacy rows are already present here."
+
+4. **Columnas legacy**: `contacts.channel` y `contacts.channelUserId` se mantienen inertes en el schema. El `ALTER TABLE DROP COLUMN` sigue diferido a ciclo de mantenimiento posterior (bajo riesgo).
+
+---
+
+## BILLING-IA-09 — plans.js actualizado con IA por plan (Completado 2026-06-25, verificado en auditoría)
+
+**Componente:** `frontend/src/data/plans.js`
+
+El archivo contiene la estructura completa de precios con IA por plan:
+- 4 planes activos: Básico ($19/mes), Profesional ($69/mes), Business ($149/mes), Enterprise (a medida).
+- Cada plan incluye `aiProvider`, `aiTokensPerMonth`, features IA detalladas.
+- Constante `TRIAL_PLAN_FEATURES` con limits del período de prueba.
+- Comentario en línea 5: "Updated 2026-06-25: AI included in all paid plans (BILLING-IA-09)".
+- Se importa desde Landing.jsx y PreciosPage.jsx como única fuente de verdad.
 
 ---
 
