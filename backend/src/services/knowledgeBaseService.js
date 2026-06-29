@@ -10,8 +10,13 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const { generateEmbedding, rankArticlesBySimilarity } = require('../utils/embeddingHelper');
+const cache = require('../utils/cacheManager');
 
 const { DEFAULT_TENANT_ID } = require('../config/constants');
+
+const buildKbListKey  = (tenantId, page, pageSize) => `kb:${tenantId}:list:${page}:${pageSize}`;
+const buildKbItemKey  = (tenantId, articleId) => `kb:${tenantId}:${articleId}`;
+const buildKbPrefix   = (tenantId) => `kb:${tenantId}`;
 
 const DEFAULT_PAGE = 0;
 const DEFAULT_PAGE_SIZE = 20;
@@ -50,6 +55,16 @@ const listArticles = async (tenantId = DEFAULT_TENANT_ID, page = DEFAULT_PAGE, p
   const safePage = Math.max(0, page);
   const safeSize = Math.min(MAX_PAGE_SIZE, Math.max(1, pageSize));
 
+  const cacheKey = buildKbListKey(tenantId, safePage, safeSize);
+  const cached = await cache.get(cacheKey);
+  if (cached) return cached;
+
+  const pageResult = await fetchArticlesPage(tenantId, safePage, safeSize);
+  await cache.set(cacheKey, pageResult, cache.TTL_KNOWLEDGE_BASE);
+  return pageResult;
+};
+
+const fetchArticlesPage = async (tenantId, safePage, safeSize) => {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
@@ -94,6 +109,17 @@ const listArticles = async (tenantId = DEFAULT_TENANT_ID, page = DEFAULT_PAGE, p
 
 const getArticleById = async (id, tenantId = DEFAULT_TENANT_ID) => {
   validateStrictTenantId(tenantId, 'knowledgeBaseService.getArticleById');
+
+  const cacheKey = buildKbItemKey(tenantId, id);
+  const cached = await cache.get(cacheKey);
+  if (cached) return cached;
+
+  const article = await fetchArticleByIdFromSource(id, tenantId);
+  if (article) await cache.set(cacheKey, article, cache.TTL_KNOWLEDGE_BASE);
+  return article;
+};
+
+const fetchArticleByIdFromSource = async (id, tenantId) => {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
@@ -160,6 +186,7 @@ const createArticle = async (tenantId = DEFAULT_TENANT_ID, { title, content, cat
           INSERT INTO dbo.knowledge_base (id, tenantId, title, content, category, embedding)
           VALUES (@id, @tenantId, @title, @content, @category, @embedding)
         `);
+      await cache.invalidatePattern(buildKbPrefix(tenantId));
       return article;
     } catch (err) {
       console.warn('knowledgeBaseService.createArticle DB error, using memory:', err.message);
@@ -167,6 +194,7 @@ const createArticle = async (tenantId = DEFAULT_TENANT_ID, { title, content, cat
   }
 
   articlesMemory.push(article);
+  await cache.invalidatePattern(buildKbPrefix(tenantId));
   return article;
 };
 
@@ -203,6 +231,7 @@ const updateArticle = async (id, tenantId = DEFAULT_TENANT_ID, updates) => {
               updatedAt = @updatedAt, embedding = @embedding
           WHERE id = @id AND tenantId = @tenantId
         `);
+      await cache.invalidatePattern(buildKbPrefix(tenantId));
       return updated;
     } catch (err) {
       console.warn('knowledgeBaseService.updateArticle DB error, using memory:', err.message);
@@ -211,6 +240,7 @@ const updateArticle = async (id, tenantId = DEFAULT_TENANT_ID, updates) => {
 
   const idx = articlesMemory.findIndex((a) => a.id === id && a.tenantId === tenantId);
   if (idx !== -1) articlesMemory[idx] = updated;
+  await cache.invalidatePattern(buildKbPrefix(tenantId));
   return updated;
 };
 
@@ -233,6 +263,7 @@ const deleteArticle = async (id, tenantId = DEFAULT_TENANT_ID) => {
           SET isActive = 0, updatedAt = @updatedAt
           WHERE id = @id AND tenantId = @tenantId
         `);
+      await cache.invalidatePattern(buildKbPrefix(tenantId));
       return true;
     } catch (err) {
       console.warn('knowledgeBaseService.deleteArticle DB error, using memory:', err.message);
@@ -241,6 +272,7 @@ const deleteArticle = async (id, tenantId = DEFAULT_TENANT_ID) => {
 
   const idx = articlesMemory.findIndex((a) => a.id === id && a.tenantId === tenantId);
   if (idx !== -1) articlesMemory[idx].isActive = false;
+  await cache.invalidatePattern(buildKbPrefix(tenantId));
   return true;
 };
 

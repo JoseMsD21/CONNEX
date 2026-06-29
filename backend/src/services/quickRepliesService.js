@@ -1,7 +1,10 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
+const cache = require('../utils/cacheManager');
 
 const { DEFAULT_TENANT_ID } = require('../config/constants');
+
+const buildQuickRepliesCacheKey = (tenantId) => `quick-replies:${tenantId}`;
 
 // In-memory fallback: pre-seeded with the same three examples as the DB seed
 // so the app behaves identically without SQL Server.
@@ -30,10 +33,15 @@ const inMemoryQuickReplies = [
 ];
 
 async function listQuickReplies(tenantId) {
+  const cacheKey = buildQuickRepliesCacheKey(tenantId);
+  const cached = await cache.get(cacheKey);
+  if (cached) return cached;
+
+  let result;
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      const result = await pool.request()
+      const dbResult = await pool.request()
         .input('tenantId', db.mssql.NVarChar(50), tenantId)
         .query(`
           SELECT id, tenantId, shortcut, content, createdAt
@@ -41,12 +49,18 @@ async function listQuickReplies(tenantId) {
           WHERE tenantId = @tenantId
           ORDER BY shortcut ASC
         `);
-      return result.recordset;
+      result = dbResult.recordset;
     } catch (err) {
       console.warn('DB failed, falling back to memory (listQuickReplies):', err.message);
     }
   }
-  return inMemoryQuickReplies.filter(r => r.tenantId === tenantId);
+
+  if (!result) {
+    result = inMemoryQuickReplies.filter(r => r.tenantId === tenantId);
+  }
+
+  await cache.set(cacheKey, result, cache.TTL_QUICK_REPLIES);
+  return result;
 }
 
 async function createQuickReply(tenantId, shortcut, content) {
@@ -65,6 +79,7 @@ async function createQuickReply(tenantId, shortcut, content) {
           INSERT INTO dbo.quick_replies (id, tenantId, shortcut, content)
           VALUES (@id, @tenantId, @shortcut, @content)
         `);
+      await cache.invalidate(buildQuickRepliesCacheKey(tenantId));
       return { id, tenantId, shortcut, content, createdAt };
     } catch (err) {
       console.warn('DB failed, falling back to memory (createQuickReply):', err.message);
@@ -73,6 +88,7 @@ async function createQuickReply(tenantId, shortcut, content) {
 
   const newReply = { id, tenantId, shortcut, content, createdAt };
   inMemoryQuickReplies.push(newReply);
+  await cache.invalidate(buildQuickRepliesCacheKey(tenantId));
   return newReply;
 }
 
@@ -91,6 +107,7 @@ async function deleteQuickReply(id, tenantId) {
         .input('id',       db.mssql.NVarChar(50), id)
         .input('tenantId', db.mssql.NVarChar(50), tenantId)
         .query('DELETE FROM dbo.quick_replies WHERE id = @id AND tenantId = @tenantId');
+      await cache.invalidate(buildQuickRepliesCacheKey(tenantId));
       return { id };
     } catch (err) {
       console.warn('DB failed, falling back to memory (deleteQuickReply):', err.message);
@@ -100,6 +117,7 @@ async function deleteQuickReply(id, tenantId) {
   const index = inMemoryQuickReplies.findIndex(r => r.id === id && r.tenantId === tenantId);
   if (index === -1) return null;
   inMemoryQuickReplies.splice(index, 1);
+  await cache.invalidate(buildQuickRepliesCacheKey(tenantId));
   return { id };
 }
 
