@@ -59,17 +59,18 @@ const emitChannelResult = (result, channel) => {
   emitBroadcast(fastifyServer, broadcastEvent, { conversation });
 };
 
-// Runs the AI pipeline after socket emission, forwarding tenantId from the conversation.
-// Defensive: if aiPipeline or runPipeline throws, the error is logged but does not
-// propagate — the message is already persisted and broadcast at this point.
+// Delegates AI processing to the dedicated ai-pipeline queue (ARQU-02).
+// Using enqueueAiJob decouples AI latency from webhook job completion —
+// a slow Claude API call no longer blocks the incoming-messages worker.
 const runAiPipelineForResult = async (result) => {
-  try {
-    const { runPipeline } = require('../utils/aiPipeline');
-    const tenantId = result.conversation.tenantId || 'default';
-    await runPipeline({ conversation: result.conversation, message: result.message, server: fastifyServer, tenantId });
-  } catch (err) {
-    console.error('messageQueue: AI pipeline error after BullMQ job —', err.message);
-  }
+  const { enqueueAiJob } = require('./aiPipelineQueue');
+  const tenantId = result.conversation.tenantId || 'default';
+  await enqueueAiJob({
+    conversation: result.conversation,
+    message: result.message,
+    tenantId,
+    server: fastifyServer,
+  });
 };
 
 // ─── Job dispatcher (BullMQ worker path) ─────────────────────────────────────
@@ -127,26 +128,19 @@ const attachWorkerListeners = (worker) => {
 //   REDIS_URL=redis://127.0.0.1:6379
 // With authentication:
 //   REDIS_URL=redis://:yourpassword@127.0.0.1:6379
-const REDIS_URL_DEFAULT_DEV = 'redis://localhost:6379';
-
 const tryInitBullMQ = async () => {
+  const { createRedisConnection, REDIS_URL_DEFAULT_DEV } = require('./redisConnection');
   const redisUrl = process.env.REDIS_URL || REDIS_URL_DEFAULT_DEV;
   try {
     const { Queue, Worker } = require('bullmq');
-    const IORedis = require('ioredis');
 
-    // retryStrategy: null disables automatic reconnection so ioredis does not
-    // spam ECONNREFUSED events when Redis is not available in development.
-    const connection = new IORedis(redisUrl, {
-      maxRetriesPerRequest: null,
-      lazyConnect: true,
-      retryStrategy: () => null,
-      connectTimeout: 3000,
-    });
-    await connection.connect();
+    // BullMQ requires separate IORedis instances for Queue and Worker.
+    const queueConnection = createRedisConnection(redisUrl);
+    const workerConnection = createRedisConnection(redisUrl);
+    await queueConnection.connect();
 
-    bullQueue = new Queue(QUEUE_NAME, { connection });
-    bullWorker = new Worker(QUEUE_NAME, async (job) => dispatchJobData(job.data), { connection });
+    bullQueue = new Queue(QUEUE_NAME, { connection: queueConnection });
+    bullWorker = new Worker(QUEUE_NAME, async (job) => dispatchJobData(job.data), { connection: workerConnection });
     attachWorkerListeners(bullWorker);
 
     redisIsAvailable = true;

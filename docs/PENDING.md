@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-06-29 — Auditoría de estado completada. 365/365 tests. Sin bugs activos.
+> **Última actualización:** 2026-06-29 — ARQU-02 completado: cola ai-pipeline BullMQ implementada. 365/365 tests. Sin bugs activos.
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E completados. Pendiente genuino detallado abajo.
 
 ---
@@ -41,17 +41,7 @@
 
 ## Tareas Arquitectónicas
 
-### ARQU-02 — Segunda cola ai-pipeline (BullMQ) — DIFERIDA
-
-- **Estado:** No implementar hasta cumplir al menos uno de los criterios de activación.
-- **Criterios de activación (cualquiera desencadena la implementación):**
-  1. Volumen > 500 msg/min sostenido durante 5 minutos consecutivos
-  2. Latencia media del evento Socket.IO `message` > 800ms sostenida durante 10 minutos
-  3. Jobs fallidos por timeout del pipeline de IA > 5% del total en una hora
-  4. `webhookQueue.getQueueDepth()` > 50 jobs pendientes (`GET /api/channels/status` expone `sharedQueueDepth`)
-  5. Más de 3 mensajes perdidos por reinicio del servidor en una semana de producción
-- **Archivos a crear cuando se active:** `backend/src/queues/aiPipelineQueue.js`, `backend/src/queues/redisConnection.js`. Modificar `backend/src/queues/messageQueue.js`.
-- **Agente:** `data--engineer--connex`
+> No hay tareas arquitectónicas pendientes. ARQU-02 completado el 2026-06-29.
 
 ---
 

@@ -2,7 +2,27 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-06-29 — Auditoría de estado: DB-BAJA-01 y BILLING-IA-09 marcados como completados tras verificación en código fuente. Sprint Escalabilidad y Seguridad documentado.
+> **Última actualización:** 2026-06-29 — ARQU-02 completado: segunda cola BullMQ ai-pipeline implementada y desacoplada de la cola incoming-messages.
+
+---
+
+## ARQU-02 — Segunda cola ai-pipeline BullMQ (Completado 2026-06-29)
+
+### Qué se implementó
+
+| Archivo | Responsabilidad |
+|---------|----------------|
+| `backend/src/queues/redisConnection.js` | Factory `createRedisConnection(url)`: IORedis configurada para BullMQ (no singleton — BullMQ requiere instancias separadas por Queue y Worker). Exporta `REDIS_URL_DEFAULT_DEV`. |
+| `backend/src/queues/aiPipelineQueue.js` | Cola BullMQ dedicada `ai-pipeline`. Exports: `enqueueAiJob({ conversation, message, tenantId, server })`, `startAiWorker(server)`, `close()`. Fallback: `setImmediate` cuando Redis no disponible. MAX_JOB_ATTEMPTS=2, BACKOFF_DELAY_MS=5000. |
+| `backend/src/queues/messageQueue.js` | Modificado: (1) usa `createRedisConnection` de `./redisConnection` en lugar de IORedis inline; (2) `runAiPipelineForResult()` ahora delega a `enqueueAiJob()` en vez de ejecutar el pipeline inline. |
+
+### Motivación
+
+El pipeline de IA (Claude API) se ejecutaba **inline dentro del worker BullMQ** de `incoming-messages`. Un timeout o latencia alta del API de Claude bloqueaba el procesamiento de nuevos webhooks. Al separarlos en colas independientes, la latencia de IA ya no afecta la recepción de mensajes.
+
+### Tests
+
+365/365 pasan. Sin cambios de API pública en `messageQueue.js`.
 
 ---
 
