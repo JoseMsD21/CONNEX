@@ -19,6 +19,7 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const { AI_DEFAULTS_BY_PLAN } = require('../config/constants');
+const { decryptApiKey } = require('../utils/cryptoUtils');
 
 const DEFAULT_AI_MODEL_CLAUDE = process.env.AI_DEFAULT_MODEL || 'claude-sonnet-4-6';
 const DEFAULT_AI_MODEL_OPENAI = 'gpt-4o-mini';
@@ -43,6 +44,7 @@ const DEFAULT_AI_CONFIG = {
   escalationEnabled: true,
   escalationKeywords: [],
   monthlyTokenLimit: DEFAULT_MONTHLY_TOKEN_LIMIT,
+  customApiKey: null,
 };
 
 // Map<tenantId, configObject>
@@ -63,6 +65,24 @@ const getAnthropicClient = () => {
   const Anthropic = require('@anthropic-ai/sdk');
   anthropicClient = new Anthropic.default({ apiKey: process.env.ANTHROPIC_API_KEY });
   return anthropicClient;
+};
+
+/**
+ * Returns an Anthropic client using the tenant's custom (decrypted) API key when present.
+ * Falls back to the global environment key if decryption fails or customApiKey is absent.
+ * Never logs the key value — only logs the error message on failure.
+ */
+const resolveAnthropicClient = (customApiKey) => {
+  if (customApiKey) {
+    try {
+      const decryptedKey = decryptApiKey(customApiKey);
+      const Anthropic = require('@anthropic-ai/sdk');
+      return new Anthropic.default({ apiKey: decryptedKey });
+    } catch (err) {
+      console.error('aiService.resolveAnthropicClient: decrypt failed, using global key:', err.message);
+    }
+  }
+  return getAnthropicClient();
 };
 
 const getOpenAiClient = () => {
@@ -109,8 +129,8 @@ const getGeminiClient = () => {
  * @param {string} modelName
  * @returns {Promise<{content: string|null, tokensUsed: number, model: string|null}>}
  */
-const callClaude = async (messages, systemPrompt, modelName) => {
-  const client = getAnthropicClient();
+const callClaude = async (messages, systemPrompt, modelName, customApiKey = null) => {
+  const client = resolveAnthropicClient(customApiKey);
   if (!client) return { content: null, tokensUsed: 0, model: null };
 
   const systemBlocks = buildClaudeSystemBlocks(systemPrompt);
@@ -315,7 +335,7 @@ const dispatchToProvider = async (provider, messages, systemPrompt, modelName, t
   if (provider === 'groq') return callGroq(messages, systemPrompt, modelName);
   if (provider === 'cloudflare') return callCloudflare(messages, systemPrompt, modelName);
   if (provider === 'gemini') return callGemini(messages, systemPrompt, modelName);
-  return callClaude(messages, systemPrompt, modelName);
+  return callClaude(messages, systemPrompt, modelName, config?.customApiKey || null);
 };
 
 /**
@@ -475,7 +495,7 @@ const getAiConfig = async (tenantId) => {
         .query(`
           SELECT id, tenantId, isEnabled, provider, modelName, systemPrompt,
                  autoReplyEnabled, escalationEnabled, escalationKeywords,
-                 monthlyTokenLimit, createdAt, updatedAt
+                 monthlyTokenLimit, customApiKey, createdAt, updatedAt
           FROM dbo.ai_configs
           WHERE tenantId = @tenantId
         `);
@@ -544,6 +564,7 @@ const buildMergedConfig = (existing, data, tenantId, isNew) => {
     escalationEnabled: data.escalationEnabled !== undefined ? Boolean(data.escalationEnabled) : existing.escalationEnabled,
     escalationKeywords: data.escalationKeywords !== undefined ? data.escalationKeywords : existing.escalationKeywords,
     monthlyTokenLimit: data.monthlyTokenLimit !== undefined ? Number(data.monthlyTokenLimit) : existing.monthlyTokenLimit,
+    customApiKey: data.customApiKey !== undefined ? data.customApiKey : existing.customApiKey,
     createdAt: existing.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -562,6 +583,7 @@ const upsertAiConfigInDb = async (pool, config) => {
     .input('escalationEnabled', db.mssql.Bit, config.escalationEnabled ? 1 : 0)
     .input('escalationKeywords', db.mssql.NVarChar(db.mssql.MAX), keywordsJson)
     .input('monthlyTokenLimit', db.mssql.Int, config.monthlyTokenLimit)
+    .input('customApiKey', db.mssql.NVarChar(500), config.customApiKey || null)
     .input('updatedAt', db.mssql.DateTime2, new Date())
     .query(`
       IF EXISTS (SELECT 1 FROM dbo.ai_configs WHERE tenantId = @tenantId)
@@ -569,13 +591,14 @@ const upsertAiConfigInDb = async (pool, config) => {
         SET isEnabled = @isEnabled, provider = @provider, modelName = @modelName,
             systemPrompt = @systemPrompt, autoReplyEnabled = @autoReplyEnabled,
             escalationEnabled = @escalationEnabled, escalationKeywords = @escalationKeywords,
-            monthlyTokenLimit = @monthlyTokenLimit, updatedAt = @updatedAt
+            monthlyTokenLimit = @monthlyTokenLimit, customApiKey = @customApiKey,
+            updatedAt = @updatedAt
         WHERE tenantId = @tenantId
       ELSE
         INSERT INTO dbo.ai_configs (id, tenantId, isEnabled, provider, modelName, systemPrompt,
-            autoReplyEnabled, escalationEnabled, escalationKeywords, monthlyTokenLimit)
+            autoReplyEnabled, escalationEnabled, escalationKeywords, monthlyTokenLimit, customApiKey)
         VALUES (@id, @tenantId, @isEnabled, @provider, @modelName, @systemPrompt,
-            @autoReplyEnabled, @escalationEnabled, @escalationKeywords, @monthlyTokenLimit)
+            @autoReplyEnabled, @escalationEnabled, @escalationKeywords, @monthlyTokenLimit, @customApiKey)
     `);
 };
 
@@ -685,6 +708,7 @@ const deserializeAiConfig = (row) => ({
   escalationEnabled: Boolean(row.escalationEnabled),
   escalationKeywords: safeParseJson(row.escalationKeywords, []),
   monthlyTokenLimit: row.monthlyTokenLimit,
+  customApiKey: row.customApiKey || null,
   createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt,
   updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : row.updatedAt,
 });

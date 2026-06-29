@@ -546,6 +546,15 @@ async function migrateApiTokensPermissions(pool) {
 // Phase 3 — AI & Automation tables
 // ---------------------------------------------------------------------------
 
+// Zero-downtime migration: adds customApiKey column to ai_configs if it doesn't exist.
+// Runs after createAiConfigsTable so the base table is guaranteed to exist first.
+async function migrateAiConfigsCustomApiKey(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.ai_configs') AND name = 'customApiKey')
+      ALTER TABLE dbo.ai_configs ADD customApiKey NVARCHAR(500) NULL
+  `);
+}
+
 // ai_configs: one row per tenant, stores AI provider settings and feature flags.
 // UNIQUE index on tenantId ensures there is exactly one config per tenant.
 async function createAiConfigsTable(pool) {
@@ -1829,6 +1838,7 @@ async function initDb() {
 
     // Phase 3 — AI & Automation
     await createAiConfigsTable(pool);
+    await migrateAiConfigsCustomApiKey(pool);
     await createAiInteractionsTable(pool);
     await createWorkflowsTable(pool);
     await createKnowledgeBaseTable(pool);

@@ -12,6 +12,8 @@
 
 const aiService = require('../services/aiService');
 const aiSuggestionsService = require('../services/aiSuggestionsService');
+const plansService = require('../services/plansService');
+const { encryptApiKey } = require('../utils/cryptoUtils');
 const { sendSuccess, sendError } = require('../utils/response');
 
 const suggestionThrottleMap = new Map();
@@ -40,7 +42,8 @@ exports.getConfig = async (request, reply) => {
   }
 };
 
-// Removes internal or sensitive fields before sending to the client
+// Removes internal or sensitive fields before sending to the client.
+// customApiKey is never returned — only a boolean presence indicator is exposed.
 const omitSensitiveFields = (config) => ({
   id: config.id,
   tenantId: config.tenantId,
@@ -52,6 +55,7 @@ const omitSensitiveFields = (config) => ({
   escalationEnabled: config.escalationEnabled,
   escalationKeywords: config.escalationKeywords,
   monthlyTokenLimit: config.monthlyTokenLimit,
+  hasCustomKey: Boolean(config.customApiKey),
   createdAt: config.createdAt,
   updatedAt: config.updatedAt,
 });
@@ -64,11 +68,15 @@ exports.updateConfig = async (request, reply) => {
     const body = request.body || {};
 
     const configData = extractAllowedFields(body);
-    if (Object.keys(configData).length === 0) {
+    const resolvedConfigData = await applyCustomApiKey(body, configData, tenantId, reply);
+    // applyCustomApiKey returns null when it has already sent an error response
+    if (resolvedConfigData === null) return;
+
+    if (Object.keys(resolvedConfigData).length === 0) {
       return sendError(reply, 'No se proporcionaron campos válidos para actualizar', 400);
     }
 
-    const saved = await aiService.saveAiConfig(tenantId, configData);
+    const saved = await aiService.saveAiConfig(tenantId, resolvedConfigData);
     const safeConfig = omitSensitiveFields(saved);
 
     sendSuccess(reply, { config: safeConfig });
@@ -76,6 +84,39 @@ exports.updateConfig = async (request, reply) => {
     request.log.error({ err: error }, 'aiController.updateConfig error');
     sendError(reply, 'Error al guardar configuración de IA', 500);
   }
+};
+
+/**
+ * Handles BYOK (Bring Your Own Key) logic for customApiKey in PUT /api/ai/config.
+ * Returns the enriched configData, or null if a response was already sent (error path).
+ *
+ * Rules:
+ *   - undefined in body → field not touched, pass through as-is
+ *   - null or '' in body → delete the key (write null to DB)
+ *   - non-empty string → validate enterprise plan, encrypt, persist
+ */
+const applyCustomApiKey = async (body, configData, tenantId, reply) => {
+  if (body.customApiKey === undefined) return configData;
+
+  const rawKey = body.customApiKey;
+
+  if (rawKey === null || rawKey === '') {
+    return { ...configData, customApiKey: null };
+  }
+
+  const { currentPlan } = await plansService.getPlansWithCurrentPlan(tenantId);
+  if (currentPlan !== 'enterprise') {
+    sendError(reply, 'Requiere plan Enterprise para usar una API key personalizada', 403);
+    return null;
+  }
+
+  if (!process.env.ENCRYPTION_KEY) {
+    sendError(reply, 'El servidor no tiene ENCRYPTION_KEY configurada para guardar la API key', 500);
+    return null;
+  }
+
+  const encryptedKey = encryptApiKey(rawKey);
+  return { ...configData, customApiKey: encryptedKey };
 };
 
 const extractAllowedFields = (body) => {

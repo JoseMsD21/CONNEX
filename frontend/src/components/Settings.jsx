@@ -13,6 +13,8 @@ import apiTokensService from '../services/apiTokensService';
 import quickRepliesService from '../services/quickRepliesService';
 import conversationStatusesService from '../services/conversationStatusesService';
 import businessHoursService, { ORDERED_DAY_KEYS } from '../services/businessHoursService';
+import { getPlanDetails } from '../services/billingService';
+import { updateAiConfig } from '../services/aiService';
 import { useSettings } from '../context/SettingsContext';
 import { TIMEZONE_GROUPS } from '../data/timezones';
 import { useAiConfig } from '../hooks/useAiConfig';
@@ -306,14 +308,196 @@ function SecurityTab() {
 }
 
 // ---------------------------------------------------------------------------
+// BYOK — Bring Your Own Key (Enterprise only)
+// ---------------------------------------------------------------------------
+
+/**
+ * Fetches the current tenant billing plan once on mount.
+ * Returns { currentPlan: string | null, planLoading: boolean }.
+ */
+function useBillingPlan() {
+  const [currentPlan, setCurrentPlan] = useState(null);
+  const [planLoading, setPlanLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await getPlanDetails();
+        const plan = res?.data?.plan || res?.plan || null;
+        if (!cancelled) setCurrentPlan(plan);
+      } catch (_err) {
+        // Plan unavailable — BYOK section stays hidden (safe default)
+      } finally {
+        if (!cancelled) setPlanLoading(false);
+      }
+    };
+    load();
+    return () => { cancelled = true; };
+  }, []);
+
+  return { currentPlan, planLoading };
+}
+
+/**
+ * Calls PUT /api/ai/config with the given customApiKey value.
+ * Accepts a string to save, or null to delete the stored key.
+ */
+function saveByokKey(customApiKey) {
+  return updateAiConfig({ customApiKey });
+}
+
+/**
+ * Input row with password toggle for the BYOK key field.
+ */
+function ByokKeyInput({ value, onChange, visible, onToggle, hasExistingKey }) {
+  return (
+    <div className="relative">
+      <input
+        type={visible ? 'text' : 'password'}
+        value={value}
+        onChange={onChange}
+        placeholder={hasExistingKey ? '••••••••••••••••' : 'sk-ant-...'}
+        autoComplete="off"
+        className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 pr-10 text-sm"
+      />
+      <button
+        type="button"
+        onClick={onToggle}
+        className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-200"
+        aria-label={visible ? 'Ocultar key' : 'Mostrar key'}
+      >
+        {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Action buttons row for the BYOK panel.
+ * "Guardar key" is disabled when the input is empty.
+ * "Eliminar key" appears only when there is an active custom key.
+ */
+function ByokActions({ canSave, onSave, saving, hasExistingKey, onDelete }) {
+  return (
+    <div className="flex gap-3 flex-wrap">
+      <button
+        type="button"
+        onClick={onSave}
+        disabled={!canSave || saving}
+        className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-800 disabled:cursor-not-allowed rounded-lg text-white font-semibold text-sm transition"
+      >
+        {saving ? <Loader size={15} className="animate-spin" /> : <Save size={15} />}
+        {saving ? 'Guardando...' : 'Guardar key'}
+      </button>
+      {hasExistingKey && (
+        <button
+          type="button"
+          onClick={onDelete}
+          disabled={saving}
+          className="flex items-center gap-2 px-5 py-2.5 bg-red-900/40 hover:bg-red-900/70 border border-red-700/40 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg text-red-400 font-semibold text-sm transition"
+        >
+          <Trash2 size={15} />
+          Eliminar key
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Full BYOK panel rendered inside the AI section.
+ * Visible only for enterprise tenants.
+ * hasCustomKey and onKeyChange come from the parent AiConfigPanel.
+ */
+function ByokPanel({ hasCustomKey, onKeyChange }) {
+  const [byokInput, setByokInput]     = useState('');
+  const [byokVisible, setByokVisible] = useState(false);
+  const [byokSaving, setByokSaving]   = useState(false);
+  const [byokMessage, setByokMessage] = useState(null);
+
+  const handleSave = async () => {
+    const trimmedKey = byokInput.trim();
+    if (!trimmedKey) return;
+    setByokSaving(true);
+    setByokMessage(null);
+    try {
+      await saveByokKey(trimmedKey);
+      setByokInput('');
+      setByokMessage({ type: 'success', text: 'API key guardada correctamente.' });
+      onKeyChange(true);
+    } catch (err) {
+      const status = err?.response?.status;
+      const text = status === 403
+        ? 'Requiere plan Enterprise.'
+        : (err?.response?.data?.error || 'No se pudo guardar la API key.');
+      setByokMessage({ type: 'error', text });
+    } finally {
+      setByokSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    setByokSaving(true);
+    setByokMessage(null);
+    try {
+      await saveByokKey(null);
+      setByokMessage({ type: 'success', text: 'API key eliminada.' });
+      onKeyChange(false);
+    } catch (_err) {
+      setByokMessage({ type: 'error', text: 'No se pudo eliminar la API key.' });
+    } finally {
+      setByokSaving(false);
+    }
+  };
+
+  return (
+    <div className="bg-slate-800 rounded-xl p-6 border border-slate-700 space-y-4">
+      <h3 className="font-bold text-white flex items-center gap-2">
+        <Key size={18} className="text-indigo-400" />
+        Bring Your Own Key (BYOK)
+      </h3>
+      <p className="text-slate-400 text-sm">
+        Usa tu propia API key de Anthropic en lugar de la key compartida de CONNEX.
+      </p>
+
+      <FeedbackAlert feedback={byokMessage} />
+
+      <ByokKeyInput
+        value={byokInput}
+        onChange={(e) => setByokInput(e.target.value)}
+        visible={byokVisible}
+        onToggle={() => setByokVisible((prev) => !prev)}
+        hasExistingKey={hasCustomKey}
+      />
+
+      <ByokActions
+        canSave={byokInput.trim().length > 0}
+        onSave={handleSave}
+        saving={byokSaving}
+        hasExistingKey={hasCustomKey}
+        onDelete={handleDelete}
+      />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // AI Configuration Panel
 // ---------------------------------------------------------------------------
 
 function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave }) {
   const [form, setForm] = useState(null);
+  // hasCustomKey is derived from the config and updated locally after BYOK operations
+  const [hasCustomKey, setHasCustomKey] = useState(false);
+  const { currentPlan, planLoading } = useBillingPlan();
+  const isEnterprise = currentPlan === 'enterprise';
 
   useEffect(() => {
-    if (config) setForm({ ...config, escalationKeywordsRaw: (config.escalationKeywords || []).join(', ') });
+    if (config) {
+      setForm({ ...config, escalationKeywordsRaw: (config.escalationKeywords || []).join(', ') });
+      setHasCustomKey(Boolean(config.hasCustomKey));
+    }
   }, [config]);
 
   const handleToggle = (field) => setForm((prev) => ({ ...prev, [field]: !prev[field] }));
@@ -327,7 +511,7 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
     onSave({ ...form, escalationKeywords: keywords });
   };
 
-  if (loading || !form) {
+  if (loading || !form || planLoading) {
     return <div className="flex items-center gap-2 text-slate-400 py-8"><Loader size={16} className="animate-spin" />Cargando configuración de IA...</div>;
   }
 
@@ -424,6 +608,14 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
           </button>
         </div>
       </form>
+
+      {/* BYOK section — only rendered for enterprise tenants */}
+      {isEnterprise && (
+        <ByokPanel
+          hasCustomKey={hasCustomKey}
+          onKeyChange={setHasCustomKey}
+        />
+      )}
     </div>
   );
 }
