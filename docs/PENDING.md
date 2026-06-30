@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-06-29 — Mesa de Trabajo Integral: 9 fixes aplicados (6 código + 3 docs), 40+ hallazgos catalogados por agente especializado.
+> **Última actualización:** 2026-06-30 — BC-01 a BC-05 resueltos: refactor `sendCampaign`, `updateAssignmentConfig`, constante + helper `assertCampaignIsDraft`, envelope sendSuccess/sendError en crmContactsController y exportController.
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E completados.
 
 ---
@@ -68,76 +68,6 @@ Hallazgos de una auditoría anterior al sprint de escalabilidad. AUD-05 a AUD-12
 ---
 
 ## Mesa de Trabajo 2026-06-29 — Hallazgos Nuevos
-
-### BACKEND — Calidad de Código
-
-#### BC-01 — `sendCampaign` supera 30 líneas (64 líneas)
-- **Archivo:** `backend/src/services/campaignService.js:309-373`
-- **Agente:** `backend--dev--connex`
-- **Fix:** Extraer helpers: `loadCampaignData`, `markCampaignAsSending`, `finalizeCampaignStatus`. La función principal queda en ~18 líneas.
-
-#### BC-02 — `updateAssignmentConfig` supera 30 líneas (52 líneas)
-- **Archivo:** `backend/src/services/assignmentService.js:147-199`
-- **Agente:** `code--reviewer--connex`
-- **Fix:** Extraer `buildMergedAssignmentConfig` y `updateAssignmentConfigInDb` como helpers privados.
-
-#### BC-03 — Magic string `'draft'` repetida en 6 lugares
-- **Archivo:** `backend/src/services/campaignService.js` (líneas 108, 121, 142, 336, 432, 444)
-- **Agente:** `code--reviewer--connex`
-- **Fix:** `const CAMPAIGN_DRAFT_STATUS = 'draft'` al inicio del archivo. También extraer `assertCampaignIsDraft(campaign, action)` para eliminar lógica duplicada en `sendCampaign` y `deleteCampaign`.
-
-#### BC-04 — `crmContactsController` usa `reply.status(200).send()` en lugar de `sendSuccess()`
-- **Archivo:** `backend/src/controllers/crmContactsController.js`
-- **Agente:** `backend--dev--connex`
-- **Fix:** Reemplazar con `sendSuccess(reply, data)` para mantener el envelope `{ success: true, data: ... }`.
-
-#### BC-05 — `exportController` usa `reply.status(500).send()` en lugar de `sendError()`
-- **Archivo:** `backend/src/controllers/exportController.js:59`
-- **Agente:** `backend--dev--connex`
-- **Fix:** Reemplazar con `sendError(reply, msg, 500)`.
-
-### BACKEND — Pipelines de Datos
-
-#### DE-01 — `searchRelevant` carga TODOS los artículos KB en memoria sin TOP N (ALTO)
-- **Archivo:** `backend/src/services/knowledgeBaseService.js:350-354`
-- **Agente:** `data--engineer--connex`
-- **Impacto:** O(n) en CPU y RAM por cada mensaje entrante con IA activa. Un tenant con 10,000 artículos carga todo en memoria.
-- **Fix:** Agregar `TOP 200` al SELECT de embeddings. El ranking se hace sobre ese subset, no sobre toda la tabla.
-
-#### DE-02 — Sin timeout en llamadas a la API de IA (ALTO)
-- **Archivo:** `backend/src/services/aiService.js` (funciones `callClaude`, `callOpenAi`, `callGroq`, `callGemini`)
-- **Agente:** `data--engineer--connex`
-- **Impacto:** Un worker BullMQ puede quedar bloqueado indefinidamente si la API de Anthropic experimenta latencia alta.
-- **Fix:** Agregar `AbortController` con timeout de 30s en cada función de proveedor.
-
-#### DE-03 — `insertRecipientsToDb` hace N INSERTs individuales en loop (ALTO)
-- **Archivo:** `backend/src/services/campaignService.js:124-136`
-- **Agente:** `data--engineer--connex`
-- **Impacto:** 10,000 destinatarios = 10,000 round-trips. ~50 segundos bloqueando el thread del request HTTP.
-- **Fix:** Bulk INSERT con VALUES múltiples en chunks de 500 filas. Ver también AUD-06 (sin transacción).
-
-#### DE-04 — `exportController` sin límite de filas — riesgo OOM (ALTO)
-- **Archivo:** `backend/src/controllers/exportController.js` → `chatService.fetchConversationsForExport`
-- **Agente:** `data--engineer--connex`
-- **Impacto:** Un tenant con 500,000 conversaciones descarga todo en memoria como un array JS antes de construir el CSV.
-- **Fix:** Agregar `TOP (@limit) ROWS` con limit configurable (default 50,000) al SELECT de exportación.
-
-#### DE-05 — `campaignService.sendCampaign` sin mecanismo de cancelación (ALTO)
-- **Archivo:** `backend/src/services/campaignService.js:352`
-- **Agente:** `data--engineer--connex`
-- **Impacto:** Una campaña a 10,000 contactos no puede detenerse una vez iniciada. Un error en el mensaje no puede mitigarse.
-- **Fix:** Agregar columna `cancelRequested BIT DEFAULT 0` a `campaigns`, función `cancelCampaign()`, check entre batches, endpoint `PATCH /api/campaigns/:id/cancel`.
-
-#### DE-06 — `reportsService` worker de generación es un placeholder (MEDIO)
-- **Archivo:** `backend/src/services/reportsService.js:6-9`
-- **Agente:** `data--engineer--connex`
-- **Impacto:** `POST /api/reports/generate` devuelve `{ generated: true }` tras 100ms de sleep sin generar ningún reporte real.
-- **Fix:** Implementar el handler real: generar CSV/JSON con los stats del período, almacenarlo temporalmente, devolver URL de descarga.
-
-#### DE-07 — Sin dead-letter queue persistente para jobs fallidos (MEDIO)
-- **Agente:** `data--engineer--connex`
-- **Impacto:** Jobs que fallan permanentemente después de 3 reintentos se pierden sin trazabilidad.
-- **Fix:** Agregar listener `worker.on('failed')` en `messageQueue.js` y `aiPipelineQueue.js` que persista en tabla `failed_jobs` con `rawPayload` para replay manual.
 
 ### BASE DE DATOS
 

@@ -284,6 +284,67 @@ const sendAllRecipients = async (recipients, messageText, waConfig, pool, campai
 };
 
 // ---------------------------------------------------------------------------
+// Private helpers — campaign lifecycle
+// ---------------------------------------------------------------------------
+
+const assertCampaignIsDraft = (campaign, action) => {
+  if (campaign.status !== CAMPAIGN_DRAFT_STATUS) {
+    throw new Error(`Only draft campaigns can be ${action}`);
+  }
+};
+
+// Loads campaign and pending recipients from DB or memory.
+const loadCampaignData = async (tenantId, campaignId) => {
+  let pool       = null;
+  let campaign   = null;
+  let recipients = [];
+
+  if (db.isConfigured) {
+    try {
+      pool       = await db.connect();
+      campaign   = await selectCampaignFromDb(pool, campaignId, tenantId);
+      recipients = await selectPendingRecipientsFromDb(pool, campaignId);
+    } catch (err) {
+      console.warn('campaignService.sendCampaign: DB read failed, using memory:', err.message);
+      pool = null;
+    }
+  }
+
+  if (!pool) {
+    campaign   = getMemoryCampaigns(tenantId).find((c) => c.id === campaignId) || null;
+    recipients = getMemoryRecipients(campaignId).filter((r) => r.status === 'pending');
+  }
+
+  return { pool, campaign, recipients };
+};
+
+// Transitions campaign status to 'sending' in DB or memory.
+const markCampaignAsSending = async (pool, campaignId, campaign) => {
+  const sentAt = new Date().toISOString();
+  if (pool) {
+    await updateCampaignStatusInDb(pool, campaignId, { status: 'sending', sentAt })
+      .catch((err) => console.warn('campaignService: status->sending DB failed:', err.message));
+  } else {
+    campaign.status = 'sending';
+    campaign.sentAt = sentAt;
+  }
+};
+
+// Persists final campaign outcome ('completed' or 'failed') after all sends finish.
+const finalizeCampaignStatus = async (pool, campaignId, campaign, totalSent, totalFailed, recipientCount) => {
+  const finalStatus = totalFailed === recipientCount ? 'failed' : 'completed';
+  if (pool) {
+    await updateCampaignStatusInDb(pool, campaignId, {
+      status: finalStatus, sentCount: totalSent, failedCount: totalFailed,
+    }).catch((err) => console.warn('campaignService: finalStatus DB failed:', err.message));
+  } else {
+    campaign.status      = finalStatus;
+    campaign.sentCount   = totalSent;
+    campaign.failedCount = totalFailed;
+  }
+};
+
+// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
@@ -369,45 +430,14 @@ async function addRecipients(tenantId, campaignId, contactIds) {
  */
 async function sendCampaign(tenantId, campaignId) {
   const waConfig = await getFullConfig();
-  if (!waConfig?.isConnected) {
-    throw new Error('WhatsApp channel is not connected');
-  }
+  if (!waConfig?.isConnected) throw new Error('WhatsApp channel is not connected');
 
-  let pool       = null;
-  let campaign   = null;
-  let recipients = [];
-
-  if (db.isConfigured) {
-    try {
-      pool       = await db.connect();
-      campaign   = await selectCampaignFromDb(pool, campaignId, tenantId);
-      recipients = await selectPendingRecipientsFromDb(pool, campaignId);
-    } catch (err) {
-      console.warn('campaignService.sendCampaign: DB read failed, using memory:', err.message);
-      pool = null;
-    }
-  }
-
-  if (!pool) {
-    campaign   = getMemoryCampaigns(tenantId).find((c) => c.id === campaignId) || null;
-    recipients = getMemoryRecipients(campaignId).filter((r) => r.status === 'pending');
-  }
-
+  const { pool, campaign, recipients } = await loadCampaignData(tenantId, campaignId);
   if (!campaign) throw new Error('Campaign not found');
-  if (campaign.status !== CAMPAIGN_DRAFT_STATUS) throw new Error('Only draft campaigns can be sent');
+  assertCampaignIsDraft(campaign, 'sent');
 
   const phoneRecipients = recipients.filter((r) => r.phone);
-
-  // Mark campaign as 'sending' before dispatching — synchronous step
-  if (pool) {
-    await updateCampaignStatusInDb(pool, campaignId, {
-      status: 'sending',
-      sentAt: new Date().toISOString(),
-    }).catch((err) => console.warn('campaignService: status->sending DB failed:', err.message));
-  } else if (campaign) {
-    campaign.status = 'sending';
-    campaign.sentAt = new Date().toISOString();
-  }
+  await markCampaignAsSending(pool, campaignId, campaign);
 
   // Fire-and-forget: caller gets { started: true } while sending continues in background
   setImmediate(async () => {
@@ -415,16 +445,7 @@ async function sendCampaign(tenantId, campaignId) {
       const { totalSent, totalFailed } = await sendAllRecipients(
         phoneRecipients, campaign.message, waConfig, pool, campaignId, tenantId
       );
-      const finalStatus = totalFailed === phoneRecipients.length ? 'failed' : 'completed';
-      if (pool) {
-        await updateCampaignStatusInDb(pool, campaignId, {
-          status: finalStatus, sentCount: totalSent, failedCount: totalFailed,
-        }).catch((err) => console.warn('campaignService: finalStatus DB failed:', err.message));
-      } else if (campaign) {
-        campaign.status      = finalStatus;
-        campaign.sentCount   = totalSent;
-        campaign.failedCount = totalFailed;
-      }
+      await finalizeCampaignStatus(pool, campaignId, campaign, totalSent, totalFailed, phoneRecipients.length);
     } catch (err) {
       console.error('campaignService.sendCampaign background job failed:', err.message);
     }
@@ -510,7 +531,7 @@ async function deleteCampaign(tenantId, campaignId) {
       const pool     = await db.connect();
       const campaign = await selectCampaignFromDb(pool, campaignId, tenantId);
       if (!campaign) throw new Error('Campaign not found');
-      if (campaign.status !== CAMPAIGN_DRAFT_STATUS) throw new Error('Only draft campaigns can be deleted');
+      assertCampaignIsDraft(campaign, 'deleted');
       await deleteCampaignFromDb(pool, campaignId, tenantId);
       return { deleted: true };
     } catch (err) {
@@ -522,7 +543,7 @@ async function deleteCampaign(tenantId, campaignId) {
   const list     = getMemoryCampaigns(tenantId);
   const campaign = list.find((c) => c.id === campaignId);
   if (!campaign) throw new Error('Campaign not found');
-  if (campaign.status !== CAMPAIGN_DRAFT_STATUS) throw new Error('Only draft campaigns can be deleted');
+  assertCampaignIsDraft(campaign, 'deleted');
   campaignsMemory.set(tenantId, list.filter((c) => c.id !== campaignId));
   recipientsMemory.delete(campaignId);
   return { deleted: true };

@@ -113,6 +113,42 @@ function selectBestAgentFromMemory(tenantId, excludeMemberIds, defaultMax) {
 }
 
 // ---------------------------------------------------------------------------
+// Private helpers — assignment config persistence
+// ---------------------------------------------------------------------------
+
+const buildMergedAssignmentConfig = (current, updates) => ({ ...current, ...updates });
+
+const updateAssignmentConfigInDb = async (pool, tenantId, merged, now) => {
+  await pool.request()
+    .input('tenantId',             db.mssql.NVarChar(50),  tenantId)
+    .input('assignmentMode',       db.mssql.NVarChar(20),  merged.assignmentMode)
+    .input('defaultMaxConcurrent', db.mssql.Int,           merged.defaultMaxConcurrent)
+    .input('maxQueueSize',         db.mssql.Int,           merged.maxQueueSize)
+    .input('queueTimeoutMinutes',  db.mssql.Int,           merged.queueTimeoutMinutes)
+    .input('overflowMessage',      db.mssql.NVarChar(500), merged.overflowMessage ?? null)
+    .input('afterHoursMessage',    db.mssql.NVarChar(500), merged.afterHoursMessage ?? null)
+    .input('queueTimeoutMessage',  db.mssql.NVarChar(500), merged.queueTimeoutMessage ?? null)
+    .input('businessHours',        db.mssql.NVarChar(db.mssql.MAX), merged.businessHours ?? null)
+    .input('timezone',             db.mssql.NVarChar(100), merged.timezone)
+    .input('updatedAt',            db.mssql.DateTime2,     new Date(now))
+    .query(`
+      UPDATE dbo.tenant_assignment_config
+      SET
+        assignmentMode       = @assignmentMode,
+        defaultMaxConcurrent = @defaultMaxConcurrent,
+        maxQueueSize         = @maxQueueSize,
+        queueTimeoutMinutes  = @queueTimeoutMinutes,
+        overflowMessage      = @overflowMessage,
+        afterHoursMessage    = @afterHoursMessage,
+        queueTimeoutMessage  = @queueTimeoutMessage,
+        businessHours        = @businessHours,
+        timezone             = @timezone,
+        updatedAt            = @updatedAt
+      WHERE tenantId = @tenantId
+    `);
+};
+
+// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
@@ -154,42 +190,17 @@ async function updateAssignmentConfig(tenantId, updates) {
 
   if (db.isConfigured) {
     try {
-      const pool = await db.connect();
+      const pool    = await db.connect();
       const current = await getAssignmentConfig(tenantId);
-      const merged = { ...current, ...updates };
-      await pool.request()
-        .input('tenantId',             db.mssql.NVarChar(50),  tenantId)
-        .input('assignmentMode',       db.mssql.NVarChar(20),  merged.assignmentMode)
-        .input('defaultMaxConcurrent', db.mssql.Int,           merged.defaultMaxConcurrent)
-        .input('maxQueueSize',         db.mssql.Int,           merged.maxQueueSize)
-        .input('queueTimeoutMinutes',  db.mssql.Int,           merged.queueTimeoutMinutes)
-        .input('overflowMessage',      db.mssql.NVarChar(500), merged.overflowMessage ?? null)
-        .input('afterHoursMessage',    db.mssql.NVarChar(500), merged.afterHoursMessage ?? null)
-        .input('queueTimeoutMessage',  db.mssql.NVarChar(500), merged.queueTimeoutMessage ?? null)
-        .input('businessHours',        db.mssql.NVarChar(db.mssql.MAX), merged.businessHours ?? null)
-        .input('timezone',             db.mssql.NVarChar(100), merged.timezone)
-        .input('updatedAt',            db.mssql.DateTime2,     new Date(now))
-        .query(`
-          UPDATE dbo.tenant_assignment_config
-          SET
-            assignmentMode       = @assignmentMode,
-            defaultMaxConcurrent = @defaultMaxConcurrent,
-            maxQueueSize         = @maxQueueSize,
-            queueTimeoutMinutes  = @queueTimeoutMinutes,
-            overflowMessage      = @overflowMessage,
-            afterHoursMessage    = @afterHoursMessage,
-            queueTimeoutMessage  = @queueTimeoutMessage,
-            businessHours        = @businessHours,
-            timezone             = @timezone,
-            updatedAt            = @updatedAt
-          WHERE tenantId = @tenantId
-        `);
+      const merged  = buildMergedAssignmentConfig(current, updates);
+      await updateAssignmentConfigInDb(pool, tenantId, merged, now);
       return await getAssignmentConfig(tenantId);
     } catch (err) {
       console.warn('DB updateAssignmentConfig failed, falling back to memory:', err.message);
     }
   }
-  const idx = assignmentConfigMemory.findIndex(c => c.tenantId === tenantId);
+
+  const idx    = assignmentConfigMemory.findIndex(c => c.tenantId === tenantId);
   const target = idx !== -1 ? assignmentConfigMemory[idx] : assignmentConfigMemory[0];
   for (const key of allowedFields) {
     if (updates[key] !== undefined) target[key] = updates[key];

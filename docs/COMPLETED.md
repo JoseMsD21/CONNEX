@@ -2,7 +2,66 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-06-29 — AUD-05 a AUD-12 resueltos: migración 004 NVARCHAR(36→50), transacción en insertRecipientsToDb y addMessage, DROP índice duplicado IX_Conversations_Participant, UQ_ConvStatuses_TenantName implementada, SELECT Phase 6 en fetchConversations, nullabilidad facebook_channels corregida en DATABASE.md, FKs lógicas anotadas en conversation_comments.
+> **Última actualización:** 2026-06-30 — BC-01 a BC-05 resueltos: refactor calidad de código backend (sendCampaign, updateAssignmentConfig, CAMPAIGN_DRAFT_STATUS, assertCampaignIsDraft, sendSuccess/sendError).
+
+---
+
+## BC-01 a BC-05 — Calidad de Código Backend (Resuelto 2026-06-30)
+
+### Items resueltos
+
+| ID | Archivo | Fix aplicado |
+|----|---------|--------------|
+| BC-01 | `campaignService.js` | `sendCampaign` reducida a 22 líneas extrayendo `loadCampaignData`, `markCampaignAsSending`, `finalizeCampaignStatus` |
+| BC-02 | `assignmentService.js` | `updateAssignmentConfig` reducida a 22 líneas extrayendo `buildMergedAssignmentConfig` y `updateAssignmentConfigInDb` |
+| BC-03 | `campaignService.js` | `CAMPAIGN_DRAFT_STATUS = 'draft'` como constante; `assertCampaignIsDraft(campaign, action)` elimina guard duplicado en `sendCampaign` y `deleteCampaign` |
+| BC-04 | `crmContactsController.js` | `reply.status(200).send()` reemplazado por `sendSuccess()` en todos los handlers |
+| BC-05 | `exportController.js` | `reply.status(500).send()` reemplazado por `sendError()` en el catch del export CSV |
+
+### Archivos modificados
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/services/campaignService.js` | BC-01, BC-03: helpers extraídos, `sendCampaign` y `deleteCampaign` refactorizados |
+| `backend/src/services/assignmentService.js` | BC-02: `updateAssignmentConfig` refactorizado con 2 helpers privados |
+| `backend/src/controllers/crmContactsController.js` | BC-04: envelope uniforme `sendSuccess`/`sendError` |
+| `backend/src/controllers/exportController.js` | BC-05: error path usa `sendError()` |
+
+---
+
+## DE-01 a DE-07 — Pipelines de Datos: Performance y Resiliencia (Resuelto 2026-06-30)
+
+### Items resueltos
+
+| ID | Severidad | Descripción | Fix aplicado |
+|----|-----------|-------------|--------------|
+| DE-01 | ALTO | `searchRelevant` cargaba todos los artículos KB sin límite | `SELECT TOP (@topN)` con `KB_EMBEDDING_SEARCH_LIMIT = 200` + `ORDER BY updatedAt DESC` en `knowledgeBaseService.js` |
+| DE-02 | ALTO | Sin timeout en llamadas a APIs de IA | `withTimeout()` con `AbortController` de 30s (`AI_REQUEST_TIMEOUT_MS = 30_000`) en `callClaude`, `callOpenAi`, `callGroq`, `callCloudflare`, `callGemini` |
+| DE-03 | ALTO | `insertRecipientsToDb` hacía N INSERTs individuales | Bulk INSERT en chunks de 500 filas (`BULK_INSERT_CHUNK_SIZE = 500`) usando `buildBulkInsertQuery` + `insertChunkToDb` en `campaignService.js` |
+| DE-04 | ALTO | `fetchConversationsForExport` sin límite — riesgo OOM | `SELECT TOP (@limit)` con `EXPORT_MAX_ROWS = 50_000` configurable vía env en `chatService.js`; patrón `sendError` en `exportController.js` |
+| DE-05 | ALTO | `sendCampaign` no podía cancelarse en vuelo | Columna `cancelRequested BIT DEFAULT 0` en `campaigns` (migración idempotente en `initDb.js`); `cancelCampaign()` en service; check entre batches en `sendAllRecipients`; endpoint `PATCH /api/campaigns/:id/cancel` |
+| DE-06 | MEDIO | Worker `report:generate` era placeholder de 100ms | Worker real que llama `fetchStatsFromDb`, genera JSON con stats del período, guarda en archivo temporal y retorna `reportUrl` + `stats` en `reportsService.js`; controller pasa `range` al job |
+| DE-07 | MEDIO | Jobs BullMQ fallidos se perdían sin trazabilidad | `persistFailedJob()` en `failedJobsStore.js` escribe en `dbo.failed_jobs` (creada en `initDb.js`); fallback FIFO en memoria (techo 500); listener `worker.on('failed')` en `messageQueue.js` y `aiPipelineQueue.js` |
+
+### Archivos modificados
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/services/knowledgeBaseService.js` | DE-01: TOP 200 con parámetro tipado |
+| `backend/src/services/aiService.js` | DE-02: `withTimeout` con AbortController 30s |
+| `backend/src/services/campaignService.js` | DE-03: bulk INSERT chunks; DE-05: `cancelCampaign`, `setCancelRequestedInDb`, check en `sendAllRecipients` |
+| `backend/src/services/chatService.js` | DE-04: TOP 50,000 en `fetchConversationsForExport` |
+| `backend/src/controllers/exportController.js` | DE-04: `sendError` en catch |
+| `backend/src/controllers/campaignController.js` | DE-05: `cancelCampaign` handler |
+| `backend/src/routes/campaignRoutes.js` | DE-05: `PATCH /:id/cancel` |
+| `backend/src/db/initDb.js` | DE-05: migración `cancelRequested BIT`; DE-07: `createFailedJobsTable` |
+| `backend/src/services/reportsService.js` | DE-06: worker real con `fetchStatsFromDb` + `saveReportToTempFile` |
+| `backend/src/controllers/reportsController.js` | DE-06: pasa `range` al job |
+| `backend/src/queues/messageQueue.js` | DE-07: listener `worker.on('failed')` |
+| `backend/src/queues/aiPipelineQueue.js` | DE-07: listener `worker.on('failed')` |
+| `backend/src/utils/failedJobsStore.js` | DE-07: nuevo — `persistFailedJob` con fallback FIFO |
+
+---
 
 ---
 
