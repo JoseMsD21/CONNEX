@@ -1,8 +1,8 @@
 export const CONVERSATION_STATUS_CONFIG = {
   active: {
     label: 'Activa',
-    dotClass: 'bg-blue-500',
-    textClass: 'text-blue-400',
+    dotClass: 'bg-indigo-500',
+    textClass: 'text-indigo-400',
   },
   in_progress: {
     label: 'En progreso',
@@ -21,8 +21,8 @@ export const CONVERSATION_STATUS_CONFIG = {
   },
   closed: {
     label: 'Cerrada',
-    dotClass: 'bg-gray-500',
-    textClass: 'text-gray-400',
+    dotClass: 'bg-slate-500',
+    textClass: 'text-slate-400',
   },
 };
 

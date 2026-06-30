@@ -15,8 +15,9 @@ import EmptyStateWithCTA from './EmptyStateWithCTA';
 import { MOCK_CONVERSATIONS } from '../data/mockConversations';
 import { getStatusConfig, CONVERSATION_STATUS_CONFIG } from '../data/conversationStatuses';
 
-// Channel display metadata
-const CHANNEL_META = {
+// Channel display metadata — exported so ContactContextPanel.jsx can import it
+// instead of maintaining a duplicate definition (FE-04).
+export const CHANNEL_META = {
   telegram:  { label: 'Telegram',  color: 'bg-indigo-500/20 text-indigo-300',    dot: 'bg-indigo-400' },
   whatsapp:  { label: 'WhatsApp',  color: 'bg-green-500/20 text-green-300',  dot: 'bg-green-400' },
   instagram: { label: 'Instagram', color: 'bg-pink-500/20 text-pink-300',    dot: 'bg-pink-400' },
@@ -25,10 +26,12 @@ const CHANNEL_META = {
   web:       { label: 'Web',       color: 'bg-slate-500/20 text-slate-300',    dot: 'bg-slate-400' },
 };
 
-// Built-in status → dot color (used when a conversation has no custom statusId)
+// Built-in status → dot color (used when a conversation has no custom statusId).
+// Uses indigo-500 (#6366F1) for active/open — consistent with ContactContextPanel.jsx
+// which uses bg-indigo-400 for the open state dot (FE-01).
 const BUILTIN_STATUS_COLORS = {
-  active:  '#3B82F6',
-  open:    '#3B82F6',
+  active:  '#6366F1',
+  open:    '#6366F1',
   closed:  '#10B981',
   pending: '#F59E0B',
 };

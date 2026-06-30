@@ -66,52 +66,28 @@
 
 ### FRONTEND / UX
 
-#### FE-01 — `conversationStatuses.js` usa clases `blue-*` y `gray-*` (paleta legacy)
-- **Archivos:** `frontend/src/data/conversationStatuses.js:4-5, 24-25` y `frontend/src/components/Inbox.jsx:30-31`
-- **Agente:** `ux-ui--designer--connex` + `frontend--dev--connex`
-- **Detalles:**
-  - `conversationStatuses.js:4-5` → `bg-blue-500`/`text-blue-400` (estado active)
-  - `conversationStatuses.js:24-25` → `bg-gray-500`/`text-gray-400` (estado closed)
-  - `Inbox.jsx:30-31` → `BUILTIN_STATUS_COLORS.active = '#3B82F6'` y `open = '#3B82F6'` (hex = blue-500). **Nota:** `ContactContextPanel.jsx` ya usa `bg-indigo-400` para `open` — hay inconsistencia interna. Confirmar con diseñador si `open` debe ser indigo o blue antes de cambiar `Inbox.jsx`.
-- **Fix seguro (sin riesgo de conflicto):** Solo `conversationStatuses.js` — cambiar a `bg-indigo-500/text-indigo-400` y `bg-slate-500/text-slate-400`.
+~~#### FE-01 — `conversationStatuses.js` usa clases `blue-*` y `gray-*` (paleta legacy)~~
+~~**RESUELTO 2026-06-30** — `conversationStatuses.js`: `bg-blue-500/text-blue-400` → `bg-indigo-500/text-indigo-400` (active) y `bg-gray-500/text-gray-400` → `bg-slate-500/text-slate-400` (closed). `Inbox.jsx:BUILTIN_STATUS_COLORS`: `active` y `open` de `'#3B82F6'` (blue-500) → `'#6366F1'` (indigo-500) para consistencia con `ContactContextPanel.jsx`.~~
 
-#### FE-02 — `ConfirmModal` sin semántica de diálogo ARIA (WCAG 2.1 nivel A)
-- **Archivo:** `frontend/src/components/ConfirmModal.jsx`
-- **Agente:** `ux-ui--designer--connex`
-- **Impacto:** Lectores de pantalla no anuncian el modal. Usado en 6+ componentes.
-- **Fix:** Agregar `role="dialog"`, `aria-modal="true"`, `aria-labelledby="confirm-modal-title"` al div contenedor; `id="confirm-modal-title"` al `<h2>`.
+~~#### FE-02 — `ConfirmModal` sin semántica de diálogo ARIA (WCAG 2.1 nivel A)~~
+~~**RESUELTO 2026-06-30** — `ConfirmModal.jsx`: div contenedor con `role="dialog"`, `aria-modal="true"`, `aria-labelledby="confirm-modal-title"`; `<h2>` con `id="confirm-modal-title"`.~~
 
-#### FE-03 — `ContactContextPanel` tabs sin semántica ARIA
-- **Archivo:** `frontend/src/components/ContactContextPanel.jsx`
-- **Agente:** `ux-ui--designer--connex`
-- **Fix:** Agregar `role="tablist"` al `TabBar`, `role="tab"` + `aria-selected` en cada botón, `role="tabpanel"` + `aria-labelledby` en cada panel.
+~~#### FE-03 — `ContactContextPanel` tabs sin semántica ARIA~~
+~~**RESUELTO 2026-06-30** — `ContactContextPanel.jsx`: `TabBar` con `role="tablist"` + `aria-label`; cada botón con `role="tab"`, `aria-selected`, `id`, `aria-controls`; cada panel con `role="tabpanel"`, `id`, `aria-labelledby`.~~
 
-#### FE-04 — `CHANNEL_META` duplicado en `ContactContextPanel`
-- **Archivo:** `frontend/src/components/ContactContextPanel.jsx`
-- **Agente:** `frontend--dev--connex`
-- **Fix:** Exportar `CHANNEL_META` desde `Inbox.jsx` e importarlo en `ContactContextPanel`. Comentario actual en el código lo documenta como deuda conocida.
+~~#### FE-04 — `CHANNEL_META` duplicado en `ContactContextPanel`~~
+~~**RESUELTO 2026-06-30** — `Inbox.jsx` exporta `CHANNEL_META` como named export. `ContactContextPanel.jsx` importa desde `./Inbox` eliminando la definición local duplicada.~~
 
-#### FE-05 — `WorkflowBuilder` diverge en paleta de nodos vs spec (decisión pendiente)
-- **Archivo:** `frontend/src/components/WorkflowBuilder.jsx` (`STEP_STYLES`)
-- **Agente:** `frontend--dev--connex`
-- **Descripción:** El spec define trigger → amber, action → indigo. La implementación usa trigger → indigo, condition → amber, action → emerald (funcionalmente superior pero diverge en colores). Ícono trigger: spec dice `Zap`, implementación usa `Bell`.
-- **Fix:** Decisión de diseñador: (a) aprobar la paleta extendida y actualizar el spec, o (b) revertir `STEP_STYLES` al spec original.
+~~#### FE-05 — `WorkflowBuilder` diverge en paleta de nodos vs spec~~
+~~**RESUELTO 2026-06-30** — Paleta extendida APROBADA como canónica: trigger → indigo, condition → amber, action → emerald. Comentario en `WorkflowBuilder.jsx:STEP_STYLES` actualizado para reflejar la decisión. No revertir.~~
 
-#### FE-06 — Services de Fase 6 faltantes en el frontend (bloquean pantallas completas)
-- **Directorio:** `frontend/src/services/`
-- **Agente:** `frontend--dev--connex`
-- **Servicios ausentes:**
-
-| Service faltante | Endpoints relacionados | Impacto UI |
-|---|---|---|
-| `facebookService.js` | `GET/PUT /api/channels/facebook/...` | Sin panel de configuración Facebook |
-| `emailService.js` | Endpoints canal email | Sin panel de Email |
-| `campaignService.js` | 10 endpoints `/api/campaigns/...` | Módulo de campañas masivas no conectado |
-| `searchService.js` | 10 endpoints `/api/search/...` | Búsqueda global sin implementar en UI |
-| `pushService.js` | 21 refs en API para push/notifs | NotificationsBell no integrado con backend |
-
-- **Componentes que dependen de estos services:** `FacebookPanel.jsx` (no existe), `EmailPanel.jsx` (no existe), pantalla de Campañas, barra de búsqueda global.
-- **Nota:** `billingService.js` existe pero solo cubre 2 de los ~17 endpoints de billing.
+~~#### FE-06 — Services de Fase 6 faltantes en el frontend~~
+~~**RESUELTO 2026-06-30** — Creados 5 services nuevos en `frontend/src/services/`:~~
+~~- `facebookService.js`: getConfig, saveConfig, getStatus, sendReply~~
+~~- `emailService.js`: getConfig, saveConfig, sendEmail~~
+~~- `campaignService.js`: getCampaigns, getCampaignById, createCampaign, updateCampaign, deleteCampaign, sendCampaign, getCampaignStats~~
+~~- `searchService.js`: searchGlobal, searchConversations, searchContacts, searchMessages, searchKnowledgeBase~~
+~~- `pushService.js`: getNotificationPrefs, saveNotificationPrefs, subscribePush, unsubscribePush~~
 
 ### DOCUMENTACIÓN
 

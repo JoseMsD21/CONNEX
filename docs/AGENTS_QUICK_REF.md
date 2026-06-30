@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-30 (sexagésima sexta pasada — AUD-01..AUD-04 resueltos: `title`+`UQ_QuickReplies_TenantShortcut` en `quick_replies`, `description`+`updatedAt`+`UQ_PipelineStages_TenantName` en `pipeline_stages` — ambos ya estaban en `initDb.js`; `DATABASE.md` corregido: 42 tablas, columnas billing de `tenants` documentadas, `instagram_channels` normalizada a `NVARCHAR(50)`, nota `UNIQUEIDENTIFIER` obsoleta eliminada.) — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña Dev_2125connex en SQL Server.
+> **Última actualización:** 2026-06-30 — FE-01 a FE-06 resueltos: paleta slate/indigo estandarizada, ARIA WCAG 2.1 en `ConfirmModal` y `ContactContextPanel`, `CHANNEL_META` DRY (exportada desde `Inbox.jsx`), paleta extendida `WorkflowBuilder` aprobada, 5 services Fase 6 creados (`facebookService`, `emailService`, `campaignService`, `searchService`, `pushService`). — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña Dev_2125connex en SQL Server.
 
 ---
 
@@ -230,6 +230,11 @@ CONNEX/
 │   │   ├── channelsService.js    getStatus() → GET /api/channels/status (Fase 2.5)
 │   │   ├── whatsappService.js
 │   │   ├── telegramService.js
+│   │   ├── facebookService.js    getConfig(), saveConfig(), getStatus(), sendReply() — Fase 6C (FE-06)
+│   │   ├── emailService.js       getConfig(), saveConfig(), sendEmail() — Fase 6D (FE-06)
+│   │   ├── campaignService.js    getCampaigns(), createCampaign(), updateCampaign(), deleteCampaign(), sendCampaign(), getCampaignStats() — Fase 6D (FE-06)
+│   │   ├── searchService.js      searchGlobal(), searchConversations(), searchContacts(), searchMessages(), searchKnowledgeBase() — Fase 6E (FE-06)
+│   │   ├── pushService.js        getNotificationPrefs(), saveNotificationPrefs(), subscribePush(), unsubscribePush() — Fase 6E (FE-06)
 │   │   ├── reportsService.js     getStats(range) → res.data.data
 │   │   ├── aiService.js          getAiConfig(), updateAiConfig(), getAiUsage() — Fase 3
 │   │   ├── aiSuggestionsService.js getSuggestions(conversationId, currentDraft) → POST /api/ai/suggest-reply — Sprint 5

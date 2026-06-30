@@ -29,10 +29,15 @@ export default function ConfirmModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-      <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 w-full max-w-sm shadow-xl space-y-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-modal-title"
+        className="bg-slate-800 border border-slate-700 rounded-xl p-6 w-full max-w-sm shadow-xl space-y-4"
+      >
         <div className="flex items-center gap-2 text-red-400">
           <AlertTriangle size={18} className="shrink-0" />
-          <h2 className="text-white font-semibold text-base">{title}</h2>
+          <h2 id="confirm-modal-title" className="text-white font-semibold text-base">{title}</h2>
         </div>
 
         <div className="text-slate-300 text-sm leading-relaxed">{message}</div>

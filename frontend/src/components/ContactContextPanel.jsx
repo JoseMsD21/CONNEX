@@ -8,19 +8,8 @@ import {
 import { SiWhatsapp, SiTelegram, SiInstagram, SiFacebook } from 'react-icons/si';
 import contactsService from '../services/contactsService';
 import pipelineService from '../services/pipelineService';
-
-// ---------------------------------------------------------------------------
-// CHANNEL_META — same source as Inbox.jsx; duplicated here because Inbox.jsx
-// does not export it. If Inbox.jsx ever exports it, import from there instead.
-// ---------------------------------------------------------------------------
-const CHANNEL_META = {
-  telegram:  { label: 'Telegram',  color: 'bg-indigo-500/20 text-indigo-300',  dot: 'bg-indigo-400' },
-  whatsapp:  { label: 'WhatsApp',  color: 'bg-green-500/20 text-green-300',    dot: 'bg-green-400' },
-  instagram: { label: 'Instagram', color: 'bg-pink-500/20 text-pink-300',      dot: 'bg-pink-400' },
-  facebook:  { label: 'Facebook',  color: 'bg-indigo-500/20 text-indigo-300',  dot: 'bg-indigo-400' },
-  email:     { label: 'Email',     color: 'bg-yellow-500/20 text-yellow-300',  dot: 'bg-yellow-400' },
-  web:       { label: 'Web',       color: 'bg-slate-500/20 text-slate-300',    dot: 'bg-slate-400' },
-};
+// CHANNEL_META is imported from Inbox.jsx (single source of truth — FE-04)
+import { CHANNEL_META } from './Inbox';
 
 // Brand icons per channel — uses react-icons/si for logos, Circle fallback for generic
 const CHANNEL_ICONS = {
@@ -672,13 +661,17 @@ function ContactLoadError() {
 
 function TabBar({ activeTab, onTabChange }) {
   return (
-    <div className="flex border-b border-slate-700 shrink-0">
+    <div role="tablist" aria-label="Secciones del contacto" className="flex border-b border-slate-700 shrink-0">
       {PANEL_TABS.map((tab) => {
         const isActive = activeTab === tab.id;
         const Icon     = tab.icon;
         return (
           <button
             key={tab.id}
+            role="tab"
+            id={`tab-${tab.id}`}
+            aria-selected={isActive}
+            aria-controls={`tabpanel-${tab.id}`}
             onClick={() => onTabChange(tab.id)}
             className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-2.5
                         text-xs font-medium uppercase tracking-wider border-b-2 transition-colors duration-150
@@ -985,7 +978,7 @@ export default function ContactContextPanel({
 
             {/* Tab 1 — Informacion del contacto */}
             {activeTab === 'info' && (
-              <>
+              <div role="tabpanel" id="tabpanel-info" aria-labelledby="tab-info">
                 {/* Section A — contact identity with status badge */}
                 {loadingContact
                   ? <SkeletonContactSection />
@@ -1017,12 +1010,12 @@ export default function ContactContextPanel({
                   noteSaveStatus={noteSaveStatus}
                   disabled={!contactId}
                 />
-              </>
+              </div>
             )}
 
             {/* Tab 2 — Historial de conversaciones */}
             {activeTab === 'history' && (
-              <>
+              <div role="tabpanel" id="tabpanel-history" aria-labelledby="tab-history">
                 {/* Section C — conversation history with channel chips and relative time */}
                 <SectionHistory
                   conversations={previousConversations}
@@ -1035,22 +1028,24 @@ export default function ContactContextPanel({
                 {(contactStats || loadingStats) && (
                   <SectionMetrics stats={contactStats} loading={loadingStats} />
                 )}
-              </>
+              </div>
             )}
 
             {/* Tab 3 — Pipeline / CRM */}
             {activeTab === 'pipeline' && (
-              <SectionPipeline
-                stages={pipelineStages}
-                currentStageId={currentStageId}
-                crmNotes={crmNotes}
-                onCrmNotesChange={handleCrmNotesChange}
-                crmNotesSaveStatus={crmNotesSaveStatus}
-                onMoveToStage={handleMoveToStage}
-                movingStage={movingStage}
-                loading={loadingPipeline}
-                contactId={contactId}
-              />
+              <div role="tabpanel" id="tabpanel-pipeline" aria-labelledby="tab-pipeline">
+                <SectionPipeline
+                  stages={pipelineStages}
+                  currentStageId={currentStageId}
+                  crmNotes={crmNotes}
+                  onCrmNotesChange={handleCrmNotesChange}
+                  crmNotesSaveStatus={crmNotesSaveStatus}
+                  onMoveToStage={handleMoveToStage}
+                  movingStage={movingStage}
+                  loading={loadingPipeline}
+                  contactId={contactId}
+                />
+              </div>
             )}
           </div>
         </>

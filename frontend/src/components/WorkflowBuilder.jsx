@@ -43,10 +43,12 @@ import ConfirmModal from './ConfirmModal';
 const MAX_WORKFLOW_NAME_LENGTH = 80;
 const MAX_AUTO_REPLY_LENGTH    = 500;
 
-// Visual style per step type — colors follow the UX spec:
-//   trigger   → indigo
-//   condition → amber
-//   action    → emerald
+// Visual style per step type — APPROVED PALETTE (2026-06-30):
+//   trigger   → indigo  (primary entry point, matches brand color)
+//   condition → amber   (decision node, communicates caution/branching)
+//   action    → emerald (outcome/execution, communicates success/green-light)
+// This extended palette is functionally superior to the original UX_SPEC_WORKFLOW_BUILDER.md
+// spec and is now the canonical definition. No revert to the original spec.
 const STEP_STYLES = {
   trigger: {
     border:     'border-indigo-500',

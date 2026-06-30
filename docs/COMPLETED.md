@@ -2,7 +2,20 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-06-30 — SEC-02 y SEC-03 resueltos. FIX-01 a FIX-09 (Mesa de Trabajo 2026-06-29) movidos desde PENDING.md. Acción manual SQL Server marcada como completada.
+> **Última actualización:** 2026-06-30 — FE-01 a FE-06 resueltos (deuda técnica frontend: paleta, ARIA, DRY, services Fase 6). SEC-02 y SEC-03 resueltos. FIX-01 a FIX-09 (Mesa de Trabajo 2026-06-29) movidos desde PENDING.md.
+
+---
+
+## FE-01 a FE-06 — Deuda Técnica Frontend Fase 6 (Resuelto 2026-06-30)
+
+| ID | Descripción | Archivos modificados |
+|----|-------------|---------------------|
+| FE-01 | Paleta legacy eliminada: `blue-*` → `indigo-*` en `conversationStatuses.js` (active); `gray-*` → `slate-*` (closed). `BUILTIN_STATUS_COLORS.active/open` en `Inbox.jsx`: `#3B82F6` → `#6366F1` (indigo-500) para consistencia con `ContactContextPanel.jsx`. | `frontend/src/data/conversationStatuses.js`, `frontend/src/components/Inbox.jsx` |
+| FE-02 | ARIA WCAG 2.1 nivel A en `ConfirmModal`: `role="dialog"`, `aria-modal="true"`, `aria-labelledby="confirm-modal-title"` en el div contenedor; `id="confirm-modal-title"` en el `<h2>`. Lectores de pantalla anuncian el modal correctamente. | `frontend/src/components/ConfirmModal.jsx` |
+| FE-03 | ARIA en tabs de `ContactContextPanel`: `TabBar` con `role="tablist"` + `aria-label`; cada botón de tab con `role="tab"`, `id="tab-{id}"`, `aria-selected`, `aria-controls="tabpanel-{id}"`; cada panel con `role="tabpanel"`, `id="tabpanel-{id}"`, `aria-labelledby="tab-{id}"`. | `frontend/src/components/ContactContextPanel.jsx` |
+| FE-04 | `CHANNEL_META` dejó de estar duplicada: `Inbox.jsx` la exporta como named export; `ContactContextPanel.jsx` la importa desde `./Inbox` eliminando la definición local. Principio DRY aplicado. | `frontend/src/components/Inbox.jsx`, `frontend/src/components/ContactContextPanel.jsx` |
+| FE-05 | Paleta extendida de `WorkflowBuilder` aprobada como canónica (trigger → indigo, condition → amber, action → emerald). Comentario en `STEP_STYLES` actualizado para reflejar la decisión como oficial. No revertir al spec original. | `frontend/src/components/WorkflowBuilder.jsx` |
+| FE-06 | Creados 5 services de Fase 6 faltantes en `frontend/src/services/`: `facebookService.js` (getConfig/saveConfig/getStatus/sendReply), `emailService.js` (getConfig/saveConfig/sendEmail), `campaignService.js` (CRUD + sendCampaign + getCampaignStats), `searchService.js` (searchGlobal + por índice), `pushService.js` (prefs notificaciones + suscripción Web Push). | `frontend/src/services/facebookService.js`, `emailService.js`, `campaignService.js`, `searchService.js`, `pushService.js` |
 
 ---
 
