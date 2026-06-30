@@ -1,5 +1,5 @@
 -- =============================================================================
--- 001_performance_indexes.sql
+-- 003_performance_indexes.sql
 -- Performance index audit — CONNEX schema (29 tables)
 -- Generated: 2026-06-29
 --
