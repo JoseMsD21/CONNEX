@@ -274,11 +274,11 @@ Ninguna deuda técnica activa de severidad crítica. Los hallazgos de la mesa de
 - **Fix:** Completar `nit`, `phone`, `address` con valores reales antes del primer deploy a producción (requisito Ley 1581 Colombia).
 - **Responsable:** Propietario del negocio.
 
-### ACCION MANUAL — Rotar contraseña SQL Server
+### ~~ACCION MANUAL — Rotar contraseña SQL Server~~ ✅ COMPLETADO 2026-06-30
 
-- **Descripción:** La contraseña `***REMOVED***` del usuario `connex_user` en SQL Server SQLEXPRESS estuvo expuesta en el commit `103d271` desde 2026-02-22.
-- **Fix:** Rotar la contraseña en SQL Server Management Studio antes de cualquier deploy o exposición del repositorio.
-- **Urgencia:** Alta si el repo se hace público o se expone.
+- **Descripción:** La contraseña expuesta en el commit `103d271` fue rotada. `connex_user` tiene nueva contraseña en SQL Server y en `.env`.
+- **Historial limpiado:** `git filter-repo` eliminó el patrón de credenciales de los 300 commits. Force push a `github.com/JoseMsD21/CONNEX.git`.
+- **DB verificada:** conexión TCP/1433 funcional con las nuevas credenciales.
 
 ### BILLING-DOC — Actualizar docs/BILLING.md con estructura de precios final
 
