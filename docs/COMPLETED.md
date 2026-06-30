@@ -2,7 +2,52 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-06-30 — BC-01 a BC-05 resueltos: refactor calidad de código backend (sendCampaign, updateAssignmentConfig, CAMPAIGN_DRAFT_STATUS, assertCampaignIsDraft, sendSuccess/sendError).
+> **Última actualización:** 2026-06-30 — AUD-01 a AUD-04 resueltos: schema `quick_replies` y `pipeline_stages` completados en `initDb.js`; `DATABASE.md` corregido (42 tablas, columnas billing de `tenants`, `instagram_channels` normalizada).
+
+---
+
+## AUD-01 a AUD-04 — Auditoría de Schema y Documentación (Resuelto 2026-06-30)
+
+### Items resueltos
+
+| ID | Severidad | Descripción | Fix aplicado |
+|----|-----------|-------------|--------------|
+| AUD-01 | ALTA | `quick_replies`: columna `title` y constraint `UQ_QuickReplies_TenantShortcut` no implementadas | `createQuickRepliesTable` en `initDb.js` ya incluye `title NVARCHAR(200) NULL`, migración idempotente con `IF NOT EXISTS`, y `ALTER TABLE ... ADD CONSTRAINT UQ_QuickReplies_TenantShortcut` con guard de `sys.indexes` |
+| AUD-02 | ALTA | `pipeline_stages`: columnas `description`, `updatedAt` y `UQ_PipelineStages_TenantName` no implementadas | `createPipelineStagesTable` en `initDb.js` ya incluye ambas columnas en el `CREATE TABLE` y las agrega con migraciones idempotentes; constraint `UQ_PipelineStages_TenantName` agregado con guard de `sys.indexes` |
+| AUD-03 | ALTA | Columnas `plan`, `wompiReference`, `wompiTransactionId` de `tenants` no documentadas en `DATABASE.md` | Documentadas en sección "tenants — columnas de billing" de `DATABASE.md` v2.2 (actualizado 2026-06-29) |
+| AUD-04 | ALTA | `DATABASE.md` header decía "39 tablas"; hay 42. Nota `UNIQUEIDENTIFIER` obsoleta en `instagram_channels` | Header corregido a 42 tablas en `DATABASE.md` v2.2. Nota `UNIQUEIDENTIFIER` eliminada: `instagram_channels` usa `NVARCHAR(50)` alineado con el resto del schema |
+
+### Archivos modificados
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/db/initDb.js` | AUD-01: `title` + `UQ_QuickReplies_TenantShortcut` ya presentes en `createQuickRepliesTable`. AUD-02: `description` + `updatedAt` + `UQ_PipelineStages_TenantName` ya presentes en `createPipelineStagesTable` |
+| `docs/DATABASE.md` | AUD-03/AUD-04: columnas billing de `tenants` documentadas; header a 42 tablas; `instagram_channels` corregida a `NVARCHAR(50)`; nota `UNIQUEIDENTIFIER` eliminada; sección "Índices pendientes" actualizada a índices ya implementados |
+| `docs/PENDING.md` | AUD-01 a AUD-04 eliminados de la sección de hallazgos activos |
+
+---
+
+## DB-01 — Fix `IX_Users_Email` UNIQUE filtrado (Resuelto 2026-06-30)
+
+### Problema
+El índice `IX_Users_Email` en `dbo.users` estaba creado como `CREATE UNIQUE INDEX ... ON dbo.users(email)` sin cláusula `WHERE`. SQL Server solo permite un NULL en toda la columna para índices UNIQUE sin filtro. Como `users.email` es nullable, el índice fallaba al crear un segundo usuario sin email, bloqueando el boot del backend en entornos con múltiples usuarios sin email.
+
+### Fix aplicado
+**Archivo:** `backend/src/db/initDb.js` → función `migrateTenantPhase5Indexes`
+
+Estrategia idempotente y segura para producción en dos pasos:
+1. Si el índice existe sin filtro (`has_filter = 0` en `sys.indexes`): `DROP INDEX IX_Users_Email ON dbo.users`
+2. Si el índice no existe: `CREATE UNIQUE INDEX IX_Users_Email ON dbo.users(email) WHERE email IS NOT NULL`
+
+Si el índice ya existe con filtro (`has_filter = 1`): ningún paso se ejecuta — no-op completo.
+
+### Otros índices UNIQUE verificados
+Durante la revisión se auditaron todos los índices UNIQUE del archivo. Los índices sobre columnas nullable ya tenían su filtro correcto:
+- `UQ_Messages_ExternalId`: `WHERE externalId IS NOT NULL` — correcto
+- `UQ_Contacts_ChannelIdentity`: `WHERE channel IS NOT NULL AND channelUserId IS NOT NULL` — correcto
+- `UQ_ContactChannels_TenantChannelUser`: `WHERE isActive = 1` — correcto
+
+Los índices UNIQUE sin filtro restantes aplican sobre columnas `NOT NULL` y no presentan el mismo problema.
 
 ---
 

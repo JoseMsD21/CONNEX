@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-29 (sexagésima quinta pasada — AUD-05..AUD-12 resueltos: migración 004_normalize_nvarchar_pks.sql (análisis NVARCHAR 36→50), transacción en campaignService.addRecipients, DROP IX_Conversations_Participant duplicado, UQ_ConvStatuses_TenantName implementada, SELECT Phase 6 en chatService.fetchConversations, transacción en chatService.addMessage, nullabilidad facebook_channels corregida en DATABASE.md, FKs lógicas anotadas en conversation_comments.) — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña Dev_2125connex en SQL Server.
+> **Última actualización:** 2026-06-30 (sexagésima sexta pasada — AUD-01..AUD-04 resueltos: `title`+`UQ_QuickReplies_TenantShortcut` en `quick_replies`, `description`+`updatedAt`+`UQ_PipelineStages_TenantName` en `pipeline_stages` — ambos ya estaban en `initDb.js`; `DATABASE.md` corregido: 42 tablas, columnas billing de `tenants` documentadas, `instagram_channels` normalizada a `NVARCHAR(50)`, nota `UNIQUEIDENTIFIER` obsoleta eliminada.) — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña Dev_2125connex en SQL Server.
 
 ---
 

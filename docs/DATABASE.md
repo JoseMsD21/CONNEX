@@ -1265,24 +1265,25 @@ Estados de conversación configurables con color hexadecimal por tenant. Se mues
 
 ### instagram_channels
 
-Configuración del canal Instagram (Direct Messages) por tenant.
+Configuración del canal Instagram (Direct Messages) por tenant. Sigue el mismo patrón de seguridad que `whatsapp_channels` y `facebook_channels`.
 
 | Columna | Tipo | Constraints | Descripción |
 |---------|------|-------------|-------------|
-| id | UNIQUEIDENTIFIER | PRIMARY KEY DEFAULT NEWID() | UUID generado por SQL Server |
-| tenantId | NVARCHAR(50) | NOT NULL | Tenant owner |
+| id | NVARCHAR(50) | PRIMARY KEY NOT NULL | UUID generado con uuidv4() |
+| tenantId | NVARCHAR(50) | NOT NULL | Tenant owner (default: `'default'`) |
 | pageId | NVARCHAR(100) | NULL | ID de la página de Facebook/Instagram |
 | pageAccessToken | NVARCHAR(500) | NULL | ⚠️ Token de acceso a la página — **NUNCA devolver en GET** |
-| appSecret | NVARCHAR(100) | NULL | ⚠️ App Secret para validación HMAC-SHA256 — **NUNCA devolver en GET** |
-| verifyToken | NVARCHAR(100) | NULL | Token de verificación del webhook |
-| isActive | BIT | DEFAULT 1 | Estado del canal |
+| appSecret | NVARCHAR(255) | NULL | ⚠️ App Secret para validación HMAC-SHA256 — **NUNCA devolver en GET** |
+| verifyToken | NVARCHAR(255) | NULL | Token de verificación del webhook |
+| isConnected | BIT | DEFAULT 0 | Estado de la conexión |
+| lastMessageAt | DATETIME2 | NULL | Timestamp del último mensaje procesado |
+| lastError | NVARCHAR(500) | NULL | Último error registrado en el canal |
 | createdAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | Fecha de creación |
-| updatedAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | Última actualización |
 
 **Índices:**
-- `UQ_Instagram_Tenant`: UNIQUE INDEX en `(tenantId, pageId)`
+- `IX_InstagramChannels_Tenant`: INDEX en `(tenantId)` — acelera lookups por tenant
 
-**ALERTA DE COMPATIBILIDAD DE TIPOS:** Esta es la única tabla del schema que usa `UNIQUEIDENTIFIER` en lugar de `NVARCHAR(50)`. Un JOIN con otras tablas requiere conversión explícita de tipos o produce error de conversión implícita en SQL Server. Pendiente normalizar a `NVARCHAR(50)` con `uuidv4()` generado en service layer (ver BUG-MEDIA-05 en PENDING.md).
+**Notas de seguridad:** `pageAccessToken`, `appSecret` y `verifyToken` NUNCA se devuelven en respuestas GET. La firma HMAC-SHA256 del header `x-hub-signature-256` se verifica con `appSecret` en `instagramController.receiveWebhook`.
 
 ---
 
@@ -1313,18 +1314,16 @@ Etapas del pipeline de ventas Kanban por tenant. Las conversaciones se mueven en
 
 ---
 
-### Índices pendientes de crear (prioridad alta)
+### Índices de performance (ya implementados)
 
-Los siguientes índices no existen en el schema actual y representan riesgos de rendimiento en producción con volumen de datos real:
+Los siguientes índices fueron creados por `migratePerformanceIndexes()` en `initDb.js` (resueltos en Sprint Escalabilidad 2026-06-29):
 
-| Tabla | Columnas | Por qué es crítico |
-|-------|----------|--------------------|
-| conversations | `(tenantId, channel, participantId, status)` | `findOpenConversationByParticipant` se ejecuta en cada webhook entrante — actualmente full scan |
-| users | `refreshToken` | Cada renovación de sesión hace full scan en `dbo.users` |
-| conversations | `(assignedToMember, tenantId)` | Filtros `filter=mine` y `filter=unassigned` en el Inbox |
-| conversations | `pipelineStageId` | `deleteStage` valida conversaciones asignadas — full scan actualmente |
-
-**Agente responsable de crear estos índices:** `db--admin--connex` (ver tareas DB-01 a DB-04 en PENDING.md).
+| Índice | Tabla | Columnas | Propósito |
+|--------|-------|----------|-----------|
+| IX_Conversations_ParticipantChannel | conversations | (tenantId, channel, participantId, status) | `findOpenConversationByParticipant` — ejecutado en cada webhook entrante |
+| IX_Users_RefreshToken | users | (refreshToken) WHERE NOT NULL | Lookup de refresh token sin full scan |
+| IX_Conversations_AssignedToMember | conversations | (assignedToMember) | Filtros `filter=mine` y `filter=unassigned` en Inbox |
+| IX_Conversations_PipelineStageId | conversations | (pipelineStageId) | `deleteStage` valida conversaciones asignadas |
 
 ---
 

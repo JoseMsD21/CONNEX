@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-06-30 — BC-01 a BC-05 resueltos: refactor `sendCampaign`, `updateAssignmentConfig`, constante + helper `assertCampaignIsDraft`, envelope sendSuccess/sendError en crmContactsController y exportController.
+> **Última actualización:** 2026-06-30 — AUD-01 a AUD-04 resueltos: `title` + `UQ_QuickReplies_TenantShortcut` en `quick_replies`; `description` + `updatedAt` + `UQ_PipelineStages_TenantName` en `pipeline_stages`; columnas `plan`/`wompiReference`/`wompiTransactionId` documentadas en `DATABASE.md`; header corregido a 42 tablas; nota `UNIQUEIDENTIFIER` obsoleta en `instagram_channels` eliminada. BC-01 a BC-05 resueltos el mismo día.
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E completados.
 
 ---
@@ -39,43 +39,9 @@ Los siguientes bugs fueron encontrados y corregidos durante la mesa de trabajo i
 
 ---
 
-## Auditoría Integral 2026-06-29 — Hallazgos Previos
-
-Hallazgos de una auditoría anterior al sprint de escalabilidad. AUD-05 a AUD-12 resueltos el 2026-06-29.
-
-### Severidad ALTA (Auditoría Anterior)
-
-#### AUD-01 — Schema `quick_replies`: columna `title` y constraint `UQ_QuickReplies_TenantShortcut` no implementadas
-
-- **Archivo:** `backend/src/db/initDb.js` → función `createQuickRepliesTable`
-- **Fix:** Agregar `title NVARCHAR(200) NULL` y `UNIQUE(tenantId, shortcut)` via `ALTER TABLE IF NOT EXISTS`.
-
-#### AUD-02 — Schema `pipeline_stages`: columnas `description`, `updatedAt` y `UQ_PipelineStages_TenantName` no implementadas
-
-- **Archivo:** `backend/src/db/initDb.js` → función `createPipelineStagesTable`
-- **Fix:** Migrar columnas faltantes con `ALTER TABLE` + `IF NOT EXISTS`. Agregar UNIQUE constraint.
-
-#### AUD-03 — Columnas de `tenants` no documentadas en `DATABASE.md`
-
-- **Archivo:** `docs/DATABASE.md`
-- **Fix:** Agregar `plan`, `wompiReference`, `wompiTransactionId` a la sección de `tenants`.
-
-#### AUD-04 — `DATABASE.md` header incorrecto: dice "39 tablas", hay 42
-
-- **Archivo:** `docs/DATABASE.md`
-- **Fix:** Actualizar header. Eliminar nota obsoleta de `UNIQUEIDENTIFIER` en `instagram_channels`.
-
----
-
 ## Mesa de Trabajo 2026-06-29 — Hallazgos Nuevos
 
 ### BASE DE DATOS
-
-#### DB-01 — `IX_Users_Email` UNIQUE sin filtro `WHERE email IS NOT NULL` (ALTO)
-- **Archivo:** `backend/src/db/initDb.js` → función `migrateTenantPhase5Indexes`
-- **Agente:** `db--admin--connex`
-- **Impacto:** SQL Server con UNIQUE index sin filtro solo permite un NULL. Si existen usuarios sin email, el índice falla al crearse.
-- **Fix:** `CREATE UNIQUE INDEX IX_Users_Email ON dbo.users(email) WHERE email IS NOT NULL`
 
 ### SEGURIDAD
 
@@ -340,4 +306,3 @@ Ninguna deuda técnica activa de severidad crítica. Los hallazgos de la mesa de
 7. **QA-02 a QA-07** — Tests faltantes de Fase 6
 8. **FE-03, FE-04** — Accesibilidad ARIA en modales y tabs
 9. **OPS-01 a OPS-04** — Hardening de infraestructura
-10. **DB-01** — Fix `IX_Users_Email` con `WHERE email IS NOT NULL`

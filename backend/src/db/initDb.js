@@ -1685,13 +1685,29 @@ async function migrateTenantPhase5Indexes(pool) {
               AND object_id = OBJECT_ID('dbo.conversations'))
       DROP INDEX IX_Conversations_Participant ON dbo.conversations
   `);
-  // DB-BAJO-01(a): unique index on users(email) prevents duplicate registrations
-  // and speeds up login lookups. Verify no duplicate emails exist in production
-  // before executing this migration — duplicate emails will cause CREATE UNIQUE INDEX to fail.
+  // DB-BAJO-01(a) / DB-01: unique filtered index on users(email).
+  // The WHERE clause is mandatory because email is nullable — SQL Server only allows
+  // one NULL per column in a non-filtered UNIQUE index, which would prevent creating
+  // users without an email address. The filter excludes NULLs so multiple NULL rows
+  // are allowed while still enforcing uniqueness among rows that have an email.
+  //
+  // Migration strategy (idempotent, safe for production):
+  //   1. Index exists WITHOUT filter (has_filter = 0) → DROP + recreate with filter.
+  //   2. Index does not exist → CREATE with filter.
+  //   3. Index already exists WITH filter (has_filter = 1) → no-op.
   await pool.request().query(`
-    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name='IX_Users_Email'
-                  AND object_id=OBJECT_ID('dbo.users'))
-      CREATE UNIQUE INDEX IX_Users_Email ON dbo.users(email)
+    IF EXISTS (
+      SELECT * FROM sys.indexes
+      WHERE name = 'IX_Users_Email'
+        AND object_id = OBJECT_ID('dbo.users')
+        AND has_filter = 0
+    )
+      DROP INDEX IX_Users_Email ON dbo.users
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Users_Email'
+                  AND object_id = OBJECT_ID('dbo.users'))
+      CREATE UNIQUE INDEX IX_Users_Email ON dbo.users(email) WHERE email IS NOT NULL
   `);
   // DB-BAJO-01(b): index on conversation_tags(tagId) covers queries that filter
   // by tag alone (e.g. "all conversations with this tag") — the existing UNIQUE
