@@ -1,6 +1,11 @@
-const chatService = require('../services/chatService');
+const chatService   = require('../services/chatService');
+const { sendError } = require('../utils/response');
 // UTF-8 BOM: required for Excel to correctly detect the encoding on file open
 const UTF8_BOM = '﻿';
+
+// Caps the number of rows returned by a single export to prevent OOM on large tenants.
+// Override with EXPORT_ROW_LIMIT env var for tenants that need a higher ceiling.
+const EXPORT_ROW_LIMIT = parseInt(process.env.EXPORT_ROW_LIMIT, 10) || 50_000;
 
 // Escapes a single CSV field value: wraps in quotes if it contains
 // commas, quotes, or newlines; doubles any internal double-quotes.
@@ -39,7 +44,9 @@ exports.exportConversationsCsv = async (request, reply) => {
   try {
     const { from, to, channel, status } = request.query || {};
     const tenantId = request.tenantId;
-    const rows = await chatService.fetchConversationsForExport({ tenantId, from, to, channel, status });
+    const rows = await chatService.fetchConversationsForExport({
+      tenantId, from, to, channel, status, limit: EXPORT_ROW_LIMIT,
+    });
 
     // Filename in Spanish with today's date — matches the spec (conversaciones-YYYY-MM-DD.csv)
     const dateTag = new Date().toISOString().slice(0, 10);
@@ -56,6 +63,6 @@ exports.exportConversationsCsv = async (request, reply) => {
       .send(csvBody);
   } catch (error) {
     request.log.error({ err: error }, 'exportConversationsCsv error');
-    reply.status(500).send({ success: false, message: 'Error al exportar conversaciones' });
+    sendError(reply, 'Error al exportar conversaciones', 500);
   }
 };

@@ -8,8 +8,7 @@ exports.getContactChannels = async (request, reply) => {
     const tenantId = request.tenantId;
     const { id } = request.params;
     const channels = await crmService.getContactChannels(id, tenantId);
-    // Return array directly — consistent with other list endpoints that use reply.send(array)
-    reply.status(200).send(channels);
+    sendSuccess(reply, { data: channels });
   } catch (err) {
     request.log.error({ err }, 'getContactChannels error');
     sendError(reply, 'Error al obtener canales del contacto', 500);
@@ -61,8 +60,7 @@ exports.getContactConversations = async (request, reply) => {
       limit: parseInt(limit) || 20,
       status,
     });
-    // Return array directly for consistent consumption by frontend
-    reply.status(200).send(conversations);
+    sendSuccess(reply, { data: conversations });
   } catch (err) {
     request.log.error({ err }, 'getContactConversations error');
     sendError(reply, 'Error al obtener conversaciones del contacto', 500);
@@ -90,8 +88,7 @@ exports.getCustomFieldDefinitions = async (request, reply) => {
     // Trusting request.params.tenantId would allow Tenant-A to read Tenant-B's field definitions.
     const tenantId = request.tenantId;
     const defs = await crmService.getCustomFieldDefinitions(tenantId);
-    // Return array directly for consistent consumption by frontend
-    reply.status(200).send(defs);
+    sendSuccess(reply, { data: defs });
   } catch (err) {
     request.log.error({ err }, 'getCustomFieldDefinitions error');
     sendError(reply, 'Error al obtener definiciones de campos personalizados', 500);

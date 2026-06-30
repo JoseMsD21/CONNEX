@@ -67,4 +67,10 @@ module.exports = async (fastify) => {
    * Deletes a draft campaign. Active or completed campaigns cannot be deleted.
    */
   fastify.delete('/:id', { preHandler: PREHANDLER }, campaignController.deleteCampaign);
+
+  /**
+   * PATCH /api/campaigns/:id/cancel
+   * Requests mid-flight cancellation — sets cancelRequested=1 so the send loop stops between batches.
+   */
+  fastify.patch('/:id/cancel', { preHandler: PREHANDLER }, campaignController.cancelCampaign);
 };

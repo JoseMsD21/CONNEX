@@ -23,8 +23,10 @@ exports.getStats = async (request, reply) => {
 // Poll GET /api/jobs/:jobId/status to check completion.
 exports.generateReport = async (request, reply) => {
   try {
-    const tenantId = request.tenantId;
-    const { jobId } = await jobQueue.enqueueJob('report:generate', { tenantId });
+    const tenantId   = request.tenantId;
+    const rangeParam = (request.body || {}).range || (request.query || {}).range;
+    const range      = VALID_RANGES.includes(rangeParam) ? rangeParam : DEFAULT_RANGE;
+    const { jobId }  = await jobQueue.enqueueJob('report:generate', { tenantId, range });
     return sendSuccess(reply, { jobId }, 202);
   } catch (error) {
     request.log.error({ err: error }, 'generateReport error');

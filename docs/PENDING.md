@@ -41,49 +41,29 @@ Los siguientes bugs fueron encontrados y corregidos durante la mesa de trabajo i
 
 ## Auditoría Integral 2026-06-29 — Hallazgos Previos
 
-Hallazgos de una auditoría anterior al sprint de escalabilidad. Pendientes de resolución:
+Hallazgos de una auditoría anterior al sprint de escalabilidad. AUD-05 a AUD-12 resueltos el 2026-06-29.
 
-### Severidad MEDIA (Auditoría Anterior)
+### Severidad ALTA (Auditoría Anterior)
 
-#### AUD-05 — Tipo NVARCHAR(36) vs NVARCHAR(50) inconsistente en PKs/FKs
+#### AUD-01 — Schema `quick_replies`: columna `title` y constraint `UQ_QuickReplies_TenantShortcut` no implementadas
 
-- **Archivos:** Tablas Phase 6B-6D vs tablas Fases 1-5
-- **Fix:** Migración de normalización (requiere análisis de FKs afectadas antes de ejecutar).
+- **Archivo:** `backend/src/db/initDb.js` → función `createQuickRepliesTable`
+- **Fix:** Agregar `title NVARCHAR(200) NULL` y `UNIQUE(tenantId, shortcut)` via `ALTER TABLE IF NOT EXISTS`.
 
-#### AUD-06 — `campaignService.insertRecipientsToDb` inserta N filas sin transacción
+#### AUD-02 — Schema `pipeline_stages`: columnas `description`, `updatedAt` y `UQ_PipelineStages_TenantName` no implementadas
 
-- **Archivo:** `backend/src/services/campaignService.js`
-- **Fix:** Envolver el loop de INSERTs en una transacción SQL Server.
+- **Archivo:** `backend/src/db/initDb.js` → función `createPipelineStagesTable`
+- **Fix:** Migrar columnas faltantes con `ALTER TABLE` + `IF NOT EXISTS`. Agregar UNIQUE constraint.
 
-#### AUD-07 — Índices duplicados en `conversations`
+#### AUD-03 — Columnas de `tenants` no documentadas en `DATABASE.md`
 
-- **Archivo:** `backend/src/db/initDb.js`
-- **Fix:** `DROP INDEX IF EXISTS IX_Conversations_Participant ON dbo.conversations`.
+- **Archivo:** `docs/DATABASE.md`
+- **Fix:** Agregar `plan`, `wompiReference`, `wompiTransactionId` a la sección de `tenants`.
 
-#### AUD-08 — `UQ_ConvStatuses_TenantName` no implementada en `conversation_statuses`
+#### AUD-04 — `DATABASE.md` header incorrecto: dice "39 tablas", hay 42
 
-- **Archivo:** `backend/src/db/initDb.js`
-- **Fix:** `ALTER TABLE dbo.conversation_statuses ADD CONSTRAINT UQ_ConvStatuses_TenantName UNIQUE (tenantId, name)`.
-
-### Severidad BAJA (Auditoría Anterior)
-
-#### AUD-09 — `chatService.fetchConversations` no incluye columnas Phase 6
-
-- **Archivo:** `backend/src/services/chatService.js`
-- **Fix:** Agregar `priority, statusId, pipelineStageId, slaDeadline, closedAt, closedBy` al SELECT.
-
-#### AUD-10 — `chatService.addMessage` opera dos queries sin transacción
-
-- **Archivo:** `backend/src/services/chatService.js`
-- **Fix:** Bajo riesgo. Wrappear en transacción para consistencia total.
-
-#### AUD-11 — `facebook_channels`: nullabilidad incorrecta en `DATABASE.md`
-
-- **Fix:** Actualizar `pageAccessToken`, `verifyToken` a NULL en doc.
-
-#### AUD-12 — `conversation_comments`: FKs no implementadas sin nota de advertencia
-
-- **Fix:** Agregar nota "(FK lógica, no implementada)" en `DATABASE.md`.
+- **Archivo:** `docs/DATABASE.md`
+- **Fix:** Actualizar header. Eliminar nota obsoleta de `UNIQUEIDENTIFIER` en `instagram_channels`.
 
 ---
 

@@ -188,8 +188,10 @@ module.exports = {
 
         dataReq.input('offset', db.mssql.Int, page * pageSize);
         dataReq.input('pageSize', db.mssql.Int, pageSize);
+        // AUD-09: include Phase 6 columns so the Inbox renders priority, statusId, pipelineStageId, etc.
         const dataRes = await dataReq.query(
-          `SELECT id, name, participantId, channel, lastMessage, status, assignedToMember, createdAt
+          `SELECT id, name, participantId, channel, lastMessage, status, assignedToMember,
+                  priority, statusId, pipelineStageId, slaDeadline, closedAt, closedBy, createdAt
            FROM dbo.conversations
            ${whereClause}
            ORDER BY createdAt DESC
@@ -307,8 +309,17 @@ module.exports = {
           .query('SELECT 1 AS found FROM dbo.conversations WHERE id = @id AND tenantId = @tenantId');
         if (!existsRes.recordset.length) return null;
 
-        await insertMessageRecord(pool, newMsg, tenantId);
-        await updateLastMessage(pool, conversationId, newMsg.content);
+        // AUD-10: wrap INSERT + UPDATE in a transaction to prevent orphan message rows.
+        const msgTx = pool.transaction();
+        await msgTx.begin();
+        try {
+          await insertMessageRecord(msgTx, newMsg, tenantId);
+          await updateLastMessage(msgTx, conversationId, newMsg.content);
+          await msgTx.commit();
+        } catch (txErr) {
+          try { await msgTx.rollback(); } catch (_) { /* already rolled back */ }
+          throw txErr;
+        }
         return newMsg;
       } catch (err) {
         console.warn('DB addMessage failed, falling back to memory:', err.message || err);
@@ -378,9 +389,9 @@ module.exports = {
     return applyAssignmentToConversation(conversationId, memberId, tenantId);
   },
 
-  // Returns all conversations matching optional filters — used by the CSV export endpoint.
-  // No pagination — caller is responsible for limiting scope via date/channel/status filters.
-  fetchConversationsForExport: async ({ tenantId = DEFAULT_TENANT_ID, from, to, channel, status } = {}) => {
+  // Returns conversations matching optional filters — used by the CSV export endpoint.
+  // limit caps the result set to prevent OOM on large tenants; defaults to no cap when omitted.
+  fetchConversationsForExport: async ({ tenantId = DEFAULT_TENANT_ID, from, to, channel, status, limit } = {}) => {
     validateStrictTenantId(tenantId, 'chatService.fetchConversationsForExport');
     if (db.isConfigured) {
       try {
@@ -390,15 +401,20 @@ module.exports = {
         // All filter predicates use the 'c' alias required by the LEFT JOIN below.
         let where = 'WHERE c.tenantId = @tenantId';
 
-        if (from) { req.input('from', db.mssql.DateTime2, new Date(from)); where += ' AND c.createdAt >= @from'; }
-        if (to)   { req.input('to',   db.mssql.DateTime2, new Date(to));   where += ' AND c.createdAt <= @to'; }
-        if (channel) { req.input('channel', db.mssql.NVarChar(50), channel); where += ' AND c.channel = @channel'; }
-        if (status)  { req.input('status',  db.mssql.NVarChar(20), status);  where += ' AND c.status = @status'; }
+        if (from)    { req.input('from',    db.mssql.DateTime2,   new Date(from)); where += ' AND c.createdAt >= @from'; }
+        if (to)      { req.input('to',      db.mssql.DateTime2,   new Date(to));   where += ' AND c.createdAt <= @to'; }
+        if (channel) { req.input('channel', db.mssql.NVarChar(50), channel);        where += ' AND c.channel = @channel'; }
+        if (status)  { req.input('status',  db.mssql.NVarChar(20), status);         where += ' AND c.status = @status'; }
+
+        // TOP (@limit) prevents OOM when a tenant has hundreds of thousands of conversations.
+        // When limit is not provided the full result set is returned (no TOP clause).
+        const topClause = limit ? 'TOP (@limit)' : '';
+        if (limit) req.input('limit', db.mssql.Int, limit);
 
         // LEFT JOIN + GROUP BY replaces the correlated subquery to avoid an N+1
         // scan: one pass over dbo.messages instead of one per conversation row.
         const res = await req.query(
-          `SELECT c.id, c.channel, c.name, c.participantId, c.status, c.assignedToMember,
+          `SELECT ${topClause} c.id, c.channel, c.name, c.participantId, c.status, c.assignedToMember,
                   c.lastMessage, c.createdAt, c.updatedAt,
                   COUNT(m.id) AS messageCount
            FROM dbo.conversations c
@@ -419,10 +435,11 @@ module.exports = {
     if (to)      filtered = filtered.filter(c => new Date(c.createdAt) <= new Date(to));
     if (channel) filtered = filtered.filter(c => c.channel === channel);
     if (status)  filtered = filtered.filter(c => c.status === status);
-    return filtered.map(conv => ({
+    const result = filtered.map(conv => ({
       ...conv,
       messageCount: Array.isArray(conv.messages) ? conv.messages.length : 0,
     }));
+    return limit ? result.slice(0, limit) : result;
   },
 
   // Finds the most recent open conversation for a given participant on a channel.

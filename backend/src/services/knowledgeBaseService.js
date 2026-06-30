@@ -22,6 +22,9 @@ const DEFAULT_PAGE = 0;
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
 const MAX_SEARCH_RESULTS = 20;
+// Caps the embedding fetch for cosine-similarity ranking — prevents full-table
+// scans when a tenant has thousands of KB articles.
+const KB_EMBEDDING_SEARCH_LIMIT = 200;
 
 // MT-09: In strict mode, every public function must receive a real tenantId.
 // Read process.env at call time so tests can toggle the flag without restarts.
@@ -347,10 +350,12 @@ const searchRelevant = async (tenantId, query, maxResults = 3) => {
     const pool = await db.connect();
     const result = await pool.request()
       .input('tenantId', db.mssql.NVarChar(50), tenantId)
+      .input('topN', db.mssql.Int, KB_EMBEDDING_SEARCH_LIMIT)
       .query(`
-        SELECT id, tenantId, title, content, category, isActive, createdAt, updatedAt, embedding
+        SELECT TOP (@topN) id, tenantId, title, content, category, isActive, createdAt, updatedAt, embedding
         FROM dbo.knowledge_base
         WHERE tenantId = @tenantId AND isActive = 1
+        ORDER BY updatedAt DESC
       `);
 
     const articlesWithEmbeddings = result.recordset;

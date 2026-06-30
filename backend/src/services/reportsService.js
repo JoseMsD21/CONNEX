@@ -1,12 +1,8 @@
-const db = require('../db/sqlServer');
+const db                = require('../db/sqlServer');
+const os                = require('os');
+const fs                = require('fs');
+const path              = require('path');
 const { registerWorker } = require('../queues/jobQueue');
-
-// Register placeholder worker for async report generation jobs.
-// Real implementation goes here when async reporting is built out.
-registerWorker('report:generate', async ({ tenantId }) => {
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  return { generated: true, tenantId };
-});
 
 // AUDIT-MEDIO-12: RANGE_TO_DAYS and DEFAULT_RANGE_DAYS are now centralized in
 // constants.js to avoid duplication with analyticsService.js.
@@ -84,16 +80,16 @@ const fetchStatsFromDb = async (pool, daysBack, tenantId) => {
       ORDER BY day ASC
     `);
 
-  const row = totalsRes.recordset[0] || {};
-  const dayMap = Object.fromEntries(dayRes.recordset.map((r) => [r.day.toISOString().slice(0, 10), r.count]));
+  const row      = totalsRes.recordset[0] || {};
+  const dayMap   = Object.fromEntries(dayRes.recordset.map((r) => [r.day.toISOString().slice(0, 10), r.count]));
   const dayLabels = buildDayLabels(daysBack);
 
   return {
     totals: {
       conversations: row.conversations || 0,
-      open: row.open || 0,
-      resolved: row.resolved || 0,
-      waiting: row.waiting || 0,
+      open:          row.open          || 0,
+      resolved:      row.resolved      || 0,
+      waiting:       row.waiting       || 0,
     },
     byChannel: addPercentages(channelRes.recordset.map((r) => ({ channel: r.channel, count: r.count }))),
     byDay: dayLabels.map((day) => ({ day, count: dayMap[day] || 0 })),
@@ -107,6 +103,46 @@ const validateStrictTenantId = (tenantId, context) => {
     throw new Error(`[${context}] tenantId real requerido en modo strict. Recibido: ${tenantId}`);
   }
 };
+
+// Writes the report payload to a temp file and returns its local file path.
+// In production with S3/GCS this would be replaced by an upload and signed URL.
+const saveReportToTempFile = (reportPayload) => {
+  const fileName = `connex-report-${Date.now()}.json`;
+  const filePath = path.join(os.tmpdir(), fileName);
+  fs.writeFileSync(filePath, JSON.stringify(reportPayload, null, 2), 'utf-8');
+  return filePath;
+};
+
+// Assembles the final report result object returned by the job worker.
+const buildReportResult = (tenantId, range, stats) => {
+  const generatedAt   = new Date().toISOString();
+  const reportPayload = { tenantId, range, generatedAt, stats };
+  const filePath      = saveReportToTempFile(reportPayload);
+  return { reportUrl: filePath, generatedAt, tenantId, range, stats };
+};
+
+// Generates a real JSON report and saves it to a temp file.
+// Returns { reportUrl, generatedAt, tenantId, range, stats }.
+// Registered after all helper functions are defined so they are in scope at execution time.
+registerWorker('report:generate', async ({ tenantId, range = 'month' }) => {
+  const daysBack          = RANGE_TO_DAYS[range] || DEFAULT_RANGE_DAYS;
+  const effectiveTenantId = tenantId || DEFAULT_TENANT_ID;
+
+  let stats;
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      stats = await fetchStatsFromDb(pool, daysBack, effectiveTenantId);
+    } catch (err) {
+      console.warn('report:generate worker: DB failed, using fallback stats:', err.message);
+      stats = buildFallbackStats(daysBack, effectiveTenantId);
+    }
+  } else {
+    stats = buildFallbackStats(daysBack, effectiveTenantId);
+  }
+
+  return buildReportResult(effectiveTenantId, range, stats);
+});
 
 module.exports = {
   getStats: async (tenantId = DEFAULT_TENANT_ID, range) => {

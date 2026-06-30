@@ -2,7 +2,35 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-06-29 — BILLING-IA-08 BYOK implementado: cryptoUtils AES-256, customApiKey cifrada en ai_configs, panel Enterprise en Settings. Commit 06c6299.
+> **Última actualización:** 2026-06-29 — AUD-05 a AUD-12 resueltos: migración 004 NVARCHAR(36→50), transacción en insertRecipientsToDb y addMessage, DROP índice duplicado IX_Conversations_Participant, UQ_ConvStatuses_TenantName implementada, SELECT Phase 6 en fetchConversations, nullabilidad facebook_channels corregida en DATABASE.md, FKs lógicas anotadas en conversation_comments.
+
+---
+
+## AUD-05 a AUD-12 — Auditoría de Schema y Código (Resuelto 2026-06-29)
+
+### Items resueltos
+
+| ID | Severidad | Descripción | Fix aplicado |
+|----|-----------|-------------|--------------|
+| AUD-05 | MEDIA | NVARCHAR(36) vs NVARCHAR(50) inconsistente en PKs/FKs de tablas Phase 6B-6D | Análisis completo documentado. `conversations.statusId` y `conversations.pipelineStageId` migrados a NVARCHAR(50) (safe — sin FK constraint). Las 12 tablas con PK NVARCHAR(36) están en `004_normalize_nvarchar_pks.sql` como bloques comentados, listos para revisión DBA antes de ejecutar en producción. |
+| AUD-06 | MEDIA | `campaignService.addRecipients` insertaba N filas sin transacción — riesgo de filas huérfanas | `addRecipients` ahora abre una transacción que envuelve todos los INSERTs de `insertRecipientsToDb` y el UPDATE de `recipientCount`. Rollback atómico en caso de error. Fallback en memoria inalterado. |
+| AUD-07 | MEDIA | `IX_Conversations_Participant` era duplicado exacto de `IX_Conversations_ParticipantChannel` (mismas columnas, misma tabla) | Cambiado a `DROP INDEX IF EXISTS IX_Conversations_Participant` en `migrateTenantPhase5Indexes()`. Elimina doble overhead de escritura por INSERT/UPDATE en conversations. |
+| AUD-08 | MEDIA | `UQ_ConvStatuses_TenantName` no existía en `conversation_statuses` — permitía nombres duplicados por tenant | Agregado `ALTER TABLE dbo.conversation_statuses ADD CONSTRAINT UQ_ConvStatuses_TenantName UNIQUE (tenantId, name)` idempotente en `createConversationStatusesTable()`. |
+| AUD-09 | BAJA | `chatService.fetchConversations` no incluía columnas Phase 6 en el SELECT | Agregadas `priority, statusId, pipelineStageId, slaDeadline, closedAt, closedBy` al SELECT de la query paginada. |
+| AUD-10 | BAJA | `chatService.addMessage` ejecutaba INSERT + UPDATE como queries independientes sin transacción | Envuelto en transacción (`msgTx`) — `insertMessageRecord` + `updateLastMessage` son atómicos. Rollback si alguna falla. Fallback en memoria inalterado. |
+| AUD-11 | BAJA | `facebook_channels` en `DATABASE.md` marcaba `pageAccessToken` y `verifyToken` como NOT NULL cuando son NULL en el schema real | Corregido en `docs/DATABASE.md`: `pageId`, `pageAccessToken`, `verifyToken` ahora documentados como NULL. |
+| AUD-12 | BAJA | `conversation_comments` en `DATABASE.md` listaba FKs hacia `conversations.id` y `users.id` sin indicar que son lógicas | Agregada nota "(FK lógica, no implementada)" junto a cada FK en `docs/DATABASE.md`. |
+
+### Archivos modificados
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/db/initDb.js` | AUD-07: DROP duplicado `IX_Conversations_Participant`; AUD-08: `UQ_ConvStatuses_TenantName` idempotente |
+| `backend/src/services/campaignService.js` | AUD-06: transacción en `addRecipients` |
+| `backend/src/services/chatService.js` | AUD-09: columnas Phase 6 en SELECT; AUD-10: transacción en `addMessage` |
+| `backend/src/db/migrations/004_normalize_nvarchar_pks.sql` | AUD-05: análisis + bloques SQL para normalización NVARCHAR(36→50) — pendiente revisión DBA |
+| `docs/DATABASE.md` | AUD-11: nullabilidad facebook_channels; AUD-12: nota FKs lógicas conversation_comments |
+| `docs/PENDING.md` | AUD-05 a AUD-12 removidos de pendientes |
 
 ---
 

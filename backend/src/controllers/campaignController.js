@@ -115,3 +115,23 @@ exports.deleteCampaign = async (request, reply) => {
     return sendError(reply, error.message, statusCode);
   }
 };
+
+/**
+ * PATCH /api/campaigns/:id/cancel
+ * Requests mid-flight cancellation of an active campaign.
+ * Sets cancelRequested=1 in DB; the send loop checks this flag between batches.
+ *
+ * curl -X PATCH http://localhost:4000/api/campaigns/CAMPAIGN_ID/cancel \
+ *   --cookie "connex_access=TOKEN"
+ */
+exports.cancelCampaign = async (request, reply) => {
+  try {
+    const { id: campaignId } = request.params;
+    const tenantId           = request.tenantId;
+    const result             = await campaignService.cancelCampaign(tenantId, campaignId);
+    return sendSuccess(reply, result, 200);
+  } catch (err) {
+    request.log.error({ err }, 'cancelCampaign error');
+    return sendError(reply, 'Error al cancelar campaña', 500);
+  }
+};

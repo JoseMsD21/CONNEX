@@ -1317,6 +1317,16 @@ async function createConversationStatusesTable(pool) {
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.conversation_statuses') AND name = 'IX_ConvStatuses_Tenant')
       CREATE INDEX IX_ConvStatuses_Tenant ON dbo.conversation_statuses(tenantId, sortOrder)
   `);
+  // AUD-08: unique constraint to prevent duplicate status names within the same tenant.
+  // Idempotent: checks sys.objects before adding — safe to run on existing databases.
+  await pool.request().query(`
+    IF NOT EXISTS (
+      SELECT * FROM sys.objects
+      WHERE object_id = OBJECT_ID(N'UQ_ConvStatuses_TenantName') AND type IN (N'UQ')
+    )
+      ALTER TABLE dbo.conversation_statuses
+        ADD CONSTRAINT UQ_ConvStatuses_TenantName UNIQUE (tenantId, name)
+  `);
   // Seed six default statuses for the default tenant — only when table is empty.
   // isDefault=1 for "Abierta" and "Cerrada" to mark start/end-of-lifecycle states.
   await pool.request().query(`
@@ -1667,17 +1677,13 @@ async function migrateTenantPhase5Indexes(pool) {
                   AND object_id = OBJECT_ID('dbo.messages'))
       CREATE INDEX IX_Messages_Conversation ON dbo.messages(conversationId, createdAt)
   `);
-  // AUDIT-MEDIO-01: composite index for the hot path in findOpenConversationByParticipant.
-  // Column order matches the WHERE clause in chatService.js:
-  //   tenantId → channel → participantId → status
-  // IX_Conversations_ParticipantChannel (added in migratePerformanceIndexes) covers
-  // the same columns; this index uses the canonical name referenced in PENDING.md so
-  // both names are available for existing and new deployments.
+  // AUD-07: IX_Conversations_Participant is a duplicate of IX_Conversations_ParticipantChannel
+  // (same columns, same table — added in migratePerformanceIndexes).
+  // Drop the duplicate to eliminate double write overhead on every INSERT/UPDATE in conversations.
   await pool.request().query(`
-    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Conversations_Participant'
-                  AND object_id = OBJECT_ID('dbo.conversations'))
-      CREATE INDEX IX_Conversations_Participant
-        ON dbo.conversations(tenantId, channel, participantId, status)
+    IF EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Conversations_Participant'
+              AND object_id = OBJECT_ID('dbo.conversations'))
+      DROP INDEX IX_Conversations_Participant ON dbo.conversations
   `);
   // DB-BAJO-01(a): unique index on users(email) prevents duplicate registrations
   // and speeds up login lookups. Verify no duplicate emails exist in production
@@ -1759,6 +1765,10 @@ async function createCampaignsTable(pool) {
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.campaigns') AND name = 'IX_Campaigns_Tenant_Status')
       CREATE INDEX IX_Campaigns_Tenant_Status ON dbo.campaigns(tenantId, status, createdAt)
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.campaigns') AND name = 'cancelRequested')
+      ALTER TABLE dbo.campaigns ADD cancelRequested BIT NOT NULL DEFAULT 0
   `);
 }
 
