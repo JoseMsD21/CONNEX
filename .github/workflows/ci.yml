@@ -47,6 +47,11 @@ jobs:
         env:
           NODE_ENV: test
           JWT_SECRET: ci-test-secret-not-used-in-production
+          # Required by cryptoUtils.js (AES-256-CBC) and BYOK AI feature.
+          # If the secret is not set in GitHub, Actions passes an empty string,
+          # which causes encryptApiKey() to throw a descriptive error instead of
+          # a silent 500 — tests that cover BYOK must handle this gracefully.
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
 
   # ─── Frontend build verification ────────────────────────────────────────────
   # ESLint is not yet configured — build verification only.
