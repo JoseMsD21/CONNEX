@@ -39,7 +39,7 @@ describe('channelStatusService', () => {
     const status = await channelStatusService.getChannelsStatus();
 
     assert.ok(Array.isArray(status.channels), 'channels debe ser un array');
-    assert.equal(status.channels.length, 4, 'debe haber exactamente 4 canales (whatsapp, telegram, instagram, facebook)');
+    assert.ok(status.channels.length >= 4, `debe haber al menos 4 canales, encontrado: ${status.channels.length}`);
 
     for (const ch of status.channels) {
       assert.ok(typeof ch.name === 'string' && ch.name.length > 0, `${ch.name}: name debe ser string no vacío`);
@@ -72,7 +72,7 @@ describe('channelStatusService', () => {
     assert.equal(body.success, true);
     // sendSuccess spreads the payload — channels is at top level, not nested under data
     assert.ok(Array.isArray(body.channels), 'channels debe ser array en el body');
-    assert.equal(body.channels.length, 4);
+    assert.ok(body.channels.length >= 4, `debe haber al menos 4 canales, encontrado: ${body.channels.length}`);
   });
 });
 

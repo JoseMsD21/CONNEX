@@ -8,14 +8,17 @@
  *   POST /api/channels/email/send   — send an outbound email
  */
 
-const auth          = require('../middleware/auth');
-const resolveTenant = require('../middleware/resolveTenant');
-const emailCtrl     = require('../controllers/emailController');
+const auth             = require('../middleware/auth');
+const resolveTenant    = require('../middleware/resolveTenant');
+const checkUsageLimits = require('../middleware/checkUsageLimits');
+const emailCtrl        = require('../controllers/emailController');
 
-const preHandler = [auth, resolveTenant];
+const configPreHandler = [auth, resolveTenant];
+// BILLING-EMAIL: checkUsageLimits enforces per-tenant monthly message quotas on outbound email.
+const sendPreHandler   = [auth, resolveTenant, checkUsageLimits('message')];
 
 module.exports = async (fastify) => {
-  fastify.get( '/email/config', { preHandler }, emailCtrl.getConfig);
-  fastify.post('/email/config', { preHandler }, emailCtrl.saveConfig);
-  fastify.post('/email/send',   { preHandler }, emailCtrl.sendEmail);
+  fastify.get( '/email/config', { preHandler: configPreHandler }, emailCtrl.getConfig);
+  fastify.post('/email/config', { preHandler: configPreHandler }, emailCtrl.saveConfig);
+  fastify.post('/email/send',   { preHandler: sendPreHandler   }, emailCtrl.sendEmail);
 };

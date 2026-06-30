@@ -2,7 +2,37 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-06-30 — AUD-01 a AUD-04 resueltos: schema `quick_replies` y `pipeline_stages` completados en `initDb.js`; `DATABASE.md` corregido (42 tablas, columnas billing de `tenants`, `instagram_channels` normalizada).
+> **Última actualización:** 2026-06-30 — SEC-02 y SEC-03 resueltos. FIX-01 a FIX-09 (Mesa de Trabajo 2026-06-29) movidos desde PENDING.md. Acción manual SQL Server marcada como completada.
+
+---
+
+## SEC-03 — `ENCRYPTION_KEY` agregado a GitHub Actions CI (Resuelto 2026-06-30)
+
+`ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}` agregado en el bloque `env` del step "Run test suite" de `.github/workflows/ci.yml`. Cuando el secret no está configurado en GitHub, Actions pasa un string vacío y `cryptoUtils.js` lanza un error descriptivo (`ENCRYPTION_KEY no está definida`) en lugar del error 500 opaco anterior. Acción manual pendiente para quien administre el repo: crear el secret `ENCRYPTION_KEY` en GitHub Settings > Secrets and variables > Actions con `openssl rand -hex 32`.
+
+**Archivo modificado:** `.github/workflows/ci.yml` — líneas 50-54.
+
+---
+
+## SEC-02 — `checkUsageLimits` verificado en todos los canales (Resuelto 2026-06-30)
+
+Auditoría confirmó que `telegramRoutes.js`, `facebookRoutes.js` e `instagramRoutes.js` ya tenían `[auth, resolveTenant, checkUsageLimits('message')]` en su ruta `/send`, idéntico al patrón de WhatsApp. Se detectó que `emailRoutes.js` no lo incluía — fix aplicado agregando `checkUsageLimits('message')` como tercer preHandler en `POST /email/send`. `campaignRoutes.js` omite el middleware intencionalmente: es un batch, el control de límite debe vivir por mensaje dentro de `campaignService.js`.
+
+---
+
+## FIX-01 a FIX-09 — Fixes Mesa de Trabajo 2026-06-29 (Resuelto 2026-06-29)
+
+| ID | Severidad | Fix | Archivo |
+|----|-----------|-----|---------|
+| FIX-01 | CRÍTICO | `aiPipelineQueue.startAiWorker()` nunca se llamaba en `index.js` — los jobs de IA se acumulaban en Redis sin consumidor cuando Redis estaba activo | `backend/src/index.js` |
+| FIX-02 | ALTO | `MULTI_TENANT_STRICT` en `tenantUtils.js` tenía semántica invertida (`!== 'false'` era true por defecto, opuesto a `resolveTenant.js` y `aiPipeline.js`) | `backend/src/utils/tenantUtils.js` |
+| FIX-03 | CRÍTICO DB | `001_performance_indexes.sql` nunca se aplicaba: colisión de versión con `001_initial_schema.sql` en el migrationRunner. Los 19 índices de performance jamás se instalaban en producción | `backend/src/db/migrations/` → renombrado a `003_performance_indexes.sql` |
+| FIX-04 | ALTO | `jobQueue.js` compartía la misma conexión IORedis para Queue, Worker y estado — BullMQ requiere instancias separadas para evitar bloqueos por comandos BRPOP del Worker | `backend/src/queues/jobQueue.js` |
+| FIX-05 | MEDIA | `facebookController.verifyWebhook` usaba `===` string comparison para `verifyToken`, inconsistente con `whatsappController` que usa `crypto.timingSafeEqual` | `backend/src/controllers/facebookController.js` |
+| FIX-06 | BAJA | `POST /api/billing/checkout` y `POST /api/billing/wompi/link` no tenían schema Fastify — únicos endpoints POST sin validación de body | `backend/src/routes/billingRoutes.js` |
+| FIX-07 | DOC | `ARCHITECTURE.md` actualizado a v3.0: Fastify 5.x, directorio completo con Fase 6 + queues/, room naming Socket.IO, deuda técnica cerrada, MT-03..MT-10 completos | `docs/ARCHITECTURE.md` |
+| FIX-08 | DOC | `SECURITY.md` actualizado a v2.3: 8 campos sensibles Fase 6, checklist pre-deploy con ENCRYPTION_KEY + VAPID, MT-05 marcado completo | `docs/SECURITY.md` |
+| FIX-09 | DOC | `API_REFERENCE.md` actualizado a v2.4: rate limiting global, room naming corregido en 3 lugares, 5 eventos Fase 6 agregados | `docs/API_REFERENCE.md` |
 
 ---
 
@@ -629,9 +659,13 @@ Modelo completo en `docs/BILLING.md`. Tabla `billing_events`, middleware `checkU
 
 ---
 
-## Acción Manual Pendiente (no es una tarea de código)
+## Acción Manual — Rotar contraseña SQL Server (Completado 2026-06-30)
 
-> Pendiente desde 2026-06-14. La contraseña `***REMOVED***` del usuario `connex_user` en SQL Server SQLEXPRESS local estuvo expuesta en el commit `103d271` desde 2026-02-22. El repositorio es privado pero la contraseña debe rotarse antes de cualquier deploy o exposición del repositorio.
+La contraseña del usuario `connex_user` en SQL Server expuesta en el commit `103d271` desde 2026-02-22 fue rotada el 2026-06-30.
+
+- `connex_user` tiene nueva contraseña en SQL Server y en `.env`.
+- `git filter-repo` eliminó el patrón de credenciales de los 300 commits. Force push a `github.com/JoseMsD21/CONNEX.git`.
+- Conexión TCP/1433 verificada funcional con las nuevas credenciales.
 
 ---
 
