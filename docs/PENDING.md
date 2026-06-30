@@ -43,28 +43,6 @@ Los siguientes bugs fueron encontrados y corregidos durante la mesa de trabajo i
 
 Hallazgos de una auditoría anterior al sprint de escalabilidad. Pendientes de resolución:
 
-### Severidad ALTA (Auditoría Anterior)
-
-#### AUD-01 — Schema `quick_replies`: columna `title` y constraint `UQ_QuickReplies_TenantShortcut` no implementadas
-
-- **Archivo:** `backend/src/db/initDb.js` → función `createQuickRepliesTable`
-- **Fix:** Agregar `title NVARCHAR(200) NULL` y `UNIQUE(tenantId, shortcut)` via `ALTER TABLE IF NOT EXISTS`.
-
-#### AUD-02 — Schema `pipeline_stages`: columnas `description`, `updatedAt` y `UQ_PipelineStages_TenantName` no implementadas
-
-- **Archivo:** `backend/src/db/initDb.js` → función `createPipelineStagesTable`
-- **Fix:** Migrar columnas faltantes con `ALTER TABLE` + `IF NOT EXISTS`. Agregar UNIQUE constraint.
-
-#### AUD-03 — Columnas de `tenants` no documentadas en `DATABASE.md`
-
-- **Archivo:** `docs/DATABASE.md`
-- **Fix:** Agregar `plan`, `wompiReference`, `wompiTransactionId` a la sección de `tenants`.
-
-#### AUD-04 — `DATABASE.md` header incorrecto: dice "39 tablas", hay 42
-
-- **Archivo:** `docs/DATABASE.md`
-- **Fix:** Actualizar header. Eliminar nota obsoleta de `UNIQUEIDENTIFIER` en `instagram_channels`.
-
 ### Severidad MEDIA (Auditoría Anterior)
 
 #### AUD-05 — Tipo NVARCHAR(36) vs NVARCHAR(50) inconsistente en PKs/FKs

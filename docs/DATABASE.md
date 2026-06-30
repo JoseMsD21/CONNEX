@@ -1,7 +1,7 @@
 # CONNEX — Database Reference
 
-> **Version:** 2.1  
-> **Last updated:** 2026-06-29 — BILLING-IA-08: columna `customApiKey NVARCHAR(500) NULL` agregada a `ai_configs` (BYOK Enterprise, AES-256-CBC). Total: 39 tablas documentadas.  
+> **Version:** 2.2  
+> **Last updated:** 2026-06-29 — AUD-03/AUD-04: documentadas columnas `plan`, `wompiReference`, `wompiTransactionId` en `tenants`; conteo corregido a 42 tablas. Total: 42 tablas documentadas.  
 > **Engine:** SQL Server (mssql 12.x) con fallback in-memory  
 > **Database name (dev):** `connex_dev`  
 > **Init script:** `backend/src/db/initDb.js`
@@ -989,10 +989,10 @@ Configuración del canal Facebook Messenger por tenant. Sigue el mismo patrón d
 |---------|----------|-------------|---------|-------------|
 | id | NVARCHAR(50) | PRIMARY KEY NOT NULL | — | UUID generado con uuidv4() |
 | tenantId | NVARCHAR(50) | NOT NULL, FK→tenants.id | — | Tenant owner |
-| pageId | NVARCHAR(100) | NOT NULL | — | ID de la Página de Facebook |
-| pageAccessToken | NVARCHAR(500) | NOT NULL | — | Token de acceso a la Página — **NUNCA en GET** |
+| pageId | NVARCHAR(100) | NULL | — | ID de la Página de Facebook |
+| pageAccessToken | NVARCHAR(500) | NULL | — | Token de acceso a la Página — **NUNCA en GET** |
 | appSecret | NVARCHAR(200) | NULL | — | App Secret de Meta — usado para verificar firma HMAC-SHA256 — **NUNCA en GET** |
-| verifyToken | NVARCHAR(200) | NOT NULL | — | Token de verificación del webhook — **NUNCA en GET** |
+| verifyToken | NVARCHAR(200) | NULL | — | Token de verificación del webhook — **NUNCA en GET** |
 | isConnected | BIT | NOT NULL | `0` | 1 = canal activo con credenciales reales |
 | lastMessageAt | DATETIME2 | NULL | — | Timestamp del último mensaje procesado |
 | lastError | NVARCHAR(500) | NULL | — | Último error registrado en el canal |
@@ -1046,9 +1046,9 @@ Notas internas de agentes sobre conversaciones. Visibles solo para el equipo de 
 | createdAt | DATETIME2 | NOT NULL | SYSUTCDATETIME() | Timestamp de creación |
 
 **Relaciones:**
-- `conversation_comments.tenantId` → `tenants.id`
-- `conversation_comments.conversationId` → `conversations.id`
-- `conversation_comments.authorId` → `users.id`
+- `conversation_comments.tenantId` → `tenants.id` (FK implementada — `FK_ConvComments_Tenants`)
+- `conversation_comments.conversationId` → `conversations.id` (FK lógica, no implementada — backfill risk en producción con filas existentes)
+- `conversation_comments.authorId` → `users.id` (FK lógica, no implementada — backfill risk en producción con filas existentes)
 
 **Endpoints:** `GET /api/chat/conversations/:id/comments` · `POST /api/chat/conversations/:id/comments` · `DELETE /api/chat/conversations/:id/comments/:commentId`
 
@@ -1071,8 +1071,11 @@ Notas internas de agentes sobre conversaciones. Visibles solo para el equipo de 
 | stripeCustomerId | NVARCHAR(100) | NULL | — | Customer ID en Stripe — se asigna al crear el primer checkout session |
 | stripeSubscriptionId | NVARCHAR(100) | NULL | — | Subscription ID de Stripe activa |
 | trialEndsAt | DATETIME2 | NULL | — | Fecha/hora de fin del período de prueba gratuito |
+| plan | NVARCHAR(50) | NULL | `'trial'` | Plan activo del tenant: `trial`, `starter`, `pro`, `enterprise` |
+| wompiReference | NVARCHAR(200) | NULL | — | Referencia única enviada en cada payment link Wompi; se usa para correlacionar eventos del webhook de pago con el tenant |
+| wompiTransactionId | NVARCHAR(200) | NULL | — | ID de transacción Wompi recibido en eventos `transaction.updated APPROVED`; almacenado solo para auditoría y resolución de disputas |
 
-**Nota:** Estos campos se actualizan automáticamente vía los webhooks de Stripe (`/api/billing/webhook`) cuando el pago se confirma o cancela.
+**Nota:** Los campos de Stripe se actualizan automáticamente vía los webhooks de Stripe (`/api/billing/webhook`). Los campos `wompiReference` y `wompiTransactionId` se actualizan vía webhooks de Wompi (`/api/billing/wompi/webhook`).
 
 ---
 
@@ -1421,4 +1424,4 @@ Un registro por contacto por campaña. El estado pasa de `pending` a `sent` o `f
 
 ---
 
-> **Nota:** Todas las tablas de Fases 1 a 6E están implementadas en `initDb.js` y documentadas en este archivo. No hay tablas planeadas pendientes de implementación — las 39 tablas documentadas corresponden exactamente a las existentes en el schema de producción.
+> **Nota:** Todas las tablas de Fases 1 a 6E están implementadas en `initDb.js` y documentadas en este archivo. No hay tablas planeadas pendientes de implementación — las 42 tablas documentadas corresponden exactamente a las existentes en el schema de producción.

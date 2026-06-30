@@ -1204,14 +1204,24 @@ async function createQuickRepliesTable(pool) {
     IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[quick_replies]') AND type = N'U')
     BEGIN
       CREATE TABLE [dbo].[quick_replies] (
-        id        NVARCHAR(36)  NOT NULL PRIMARY KEY DEFAULT NEWID(),
-        tenantId  NVARCHAR(36)  NOT NULL,
-        shortcut  NVARCHAR(50)  NOT NULL,
-        content   NVARCHAR(MAX) NOT NULL,
-        createdAt DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
-        CONSTRAINT FK_QuickReplies_Tenant FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+        id        NVARCHAR(36)   NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        tenantId  NVARCHAR(36)   NOT NULL,
+        shortcut  NVARCHAR(50)   NOT NULL,
+        title     NVARCHAR(200)  NULL,
+        content   NVARCHAR(MAX)  NOT NULL,
+        createdAt DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_QuickReplies_Tenant FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id),
+        CONSTRAINT UQ_QuickReplies_TenantShortcut UNIQUE (tenantId, shortcut)
       )
     END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.quick_replies') AND name = 'title')
+    BEGIN ALTER TABLE dbo.quick_replies ADD title NVARCHAR(200) NULL END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.quick_replies') AND name = 'UQ_QuickReplies_TenantShortcut')
+      ALTER TABLE dbo.quick_replies ADD CONSTRAINT UQ_QuickReplies_TenantShortcut UNIQUE (tenantId, shortcut)
   `);
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.quick_replies') AND name = 'IX_QuickReplies_Tenant')
@@ -1349,16 +1359,31 @@ async function createPipelineStagesTable(pool) {
     IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[pipeline_stages]') AND type = N'U')
     BEGIN
       CREATE TABLE [dbo].[pipeline_stages] (
-        id        NVARCHAR(36)  NOT NULL PRIMARY KEY DEFAULT NEWID(),
-        tenantId  NVARCHAR(36)  NOT NULL,
-        name      NVARCHAR(100) NOT NULL,
-        color     NVARCHAR(7)   NOT NULL DEFAULT '#6B7280',
-        sortOrder INT           NOT NULL DEFAULT 0,
-        isDefault BIT           NOT NULL DEFAULT 0,
-        createdAt DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
-        CONSTRAINT FK_PipelineStages_Tenant FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id)
+        id          NVARCHAR(36)   NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        tenantId    NVARCHAR(36)   NOT NULL,
+        name        NVARCHAR(100)  NOT NULL,
+        description NVARCHAR(500)  NULL,
+        color       NVARCHAR(7)    NOT NULL DEFAULT '#6B7280',
+        sortOrder   INT            NOT NULL DEFAULT 0,
+        isDefault   BIT            NOT NULL DEFAULT 0,
+        createdAt   DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt   DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_PipelineStages_Tenant FOREIGN KEY (tenantId) REFERENCES dbo.tenants(id),
+        CONSTRAINT UQ_PipelineStages_TenantName UNIQUE (tenantId, name)
       )
     END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.pipeline_stages') AND name = 'description')
+    BEGIN ALTER TABLE dbo.pipeline_stages ADD description NVARCHAR(500) NULL END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.pipeline_stages') AND name = 'updatedAt')
+    BEGIN ALTER TABLE dbo.pipeline_stages ADD updatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME() END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.pipeline_stages') AND name = 'UQ_PipelineStages_TenantName')
+      ALTER TABLE dbo.pipeline_stages ADD CONSTRAINT UQ_PipelineStages_TenantName UNIQUE (tenantId, name)
   `);
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.pipeline_stages') AND name = 'IX_PipelineStages_Tenant')
