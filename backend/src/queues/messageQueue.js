@@ -113,9 +113,15 @@ const buildJobOptions = () => ({
   removeOnFail: { count: FAILED_JOBS_TO_KEEP },
 });
 
+const QUEUE_NAME = 'messages';
+const { persistFailedJob } = require('../utils/failedJobsStore');
+
 const attachWorkerListeners = (worker) => {
   worker.on('failed', (job, err) => {
     console.error(`messageQueue worker: job ${job?.id} failed — ${err.message}`);
+    persistFailedJob(QUEUE_NAME, job, err).catch((e) =>
+      console.warn('messageQueue: persistFailedJob error:', e.message)
+    );
   });
 };
 

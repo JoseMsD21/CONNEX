@@ -1772,6 +1772,25 @@ async function createCampaignsTable(pool) {
   `);
 }
 
+// failed_jobs: dead-letter store for BullMQ jobs that exhaust all retries.
+// rawPayload enables manual replay. Keyed by BullMQ job ID (string, up to 50 chars).
+async function createFailedJobsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[failed_jobs]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[failed_jobs] (
+        id           NVARCHAR(50)           NOT NULL PRIMARY KEY,
+        queueName    NVARCHAR(100)          NOT NULL,
+        jobName      NVARCHAR(200)          NOT NULL,
+        rawPayload   NVARCHAR(MAX)          NOT NULL,
+        errorMessage NVARCHAR(1000)         NOT NULL,
+        attempts     INT                    NOT NULL DEFAULT 0,
+        createdAt    DATETIME2              NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+}
+
 // campaign_recipients: one row per contact per campaign.
 // status: 'pending' → 'sent' | 'failed'.
 // error stores the API error message when status = 'failed'.
@@ -1936,6 +1955,7 @@ async function initDb() {
     // Phase 6D — Campañas masivas de WhatsApp
     await createCampaignsTable(pool);
     await createCampaignRecipientsTable(pool);
+    await createFailedJobsTable(pool);
 
     // Phase 6C — Pipeline de contactos (contact_pipeline) y comentarios internos
     // contact_pipeline depends on pipeline_stages (created in Sprint 6) and contacts.

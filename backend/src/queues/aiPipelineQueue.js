@@ -51,9 +51,15 @@ const buildJobOptions = () => ({
   removeOnFail: { count: FAILED_JOBS_TO_KEEP },
 });
 
+const AI_QUEUE_NAME = 'ai-pipeline';
+const { persistFailedJob } = require('../utils/failedJobsStore');
+
 const attachWorkerListeners = (worker) => {
   worker.on('failed', (job, err) => {
     console.error(`aiPipelineQueue worker: job ${job?.id} failed — ${err.message}`);
+    persistFailedJob(AI_QUEUE_NAME, job, err).catch((e) =>
+      console.warn('aiPipelineQueue: persistFailedJob error:', e.message)
+    );
   });
 };
 

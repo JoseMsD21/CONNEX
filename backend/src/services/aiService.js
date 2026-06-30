@@ -28,8 +28,17 @@ const DEFAULT_AI_MODEL_CLOUDFLARE = '@cf/meta/llama-3.1-8b-instruct';
 const DEFAULT_AI_MODEL_GEMINI = 'gemini-1.5-flash';
 const MAX_TOKENS_PER_REPLY = parseInt(process.env.AI_MAX_TOKENS_PER_REPLY, 10) || 500;
 const DEFAULT_MONTHLY_TOKEN_LIMIT = 100000;
+const AI_REQUEST_TIMEOUT_MS = 30_000;
 
 const VALID_PROVIDERS = ['claude', 'openai', 'groq', 'cloudflare', 'gemini'];
+
+// Races a provider promise against a hard timeout so a slow API never blocks a BullMQ worker.
+const withAiTimeout = (promise) => {
+  const timeout = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error(`AI request timed out after ${AI_REQUEST_TIMEOUT_MS}ms`)), AI_REQUEST_TIMEOUT_MS)
+  );
+  return Promise.race([promise, timeout]);
+};
 
 // ─── In-memory fallback stores ────────────────────────────────────────────────
 
@@ -135,12 +144,12 @@ const callClaude = async (messages, systemPrompt, modelName, customApiKey = null
 
   const systemBlocks = buildClaudeSystemBlocks(systemPrompt);
 
-  const response = await client.messages.create({
+  const response = await withAiTimeout(client.messages.create({
     model: modelName || DEFAULT_AI_MODEL_CLAUDE,
     max_tokens: MAX_TOKENS_PER_REPLY,
     system: systemBlocks,
     messages,
-  });
+  }));
 
   const content = response.content[0]?.text || null;
   const tokensUsed = (response.usage?.input_tokens || 0) + (response.usage?.output_tokens || 0);
@@ -162,11 +171,11 @@ const callOpenAi = async (messages, systemPrompt, modelName) => {
   const systemMessage = { role: 'system', content: systemPrompt || 'You are a helpful customer support assistant.' };
   const allMessages = [systemMessage, ...messages];
 
-  const response = await client.chat.completions.create({
+  const response = await withAiTimeout(client.chat.completions.create({
     model: effectiveModel,
     max_tokens: MAX_TOKENS_PER_REPLY,
     messages: allMessages,
-  });
+  }));
 
   const content = response.choices[0]?.message?.content || null;
   const tokensUsed = (response.usage?.prompt_tokens || 0) + (response.usage?.completion_tokens || 0);
@@ -191,11 +200,11 @@ const callGroq = async (messages, systemPrompt, modelName) => {
   const systemMessage = { role: 'system', content: systemPrompt || 'You are a helpful customer support assistant.' };
   const allMessages = [systemMessage, ...messages];
 
-  const response = await client.chat.completions.create({
+  const response = await withAiTimeout(client.chat.completions.create({
     model: effectiveModel,
     max_tokens: MAX_TOKENS_PER_REPLY,
     messages: allMessages,
-  });
+  }));
 
   const content = response.choices[0]?.message?.content || null;
   const tokensUsed = (response.usage?.prompt_tokens || 0) + (response.usage?.completion_tokens || 0);
@@ -220,14 +229,14 @@ const callCloudflare = async (messages, systemPrompt, modelName) => {
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${effectiveModel}`;
 
   const systemMessage = { role: 'system', content: systemPrompt || 'You are a helpful customer support assistant.' };
-  const response = await fetch(url, {
+  const response = await withAiTimeout(fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({ messages: [systemMessage, ...messages], max_tokens: MAX_TOKENS_PER_REPLY }),
-  });
+  }));
 
   if (!response.ok) {
     console.warn(`aiService.callCloudflare: API returned ${response.status}`);
@@ -262,7 +271,7 @@ const callGemini = async (messages, systemPrompt, modelName) => {
   const lastUserContent = extractLastUserContent(messages);
   const chat = model.startChat({ history: geminiHistory, systemInstruction: systemPrompt || undefined });
 
-  const result = await chat.sendMessage(lastUserContent);
+  const result = await withAiTimeout(chat.sendMessage(lastUserContent));
   const content = result.response?.text() || null;
   const tokensUsed = (result.response?.usageMetadata?.totalTokenCount) || 0;
   return { content, tokensUsed, model: effectiveModel };
