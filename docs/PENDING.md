@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-01 — Mesa de trabajo limpiada. Solo QA-01, FE-02 y DOC-04 activos como deuda técnica. Cambios temporales para pruebas con testers activados.
+> **Última actualización:** 2026-07-01 — QA-01 cerrado (cryptoUtils.test.js existe y pasa 12/12 tests). DEPLOY_CHECKLIST.md creado. Solo FE-02 y DOC-04 activos como deuda técnica. Cambios temporales para pruebas con testers activados.
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 completados.
 
 ---
@@ -45,15 +45,6 @@ Necesarias antes de abrir el registro y los pagos al público general. Ninguna r
 - **VAPID:** Generar VAPID keys con `npx web-push generate-vapid-keys` y configurar `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` en `.env`.
 - **ENV-PROD:** Completar todas las variables restantes en `.env` de producción (ver `backend/.env.example`).
 - **MULTI-TENANT:** Ejecutar migración del tenant `'default'` (pasos 3.1–3.4 de `MULTITENANT_ACTIVATION_CRITERIA.md`) y verificar criterios Go/No-Go para activar `MULTI_TENANT_STRICT=true`.
-
----
-
-## Tests Pendientes
-
-### QA-01 — Falta `cryptoUtils.test.js` (CRÍTICO — código de seguridad sin tests)
-
-- **Agente:** `qa--tester--connex`
-- **Cobertura faltante:** Round-trip encrypt/decrypt, key corrupta lanza error descriptivo, `ENCRYPTION_KEY` ausente lanza error.
 
 ---
 
@@ -123,5 +114,5 @@ Necesarias antes de abrir el registro y los pagos al público general. Ninguna r
 ### Horizonte 2 — Antes del lanzamiento público (~1-2 semanas de código)
 
 1. **FE-02** — `SettingsMobileNav` con `<select>` nativo (1 día)
-2. **QA-01** — `cryptoUtils.test.js` (medio día — código de seguridad crítico sin cobertura)
-3. **DOC-04** — Documentar 4 ADRs: cacheManager, jobQueue, cryptoUtils, tenantUtils
+2. **DOC-04** — Documentar 4 ADRs: cacheManager, jobQueue, cryptoUtils, tenantUtils
+3. ~~**QA-01**~~ — CERRADO 2026-07-01: `cryptoUtils.test.js` existe y pasa 12/12 tests

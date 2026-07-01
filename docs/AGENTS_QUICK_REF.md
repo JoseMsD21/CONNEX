@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-07-01 — NEG-01 (onboarding guiado), NEG-02 (emails transaccionales), NEG-03 (anti-spam campañas WhatsApp): 5 endpoints nuevos, tabla `campaign_optouts`, columnas anti-spam en `campaigns`/`campaign_recipients`, variables `EMAIL_SMTP_*`. — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña Dev_2125connex en SQL Server.
+> **Última actualización:** 2026-07-01 — QA-01 cerrado (cryptoUtils.test.js 12/12 tests pasan). `docs/DEPLOY_CHECKLIST.md` creado. — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña Dev_2125connex en SQL Server.
 
 ---
 
