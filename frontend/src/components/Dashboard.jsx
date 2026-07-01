@@ -11,6 +11,7 @@ import ChannelStatusPanel from './ChannelStatusPanel';
 import KnowledgeBase from './KnowledgeBase';
 import Workflows from './Workflows';
 import Pipeline from './Pipeline';
+import Campaigns from './Campaigns';
 
 export default function Dashboard({ currentView = 'inbox', setCurrentView, onLogout, onMenuToggle }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -40,6 +41,8 @@ export default function Dashboard({ currentView = 'inbox', setCurrentView, onLog
         return <Workflows />;
       case 'pipeline':
         return <Pipeline />;
+      case 'campaigns':
+        return <Campaigns />;
       default:
         return <Inbox searchTerm={searchTerm} filterStatus={filterStatus} onNavigateToSettings={() => setCurrentView?.('settings')} />;
     }

@@ -1752,6 +1752,66 @@ async function migrateTenantPhase5Indexes(pool) {
   `);
 }
 
+// Phase 6D — Anti-spam: opt-out registry per tenant.
+// Contacts that have opted out of campaign messages are stored here.
+// UQ_campaign_optouts_tenant_phone prevents duplicate opt-outs for the same
+// (tenantId, phone) pair — idempotent opt-out registrations are safe to call
+// multiple times without creating duplicate rows.
+// optedOutAt uses SYSUTCDATETIME() for consistency with all other tables.
+async function createCampaignOptoutsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = 'campaign_optouts')
+    BEGIN
+      CREATE TABLE dbo.campaign_optouts (
+        id         NVARCHAR(50)  NOT NULL,
+        tenantId   NVARCHAR(50)  NOT NULL,
+        phone      NVARCHAR(50)  NOT NULL,
+        optedOutAt DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
+        reason     NVARCHAR(200) NULL,
+        CONSTRAINT PK_campaign_optouts             PRIMARY KEY (id),
+        CONSTRAINT UQ_campaign_optouts_tenant_phone UNIQUE (tenantId, phone)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.campaign_optouts') AND name = 'IX_CampaignOptouts_Tenant')
+      CREATE INDEX IX_CampaignOptouts_Tenant ON dbo.campaign_optouts(tenantId, optedOutAt)
+  `);
+}
+
+// Phase 6D — Anti-spam: new rate-limit and health-signal columns on campaigns.
+// hourlyRateLimit: maximum messages per hour the sender is allowed to dispatch.
+//   Default 1000 matches Meta's recommended sustained throughput for Tier 1 accounts.
+// blockRate: float (0.0–1.0) snapshot of the block/report ratio at send time.
+//   Updated by the monitoring job; triggers an alert when it exceeds a threshold.
+// templateName: optional HSM template name used for the campaign message.
+//   Required when sending via Meta's template API (outside the 24-hour window).
+async function migrateCampaignsAntiSpam(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='campaigns' AND COLUMN_NAME='hourlyRateLimit')
+      ALTER TABLE dbo.campaigns ADD hourlyRateLimit INT DEFAULT 1000
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='campaigns' AND COLUMN_NAME='blockRate')
+      ALTER TABLE dbo.campaigns ADD blockRate FLOAT DEFAULT 0
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='campaigns' AND COLUMN_NAME='templateName')
+      ALTER TABLE dbo.campaigns ADD templateName NVARCHAR(200) NULL
+  `);
+}
+
+// Phase 6D — Anti-spam: opt-out flag on individual campaign recipients.
+// isOptedOut=1 means the contact requested to stop receiving campaign messages
+// before this send was dispatched. The sendCampaign() loop skips opted-out
+// recipients without consuming a WhatsApp message credit.
+async function migrateCampaignRecipientsOptOut(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='campaign_recipients' AND COLUMN_NAME='isOptedOut')
+      ALTER TABLE dbo.campaign_recipients ADD isOptedOut BIT DEFAULT 0
+  `);
+}
+
 // Phase 6D — Campañas masivas de WhatsApp.
 // campaigns: one row per broadcast campaign; status drives the state machine:
 //   draft → sending → completed | failed.
@@ -1972,6 +2032,11 @@ async function initDb() {
     await createCampaignsTable(pool);
     await createCampaignRecipientsTable(pool);
     await createFailedJobsTable(pool);
+
+    // Phase 6D — Anti-spam: opt-out registry + rate-limit/health columns
+    await createCampaignOptoutsTable(pool);
+    await migrateCampaignsAntiSpam(pool);
+    await migrateCampaignRecipientsOptOut(pool);
 
     // Phase 6C — Pipeline de contactos (contact_pipeline) y comentarios internos
     // contact_pipeline depends on pipeline_stages (created in Sprint 6) and contacts.

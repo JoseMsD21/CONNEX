@@ -141,6 +141,8 @@ const messageQueue = require('./queues/messageQueue');
 const jobQueue     = require('./queues/jobQueue');
 // Phase 5 — Bloque 5: SLA breach checker job (AN-03)
 const slaBreachChecker = require('./jobs/slaBreachChecker');
+// Phase 6D — Campaign block rate checker job
+const campaignBlockRateChecker = require('./jobs/campaignBlockRateChecker');
 // Register report:generate worker by side-effect import
 require('./services/reportsService');
 
@@ -195,9 +197,13 @@ const facebookRoutes = require('./routes/facebookRoutes');
 // Phase 6D — Email channel (SMTP + IMAP)
 const emailRoutes = require('./routes/emailRoutes');
 // Phase 6D — Campañas masivas de WhatsApp
-const campaignRoutes = require('./routes/campaignRoutes');
+const campaignRoutes        = require('./routes/campaignRoutes');
+// Phase 6D — Anti-spam config + opt-out management for campaigns
+const campaignAntiSpamRoutes = require('./routes/campaignAntiSpamRoutes');
 // Async job queue — status polling endpoint
 const jobsRoutes = require('./routes/jobsRoutes');
+// Onboarding checklist — tenant setup progress
+const onboardingRoutes = require('./routes/onboardingRoutes');
 
 fastify.register(authRoutes,            { prefix: '/api/auth' });
 fastify.register(chatRoutes,            { prefix: '/api/chat' });
@@ -238,7 +244,9 @@ fastify.register(kbRoutes,                    { prefix: '/api/kb' });
 fastify.register(emailRoutes,                 { prefix: '/api/channels' });
 fastify.register(facebookRoutes,              { prefix: '/api/facebook' });
 fastify.register(campaignRoutes,              { prefix: '/api/campaigns' });
+fastify.register(campaignAntiSpamRoutes,      { prefix: '/api/campaigns' });
 fastify.register(jobsRoutes,                  { prefix: '/api' });
+fastify.register(onboardingRoutes,            { prefix: '/api/onboarding' });
 
 // Health check route — exempt from rate limiting (infrastructure probes must not be blocked).
 fastify.get('/api/health', { config: { rateLimit: false } }, async (request, reply) => {
@@ -532,6 +540,14 @@ const start = async () => {
       slaBreachChecker.startSlaBreachChecker(fastify);
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'SLA breach checker failed to start');
+    }
+
+    // Phase 6D: start campaign block rate checker — runs immediately then every 5 minutes.
+    // Pauses sending campaigns whose block rate exceeds 1.5% to protect sender reputation.
+    try {
+      campaignBlockRateChecker.startCampaignBlockRateChecker(() => fastify.io);
+    } catch (err) {
+      fastify.log.warn({ err: err.message }, 'Campaign block rate checker failed to start');
     }
   } catch (err) {
     fastify.log.error(err);

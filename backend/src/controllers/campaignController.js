@@ -70,7 +70,7 @@ exports.sendCampaign = async (request, reply) => {
   try {
     const { id }   = request.params;
     const tenantId = request.tenantId;
-    const result   = await campaignService.sendCampaign(tenantId, id);
+    const result   = await campaignService.sendCampaign(tenantId, id, request.server);
     return sendSuccess(reply, result, 200);
   } catch (error) {
     const statusCode = error.message.includes('not found') ? 404 : 400;

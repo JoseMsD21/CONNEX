@@ -5,6 +5,9 @@
  * send (fire-and-forget per recipient in batches of 10 with 300 ms inter-message
  * delay), and reading stats.
  *
+ * Anti-spam (Phase 6D+): opt-out list, hourly rate limiting, Meta 131026
+ * auto-opt-out, and block-rate Socket.IO alerts.
+ *
  * Dual DB/memory pattern: all operations degrade gracefully to in-process Maps
  * when SQL Server is not available.
  */
@@ -14,11 +17,14 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const { sendWhatsAppMessage, getFullConfig } = require('./whatsappService');
+const { emitBroadcast } = require('../utils/webhookHelper');
 
 // In-memory fallback: tenantId -> campaigns[]
 const campaignsMemory  = new Map();
 // In-memory fallback: campaignId -> recipients[]
 const recipientsMemory = new Map();
+// In-memory fallback: 'tenantId:phone' -> { tenantId, phone, reason, optedOutAt }
+const optOutsMemory    = new Map();
 
 const BATCH_SIZE             = 10;
 const INTER_MESSAGE_DELAY    = 300;  // ms between individual sends within a batch
@@ -26,6 +32,11 @@ const INTER_MESSAGE_DELAY    = 300;  // ms between individual sends within a bat
 const BULK_INSERT_CHUNK_SIZE = 500;
 // Status constant used as the initial value for new campaign drafts.
 const CAMPAIGN_DRAFT_STATUS  = 'draft';
+
+// Anti-spam thresholds and Meta error codes
+const BLOCK_RATE_ALERT_THRESHOLD    = 0.015;
+const DEFAULT_HOURLY_RATE_LIMIT     = 1000;
+const META_UNDELIVERABLE_ERROR_CODE = 131026;
 
 // ---------------------------------------------------------------------------
 // Private helpers — DB
@@ -51,7 +62,8 @@ const selectCampaignFromDb = async (pool, campaignId, tenantId) => {
     .input('tenantId', db.mssql.NVarChar(36), tenantId)
     .query(`
       SELECT id, tenantId, name, message, channel, status,
-             scheduledAt, sentAt, recipientCount, sentCount, failedCount, createdAt
+             scheduledAt, sentAt, recipientCount, sentCount, failedCount,
+             hourlyRateLimit, blockRate, createdAt
       FROM dbo.campaigns
       WHERE id = @id AND tenantId = @tenantId
     `);
@@ -63,7 +75,8 @@ const selectAllCampaignsFromDb = async (pool, tenantId) => {
     .input('tenantId', db.mssql.NVarChar(36), tenantId)
     .query(`
       SELECT id, tenantId, name, message, channel, status,
-             scheduledAt, sentAt, recipientCount, sentCount, failedCount, createdAt
+             scheduledAt, sentAt, recipientCount, sentCount, failedCount,
+             hourlyRateLimit, blockRate, createdAt
       FROM dbo.campaigns
       WHERE tenantId = @tenantId
       ORDER BY createdAt DESC
@@ -195,14 +208,54 @@ const getMemoryRecipients = (campaignId) => recipientsMemory.get(campaignId) || 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // ---------------------------------------------------------------------------
+// Private helpers — anti-spam: opt-out DB operations
+// ---------------------------------------------------------------------------
+
+// Idempotent INSERT — ignores UNIQUE constraint violations so re-opting out is safe.
+const insertOptOutToDb = async (pool, tenantId, phone, reason) => {
+  try {
+    await pool.request()
+      .input('id',       db.mssql.NVarChar(36),  uuidv4())
+      .input('tenantId', db.mssql.NVarChar(36),  tenantId)
+      .input('phone',    db.mssql.NVarChar(50),  phone)
+      .input('reason',   db.mssql.NVarChar(200), reason || null)
+      .query(`
+        INSERT INTO dbo.campaign_optouts (id, tenantId, phone, reason)
+        VALUES (@id, @tenantId, @phone, @reason)
+      `);
+  } catch (err) {
+    // Swallow UNIQUE constraint violation (error number 2627 in SQL Server) — idempotent
+    if (!err.message?.includes('UNIQUE') && !err.number === 2627) throw err;
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Private helpers — anti-spam: block rate alert
+// ---------------------------------------------------------------------------
+
+/**
+ * Emits a campaignBlockRateAlert Socket.IO event to the tenant room.
+ * Silent no-op when no server reference is available.
+ */
+const emitBlockRateAlert = (server, tenantId, campaignId, blockRate) => {
+  emitBroadcast(server, 'campaignBlockRateAlert', {
+    tenantId,
+    campaignId,
+    blockRate,
+    detectedAt: new Date().toISOString(),
+  });
+};
+
+// ---------------------------------------------------------------------------
 // Private helpers — send batch
 // ---------------------------------------------------------------------------
 
 /**
  * Sends one recipient's message via WhatsApp, then updates its status in DB or memory.
+ * Auto-opts-out the phone on Meta error 131026.
  * Returns 'sent' or 'failed'.
  */
-const sendOneRecipient = async (recipient, messageText, waConfig, pool) => {
+const sendOneRecipient = async (recipient, messageText, waConfig, pool, tenantId) => {
   try {
     await sendWhatsAppMessage(recipient.phone, messageText, waConfig);
     if (pool) {
@@ -217,6 +270,15 @@ const sendOneRecipient = async (recipient, messageText, waConfig, pool) => {
     return 'sent';
   } catch (err) {
     const errMsg = err.message || 'Unknown error';
+
+    // Auto opt-out when Meta signals phone is permanently undeliverable
+    const isMetaUndeliverable =
+      err.code === META_UNDELIVERABLE_ERROR_CODE ||
+      errMsg.includes(String(META_UNDELIVERABLE_ERROR_CODE));
+    if (isMetaUndeliverable) {
+      await addOptOut(tenantId, recipient.phone, 'meta_undeliverable').catch(() => {});
+    }
+
     if (pool) {
       await markRecipientFailedInDb(pool, recipient.id, errMsg).catch((e) =>
         console.warn('campaignService: markRecipientFailed DB failed:', e.message)
@@ -230,22 +292,6 @@ const sendOneRecipient = async (recipient, messageText, waConfig, pool) => {
   }
 };
 
-/**
- * Processes one batch of recipients sequentially with a 300 ms delay between sends.
- * Returns { sentCount, failedCount } for the batch.
- */
-const processBatch = async (batch, messageText, waConfig, pool) => {
-  let sentCount   = 0;
-  let failedCount = 0;
-  for (const recipient of batch) {
-    const outcome = await sendOneRecipient(recipient, messageText, waConfig, pool);
-    if (outcome === 'sent') sentCount++;
-    else failedCount++;
-    await sleep(INTER_MESSAGE_DELAY);
-  }
-  return { sentCount, failedCount };
-};
-
 // Checks whether the campaign should stop between batches (DB or memory path).
 const isCancelled = async (pool, campaignId, tenantId) => {
   if (pool) return isCancelRequestedInDb(pool, campaignId).catch(() => false);
@@ -254,24 +300,47 @@ const isCancelled = async (pool, campaignId, tenantId) => {
 };
 
 /**
- * Splits recipients into batches of BATCH_SIZE, processes each batch in parallel,
- * and checks the cancelRequested flag between batches to allow mid-flight stops.
+ * Splits recipients into batches of BATCH_SIZE, processes each sequentially,
+ * enforces hourly rate limit and opt-out filtering per recipient, checks the
+ * cancelRequested flag between batches, and emits block-rate alerts when needed.
  */
-const sendAllRecipients = async (recipients, messageText, waConfig, pool, campaignId, tenantId = null) => {
+const sendAllRecipients = async (recipients, messageText, waConfig, pool, campaignId, tenantId, rateLimit, server) => {
   let totalSent   = 0;
   let totalFailed = 0;
+  const totalRecipients = recipients.length;
+
   for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
-    const batch   = recipients.slice(i, i + BATCH_SIZE);
-    const results = await Promise.allSettled(
-      batch.map((r) => sendOneRecipient(r, messageText, waConfig, pool))
-    );
-    for (const r of results) {
-      if (r.status === 'fulfilled' && r.value === 'sent') totalSent++;
-      else totalFailed++;
+    // Rate limiting: count messages sent in the last hour before each batch
+    const sentThisHour = await getHourlySentCount(tenantId, campaignId, pool);
+    if (sentThisHour >= rateLimit) {
+      console.warn(`campaignService: campaign ${campaignId} hourly rate limit (${rateLimit}) reached, pausing`);
+      break;
     }
-    // Check cancellation flag before sleeping — avoids unnecessary delay on last batch
-    if (i + BATCH_SIZE < recipients.length) {
+
+    const batch = recipients.slice(i, i + BATCH_SIZE);
+    for (const recipient of batch) {
+      // Skip recipients who have opted out since this campaign was loaded
+      const optedOut = await isOptedOut(tenantId, recipient.phone);
+      if (optedOut) continue;
+
+      const outcome = await sendOneRecipient(recipient, messageText, waConfig, pool, tenantId);
+      if (outcome === 'sent') {
+        totalSent++;
+      } else {
+        totalFailed++;
+        // Alert when block rate exceeds threshold after each failure
+        if (totalRecipients > 0) {
+          const blockRate = totalFailed / totalRecipients;
+          if (blockRate > BLOCK_RATE_ALERT_THRESHOLD && server) {
+            emitBlockRateAlert(server, tenantId, campaignId, blockRate);
+          }
+        }
+      }
       await sleep(INTER_MESSAGE_DELAY);
+    }
+
+    // Check cancellation flag before proceeding to next batch
+    if (i + BATCH_SIZE < recipients.length) {
       const cancelled = await isCancelled(pool, campaignId, tenantId);
       if (cancelled) {
         const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
@@ -345,27 +414,156 @@ const finalizeCampaignStatus = async (pool, campaignId, campaign, totalSent, tot
 };
 
 // ---------------------------------------------------------------------------
-// Public API
+// Public API — opt-out management
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns true if the given phone is on the tenant's opt-out list.
+ */
+async function isOptedOut(tenantId, phone) {
+  if (db.isConfigured) {
+    try {
+      const pool   = await db.connect();
+      const result = await pool.request()
+        .input('tenantId', db.mssql.NVarChar(36), tenantId)
+        .input('phone',    db.mssql.NVarChar(50), phone)
+        .query(`
+          SELECT COUNT(*) AS cnt
+          FROM dbo.campaign_optouts
+          WHERE tenantId = @tenantId AND phone = @phone
+        `);
+      return (result.recordset[0]?.cnt ?? 0) > 0;
+    } catch (err) {
+      console.warn('campaignService.isOptedOut: DB failed, using memory:', err.message);
+    }
+  }
+  return optOutsMemory.has(`${tenantId}:${phone}`);
+}
+
+/**
+ * Adds a phone to the tenant's opt-out list. Idempotent — safe to call twice.
+ */
+async function addOptOut(tenantId, phone, reason) {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      await insertOptOutToDb(pool, tenantId, phone, reason);
+      return;
+    } catch (err) {
+      console.warn('campaignService.addOptOut: DB failed, using memory:', err.message);
+    }
+  }
+  optOutsMemory.set(`${tenantId}:${phone}`, {
+    tenantId,
+    phone,
+    reason: reason || null,
+    optedOutAt: new Date().toISOString(),
+  });
+}
+
+/**
+ * Returns all opt-out entries for the tenant ordered by optedOutAt descending.
+ */
+async function getOptOuts(tenantId) {
+  if (db.isConfigured) {
+    try {
+      const pool   = await db.connect();
+      const result = await pool.request()
+        .input('tenantId', db.mssql.NVarChar(36), tenantId)
+        .query(`
+          SELECT id, tenantId, phone, reason, optedOutAt
+          FROM dbo.campaign_optouts
+          WHERE tenantId = @tenantId
+          ORDER BY optedOutAt DESC
+        `);
+      return result.recordset;
+    } catch (err) {
+      console.warn('campaignService.getOptOuts: DB failed, using memory:', err.message);
+    }
+  }
+  return [...optOutsMemory.values()]
+    .filter((entry) => entry.tenantId === tenantId)
+    .sort((a, b) => new Date(b.optedOutAt) - new Date(a.optedOutAt));
+}
+
+/**
+ * Removes a phone from the opt-out list (re-consent flow).
+ */
+async function deleteOptOut(tenantId, phone) {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      await pool.request()
+        .input('tenantId', db.mssql.NVarChar(36), tenantId)
+        .input('phone',    db.mssql.NVarChar(50), phone)
+        .query(`DELETE FROM dbo.campaign_optouts WHERE tenantId = @tenantId AND phone = @phone`);
+      return { deleted: true };
+    } catch (err) {
+      console.warn('campaignService.deleteOptOut: DB failed, using memory:', err.message);
+    }
+  }
+  optOutsMemory.delete(`${tenantId}:${phone}`);
+  return { deleted: true };
+}
+
+// ---------------------------------------------------------------------------
+// Public API — anti-spam: hourly rate counter
+// ---------------------------------------------------------------------------
+
+/**
+ * Counts how many recipients of this campaign were successfully sent in the last hour.
+ * Used to enforce the hourlyRateLimit before each batch.
+ */
+async function getHourlySentCount(tenantId, campaignId, poolRef) {
+  if (db.isConfigured) {
+    try {
+      const pool = poolRef || await db.connect();
+      const result = await pool.request()
+        .input('campaignId', db.mssql.NVarChar(36), campaignId)
+        .query(`
+          SELECT COUNT(*) AS cnt
+          FROM dbo.campaign_recipients
+          WHERE campaignId = @campaignId
+            AND sentAt > DATEADD(hour, -1, SYSUTCDATETIME())
+            AND status = 'sent'
+        `);
+      return result.recordset[0]?.cnt ?? 0;
+    } catch (err) {
+      console.warn('campaignService.getHourlySentCount: DB failed, using memory:', err.message);
+    }
+  }
+  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  return getMemoryRecipients(campaignId)
+    .filter((r) => r.status === 'sent' && r.sentAt && r.sentAt > oneHourAgo)
+    .length;
+}
+
+// ---------------------------------------------------------------------------
+// Public API — campaign CRUD
 // ---------------------------------------------------------------------------
 
 /**
  * Creates a campaign draft scoped to the given tenant.
  * Returns the new campaign object.
  */
-async function createCampaign(tenantId, { name, message, channel = 'whatsapp', scheduledAt } = {}) {
+async function createCampaign(tenantId, { name, message, channel = 'whatsapp', scheduledAt, hourlyRateLimit = DEFAULT_HOURLY_RATE_LIMIT, templateName = null } = {}) {
   const campaign = {
-    id:             uuidv4(),
+    id:               uuidv4(),
     tenantId,
     name,
     message,
     channel,
-    status:         CAMPAIGN_DRAFT_STATUS,
-    scheduledAt:    scheduledAt || null,
-    sentAt:         null,
-    recipientCount: 0,
-    sentCount:      0,
-    failedCount:    0,
-    createdAt:      new Date().toISOString(),
+    status:           CAMPAIGN_DRAFT_STATUS,
+    scheduledAt:      scheduledAt || null,
+    sentAt:           null,
+    recipientCount:   0,
+    sentCount:        0,
+    failedCount:      0,
+    // Anti-spam fields — mirrored from DB defaults
+    hourlyRateLimit,
+    blockRate:        0,
+    templateName,
+    createdAt:        new Date().toISOString(),
   };
 
   if (db.isConfigured) {
@@ -388,11 +586,12 @@ async function createCampaign(tenantId, { name, message, channel = 'whatsapp', s
  */
 async function addRecipients(tenantId, campaignId, contactIds) {
   const rows = contactIds.map((contactId) => ({
-    id:         uuidv4(),
+    id:          uuidv4(),
     campaignId,
     contactId,
-    phone:      null, // callers can enrich; sendCampaign skips recipients with no phone
-    status:     'pending',
+    phone:       null, // callers can enrich; sendCampaign skips recipients with no phone
+    status:      'pending',
+    isOptedOut:  false, // anti-spam flag; true = skip this recipient during send
   }));
 
   if (db.isConfigured) {
@@ -425,10 +624,14 @@ async function addRecipients(tenantId, campaignId, contactIds) {
 
 /**
  * Fires the campaign send — updates status to 'sending', iterates all pending
- * recipients in batches of 10 with 300 ms between sends, then marks 'completed'.
+ * recipients with opt-out filtering and hourly rate limiting, then marks 'completed'.
  * Fire-and-forget: the function returns immediately after starting the async job.
+ *
+ * @param {string} tenantId
+ * @param {string} campaignId
+ * @param {object} [server] - Fastify server instance for Socket.IO block-rate alerts (optional)
  */
-async function sendCampaign(tenantId, campaignId) {
+async function sendCampaign(tenantId, campaignId, server) {
   const waConfig = await getFullConfig();
   if (!waConfig?.isConnected) throw new Error('WhatsApp channel is not connected');
 
@@ -437,13 +640,14 @@ async function sendCampaign(tenantId, campaignId) {
   assertCampaignIsDraft(campaign, 'sent');
 
   const phoneRecipients = recipients.filter((r) => r.phone);
+  const rateLimit       = campaign.hourlyRateLimit || DEFAULT_HOURLY_RATE_LIMIT;
   await markCampaignAsSending(pool, campaignId, campaign);
 
   // Fire-and-forget: caller gets { started: true } while sending continues in background
   setImmediate(async () => {
     try {
       const { totalSent, totalFailed } = await sendAllRecipients(
-        phoneRecipients, campaign.message, waConfig, pool, campaignId, tenantId
+        phoneRecipients, campaign.message, waConfig, pool, campaignId, tenantId, rateLimit, server
       );
       await finalizeCampaignStatus(pool, campaignId, campaign, totalSent, totalFailed, phoneRecipients.length);
     } catch (err) {
@@ -557,4 +761,9 @@ module.exports = {
   getCampaignStats,
   listCampaigns,
   deleteCampaign,
+  // Anti-spam opt-out management
+  isOptedOut,
+  addOptOut,
+  getOptOuts,
+  deleteOptOut,
 };

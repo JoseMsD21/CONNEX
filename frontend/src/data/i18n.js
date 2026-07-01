@@ -15,6 +15,7 @@ const es = {
   'nav.analytics':    'Analytics',
   'nav.pqr':          'PQR',
   'nav.pipeline':     'Pipeline',
+  'nav.campaigns':    'Campanas',
   'nav.status.new':   'Nuevos',
   'nav.status.progress': 'En progreso',
   'nav.status.resolved': 'Resueltos',
@@ -114,6 +115,7 @@ const en = {
   'nav.analytics':    'Analytics',
   'nav.pqr':          'PQR',
   'nav.pipeline':     'Pipeline',
+  'nav.campaigns':    'Campaigns',
 
   'tab.general':       'General',
   'tab.security':      'Security',
@@ -201,6 +203,7 @@ const pt = {
   'nav.analytics':    'Analytics',
   'nav.pqr':          'PQR',
   'nav.pipeline':     'Pipeline',
+  'nav.campaigns':    'Campanhas',
 
   'tab.general':       'Geral',
   'tab.security':      'Segurança',
