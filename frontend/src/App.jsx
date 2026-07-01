@@ -18,6 +18,7 @@ import TerminosPage from './components/pages/TerminosPage';
 import PrivacidadPage from './components/pages/PrivacidadPage';
 import AcceptInvitation from './components/AcceptInvitation';
 import authService from './services/authService';
+import onboardingService from './services/onboardingService';
 
 const ONBOARDING_KEY = 'connex_onboarding_completed';
 
@@ -32,7 +33,7 @@ function readStoredUser() {
 // Separate component so sidebar open state is co-located with the layout that uses it.
 // On md+ screens the sidebar is always visible. On smaller screens it starts hidden
 // and slides in when the hamburger button is tapped.
-function AuthenticatedLayout({ currentView, setCurrentView, onLogout, showOnboarding, onOnboardingComplete }) {
+function AuthenticatedLayout({ currentView, setCurrentView, onLogout, showOnboarding, onOnboardingComplete, onboardingStatus }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleSidebarClose = () => setSidebarOpen(false);
@@ -67,6 +68,7 @@ function AuthenticatedLayout({ currentView, setCurrentView, onLogout, showOnboar
         <OnboardingWizard
           onComplete={onOnboardingComplete}
           onNavigateTo={(view) => handleSetCurrentView(view)}
+          initialStatus={onboardingStatus}
         />
       )}
     </>
@@ -80,6 +82,8 @@ function AppRoutes() {
   // Using null as "pending" avoids showing Dashboard before the check resolves.
   const [isAuthenticated, setIsAuthenticated] = useState(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // Cached backend status passed to the wizard so it can pre-skip completed steps.
+  const [onboardingStatus, setOnboardingStatus] = useState(null);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -99,14 +103,38 @@ function AppRoutes() {
       });
   }, []);
 
-  // Check onboarding state whenever authentication changes
+  // Check onboarding state whenever authentication changes.
+  // Two sources must BOTH say "not done" before showing the wizard:
+  //   1. localStorage flag (set when user completes or skips the wizard)
+  //   2. Backend status (avoids showing the wizard to tenants that already set up)
   useEffect(() => {
-    if (isAuthenticated) {
-      const hasCompleted = localStorage.getItem(ONBOARDING_KEY) === 'true';
-      setShowOnboarding(!hasCompleted);
-    } else {
+    if (!isAuthenticated) {
       setShowOnboarding(false);
+      return;
     }
+
+    const locallyCompleted = localStorage.getItem(ONBOARDING_KEY) === 'true';
+    if (locallyCompleted) {
+      setShowOnboarding(false);
+      return;
+    }
+
+    let cancelled = false;
+    const loadStatus = async () => {
+      try {
+        const status = await onboardingService.getOnboardingStatus();
+        if (cancelled) return;
+        setOnboardingStatus(status);
+        // Show wizard only when the backend confirms setup is incomplete.
+        setShowOnboarding(!status.isComplete);
+      } catch (_err) {
+        if (cancelled) return;
+        // On error, fall back to local-only check (localStorage already passed).
+        setShowOnboarding(true);
+      }
+    };
+    loadStatus();
+    return () => { cancelled = true; };
   }, [isAuthenticated]);
 
   const handleEnterLogin = () => {
@@ -182,6 +210,7 @@ function AppRoutes() {
         onLogout={handleLogout}
         showOnboarding={showOnboarding}
         onOnboardingComplete={handleOnboardingComplete}
+        onboardingStatus={onboardingStatus}
       />
     );
   }
