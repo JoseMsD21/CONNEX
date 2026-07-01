@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-01 — NEG-01, NEG-02 y NEG-03 marcados como resueltos. Solo permanecen en este archivo los pendientes activos.
+> **Última actualización:** 2026-07-01 — NEG-01/02/03 resueltos. Cambios temporales para fase de pruebas con testers activados.
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 completados.
 
 ---
@@ -18,6 +18,33 @@
 | Fase 6D — Campañas + Email + Flujos | COMPLETA 2026-06-27 |
 | Fase 6E — Billing + Infra | COMPLETA 2026-06-27 |
 | Sprint Escalabilidad y Seguridad | COMPLETO 2026-06-29 — 365/365 tests |
+
+---
+
+## Cambios Temporales — Fase de Pruebas con Testers
+
+> **Estado activo** desde 2026-07-01. Vigente durante las pruebas con amigos, testers y programadores.
+> **Antes del lanzamiento público general:** revertir todo el código listado y completar las acciones manuales de esta sección.
+
+### Código (revertir antes del lanzamiento público)
+
+| Archivo | Cambio temporal | Cómo activar para producción |
+|---------|----------------|------------------------------|
+| `frontend/src/data/companyInfo.js` | NIT `'900.123.456-7'`, teléfono `'+57 300 000 0000'`, dirección `'Calle 123 #45-67, Bogotá D.C.'` — valores demo ficticios | Reemplazar con NIT, teléfono y dirección reales (requisito Ley 1581 Colombia) |
+| `frontend/src/components/pages/PreciosPage.jsx` | `PURCHASES_ENABLED = false` — botones de compra muestran "Disponible próximamente" | Cambiar constante a `true` (requiere Stripe + Wompi configurados en `.env`) |
+| `frontend/src/components/Login.jsx` | `PUBLIC_REGISTRATION_ENABLED = false` — registro público bloqueado con aviso al usuario | Cambiar constante a `true` cuando el registro esté abierto al público |
+| `frontend/src/components/Landing.jsx` | CTAs del hero y footer cambiados a "Iniciar Sesión" en lugar de "Comenzar Gratis" / "Obtén 14 Días Gratis" | Restaurar textos originales y rutas a `/register` cuando el registro esté activo |
+
+### Acciones Manuales (no son código)
+
+Necesarias antes de abrir el registro y los pagos al público general. Ninguna requiere tocar el código:
+
+- **TODO-LEGAL:** Reemplazar datos demo en `frontend/src/data/companyInfo.js` con NIT real, teléfono y dirección reales de la empresa.
+- **STRIPE:** Crear productos en Stripe (Básico $19, Profesional $69, Business $149), obtener Price IDs y configurar en `.env` de producción.
+- **WOMPI:** Crear cuenta en Wompi con NIT real y obtener claves de producción para `.env`.
+- **VAPID:** Generar VAPID keys con `npx web-push generate-vapid-keys` y configurar `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` en `.env`.
+- **ENV-PROD:** Completar todas las variables restantes en `.env` de producción (ver `backend/.env.example`).
+- **MULTI-TENANT:** Ejecutar migración del tenant `'default'` (pasos 3.1–3.4 de `MULTITENANT_ACTIVATION_CRITERIA.md`) y verificar criterios Go/No-Go para activar `MULTI_TENANT_STRICT=true`.
 
 ---
 
@@ -152,10 +179,14 @@ Ninguna deuda técnica activa de severidad crítica. Los hallazgos de la mesa de
 
 ## Acciones Manuales (no son código)
 
+> Las acciones manuales de la fase de pruebas están en **## Cambios Temporales — Fase de Pruebas con Testers** (arriba).
+> Esta sección contiene acciones estructurales independientes de la fase de pruebas.
+
 ### TODO-LEGAL — Datos legales de la empresa
 
 - **Componente:** `frontend/src/data/companyInfo.js`
-- **Fix:** Completar `nit`, `phone`, `address` con valores reales antes del primer deploy a producción (requisito Ley 1581 Colombia).
+- **Estado actual:** Tiene valores demo ficticios temporales desde 2026-07-01 (ver sección Cambios Temporales).
+- **Fix:** Reemplazar `nit`, `phone`, `address` con valores reales antes del lanzamiento público (requisito Ley 1581 Colombia).
 - **Responsable:** Propietario del negocio.
 
 ### BILLING-DOC — Actualizar docs/BILLING.md con estructura de precios final
