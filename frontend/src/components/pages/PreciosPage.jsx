@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
-import { Check, HelpCircle } from 'lucide-react';
+import { Check, HelpCircle, Clock } from 'lucide-react';
 import PageLayout from './PageLayout';
 import { PLANS, USD_TO_COP } from '../../data/plans';
+
+// Purchase functionality is disabled during the testing period.
+// Buttons show "Disponible próximamente" and cannot be clicked.
+const PURCHASES_ENABLED = false;
 
 const formatCOP = (usd) =>
   '$' + new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(usd * USD_TO_COP);
@@ -124,13 +128,23 @@ export default function PreciosPage({ onBack }) {
                 ))}
               </ul>
 
-              <button className={`w-full py-3 rounded-xl font-semibold text-sm transition mt-auto ${
-                plan.highlighted
-                  ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
-                  : 'bg-slate-700 hover:bg-slate-600 text-white'
-              }`}>
-                {plan.cta}
-              </button>
+              {PURCHASES_ENABLED ? (
+                <button className={`w-full py-3 rounded-xl font-semibold text-sm transition mt-auto ${
+                  plan.highlighted
+                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                    : 'bg-slate-700 hover:bg-slate-600 text-white'
+                }`}>
+                  {plan.cta}
+                </button>
+              ) : (
+                <button
+                  disabled
+                  className="w-full py-3 rounded-xl font-semibold text-sm mt-auto bg-slate-700/50 text-slate-500 cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  <Clock size={14} />
+                  Disponible próximamente
+                </button>
+              )}
             </div>
           );
         })}

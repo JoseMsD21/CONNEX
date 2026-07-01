@@ -6,6 +6,10 @@ import { useToast } from '../hooks/useToast';
 const MAX_LOGIN_ATTEMPTS = 5;
 const RATE_LIMIT_WINDOW_MINUTES = 15;
 
+// Public registration is disabled during the testing period.
+// Only the administrator can create new accounts from the admin panel.
+const PUBLIC_REGISTRATION_ENABLED = false;
+
 const BRANDING_BENEFITS = [
   'Atiende WhatsApp, Telegram y web desde un solo lugar',
   'IA que sugiere respuestas y escala conversaciones urgentes',
@@ -359,19 +363,25 @@ export default function Login({ setIsAuthenticated, onBack }) {
               </button>
             </div>
 
-            <div className="text-center text-slate-400 text-sm">
-              {isSignup ? '¿Ya tienes cuenta?' : '¿No tienes cuenta?'}{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSignup(!isSignup);
-                  setError(null);
-                }}
-                className="text-indigo-400 hover:text-indigo-300 font-semibold transition"
-              >
-                {isSignup ? 'Inicia sesión' : 'Regístrate'}
-              </button>
-            </div>
+            {PUBLIC_REGISTRATION_ENABLED ? (
+              <div className="text-center text-slate-400 text-sm">
+                {isSignup ? '¿Ya tienes cuenta?' : '¿No tienes cuenta?'}{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSignup(!isSignup);
+                    setError(null);
+                  }}
+                  className="text-indigo-400 hover:text-indigo-300 font-semibold transition"
+                >
+                  {isSignup ? 'Inicia sesión' : 'Regístrate'}
+                </button>
+              </div>
+            ) : (
+              <div className="text-center text-slate-500 text-sm p-3 bg-slate-800/60 border border-slate-700 rounded-lg">
+                El registro esta cerrado. Contacta al administrador para obtener acceso.
+              </div>
+            )}
 
             <p className="text-center text-slate-500 text-xs mt-6">
               Al continuar, aceptas nuestros{' '}

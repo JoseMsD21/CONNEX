@@ -36,7 +36,7 @@ export default function Landing({ onEnter = () => {} }) {
           </p>
           <div className="flex items-center justify-center gap-4">
             <button onClick={onEnter} className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold text-lg transition flex items-center gap-2">
-              Comenzar Gratis
+              Iniciar Sesion
               <ArrowRight size={20} />
             </button>
             <button className="px-8 py-3 border border-slate-700 hover:border-slate-600 rounded-lg text-white font-semibold text-lg transition">
@@ -189,7 +189,7 @@ export default function Landing({ onEnter = () => {} }) {
           <h2 className="text-4xl font-bold text-white mb-6">¿Listo para transformar tu atención al cliente?</h2>
           <p className="text-slate-400 text-lg mb-8">Únete a los equipos que ya confían en CONNEX</p>
           <button onClick={onEnter} className="px-8 py-4 bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold text-lg transition">
-            Obtén 14 Días Gratis
+            Iniciar Sesion
           </button>
         </div>
       </section>
