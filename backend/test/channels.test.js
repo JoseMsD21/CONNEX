@@ -574,3 +574,104 @@ describe('QA-06: Message idempotency by externalId (BACK-07)', () => {
     });
   });
 });
+
+// ─── QA-07: GET config — verificación de campos sensibles ────────────────────
+//
+// Regla de seguridad crítica (AGENTS_QUICK_REF.md):
+//   accessToken WhatsApp → NUNCA en GET
+//   botToken    Telegram  → NUNCA en GET
+// Instagram ya verifica explícitamente — este bloque extiende la cobertura.
+
+describe('QA-07 — GET config no expone campos sensibles', () => {
+  // ── WhatsApp ──────────────────────────────────────────────────────────────
+
+  test('GET /api/whatsapp/config → 401 sin JWT', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/whatsapp/config' });
+    assert.equal(res.statusCode, 401);
+  });
+
+  test('GET /api/whatsapp/config → 200 con JWT — accessToken ausente en respuesta', async () => {
+    const res = await app.inject({
+      method:  'GET',
+      url:     '/api/whatsapp/config',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    assert.equal(res.statusCode, 200, `GET whatsapp/config debe devolver 200, recibió ${res.statusCode}: ${res.body}`);
+    const body = JSON.parse(res.body);
+    assert.ok(body.success, 'success debe ser true');
+    assert.ok(body.config, 'debe incluir objeto config');
+    assert.equal(body.config.accessToken, undefined, 'accessToken NO debe estar en la respuesta GET whatsapp/config');
+  });
+
+  test('GET /api/whatsapp/config → appSecret ausente en respuesta', async () => {
+    const res = await app.inject({
+      method:  'GET',
+      url:     '/api/whatsapp/config',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const body = JSON.parse(res.body);
+    assert.equal(body.config.appSecret, undefined, 'appSecret NO debe estar en la respuesta GET whatsapp/config');
+  });
+
+  test('GET /api/whatsapp/config → verifyToken ausente en respuesta', async () => {
+    const res = await app.inject({
+      method:  'GET',
+      url:     '/api/whatsapp/config',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const body = JSON.parse(res.body);
+    assert.equal(body.config.verifyToken, undefined, 'verifyToken NO debe estar en la respuesta GET whatsapp/config');
+  });
+
+  test('GET /api/whatsapp/config → isConnected y phoneNumberId presentes', async () => {
+    const res = await app.inject({
+      method:  'GET',
+      url:     '/api/whatsapp/config',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const body = JSON.parse(res.body);
+    assert.equal(typeof body.config.isConnected, 'boolean', 'isConnected debe ser boolean');
+    assert.ok('phoneNumberId' in body.config, 'phoneNumberId debe estar presente (puede ser vacío)');
+  });
+
+  // ── Telegram ──────────────────────────────────────────────────────────────
+
+  test('GET /api/telegram/config → 401 sin JWT', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/telegram/config' });
+    assert.equal(res.statusCode, 401);
+  });
+
+  test('GET /api/telegram/config → 200 con JWT — botToken ausente en respuesta', async () => {
+    const res = await app.inject({
+      method:  'GET',
+      url:     '/api/telegram/config',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    assert.equal(res.statusCode, 200, `GET telegram/config debe devolver 200, recibió ${res.statusCode}: ${res.body}`);
+    const body = JSON.parse(res.body);
+    assert.ok(body.success, 'success debe ser true');
+    assert.ok(body.config, 'debe incluir objeto config');
+    assert.equal(body.config.botToken, undefined, 'botToken NO debe estar en la respuesta GET telegram/config');
+  });
+
+  test('GET /api/telegram/config → secretToken ausente en respuesta', async () => {
+    const res = await app.inject({
+      method:  'GET',
+      url:     '/api/telegram/config',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const body = JSON.parse(res.body);
+    assert.equal(body.config.secretToken, undefined, 'secretToken NO debe estar en la respuesta GET telegram/config');
+  });
+
+  test('GET /api/telegram/config → isConnected y botUsername presentes', async () => {
+    const res = await app.inject({
+      method:  'GET',
+      url:     '/api/telegram/config',
+      headers: { Authorization: `Bearer ${authToken}` },
+    });
+    const body = JSON.parse(res.body);
+    assert.equal(typeof body.config.isConnected, 'boolean', 'isConnected debe ser boolean');
+    assert.ok('botUsername' in body.config, 'botUsername debe estar presente en la respuesta');
+  });
+});
