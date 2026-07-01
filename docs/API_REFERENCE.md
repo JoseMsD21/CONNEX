@@ -3519,6 +3519,172 @@ Elimina un borrador. Solo funciona si la campaña está en estado `draft`.
 
 ---
 
+### PATCH /api/campaigns/:id/cancel
+
+Cancela una campaña en curso. Solo funciona si la campaña está en estado `sending`.
+
+**Auth:** JWT + resolveTenant  
+**Response 200:** `{ "success": true, "data": { "cancelled": true } }`  
+**Response 409:** campaña no está en estado `sending`.
+
+---
+
+## Anti-spam — Campañas WhatsApp
+
+Endpoints para gestionar las protecciones anti-spam de campañas: rate limiting por hora, opt-outs y monitoreo de tasa de bloqueo.
+
+**Prefijo:** `/api/campaigns`  
+Todos los endpoints **requieren JWT + resolveTenant**.
+
+---
+
+### GET /api/campaigns/anti-spam-config
+
+Devuelve la configuración de rate limiting de campañas del tenant.
+
+**Auth:** JWT + resolveTenant  
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": { "hourlyRateLimit": 1000 }
+}
+```
+
+`hourlyRateLimit`: máximo de mensajes por hora por campaña (default: 1000).
+
+```bash
+curl -b "connex_access=<token>" http://localhost:4000/api/campaigns/anti-spam-config
+```
+
+---
+
+### PUT /api/campaigns/anti-spam-config
+
+Actualiza el límite de velocidad por hora para campañas del tenant.
+
+**Auth:** JWT + resolveTenant  
+**Body:**
+```json
+{ "hourlyRateLimit": 500 }
+```
+
+- `hourlyRateLimit`: entero entre 1 y 5000.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": { "hourlyRateLimit": 500 }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 400 | "hourlyRateLimit debe ser un número entre 1 y 5000" |
+
+```bash
+curl -X PUT http://localhost:4000/api/campaigns/anti-spam-config \
+  -b "connex_access=<token>" \
+  -H "Content-Type: application/json" \
+  -d '{"hourlyRateLimit":500}'
+```
+
+---
+
+### GET /api/campaigns/optouts
+
+Lista los números en la lista de exclusión (opt-out) del tenant.
+
+**Auth:** JWT + resolveTenant  
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "tenantId": "default",
+      "phone": "573001234567",
+      "optedOutAt": "2026-07-01T10:00:00.000Z",
+      "reason": "user_request"
+    }
+  ]
+}
+```
+
+`reason`: `user_request` | `meta_error_131026` | `manual`
+
+```bash
+curl -b "connex_access=<token>" http://localhost:4000/api/campaigns/optouts
+```
+
+---
+
+### DELETE /api/campaigns/optouts/:phone
+
+Elimina un número de la lista de exclusión (re-permite enviarle campañas).
+
+**Auth:** JWT + resolveTenant  
+**Param:** `phone` — número de teléfono URL-encoded (ej. `573001234567`)
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": { "deleted": true }
+}
+```
+
+**Errores:**
+| Código | Mensaje |
+|--------|---------|
+| 404 | "Opt-out no encontrado para este número en el tenant" |
+
+```bash
+curl -X DELETE http://localhost:4000/api/campaigns/optouts/573001234567 \
+  -b "connex_access=<token>"
+```
+
+---
+
+## Onboarding — /api/onboarding
+
+**Prefijo:** `/api/onboarding`  
+Todos los endpoints **requieren JWT + resolveTenant**.
+
+---
+
+### GET /api/onboarding/status
+
+Devuelve el estado de completitud del wizard de onboarding del tenant. El frontend usa este endpoint al arrancar (doble check con localStorage) para decidir si mostrar el wizard.
+
+**Auth:** JWT + resolveTenant  
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "channelConnected": true,
+    "teamMemberInvited": false,
+    "quickReplyCreated": false,
+    "isComplete": false
+  }
+}
+```
+
+- `channelConnected`: `true` si al menos un canal (WhatsApp, Telegram, Facebook, Instagram, Email) tiene `isConnected = true`.
+- `teamMemberInvited`: `true` si el tenant tiene al menos 2 miembros activos (el owner + uno más).
+- `quickReplyCreated`: `true` si el tenant tiene al menos una quick reply creada.
+- `isComplete`: `true` solo cuando los 3 pasos anteriores son `true`.
+
+```bash
+curl -b "connex_access=<token>" http://localhost:4000/api/onboarding/status
+```
+
+---
+
 ## Búsqueda Full-Text — /api/search
 
 **Prefijo:** `/api/search`  

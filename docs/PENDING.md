@@ -2,8 +2,8 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-06-30 — AUD-01 a AUD-04, BC-01 a BC-05, FIX-01 a FIX-09, SEC-02 y acción SQL Server movidos a COMPLETED.md. Solo permanecen en este archivo los pendientes activos.
-> **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E completados.
+> **Última actualización:** 2026-07-01 — NEG-01, NEG-02 y NEG-03 marcados como resueltos. Solo permanecen en este archivo los pendientes activos.
+> **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 completados.
 
 ---
 
@@ -125,20 +125,14 @@
 
 ### NEGOCIO / PRODUCTO
 
-#### NEG-01 — Sin onboarding guiado post-registro
-- **Agente:** `product-owner--architect-superior--connex`
-- **Descripción:** Un usuario nuevo llega a un Inbox vacío sin guía. Time-to-value mínimo para la demo.
-- **Fix:** Wizard de 3 pasos: conectar canal → invitar agente → crear primera respuesta rápida. ~3 días frontend + 1 día backend.
+~~#### NEG-01 — Sin onboarding guiado post-registro~~
+~~**RESUELTO 2026-07-01** — Wizard de 3 pasos: canal → invitar agente → primera respuesta rápida. Endpoint `GET /api/onboarding/status` implementado. `OnboardingWizard.jsx` rediseñado y activado desde `App.jsx`. 16 tests nuevos en `test/onboarding.test.js`.~~
 
-#### NEG-02 — Sin emails transaccionales
-- **Agente:** `product-owner--architect-superior--connex`
-- **Descripción:** No se envían emails de bienvenida, invitación de miembros, alerta de trial venciendo, ni notificación de SLA incumplido. `nodemailer` ya está en dependencias.
-- **Fix:** Templates HTML + integración con hooks existentes (register, invite, trialService). ~2 días.
+~~#### NEG-02 — Sin emails transaccionales~~
+~~**RESUELTO 2026-07-01** — `transactionalEmailService.js` con 4 funciones (bienvenida, invitación, trial, SLA). No-op silencioso si SMTP no configurado. Hooks en `authController.js` (register) y `tenantMembersController.js` (invite). 12 tests nuevos en `test/transactionalEmail.test.js`.~~
 
-#### NEG-03 — Campañas WhatsApp sin protecciones anti-spam
-- **Agente:** `product-owner--architect-superior--connex`
-- **Impacto:** Meta suspende números con >2% de tasa de bloqueo. Un cliente puede perder su número de WhatsApp Business por usar campañas agresivas.
-- **Fix:** (a) Validación de plantillas aprobadas por Meta antes de enviar, (b) límite de velocidad configurable (default: ≤1,000 msg/hora), (c) opt-out automático ante respuestas de rechazo, (d) alerta cuando tasa de bloqueo supera 1.5%.
+~~#### NEG-03 — Campañas WhatsApp sin protecciones anti-spam~~
+~~**RESUELTO 2026-07-01** — Tabla `campaign_optouts` + columnas `hourlyRateLimit`/`blockRate`/`templateName` en `campaigns` + `isOptedOut` en `campaign_recipients`. Rate limiting por hora, auto opt-out ante error Meta 131026, alerta `blockRate >1.5%`. Job `campaignBlockRateChecker.js` (cada 5 min). Endpoints: `GET/PUT /api/campaigns/anti-spam-config`, `GET /api/campaigns/optouts`, `DELETE /api/campaigns/optouts/:phone`. Frontend: `CampaignBlockRateAlert.jsx`, `OptOutsTable.jsx`, `AntiSpamConfigPanel.jsx`. 10 tests nuevos en `test/campaignAntiSpam.test.js`.~~
 
 ---
 
@@ -207,8 +201,8 @@ Ninguna deuda técnica activa de severidad crítica. Los hallazgos de la mesa de
 
 ### Horizonte 2 — Demo convincente (código, ~1-2 semanas)
 
-1. **NEG-01** — Wizard de onboarding post-registro (3 días frontend + 1 día backend)
-2. **NEG-02** — Emails transaccionales mínimos: bienvenida, invitación, trial expiring (2 días)
+1. ~~**NEG-01**~~ — ✅ RESUELTO — Wizard de onboarding post-registro
+2. ~~**NEG-02**~~ — ✅ RESUELTO — Emails transaccionales mínimos
 3. **FE-02** — `SettingsMobileNav` con `<select>` nativo (1 día)
 4. **DE-02** — Timeouts en llamadas de IA (2 horas)
 5. **QA-01** — `cryptoUtils.test.js` (medio día — código de seguridad crítico sin tests)
@@ -219,7 +213,7 @@ Ninguna deuda técnica activa de severidad crítica. Los hallazgos de la mesa de
 2. **DE-03** — Bulk INSERT en `insertRecipientsToDb`
 3. **DE-04** — Límite de filas en exportación CSV
 4. **DE-05** — Cancelación de campañas
-5. **NEG-03** — Protecciones anti-spam para campañas WhatsApp
+5. ~~**NEG-03**~~ — ✅ RESUELTO — Protecciones anti-spam para campañas WhatsApp
 6. ~~**DOC-01 a DOC-08**~~ — ✅ RESUELTO (DOC-02/03/05/06/07/08 completados 2026-07-01; DOC-01 y DOC-04 pendientes si existen)
 7. ~~**QA-02 a QA-07**~~ — ✅ RESUELTO (commit `4c5335a`)
 8. **FE-03, FE-04** — Accesibilidad ARIA en modales y tabs

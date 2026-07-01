@@ -2,7 +2,113 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-07-01 — OPS-01 a OPS-04 resueltos (hardening infraestructura: Meilisearch sin fallback inseguro, Redis con auth documentado, puerto 7700 interno, deploy-staging real con GHCR + SSH).
+> **Última actualización:** 2026-07-01 — NEG-01 (onboarding), NEG-02 (emails transaccionales), NEG-03 (anti-spam campañas WhatsApp).
+
+---
+
+## NEG-01 — Onboarding guiado post-registro (Resuelto 2026-07-01)
+
+Wizard de 3 pasos: canal → invitar agente → primera respuesta rápida. Activado desde `App.jsx` con doble check (localStorage + backend).
+
+### Archivos nuevos
+
+| Archivo | Responsabilidad |
+|---------|----------------|
+| `backend/src/services/onboardingService.js` | Consulta estado real de los 3 pasos por tenant (canal conectado, miembro invitado, quick reply creada) |
+| `backend/src/controllers/onboardingController.js` | Handler `GET /api/onboarding/status` |
+| `backend/src/routes/onboardingRoutes.js` | Ruta registrada en `index.js` con `[auth, resolveTenant]` |
+| `frontend/src/services/onboardingService.js` | Cliente del endpoint — `getStatus()` |
+| `frontend/src/components/OnboardingWizard.jsx` | Wizard rediseñado — 3 pasos con progreso visual |
+| `frontend/src/components/StepConnectChannel.jsx` | Paso 1: conectar un canal |
+| `frontend/src/components/StepInviteAgent.jsx` | Paso 2: invitar primer agente |
+| `frontend/src/components/StepQuickReply.jsx` | Paso 3: crear primera respuesta rápida |
+
+### Endpoint nuevo
+
+`GET /api/onboarding/status` — devuelve `{ channelConnected: bool, teamMemberInvited: bool, quickReplyCreated: bool, isComplete: bool }`
+
+### Tests
+
+16 tests nuevos en `backend/test/onboarding.test.js`.
+
+---
+
+## NEG-02 — Emails transaccionales (Resuelto 2026-07-01)
+
+Service `transactionalEmailService.js` con 4 funciones: bienvenida, invitación de miembro, alerta de trial venciendo y notificación de SLA incumplido. No-op silencioso cuando las variables `EMAIL_SMTP_*` no están configuradas — el servidor arranca sin SMTP sin errores.
+
+### Archivos modificados / creados
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/services/transactionalEmailService.js` | **Nuevo.** Funciones: `sendWelcomeEmail`, `sendInvitationEmail`, `sendTrialExpiringEmail`, `sendSlaBreachEmail`. Usa `nodemailer` (ya en dependencias). Si `EMAIL_SMTP_HOST` no está definido, todas las funciones retornan sin error. |
+| `backend/src/controllers/authController.js` | Hook en `register`: llama `sendWelcomeEmail` fire-and-forget tras registrar el usuario. |
+| `backend/src/controllers/tenantMembersController.js` | Hook en `invite`: llama `sendInvitationEmail` fire-and-forget tras crear la invitación. |
+
+### Variables de entorno requeridas (opcionales — no-op si ausentes)
+
+`EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASS`, `EMAIL_FROM_NAME`, `EMAIL_FROM_EMAIL`
+
+### Tests
+
+12 tests nuevos en `backend/test/transactionalEmail.test.js`.
+
+---
+
+## NEG-03 — Campañas WhatsApp: protecciones anti-spam (Resuelto 2026-07-01)
+
+Protecciones para evitar que Meta suspenda números por uso agresivo de campañas: rate limiting por hora, opt-outs automáticos ante error 131026 de Meta y alerta cuando la tasa de bloqueo supera 1.5%.
+
+### Base de datos
+
+| Tabla nueva | Columnas clave | Notas |
+|-------------|---------------|-------|
+| `dbo.campaign_optouts` | id, tenantId, phone, optedOutAt, reason | UNIQUE(tenantId, phone) |
+
+**Columnas nuevas en tablas existentes:**
+
+| Tabla | Columna | Tipo | Default |
+|-------|---------|------|---------|
+| `campaigns` | `hourlyRateLimit` | `INT` | `1000` |
+| `campaigns` | `blockRate` | `FLOAT` | `0` |
+| `campaigns` | `templateName` | `NVARCHAR(200)` | `NULL` |
+| `campaign_recipients` | `isOptedOut` | `BIT` | `0` |
+
+### Archivos backend
+
+| Archivo | Responsabilidad |
+|---------|----------------|
+| `backend/src/services/campaignAntiSpamService.js` | `isOptedOut`, `addOptOut`, `getOptOuts`, `deleteOptOut` + rate limiting por hora + auto opt-out ante error 131026 + detección `blockRate >1.5%` |
+| `backend/src/jobs/campaignBlockRateChecker.js` | Job `setInterval` cada 5 min — pausa campaña si `blockRate >1.5%`, emite evento Socket.IO `campaignBlockRateAlert` |
+| `backend/src/controllers/campaignController.js` | Handlers para los 4 endpoints nuevos de anti-spam |
+| `backend/src/routes/campaignRoutes.js` | Rutas `GET/PUT /anti-spam-config`, `GET /optouts`, `DELETE /optouts/:phone` |
+
+### Endpoints nuevos
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| GET | `/api/campaigns/anti-spam-config` | Config de rate limiting del tenant |
+| PUT | `/api/campaigns/anti-spam-config` | Actualizar `hourlyRateLimit` (rango 1-5000) |
+| GET | `/api/campaigns/optouts` | Listar opt-outs del tenant |
+| DELETE | `/api/campaigns/optouts/:phone` | Eliminar opt-out por teléfono (URL-encoded) |
+
+### Archivos frontend
+
+| Archivo | Responsabilidad |
+|---------|----------------|
+| `frontend/src/services/campaignAntiSpamService.js` | Cliente de los 4 endpoints anti-spam |
+| `frontend/src/components/CampaignBlockRateAlert.jsx` | Banner de alerta cuando `blockRate >1.5%` |
+| `frontend/src/components/OptOutsTable.jsx` | Tabla de opt-outs con búsqueda y eliminación |
+| `frontend/src/components/AntiSpamConfigPanel.jsx` | Panel de configuración de `hourlyRateLimit` |
+| `frontend/src/components/Campaigns.jsx` | Rediseñado con 3 tabs: Campañas / Opt-outs / Anti-spam |
+
+### Evento Socket.IO nuevo
+
+`campaignBlockRateAlert` — emitido a `tenant:{tenantId}` cuando el checker detecta `blockRate >1.5%` en alguna campaña activa. Payload: `{ campaignId, blockRate, campaignName }`.
+
+### Tests
+
+10 tests nuevos en `backend/test/campaignAntiSpam.test.js`.
 
 ---
 

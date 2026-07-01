@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-07-01 — OPS-01 a OPS-04 resueltos: `docker-compose.yml` hardenizado (Meilisearch sin fallback inseguro, puerto 7700 interno con `expose`), `docs/DEPLOYMENT.md` con guía Redis `requirepass` y checklist pre-deploy actualizado, `deploy-staging.yml` con pipeline real (GHCR push + SSH deploy). — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña Dev_2125connex en SQL Server.
+> **Última actualización:** 2026-07-01 — NEG-01 (onboarding guiado), NEG-02 (emails transaccionales), NEG-03 (anti-spam campañas WhatsApp): 5 endpoints nuevos, tabla `campaign_optouts`, columnas anti-spam en `campaigns`/`campaign_recipients`, variables `EMAIL_SMTP_*`. — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña Dev_2125connex en SQL Server.
 
 ---
 
@@ -38,6 +38,8 @@ Plataforma omnichannel de atención al cliente. Los agentes humanos responden co
 | Icons (logos marcas) | react-icons/si (Simple Icons) | 5.x |
 
 **Variable de entorno para Telegram webhook:** `APP_URL` — URL pública del backend (ej. `https://tu-ngrok-url.io`). Se usa para registrar el webhook automáticamente al guardar el botToken. En desarrollo, si no está definida, `index.js` la auto-detecta desde ngrok al arrancar (`detectNgrokUrl()`) y registra el webhook con Telegram sin acción manual (`autoRegisterTelegramWebhook()`). En producción debe definirse explícitamente en `.env`.
+
+**Variables de entorno para emails transaccionales (NEG-02 — todas opcionales, no-op si ausentes):** `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, `EMAIL_SMTP_PASS`, `EMAIL_FROM_NAME`, `EMAIL_FROM_EMAIL` — usadas por `transactionalEmailService.js` para enviar emails de bienvenida, invitación, alerta de trial y notificación de SLA. El servidor arranca sin error aunque estas variables no estén definidas.
 
 ---
 
@@ -528,6 +530,12 @@ useEffect(() => {
 | POST | /api/campaigns/:id/send | JWT+resolveTenant | Disparar envío de campaña en background — Fase 6D |
 | GET | /api/campaigns/:id/stats | JWT+resolveTenant | Estadísticas de envío de la campaña — Fase 6D |
 | DELETE | /api/campaigns/:id | JWT+resolveTenant | Eliminar borrador — 409 si campaña activa o completada — Fase 6D |
+| PATCH | /api/campaigns/:id/cancel | JWT+resolveTenant | Cancelar campaña en curso — 409 si no está en estado `sending` — DE-05 |
+| GET | /api/campaigns/anti-spam-config | JWT+resolveTenant | Config de rate limiting por hora del tenant — NEG-03 |
+| PUT | /api/campaigns/anti-spam-config | JWT+resolveTenant | Actualizar `hourlyRateLimit` (1-5000) — body: `{ hourlyRateLimit }` — NEG-03 |
+| GET | /api/campaigns/optouts | JWT+resolveTenant | Listar números en lista de exclusión — NEG-03 |
+| DELETE | /api/campaigns/optouts/:phone | JWT+resolveTenant | Eliminar opt-out por teléfono (URL-encoded) — NEG-03 |
+| GET | /api/onboarding/status | JWT+resolveTenant | Estado del wizard de onboarding — res: `{ channelConnected, teamMemberInvited, quickReplyCreated, isComplete }` — NEG-01 |
 | GET | /api/kb/documents | JWT+resolveTenant | Listar documentos KB del tenant — Fase 6B |
 | POST | /api/kb/documents | JWT+resolveTenant | Agregar documento con chunking automático — body: `{ title, sourceType, content, sourceUrl? }` — Fase 6B |
 | DELETE | /api/kb/documents/:id | JWT+resolveTenant | Eliminar documento y sus chunks — Fase 6B |
@@ -592,6 +600,8 @@ useEffect(() => {
 | contact_pipeline | id, tenantId↑, contactId↑, stageId↑, notes, movedAt | UNIQUE(tenantId, contactId) — pipeline CRM — Fase 6C |
 | conversation_comments | id, tenantId↑, conversationId↑, authorId↑, content, mentions(JSON) | Notas internas de agentes; mentions es array de userId — Fase 6C |
 
+| campaign_optouts | id, tenantId↑, phone, optedOutAt, reason | UNIQUE(tenantId, phone) — lista de exclusión de campañas — NEG-03 |
+
 **Columnas nuevas en tablas existentes (Sprint 6B-6E):**
 
 | Tabla | Columna nueva | Tipo | Notas |
@@ -600,6 +610,15 @@ useEffect(() => {
 | `tenants` | `stripeCustomerId` | `NVARCHAR(100)` | ID de cliente en Stripe — Fase 6E |
 | `tenants` | `stripeSubscriptionId` | `NVARCHAR(100)` | ID de suscripción activa en Stripe — Fase 6E |
 | `tenants` | `trialEndsAt` | `DATETIME2` | Fecha de fin del período de prueba — Fase 6E |
+
+**Columnas nuevas en tablas existentes (NEG-03 — Anti-spam):**
+
+| Tabla | Columna nueva | Tipo | Notas |
+|-------|--------------|------|-------|
+| `campaigns` | `hourlyRateLimit` | `INT DEFAULT 1000` | Máximo de mensajes por hora que puede enviar la campaña |
+| `campaigns` | `blockRate` | `FLOAT DEFAULT 0` | Tasa de bloqueo actual — `campaignBlockRateChecker.js` la actualiza cada 5 min |
+| `campaigns` | `templateName` | `NVARCHAR(200) NULL` | Nombre de plantilla aprobada por Meta |
+| `campaign_recipients` | `isOptedOut` | `BIT DEFAULT 0` | `1` si el destinatario está en `campaign_optouts` al momento del envío |
 
 **↑** = Foreign Key | **⚠️** = Campo sensible, nunca devolver en GET
 
@@ -709,7 +728,12 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 
 ## Estado del Proyecto
 
-**Fase actual:** Sprint Escalabilidad y Seguridad COMPLETADO 2026-06-29 — Fases 1-5 + 6A-6E CERRADAS. 365/365 tests backend + 19/19 tests frontend. Ver `docs/COMPLETED.md` sección "Sprint Fases 6B-6E" para el historial completo del sprint anterior.
+**Fase actual:** NEG-01/NEG-02/NEG-03 COMPLETADOS 2026-07-01. Sprint Escalabilidad y Seguridad COMPLETADO 2026-06-29 — Fases 1-5 + 6A-6E CERRADAS. 365/365 tests backend + 19/19 tests frontend. Ver `docs/COMPLETED.md` para historial completo.
+
+**NEG-01 a NEG-03 (commit 2026-07-01) — Resumen:**
+- NEG-01: Onboarding wizard 3 pasos — `onboardingService.js`, `onboardingController.js`, `onboardingRoutes.js`, `OnboardingWizard.jsx` rediseñado, `GET /api/onboarding/status`, 16 tests
+- NEG-02: Emails transaccionales — `transactionalEmailService.js` (bienvenida/invitación/trial/SLA), hooks en register e invite, no-op sin SMTP, 12 tests
+- NEG-03: Anti-spam campañas — tabla `campaign_optouts`, columnas `hourlyRateLimit`/`blockRate`/`templateName`/`isOptedOut`, `campaignAntiSpamService.js`, `campaignBlockRateChecker.js`, 4 endpoints, `CampaignBlockRateAlert.jsx`, 10 tests
 
 **Sprint 6B-6E (commit 9f4eda5) — Resumen:**
 - Fase 6B: IA Entrenable — `knowledgeBaseDocumentService.js` (chunking RAG), `aiAgentService.js` (CRUD agentes IA), `kbRoutes.js` (/api/kb), `aiService.js` ampliado con Groq/Cloudflare Workers AI/Gemini + `appendDocumentChunkContext`
