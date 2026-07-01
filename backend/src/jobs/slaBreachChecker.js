@@ -52,6 +52,22 @@ const checkSlaBreaches = async (fastifyInstance) => {
         `${rowsAffected} ticket(s) de PQR superaron el SLA y fueron marcados como incumplidos.`,
         'critical'
       );
+      // TODO: send per-ticket email alerts via transactionalEmailService.sendSlaBreachedEmail.
+      // Requires a second SELECT after the UPDATE to fetch individual ticket details
+      // (conversationId, subject, assigned agent email, hoursOverdue).
+      // Pattern: for each breached ticket, use setImmediate + .catch(() => {}) — fire-and-forget.
+      // Example:
+      //   const breachedTickets = await fetchNewlyBreachedTickets(pool);
+      //   breachedTickets.forEach(ticket => {
+      //     setImmediate(() => {
+      //       transactionalEmailService.sendSlaBreachedEmail(ticket.agentEmail, {
+      //         conversationId: ticket.id,
+      //         subject: ticket.subject || 'Sin asunto',
+      //         agentName: ticket.agentName,
+      //         hoursOverdue: ticket.hoursOverdue,
+      //       }).catch(() => {});
+      //     });
+      //   });
     }
   } catch (err) {
     fastifyInstance.log.error({ err }, 'SLA breach check failed');

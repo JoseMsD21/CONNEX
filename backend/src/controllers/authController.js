@@ -18,6 +18,7 @@ const tenantMembersService = require('../services/tenantMembersService');
 const authService = require('../services/authService');
 const aiService     = require('../services/aiService');
 const trialService  = require('../services/trialService');
+const transactionalEmail = require('../services/transactionalEmailService');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 // JWT_SECRET is validated in authService at load time — safe to read here.
@@ -219,9 +220,19 @@ const initTenantTrial = async (payload) => {
 // HTTP handlers
 // ---------------------------------------------------------------------------
 
+// Fire-and-forget welcome email after successful registration.
+// setImmediate ensures the HTTP response is sent before the SMTP call starts.
+// The .catch(() => {}) is defence-in-depth — transactionalEmail never throws,
+// but guards against future regressions in the email service.
+const fireWelcomeEmail = (email, name) => {
+  setImmediate(() => {
+    transactionalEmail.sendWelcomeEmail({ email, name }).catch(() => {});
+  });
+};
+
 exports.register = async (request, reply) => {
   try {
-    const { email, password, plan } = request.body || {};
+    const { email, password, name, plan } = request.body || {};
     if (!email || !password) return sendError(reply, 'email y password requeridos', 400);
     if (db.isConfigured) {
       try {
@@ -230,6 +241,7 @@ exports.register = async (request, reply) => {
         if (payload) {
           await applyPlanAiConfig(payload, plan);
           await initTenantTrial(payload);
+          fireWelcomeEmail(email, name || email);
           return sendSuccess(reply, payload, 201);
         }
         return;
@@ -241,6 +253,7 @@ exports.register = async (request, reply) => {
     if (payload) {
       await applyPlanAiConfig(payload, plan);
       await initTenantTrial(payload);
+      fireWelcomeEmail(email, name || email);
       return sendSuccess(reply, payload, 201);
     }
   } catch (err) {

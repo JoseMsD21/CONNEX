@@ -1,6 +1,7 @@
 const tenantMembersService = require('../services/tenantMembersService');
 const { sendSuccess, sendError } = require('../utils/response');
 const db = require('../db/sqlServer');
+const transactionalEmail = require('../services/transactionalEmailService');
 
 // Default usage values for fallback in-memory mode (Free plan limits).
 const FREE_PLAN_USAGE_DEFAULTS = {
@@ -46,6 +47,15 @@ exports.inviteMember = async (request, reply) => {
     const invitation = await tenantMembersService.inviteMember(
       tenantId, email, role, request.user?.sub
     );
+
+    // Fire-and-forget: send invitation email after the record is persisted.
+    // Uses FRONTEND_URL so the invitee lands on the correct app domain.
+    const frontendBase = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const inviteUrl = `${frontendBase}/accept-invite?token=${invitation.token}`;
+    setImmediate(() => {
+      transactionalEmail.sendInvitationEmail(email, tenantId, inviteUrl).catch(() => {});
+    });
+
     return sendSuccess(reply, {
       invitationId: invitation.id,
       token: invitation.token,

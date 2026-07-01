@@ -78,6 +78,11 @@ async function initTrial(tenantId) {
   trialMemory.set(tenantId, trialEndsAt);
 }
 
+// TODO: when a periodic trial-expiry job is added here, call:
+//   transactionalEmailService.sendTrialExpiringEmail(tenantOwnerEmail, tenantName, daysLeft)
+// Use setImmediate + .catch(() => {}) — fire-and-forget, must not block the check loop.
+// Suggested threshold: notify when daysLeft is in [1, 3, 7].
+
 /**
  * Returns true if the tenant's trial period has not yet expired.
  */
