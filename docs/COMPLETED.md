@@ -2,7 +2,33 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-07-01 — NEG-01 (onboarding), NEG-02 (emails transaccionales), NEG-03 (anti-spam campañas WhatsApp).
+> **Última actualización:** 2026-07-01 — NEG-01/02/03, QA-02 a QA-07, DOC-02/03/05/06/07/08, Mesa de Trabajo 2026-06-29 completada.
+
+---
+
+## QA-02 a QA-07 — Cobertura de tests faltantes (Resuelto 2026-07-01, commit `4c5335a`)
+
+| ID | Descripción | Cobertura agregada |
+|----|-------------|-------------------|
+| QA-02 | `facebook.test.js` faltaba | GET config excluye `pageAccessToken`/`appSecret`/`verifyToken`; PUT config; webhook HMAC-SHA256 |
+| QA-03 | `campaigns.test.js` faltaba | CRUD campañas; addRecipients; send (202); stats shape |
+| QA-04 | Cobertura BYOK ausente en `ai.test.js` | PUT con `customApiKey` → GET devuelve `hasCustomKey: true` sin exponer la key; PUT con `customApiKey: null` → `hasCustomKey: false` |
+| QA-05 | `rate_limiting.test.js` excluido de `npm test` | Agregado al array de archivos en el script `npm test` de `backend/package.json` |
+| QA-06 | `channels.test.js` hardcodeaba exactamente 4 canales | Cambiado a `assert.ok(status.channels.length >= 4)` + validación individual por canal |
+| QA-07 | Faltaba verificación de campos sensibles en GET WhatsApp y Telegram | `GET /api/whatsapp/config` → `accessToken` no en response; `GET /api/telegram/config` → `botToken` no en response |
+
+---
+
+## DOC-02, DOC-03, DOC-05, DOC-06, DOC-07, DOC-08 — Documentación actualizada (Resuelto 2026-07-01, commits `1a803fd`, `1969884`)
+
+| ID | Archivo actualizado | Qué se corrigió |
+|----|-------------------|-----------------|
+| DOC-02 | `docs/API_REFERENCE.md` | Response shapes de billing corregidos: `GET /api/billing/trial-status` muestra `active/expired/daysRemaining/trialEndsAt`; `POST /api/billing/checkout` devuelve `{ url, sessionId }`; `POST /api/campaigns/:id/send` devuelve `{ started: true, recipientCount: N }`; `GET /api/campaigns/:id/stats` devuelve campos directos sin wrapper `stats` |
+| DOC-03 | `docs/API_REFERENCE.md` | Sección Pipeline de Ventas regenerada con encoding correcto: 7 endpoints documentados (GET/POST/PUT/DELETE /api/pipeline/stages, PATCH /api/pipeline/conversations/:id/stage, POST /api/pipeline/contacts/:contactId/move, GET /api/pipeline/board). Response shapes verificados contra `pipelineController.js` |
+| DOC-05 | `docs/BACKEND_GUIDE.md` | Directorio actualizado con todos los archivos de Fase 6; conteo de tests actualizado a 421/45 suites; sección "Raw body parser para webhooks" agregada como patrón estándar |
+| DOC-06 | `docs/DEVELOPMENT.md` | Variables de Fase 6 verificadas en tabla (ENCRYPTION_KEY, STRIPE_SECRET_KEY, WOMPI_PRIVATE_KEY, VAPID_*, GROQ_API_KEY, GOOGLE_AI_KEY, GLITCHTIP_DSN, AXIOM_TOKEN, MEILISEARCH_URL/MASTER_KEY); conteo de tests actualizado de 365 → 421 |
+| DOC-07 | `docs/DEPLOYMENT.md` | Sección "Fase 6 — Billing, Push, Búsqueda y Observabilidad" agregada al checklist pre-deploy con ítems para ENCRYPTION_KEY, VAPID keys, MEILISEARCH_MASTER_KEY, Redis con auth, GLITCHTIP_DSN, STRIPE/WOMPI en producción |
+| DOC-08 | `docs/BILLING.md` | Eliminada sección legacy Free/Pro/Enterprise; reemplazada con "Estructura de planes activa en el código" documentando columnas `subscriptionPlan` (legacy) y `plan` (activo), valores válidos y nota de migración pre-cobro |
 
 ---
 
