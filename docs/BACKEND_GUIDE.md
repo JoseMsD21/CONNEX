@@ -1,7 +1,7 @@
 # CONNEX — Backend Developer Guide
 
 > **Version:** 1.8  
-> **Last updated:** 2026-06-30 — Directory structure actualizada con todos los archivos de Fase 6 (billingController, campaignController, commentsController, emailController, facebookController, instagramController, jobsController, knowledgeBaseDocumentController, pushController, searchController; campaignService, commentsService, emailService, facebookService, instagramService, knowledgeBaseDocumentService, plansService, pushNotificationService, searchService, stripeService, trialService, wompiService, conversationSummaryService, slackAlertService, aiAgentService; billingRoutes, campaignRoutes, emailRoutes, facebookRoutes, instagramRoutes, jobsRoutes, kbRoutes, pushRoutes, searchRoutes, commentsRoutes). Tests: 365/365 en suites de backend + 19/19 tests frontend.  
+> **Last updated:** 2026-06-30 — Directory structure actualizada con todos los archivos de Fase 6 (billingController, campaignController, commentsController, emailController, facebookController, instagramController, jobsController, knowledgeBaseDocumentController, pushController, searchController; campaignService, commentsService, emailService, facebookService, instagramService, knowledgeBaseDocumentService, plansService, pushNotificationService, searchService, stripeService, trialService, wompiService, conversationSummaryService, slackAlertService, aiAgentService; billingRoutes, campaignRoutes, emailRoutes, facebookRoutes, instagramRoutes, jobsRoutes, kbRoutes, pushRoutes, searchRoutes, commentsRoutes). Tests: 421 en 45 suites (418 passing / 3 failing integration tests — CRM contacts).  
 > **Stack:** Node.js + Fastify 5.x + SQL Server + Socket.IO + JWT
 
 ---
@@ -201,7 +201,7 @@ backend/
 │       ├── embeddingHelper.js     — generateEmbedding() — embeddings para RAG semántico (Fase 3)
 │       └── businessHoursHelper.js — isWithinBusinessHours() — cálculo horario comercial
 └── test/
-    └── (365/365 tests en backend + 19/19 tests frontend)
+    └── (421 tests en 45+ suites — backend + frontend)
 ```
 
 ---
@@ -236,7 +236,7 @@ npm run dev        # nodemon src/index.js — hot-reload para desarrollo
 npm start          # node src/index.js — producción
 npm run db:init    # crear/actualizar tablas en SQL Server (idempotente)
 npm run seed       # poblar usuarios de prueba
-npm test           # node --test (365/365 tests backend + 19/19 tests frontend)
+npm test           # node --test (421 tests / 45 suites)
 ```
 
 ---

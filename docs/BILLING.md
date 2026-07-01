@@ -40,7 +40,8 @@ Los usuarios nuevos entran automáticamente a un período de prueba de 7 días c
 
 ## Planes con IA
 
-| Campo                    | Trial (7d) | Básico   | Profesional | Business   | Enterprise |
+| Campo                    | Trial (7d) | Free     | Pro         | Business   | Enterprise |
+| *(id en código)*         | `trial`    | `free`   | `pro`       | `business` | `enterprise` |
 |--------------------------|------------|----------|-------------|------------|------------|
 | **Precio**               | $0         | $19/mes  | $69/mes     | $149/mes   | Negociado  |
 | **Precio COP referencia**| —          | ~$78K    | ~$283K      | ~$611K     | —          |

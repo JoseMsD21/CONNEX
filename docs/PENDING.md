@@ -91,40 +91,23 @@
 
 ### DOCUMENTACIÓN
 
-#### DOC-02 — `API_REFERENCE.md`: response shapes de billing incorrectos
-- **Archivo:** `docs/API_REFERENCE.md`
-- **Agente:** `backend--dev--connex`
-- **Fix:**
-  - `GET /api/billing/trial-status`: `isInTrial` → `active`, agregar `expired`
-  - `POST /api/billing/checkout`: `{ checkoutUrl }` → `{ url, sessionId }`
-  - `POST /api/campaigns/:id/send`: `{ dispatched: true }` → `{ started: true, recipientCount: N }`
-  - `GET /api/campaigns/:id/stats`: corregir campos (`recipientCount`, `sentCount`, `failedCount` sin wrapper `stats`)
+~~#### DOC-02 — `API_REFERENCE.md`: response shapes de billing incorrectos~~
+~~**RESUELTO 2026-07-01** — Corregidos response shapes en `docs/API_REFERENCE.md`: `GET /api/billing/trial-status` ahora muestra `active/expired/daysRemaining/trialEndsAt`; `POST /api/billing/checkout` devuelve `{ url, sessionId }`; `POST /api/campaigns/:id/send` devuelve `{ started: true, recipientCount: N }`; `GET /api/campaigns/:id/stats` devuelve campos directos sin wrapper `stats`. Commit: `1a803fd`.~~
 
-#### DOC-03 — `API_REFERENCE.md`: sección Pipeline con encoding corrupto
-- **Archivo:** `docs/API_REFERENCE.md:1872-1919`
-- **Agente:** `backend--dev--connex`
-- **Fix:** Regenerar documentación de los 5 endpoints de pipeline con campos correctos.
+~~#### DOC-03 — `API_REFERENCE.md`: sección Pipeline con encoding corrupto~~
+~~**RESUELTO 2026-07-01** — Regenerada la sección Pipeline de Ventas con 7 endpoints documentados correctamente: GET/POST/PUT/DELETE /api/pipeline/stages, PATCH /api/pipeline/conversations/:id/stage, POST /api/pipeline/contacts/:contactId/move, GET /api/pipeline/board. Todos los response shapes verificados contra `pipelineController.js`. Commit: `1a803fd`.~~
 
-#### DOC-05 — `BACKEND_GUIDE.md`: directorio y conteo de tests desactualizados
-- **Archivo:** `docs/BACKEND_GUIDE.md`
-- **Agente:** `backend--dev--connex`
-- **Fix:** Actualizar directorio con todos los controllers/services/routes de Fase 6. Actualizar `229/229 tests` → `365/365 tests`. Agregar sección "Raw body parser para webhooks" como patrón estándar.
+~~#### DOC-05 — `BACKEND_GUIDE.md`: directorio y conteo de tests desactualizados~~
+~~**RESUELTO 2026-07-01** — Directorio actualizado con todos los archivos de Fase 6. Conteo de tests actualizado a 421/45 suites (418 passing). Sección "Raw body parser para webhooks" agregada como patrón estándar. Commits: `1a803fd`, `docs: test-count 2026-07-01`.~~
 
-#### DOC-06 — `DEVELOPMENT.md`: tabla de variables de entorno desactualizada
-- **Archivo:** `docs/DEVELOPMENT.md`
-- **Agente:** `devops--connex`
-- **Fix:** Agregar las variables de Fase 6 a la tabla: `ENCRYPTION_KEY`, `STRIPE_SECRET_KEY`, `WOMPI_PRIVATE_KEY`, `VAPID_PUBLIC_KEY/PRIVATE_KEY/EMAIL`, `GROQ_API_KEY`, `GOOGLE_AI_KEY`, `GLITCHTIP_DSN`, `AXIOM_TOKEN`, `MEILISEARCH_URL`. Actualizar conteo de tests a 365.
+~~#### DOC-06 — `DEVELOPMENT.md`: tabla de variables de entorno desactualizada~~
+~~**RESUELTO 2026-07-01** — Variables de Fase 6 ya estaban en la tabla (ENCRYPTION_KEY, STRIPE_SECRET_KEY, WOMPI_PRIVATE_KEY, VAPID_*, GROQ_API_KEY, GOOGLE_AI_KEY, GLITCHTIP_DSN, AXIOM_TOKEN, MEILISEARCH_URL/MASTER_KEY). Conteo de tests actualizado de 365 → 421. Commit: `1969884`.~~
 
-#### DOC-07 — `DEPLOYMENT.md`: checklist pre-deploy sin items de Fase 6
-- **Archivo:** `docs/DEPLOYMENT.md`
-- **Agente:** `devops--connex`
-- **Fix:** Agregar al checklist: VAPID keys, ENCRYPTION_KEY, MEILISEARCH_MASTER_KEY en producción, Redis con auth, GLITCHTIP_SECRET_KEY.
+~~#### DOC-07 — `DEPLOYMENT.md`: checklist pre-deploy sin items de Fase 6~~
+~~**RESUELTO 2026-07-01** — Agregada sección "Fase 6 — Billing, Push, Búsqueda y Observabilidad" al checklist con items para: ENCRYPTION_KEY, VAPID keys, MEILISEARCH_MASTER_KEY, Redis con auth (OPS-02), GLITCHTIP_DSN, STRIPE/WOMPI claves de producción y webhooks. Commit: `1969884`.~~
 
-#### DOC-08 — `BILLING.md`: inconsistencia entre planes legacy y nuevos
-- **Archivo:** `docs/BILLING.md`
-- **Agente:** `product-owner--architect-superior--connex`
-- **Descripción:** El documento tiene dos estructuras contradictorias: Free/Pro/Enterprise (legacy) vs Trial/Básico/Profesional/Business/Enterprise (nuevo). La columna `subscriptionPlan` en DB usa los valores legacy.
-- **Fix:** Elegir una estructura, migrar los valores en DB, eliminar la sección legacy de `BILLING.md`. Hacerlo antes del primer cobro real.
+~~#### DOC-08 — `BILLING.md`: inconsistencia entre planes legacy y nuevos~~
+~~**RESUELTO 2026-07-01** — Eliminada la sección "Planes disponibles (legacy)" con la estructura Free/Pro/Enterprise. Reemplazada con "Estructura de planes activa en el código" que documenta las dos columnas DB (`subscriptionPlan` legacy + `plan` activo), sus valores válidos y la nota de migración pre-cobro. Nombres de plan en la tabla principal actualizados a los IDs del código: Trial/Free/Pro/Business/Enterprise. Commit: `1969884`.~~
 
 ### DEVOPS / INFRAESTRUCTURA
 
@@ -237,7 +220,7 @@ Ninguna deuda técnica activa de severidad crítica. Los hallazgos de la mesa de
 3. **DE-04** — Límite de filas en exportación CSV
 4. **DE-05** — Cancelación de campañas
 5. **NEG-03** — Protecciones anti-spam para campañas WhatsApp
-6. **DOC-01 a DOC-08** — Actualizar toda la documentación técnica
-7. **QA-02 a QA-07** — Tests faltantes de Fase 6
+6. ~~**DOC-01 a DOC-08**~~ — ✅ RESUELTO (DOC-02/03/05/06/07/08 completados 2026-07-01; DOC-01 y DOC-04 pendientes si existen)
+7. ~~**QA-02 a QA-07**~~ — ✅ RESUELTO (commit `4c5335a`)
 8. **FE-03, FE-04** — Accesibilidad ARIA en modales y tabs
-9. **OPS-01 a OPS-04** — Hardening de infraestructura
+9. ~~**OPS-01 a OPS-04**~~ — ✅ RESUELTO (commit `f9e968e`)

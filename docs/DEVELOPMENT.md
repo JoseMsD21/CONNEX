@@ -249,7 +249,7 @@ Los tests corren en modo fallback in-memory — no requieren SQL Server.
 cd backend
 npm test
 
-# Corre todas las suites (365 casos en total — 19+ archivos de test en backend/test/)
+# Corre todas las suites (421 casos en total — 45+ archivos de test en backend/test/)
 ```
 
 **Helper compartido:** `test/helpers/buildApp.js` — inicializa la app Fastify sin el servidor HTTP para tests.
