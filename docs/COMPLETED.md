@@ -2,7 +2,18 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-06-30 — FE-01 a FE-06 resueltos (deuda técnica frontend: paleta, ARIA, DRY, services Fase 6). SEC-02 y SEC-03 resueltos. FIX-01 a FIX-09 (Mesa de Trabajo 2026-06-29) movidos desde PENDING.md.
+> **Última actualización:** 2026-07-01 — OPS-01 a OPS-04 resueltos (hardening infraestructura: Meilisearch sin fallback inseguro, Redis con auth documentado, puerto 7700 interno, deploy-staging real con GHCR + SSH).
+
+---
+
+## OPS-01 a OPS-04 — Hardening de Infraestructura DevOps (Resuelto 2026-07-01)
+
+| ID | Descripción | Fix aplicado | Archivos modificados |
+|----|-------------|--------------|----------------------|
+| OPS-01 | `MEILISEARCH_MASTER_KEY` tenía fallback `:-masterkey_dev` — si la var no estaba definida, Meilisearch arrancaba con clave pública conocida | Eliminado el fallback. La variable es ahora `${MEILISEARCH_MASTER_KEY}` sin default. Comentario en el servicio indica cómo generar la clave. Ítem de checklist agregado en `DEPLOYMENT.md`. | `docker-compose.yml`, `docs/DEPLOYMENT.md` |
+| OPS-02 | Redis sin autenticación en docker-compose — no había guía para activar `requirepass` en producción | Documentada nueva sección "Redis con autenticación en producción" en `DEPLOYMENT.md` con ejemplo de `docker-compose.override.yml` usando `--requirepass ${REDIS_PASSWORD}` y patrón de `REDIS_URL` con contraseña. Ítem de checklist pre-deploy actualizado. | `docs/DEPLOYMENT.md` |
+| OPS-03 | Puerto 7700 de Meilisearch estaba mapeado al host con `ports: ['7700:7700']` — accesible desde internet | Cambiado a `expose: ['7700']`. El puerto solo es accesible dentro de la red Docker interna. Comentario en el servicio explica cómo re-exponer en dev local con `docker-compose.override.yml`. | `docker-compose.yml` |
+| OPS-04 | Job `build` en `deploy-staging.yml` tenía step de deploy como `echo` placeholder — ningún deploy real ocurría al hacer push a main | Job renombrado a `build-and-deploy` con 3 steps reales: (1) login a GHCR con `GITHUB_TOKEN`, (2) build + push con `docker/build-push-action@v5` taggeando `ghcr.io/<owner>/connex-backend:<sha>` y `:staging`, (3) deploy SSH con `appleboy/ssh-action@v1.0.3` ejecutando `docker compose pull && docker compose up -d --no-deps backend && docker image prune -f`. 4 secrets nuevos documentados en el encabezado del workflow: `SSH_PRIVATE_KEY`, `STAGING_HOST`, `STAGING_USER`, `STAGING_DEPLOY_PATH`. | `.github/workflows/deploy-staging.yml` |
 
 ---
 

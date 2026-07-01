@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-06-30 — FE-01 a FE-06 resueltos: paleta slate/indigo estandarizada, ARIA WCAG 2.1 en `ConfirmModal` y `ContactContextPanel`, `CHANNEL_META` DRY (exportada desde `Inbox.jsx`), paleta extendida `WorkflowBuilder` aprobada, 5 services Fase 6 creados (`facebookService`, `emailService`, `campaignService`, `searchService`, `pushService`). — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña Dev_2125connex en SQL Server.
+> **Última actualización:** 2026-07-01 — OPS-01 a OPS-04 resueltos: `docker-compose.yml` hardenizado (Meilisearch sin fallback inseguro, puerto 7700 interno con `expose`), `docs/DEPLOYMENT.md` con guía Redis `requirepass` y checklist pre-deploy actualizado, `deploy-staging.yml` con pipeline real (GHCR push + SSH deploy). — **365/365 tests backend + 19/19 tests frontend**. **✅ Todos los 14 bugs ALTA resueltos. ✅ Todos los 23 bugs MEDIO resueltos. ✅ Todos los 9 bugs BAJO resueltos.** Sin deuda técnica activa de auditoría. Acción manual pendiente: rotar contraseña Dev_2125connex en SQL Server.
 
 ---
 

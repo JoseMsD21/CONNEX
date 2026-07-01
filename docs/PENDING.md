@@ -128,26 +128,17 @@
 
 ### DEVOPS / INFRAESTRUCTURA
 
-#### OPS-01 — `MEILISEARCH_MASTER_KEY` tiene fallback inseguro en docker-compose
-- **Archivo:** `docker-compose.yml`
-- **Agente:** `devops--connex`
-- **Impacto:** `${MEILISEARCH_MASTER_KEY:-masterkey_dev}` — si la var no está definida, arranca con clave pública conocida.
-- **Fix:** Eliminar el fallback o agregar verificación explícita en el checklist de deploy.
+~~#### OPS-01 — `MEILISEARCH_MASTER_KEY` tiene fallback inseguro en docker-compose~~
+~~**RESUELTO 2026-07-01** — Eliminado el fallback `:-masterkey_dev` en `docker-compose.yml`. La variable `MEILI_MASTER_KEY` ahora es `${MEILISEARCH_MASTER_KEY}` sin default. Si la var no está definida, Meilisearch no arranca con auth. Comentario en el servicio y checklist de `DEPLOYMENT.md` actualizado para instrucción de generación de la clave.~~
 
-#### OPS-02 — Redis sin autenticación en docker-compose para producción
-- **Archivo:** `docker-compose.yml`
-- **Agente:** `devops--connex`
-- **Fix:** Documentar en `DEPLOYMENT.md` que el `docker-compose.override.yml` de producción debe incluir `requirepass` en la config de Redis.
+~~#### OPS-02 — Redis sin autenticación en docker-compose para producción~~
+~~**RESUELTO 2026-07-01** — Documentado en `docs/DEPLOYMENT.md`: nueva sección "Redis con autenticación en producción" con ejemplo de `docker-compose.override.yml` usando `--requirepass ${REDIS_PASSWORD}` y patrón de `REDIS_URL` con contraseña. Ítem agregado al checklist pre-deploy de la sección 5.~~
 
-#### OPS-03 — Puerto 7700 de Meilisearch expuesto públicamente
-- **Archivo:** `docker-compose.yml:143`
-- **Agente:** `devops--connex`
-- **Fix:** Cambiar `ports: - '7700:7700'` a `expose: - '7700'` en producción.
+~~#### OPS-03 — Puerto 7700 de Meilisearch expuesto públicamente~~
+~~**RESUELTO 2026-07-01** — `docker-compose.yml`: servicio `meilisearch` cambiado de `ports: ['7700:7700']` a `expose: ['7700']`. El puerto solo es accesible dentro de la red Docker interna. Comentario en el servicio explica cómo re-exponer en dev local con `docker-compose.override.yml`.~~
 
-#### OPS-04 — `deploy-staging.yml` tiene step de deploy como placeholder
-- **Archivo:** `.github/workflows/deploy-staging.yml:77-80`
-- **Agente:** `devops--connex`
-- **Fix:** Completar el step con push a registry + trigger en la plataforma de hosting elegida.
+~~#### OPS-04 — `deploy-staging.yml` tiene step de deploy como placeholder~~
+~~**RESUELTO 2026-07-01** — Job `build` renombrado a `build-and-deploy` con 3 steps reales: (1) login a GHCR con `GITHUB_TOKEN`, (2) build + push con `docker/build-push-action@v5` taggeando `ghcr.io/<owner>/connex-backend:<sha>` y `:staging`, (3) deploy SSH con `appleboy/ssh-action@v1.0.3` ejecutando `docker compose pull && docker compose up -d --no-deps backend`. Secrets requeridos documentados en el encabezado del workflow.~~
 
 ### NEGOCIO / PRODUCTO
 

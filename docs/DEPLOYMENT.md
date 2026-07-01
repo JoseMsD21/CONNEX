@@ -316,12 +316,48 @@ Antes de hacer cualquier deploy a produccion, verificar cada item. Esta lista co
 - [ ] `ENCRYPTION_KEY` generado con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` y configurado. Obligatoria si algún tenant Enterprise usará BYOK (clave IA propia). Sin esta variable `cryptoUtils.encryptApiKey` lanza error al intentar encriptar.
 - [ ] Claves VAPID generadas con `npx web-push generate-vapid-keys` y configuradas en `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_EMAIL`. Sin estas variables el endpoint `/api/push` no puede suscribir dispositivos.
 - [ ] Si se usa Meilisearch en producción: `MEILISEARCH_URL` apunta al servidor real y `MEILISEARCH_MASTER_KEY` coincide con la clave con la que se inició el servidor Meilisearch (`./meilisearch --master-key <MEILISEARCH_MASTER_KEY>`).
-- [ ] Si Redis está en producción, `REDIS_URL` incluye usuario y contraseña: `redis://user:password@host:6379`. Redis sin autenticación no debe exponerse a internet.
+- [ ] `MEILISEARCH_MASTER_KEY` definido en `backend/.env` con un valor aleatorio seguro — la variable no tiene fallback en `docker-compose.yml` (OPS-01). Sin este valor Meilisearch no arranca con autenticación. Generar con: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+- [ ] Si Redis está en producción, `REDIS_URL` incluye la contraseña: `redis://:password@redis:6379`. Usar `docker-compose.override.yml` con `--requirepass` (ver sección "Redis con autenticación en producción" más abajo). Redis sin autenticación no debe exponerse a internet (OPS-02).
 - [ ] Si se usa GlitchTip: `GLITCHTIP_DSN` configurado y `GLITCHTIP_SECRET_KEY` configurado en el servidor GlitchTip (no es variable de CONNEX, es configuración del servidor GlitchTip propio).
 - [ ] `STRIPE_SECRET_KEY` usa clave de producción (`sk_live_...`), no de test (`sk_test_...`). Verificar que los `STRIPE_PRICE_*` también sean IDs del modo live, no test.
 - [ ] `WOMPI_PRIVATE_KEY` usa clave de producción (`prv_prod_...`), no de sandbox (`prv_test_...`).
 - [ ] Webhook de Stripe configurado en el dashboard de Stripe apuntando a `https://tu-dominio.com/api/billing/stripe-webhook` con los eventos: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`.
 - [ ] Webhook de Wompi configurado apuntando a `https://tu-dominio.com/api/billing/wompi-webhook`.
+
+### Redis con autenticación en producción (OPS-02)
+
+El servicio Redis del `docker-compose.yml` usa `expose` (no `ports`), por lo que no es accesible desde el host ni desde internet. Sin embargo, para producción se recomienda activar autenticación con contraseña usando `requirepass`.
+
+**Crear `docker-compose.override.yml` en el VPS de producción:**
+
+```yaml
+# docker-compose.override.yml — solo en producción, NO commitear al repositorio
+services:
+  redis:
+    command:
+      - redis-server
+      - --save
+      - '60'
+      - '1'
+      - --loglevel
+      - warning
+      - --requirepass
+      - "${REDIS_PASSWORD}"
+```
+
+Y actualizar `REDIS_URL` en `backend/.env` para incluir la contraseña:
+
+```
+REDIS_PASSWORD=<contraseña-aleatoria-segura>
+REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379
+```
+
+> `docker-compose.override.yml` se aplica automáticamente cuando existe en el mismo directorio. No hace falta pasarlo con `-f`. Si no existe, Docker usa solo `docker-compose.yml`.
+
+**Generar la contraseña de Redis:**
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
 
 ---
 

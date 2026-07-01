@@ -11,10 +11,14 @@ concurrency:
   cancel-in-progress: true
 
 # Required GitHub Secrets (configure at Settings → Secrets and variables → Actions):
-#   JWT_SECRET        — JWT signing secret for the staging environment
-#   MSSQL_PASSWORD    — SQL Server password for the staging database
-#   ANTHROPIC_API_KEY — Anthropic API key (optional; IA features will run in demo mode if absent)
-#   CORS_ORIGIN       — Frontend URL for the staging environment (e.g. https://staging.connex.app)
+#   JWT_SECRET              — JWT signing secret for the staging environment
+#   MSSQL_PASSWORD          — SQL Server password for the staging database
+#   ANTHROPIC_API_KEY       — Anthropic API key (optional; IA features will run in demo mode if absent)
+#   CORS_ORIGIN             — Frontend URL for the staging environment (e.g. https://staging.connex.app)
+#   SSH_PRIVATE_KEY         — Private key whose public half is in ~/.ssh/authorized_keys on STAGING_HOST
+#   STAGING_HOST            — IP or hostname of the staging server (e.g. 203.0.113.42)
+#   STAGING_USER            — SSH user on the staging server (e.g. deploy)
+#   STAGING_DEPLOY_PATH     — Absolute path to the project root on the server (e.g. /opt/connex)
 
 jobs:
   # ─── Run tests before building the Docker image ─────────────────────────────
@@ -48,34 +52,62 @@ jobs:
           # Use the secret if defined; fall back to a CI-only placeholder otherwise.
           JWT_SECRET: ${{ secrets.JWT_SECRET || 'ci-test-secret-not-used-in-production' }}
 
-  # ─── Build Docker image ──────────────────────────────────────────────────────
-  build:
-    name: Build Docker Image
+  # ─── Build Docker image and push to GHCR ────────────────────────────────────
+  # Image is tagged with both the commit SHA (immutable) and 'staging' (rolling).
+  # GHCR is free for public repos and included in the GitHub Actions token — no
+  # extra secrets needed for the registry login.
+  build-and-deploy:
+    name: Build, Push and Deploy to Staging
     runs-on: ubuntu-latest
     needs: test
+
+    # Allow the job to push packages to GHCR using the built-in GITHUB_TOKEN.
+    permissions:
+      contents: read
+      packages: write
+
+    # Derive the lowercase image name once and reuse it across steps.
+    env:
+      IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/connex-backend
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Build backend Docker image
-        run: docker build -t connex-backend:${{ github.sha }} -t connex-backend:latest ./backend
+      # Log in to GitHub Container Registry using the built-in token.
+      # No extra secret needed — GITHUB_TOKEN is always available.
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      # ── Deploy step placeholder ───────────────────────────────────────────────
-      # Replace the block below with your actual deploy command once the target
-      # infrastructure is defined.  Common options:
-      #
-      #   A) SSH + docker-compose pull && docker-compose up -d
-      #      - Add SSH_PRIVATE_KEY, STAGING_HOST and STAGING_USER as GitHub Secrets.
-      #      - Use actions/checkout + appleboy/ssh-action.
-      #
-      #   B) Push image to a container registry (ECR, GHCR, Docker Hub) and
-      #      trigger a rollout on the hosting platform (ECS, Fly.io, Render, etc.).
-      #
-      # Until a real target exists this step only confirms the image builds
-      # successfully, which is the most critical signal for a staging pipeline.
-      - name: Deploy (placeholder — replace with real deploy command)
-        run: |
-          echo "Docker image connex-backend:${{ github.sha }} built successfully."
-          echo "Add your deploy command here (SSH, registry push, etc.)."
-          echo "See comments in this file for common patterns."
+      # Build and push both the SHA-tagged and the rolling 'staging' tag.
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:staging
+
+      # Pull the new image on the staging server and restart the backend container.
+      # Requires these GitHub Secrets:
+      #   SSH_PRIVATE_KEY     — private key for the staging server
+      #   STAGING_HOST        — IP or hostname (e.g. 203.0.113.42)
+      #   STAGING_USER        — SSH user (e.g. deploy)
+      #   STAGING_DEPLOY_PATH — absolute path to project root (e.g. /opt/connex)
+      - name: Deploy to staging via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: ${{ secrets.STAGING_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            cd ${{ secrets.STAGING_DEPLOY_PATH }}
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            docker compose pull backend
+            docker compose up -d --no-deps backend
+            docker image prune -f

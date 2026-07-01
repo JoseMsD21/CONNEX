@@ -132,17 +132,22 @@ services:
   # ─── Meilisearch — full-text search (INFRA-SEARCH-01) ───────────────────
   # Provides full-text search for the knowledge base, contacts and conversations.
   # OPTIONAL — the backend starts normally without Meilisearch (graceful no-op).
-  # Access the mini-dashboard at http://localhost:7700 (dev only, no auth).
   #
-  # Security notes for production:
-  #   - Set MEILISEARCH_MASTER_KEY in backend/.env to a strong random string.
-  #   - Never expose port 7700 to the public internet — put it behind the reverse proxy.
+  # OPS-01: MEILISEARCH_MASTER_KEY has no default fallback — the variable MUST be
+  # defined in backend/.env before starting this service. A missing or empty key
+  # causes Meilisearch to start without authentication, which is a security risk.
+  # Generate with: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+  #
+  # OPS-03: Port 7700 is exposed only within the Docker network (expose directive),
+  # NOT mapped to the host. The backend reaches Meilisearch via the service name
+  # (http://meilisearch:7700). To inspect the mini-dashboard during local dev,
+  # add a docker-compose.override.yml with: ports: ['7700:7700']
   meilisearch:
     image: getmeili/meilisearch:v1.7
-    ports:
-      - '7700:7700'
+    expose:
+      - '7700'
     environment:
-      MEILI_MASTER_KEY: ${MEILISEARCH_MASTER_KEY:-masterkey_dev}
+      MEILI_MASTER_KEY: ${MEILISEARCH_MASTER_KEY}
     volumes:
       - meilisearch_data:/meili_data
     healthcheck:
