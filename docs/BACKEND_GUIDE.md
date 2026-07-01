@@ -1,8 +1,8 @@
 # CONNEX — Backend Developer Guide
 
-> **Version:** 1.7  
-> **Last updated:** 2026-06-14 — Directory structure actualizada con todos los archivos de Fase 3-5 (aiController, knowledgeBaseController, workflowsController, analyticsController, exportController, assignmentController, crmContactsController, pqrController, userController; aiService, analyticsService, knowledgeBaseService, workflowsService, tagsService, notificationsService, channelStatusService, pqrService, assignmentService, crmContactsService; middleware resolveTenant y requireRole; utils aiPipeline, sentimentAnalyzer, embeddingHelper; jobs slaBreachChecker; config constants). Tests: 229/229 en 19+ suites.  
-> **Stack:** Node.js + Fastify 4 + SQL Server + Socket.IO + JWT
+> **Version:** 1.8  
+> **Last updated:** 2026-06-30 — Directory structure actualizada con todos los archivos de Fase 6 (billingController, campaignController, commentsController, emailController, facebookController, instagramController, jobsController, knowledgeBaseDocumentController, pushController, searchController; campaignService, commentsService, emailService, facebookService, instagramService, knowledgeBaseDocumentService, plansService, pushNotificationService, searchService, stripeService, trialService, wompiService, conversationSummaryService, slackAlertService, aiAgentService; billingRoutes, campaignRoutes, emailRoutes, facebookRoutes, instagramRoutes, jobsRoutes, kbRoutes, pushRoutes, searchRoutes, commentsRoutes). Tests: 365/365 en suites de backend + 19/19 tests frontend.  
+> **Stack:** Node.js + Fastify 5.x + SQL Server + Socket.IO + JWT
 
 ---
 
@@ -64,64 +64,116 @@ backend/
 ├── src/
 │   ├── index.js                   — Bootstrap: server, plugins, rutas, Socket.IO, jobs
 │   ├── controllers/
-│   │   ├── authController.js      — register, login, refresh, logout, changePassword, getTenants, switchTenant
-│   │   ├── chatController.js      — conversations CRUD + messages + assign + export + tags
-│   │   ├── contactsController.js  — contacts CRUD básico
-│   │   ├── crmContactsController.js — CRM 360°: channels, conversations, stats, custom fields
-│   │   ├── whatsappController.js  — webhook verify/receive + config + send
-│   │   ├── telegramController.js  — webhook receive + config + info + send
-│   │   ├── channelsController.js  — GET /api/channels/status
-│   │   ├── reportsController.js   — GET /api/reports/stats
-│   │   ├── analyticsController.js — /api/analytics/* (volume, response-time, agent-perf, messages)
-│   │   ├── notificationsController.js — GET/PUT /api/notifications/prefs
-│   │   ├── aiController.js        — GET/PUT /api/ai/config, GET /api/ai/usage (Fase 3)
-│   │   ├── knowledgeBaseController.js — CRUD + search /api/knowledge-base (Fase 3)
-│   │   ├── workflowsController.js — CRUD + toggle /api/workflows (Fase 3)
-│   │   ├── assignmentController.js — assignment config + agent load + agent status
-│   │   ├── pqrController.js       — CRUD tickets PQR colombiano (Fase 4)
-│   │   ├── exportController.js    — GET /api/chat/conversations/export (CSV)
-│   │   ├── userController.js      — PATCH /api/users/me (perfil propio)
-│   │   └── apiTokensController.js — CRUD tokens API pública (Fase 5)
+│   │   ├── authController.js             — register, login, refresh, logout, changePassword, getTenants, switchTenant
+│   │   ├── chatController.js             — conversations CRUD + messages + assign + export + tags
+│   │   ├── contactsController.js         — contacts CRUD básico
+│   │   ├── crmContactsController.js      — CRM 360°: channels, conversations, stats, custom fields
+│   │   ├── whatsappController.js         — webhook verify/receive + config + send
+│   │   ├── telegramController.js         — webhook receive + config + info + send
+│   │   ├── facebookController.js         — webhook verify/receive + config + send (Fase 6C)
+│   │   ├── instagramController.js        — webhook verify/receive + config + send (Fase 6C)
+│   │   ├── emailController.js            — GET/POST /api/channels/email/config + POST /send (Fase 6D)
+│   │   ├── channelsController.js         — GET /api/channels/status
+│   │   ├── reportsController.js          — GET /api/reports/stats, POST /api/reports/generate
+│   │   ├── analyticsController.js        — /api/analytics/* (volume, response-time, agent-perf, messages)
+│   │   ├── notificationsController.js    — GET/PUT /api/notifications/prefs
+│   │   ├── notificationsItemController.js — PATCH /:id/read — marcar notificación individual como leída
+│   │   ├── aiController.js               — GET/PUT /api/ai/config, GET /api/ai/usage (Fase 3)
+│   │   ├── knowledgeBaseController.js    — CRUD + search /api/knowledge-base (Fase 3)
+│   │   ├── knowledgeBaseDocumentController.js — documents CRUD + ai agents CRUD /api/kb (Fase 6B)
+│   │   ├── workflowsController.js        — CRUD + toggle /api/workflows (Fase 3)
+│   │   ├── assignmentController.js       — assignment config + agent load + agent status
+│   │   ├── pqrController.js              — CRUD tickets PQR colombiano (Fase 4)
+│   │   ├── pipelineController.js         — CRUD stages + board Kanban + move contact (Fase 4)
+│   │   ├── commentsController.js         — notas internas GET/POST/DELETE /api/chat/conversations/:id/comments (Fase 6C)
+│   │   ├── exportController.js           — GET /api/chat/conversations/export (CSV)
+│   │   ├── userController.js             — PATCH /api/users/me (perfil propio)
+│   │   ├── apiTokensController.js        — CRUD tokens API pública (Fase 5)
+│   │   ├── billingController.js          — trial-status, checkout Stripe, subscription, webhooks Stripe+Wompi, planes, cancel (Fase 6E)
+│   │   ├── campaignController.js         — CRUD + send + cancel /api/campaigns (Fase 6D)
+│   │   ├── searchController.js           — GET /api/search — Meilisearch full-text (Fase 6E)
+│   │   ├── jobsController.js             — GET /api/jobs/:jobId/status — estado de jobs en background
+│   │   ├── pushController.js             — Web Push: subscribe/unsubscribe + send (Fase 6E)
+│   │   ├── conversationStatusesController.js — CRUD /api/chat/conversation-statuses
+│   │   ├── quickRepliesController.js     — CRUD /api/chat/quick-replies
+│   │   ├── tagsController.js             — CRUD tags + asociación a conversaciones (Fase 4)
+│   │   ├── tenantMembersController.js    — CRUD miembros + invitaciones (Fase 5)
+│   │   └── agentController.js            — PUT /api/agent/status
 │   ├── services/
-│   │   ├── chatService.js         — fetchConversations, getConversationById, createConversation, addMessage, assign (todas con tenantId)
-│   │   ├── agentService.js        — getAgents, getAgentById
-│   │   ├── contactsService.js     — getContacts, getContactById, createContact, updateContact, deleteContact (todas con tenantId)
-│   │   ├── crmContactsService.js  — channels 360°, historial, stats, custom fields
-│   │   ├── whatsappService.js     — processIncomingWebhook, sendWhatsAppMessage, fetchChannelConfig, persistChannelConfig + retry + lastMessageAt
-│   │   ├── telegramService.js     — processIncomingWebhook, sendTelegramMessage, getBotInfo, setWebhook + retry + lastMessageAt
-│   │   ├── channelStatusService.js — getChannelsStatus() (Fase 2)
-│   │   ├── reportsService.js      — getStats(tenantId, range)
-│   │   ├── analyticsService.js    — volume, responseTime, agentPerf, messageMetrics (Bloque 5)
-│   │   ├── notificationsService.js — getPrefs, savePrefs
-│   │   ├── tenantMembersService.js — list, invite, remove, updateRole, acceptInvitation (Fase 5)
-│   │   ├── aiService.js           — generateReply, getAiConfig, saveAiConfig, logInteraction, getUsage (Fase 3)
-│   │   ├── knowledgeBaseService.js — CRUD + search + searchRelevant() RAG (Fase 3)
-│   │   ├── workflowsService.js    — CRUD + evaluateWorkflows() + cache TTL 60s (Fase 3)
-│   │   ├── tagsService.js         — CRUD tags + conversation_tags (Fase 4)
-│   │   ├── assignmentService.js   — autoAssign, agentLoad, updateAgentStatus (Fase 4)
-│   │   └── pqrService.js          — CRUD tickets PQR + radicado + SLA (Fase 4)
+│   │   ├── chatService.js                — fetchConversations, getConversationById, createConversation, addMessage, assign (todas con tenantId)
+│   │   ├── agentService.js               — getAgents, getAgentById
+│   │   ├── contactsService.js            — CRUD contactos + vista 360° (todas con tenantId)
+│   │   ├── crmContactsService.js         — channels 360°, historial, stats, custom fields
+│   │   ├── whatsappService.js            — processIncomingWebhook, sendWhatsAppMessage, fetchChannelConfig, persistChannelConfig
+│   │   ├── telegramService.js            — processIncomingWebhook, sendTelegramMessage, getBotInfo, setWebhook
+│   │   ├── facebookService.js            — processIncomingWebhook, sendFacebookMessage, config (Fase 6C)
+│   │   ├── instagramService.js           — processIncomingWebhook, sendInstagramMessage, config (Fase 6C)
+│   │   ├── emailService.js               — SMTP outbound + IMAP inbound (Fase 6D)
+│   │   ├── channelStatusService.js       — getChannelsStatus()
+│   │   ├── reportsService.js             — getStats(tenantId, range)
+│   │   ├── analyticsService.js           — volume, responseTime, agentPerf, messageMetrics
+│   │   ├── notificationsService.js       — getPrefs, savePrefs
+│   │   ├── notificationsItemService.js   — listar notificaciones + marcar leída
+│   │   ├── tenantMembersService.js       — list, invite, remove, updateRole, acceptInvitation (Fase 5)
+│   │   ├── aiService.js                  — generateReply, getAiConfig, saveAiConfig, logInteraction, getUsage (Fase 3)
+│   │   ├── aiSuggestionsService.js       — 3 sugerencias RAG+historial, throttle 1500ms
+│   │   ├── aiAgentService.js             — agentes IA configurables (Fase 6B)
+│   │   ├── knowledgeBaseService.js       — CRUD + search + searchRelevant() RAG (Fase 3)
+│   │   ├── knowledgeBaseDocumentService.js — documentos entrenables + vectorización (Fase 6B)
+│   │   ├── workflowsService.js           — CRUD + evaluateWorkflows() + cache TTL 60s (Fase 3)
+│   │   ├── tagsService.js                — CRUD tags + conversation_tags (Fase 4)
+│   │   ├── assignmentService.js          — autoAssign, agentLoad, updateAgentStatus (Fase 4)
+│   │   ├── pqrService.js                 — CRUD tickets PQR + radicado + SLA (Fase 4)
+│   │   ├── pipelineService.js            — CRUD stages + moveContact + getKanbanBoard (Fase 4)
+│   │   ├── commentsService.js            — notas internas por conversación (Fase 6C)
+│   │   ├── campaignService.js            — CRUD + sendCampaign + getCampaignStats (Fase 6D)
+│   │   ├── trialService.js               — initTrial, isTrialActive, getTrialStatus (Fase 6E)
+│   │   ├── stripeService.js              — createCheckoutSession, handleWebhookEvent, cancelSubscription (Fase 6E)
+│   │   ├── wompiService.js               — createPaymentLink, handleWebhookEvent (Fase 6E)
+│   │   ├── plansService.js               — getPlansWithCurrentPlan (Fase 6E)
+│   │   ├── searchService.js              — Meilisearch full-text search (Fase 6E)
+│   │   ├── pushNotificationService.js    — Web Push subscriptions + send (Fase 6E)
+│   │   ├── conversationStatusesService.js — CRUD + fallback memoria
+│   │   ├── quickRepliesService.js        — CRUD + fallback memoria
+│   │   ├── conversationSummaryService.js — resumen IA de conversación cerrada
+│   │   ├── slackAlertService.js          — alertas Slack para SLA y errores críticos
+│   │   └── apiTokensService.js           — CRUD tokens + hash SHA-256 (Fase 5)
 │   ├── routes/
-│   │   ├── authRoutes.js          — /api/auth (rate-limited; switch-tenant; invitations/accept)
-│   │   ├── chatRoutes.js          — /api/chat (usa [auth, resolveTenant])
-│   │   ├── contactsRoutes.js      — /api/contacts (usa [auth, resolveTenant])
-│   │   ├── crmContactsRoutes.js   — /api/contacts CRM extensiones (usa [auth, resolveTenant])
-│   │   ├── whatsappRoutes.js      — /api/whatsapp
-│   │   ├── telegramRoutes.js      — /api/telegram
-│   │   ├── channelsRoutes.js      — /api/channels (Fase 2)
-│   │   ├── reportsRoutes.js       — /api/reports (usa [auth, resolveTenant])
-│   │   ├── analyticsRoutes.js     — /api/analytics (usa [auth, resolveTenant]) — Bloque 5
-│   │   ├── notificationsRoutes.js — /api/notifications
-│   │   ├── tenantMembersRoutes.js — /api/tenants — CRUD miembros (Fase 5)
-│   │   ├── aiRoutes.js            — /api/ai (Fase 3)
-│   │   ├── knowledgeBaseRoutes.js — /api/knowledge-base (Fase 3)
-│   │   ├── workflowsRoutes.js     — /api/workflows (Fase 3)
-│   │   ├── tagsRoutes.js          — /api/tags (Fase 4)
-│   │   ├── assignmentRoutes.js    — /api/tenants assignment + /api/agent/status (Fase 4)
-│   │   ├── pqrRoutes.js           — /api/pqr (Fase 4)
-│   │   ├── exportRoutes.js        — /api/chat/conversations/export (Fase 2)
-│   │   ├── usersRoutes.js         — /api/users (perfil propio)
-│   │   ├── apiTokensRoutes.js     — /api/tokens (Fase 5)
-│   │   └── agentRoutes.js         — /api/agents (lista de agentes legacy)
+│   │   ├── authRoutes.js                 — /api/auth (rate-limited; switch-tenant; invitations/accept)
+│   │   ├── chatRoutes.js                 — /api/chat (usa [auth, resolveTenant])
+│   │   ├── contactsRoutes.js             — /api/contacts
+│   │   ├── crmContactsRoutes.js          — /api/contacts CRM extensiones
+│   │   ├── whatsappRoutes.js             — /api/whatsapp
+│   │   ├── telegramRoutes.js             — /api/telegram
+│   │   ├── facebookRoutes.js             — /api/facebook (Fase 6C)
+│   │   ├── instagramRoutes.js            — /api/instagram (Fase 6C)
+│   │   ├── emailRoutes.js                — /api/channels/email (Fase 6D)
+│   │   ├── channelsRoutes.js             — /api/channels/status
+│   │   ├── reportsRoutes.js              — /api/reports
+│   │   ├── analyticsRoutes.js            — /api/analytics
+│   │   ├── notificationsRoutes.js        — /api/notifications/prefs
+│   │   ├── tenantMembersRoutes.js        — /api/tenants CRUD miembros + invitaciones (Fase 5)
+│   │   ├── aiRoutes.js                   — /api/ai (Fase 3)
+│   │   ├── knowledgeBaseRoutes.js        — /api/knowledge-base (Fase 3)
+│   │   ├── kbRoutes.js                   — /api/kb documentos entrenables + agentes IA (Fase 6B)
+│   │   ├── workflowsRoutes.js            — /api/workflows (Fase 3)
+│   │   ├── tagsRoutes.js                 — /api/tags + /api/chat/conversations/:id/tags
+│   │   ├── conversationTagsRoutes.js     — asociación tags-conversación
+│   │   ├── assignmentRoutes.js           — /api/tenants assignment + /api/agent/status (Fase 4)
+│   │   ├── pqrRoutes.js                  — /api/pqr (Fase 4)
+│   │   ├── pipelineRoutes.js             — /api/pipeline stages + board + move (Fase 4)
+│   │   ├── commentsRoutes.js             — /api/chat/conversations/:id/comments (Fase 6C)
+│   │   ├── conversationStatusesRoutes.js — /api/chat/conversation-statuses
+│   │   ├── quickRepliesRoutes.js         — /api/chat/quick-replies
+│   │   ├── exportRoutes.js               — /api/chat/conversations/export CSV
+│   │   ├── usersRoutes.js                — /api/users (perfil propio)
+│   │   ├── apiTokensRoutes.js            — /api/tokens (Fase 5)
+│   │   ├── billingRoutes.js              — /api/billing — Stripe + Wompi + planes + trial (Fase 6E)
+│   │   ├── campaignRoutes.js             — /api/campaigns (Fase 6D)
+│   │   ├── searchRoutes.js               — /api/search (Fase 6E)
+│   │   ├── jobsRoutes.js                 — /api/jobs/:jobId/status
+│   │   ├── pushRoutes.js                 — /api/push Web Push (Fase 6E)
+│   │   └── agentRoutes.js               — /api/agents (lista de agentes)
 │   ├── middleware/
 │   │   ├── auth.js                — jwt.verify → request.user = { sub, email, role, tenantId, tenantRole }
 │   │   ├── resolveTenant.js       — verifica tenantId del JWT → request.tenantId (Fase 5)
@@ -135,19 +187,21 @@ backend/
 │   │   └── slaBreachChecker.js    — setInterval que detecta tickets PQR con SLA vencido y emite alerta
 │   ├── db/
 │   │   ├── sqlServer.js           — exports: { connect, mssql, config, isConfigured }
-│   │   ├── initDb.js              — CREATE TABLE IF NOT EXISTS para todas las tablas (26+)
-│   │   ├── seed.js                — popula usuarios de prueba (7 usuarios)
+│   │   ├── initDb.js              — CREATE TABLE IF NOT EXISTS para todas las tablas (29+) + migraciones
+│   │   ├── seed.js                — popula usuarios de prueba
 │   │   └── testConnection.js      — script de diagnóstico de conexión
 │   └── utils/
 │       ├── response.js            — sendSuccess(reply, data, status), sendError(reply, msg, status)
-│       ├── webhookHelper.js       — emitToRoom(), emitBroadcast() (Fase 2)
-│       ├── channelBase.js         — normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff() (Fase 2)
-│       ├── webhookQueue.js        — enqueue(), getQueueDepth(), isProcessing() (Fase 2)
+│       ├── webhookHelper.js       — emitToRoom(), emitBroadcast()
+│       ├── channelBase.js         — normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff()
+│       ├── channelConfigBase.js   — fetchSafeConfig(), getFullConfig(), persistConfig(), hasRealCredentials()
+│       ├── webhookQueue.js        — enqueue(), getQueueDepth(), isProcessing()
 │       ├── aiPipeline.js          — runPipeline() — orquesta workflows→KB→sentimiento→Claude (Fase 3)
 │       ├── sentimentAnalyzer.js   — analyze() — clasificación sentiment via Claude (Fase 3)
-│       └── embeddingHelper.js     — generateEmbedding() — embeddings para RAG semántico (Fase 3)
+│       ├── embeddingHelper.js     — generateEmbedding() — embeddings para RAG semántico (Fase 3)
+│       └── businessHoursHelper.js — isWithinBusinessHours() — cálculo horario comercial
 └── test/
-    └── (19+ suites — 229/229 tests)
+    └── (365/365 tests en backend + 19/19 tests frontend)
 ```
 
 ---
@@ -182,7 +236,7 @@ npm run dev        # nodemon src/index.js — hot-reload para desarrollo
 npm start          # node src/index.js — producción
 npm run db:init    # crear/actualizar tablas en SQL Server (idempotente)
 npm run seed       # poblar usuarios de prueba
-npm test           # node --test (19+ suites — 229/229 casos)
+npm test           # node --test (365/365 tests backend + 19/19 tests frontend)
 ```
 
 ---
@@ -544,23 +598,23 @@ fastify.post('/admin', { preHandler: [auth, resolveTenant, requireRole(['owner',
 
 ## Socket.IO Integration
 
-Socket.IO se inicializa una sola vez en `index.js`. Se accede desde los controllers via `request.server.io`.
+Socket.IO se inicializa una sola vez en `index.js`. **Siempre emitir via `webhookHelper.js`** — nunca directamente desde el controller o el service.
 
 ```js
+const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
+
 // Emitir a un room específico (conversación):
-request.server?.io?.to(`conversation:${conversationId}`).emit('message', {
-  conversationId,
-  message: newMessage,
-});
+emitToRoom(server, `tenant:${tenantId}:conversation:${conversationId}`, 'message', { message });
 
-// Emitir a todos los clientes conectados:
-request.server?.io?.emit('newWhatsAppMessage', { conversation });
-
-// El ?. es importante — io puede no estar disponible si Socket.IO falló al inicializar
+// Emitir a todos los clientes de un tenant (ej. nueva conversación):
+emitBroadcast(server, `tenant:${tenantId}`, 'newWhatsAppMessage', { conversation });
 ```
 
-**Rooms disponibles:**
-- `conversation:{conversationId}` — clientes que están viendo esa conversación
+**Nomenclatura de rooms (obligatoria):**
+- `tenant:{tenantId}:conversation:{conversationId}` — clientes viendo esa conversación
+- `tenant:{tenantId}` — todos los clientes del tenant (inbox, notificaciones)
+
+> Nunca uses el room `conversation:{id}` (sin prefijo de tenant) — es incorrecto en multi-tenant y fue corregido en auditoría 2026-06-29.
 
 **Eventos disponibles:** Ver `docs/API_REFERENCE.md` → sección Socket.IO Events.
 
@@ -715,3 +769,45 @@ fastify.get('/datos-privados', { preHandler: auth }, controller.getDatos);
 // BIEN — solo las columnas necesarias
 .query('SELECT id, username, email, role FROM dbo.users WHERE id = @id')
 ```
+
+---
+
+## Raw Body Parser para Webhooks
+
+Algunos webhooks de canales y de billing requieren verificar la firma HMAC sobre el **body sin parsear** (raw Buffer). Fastify por defecto parsea el body a JSON antes de que el handler lo reciba, lo que invalida la firma.
+
+**Solución usada en CONNEX:** registrar un content-type parser personalizado en el archivo de rutas del webhook que guarda el raw body en `request.rawBody` antes de parsear:
+
+```js
+// routes/billingRoutes.js — patrón para webhooks que necesitan raw body
+module.exports = async function billingRoutes(fastify) {
+  // Raw body parser solo para la ruta del webhook de Stripe
+  fastify.addContentTypeParser(
+    'application/json',
+    { parseAs: 'buffer' },
+    (req, body, done) => {
+      req.rawBody = body;                     // guardado como Buffer
+      try {
+        done(null, JSON.parse(body.toString()));
+      } catch (err) {
+        done(err);
+      }
+    }
+  );
+
+  // El webhook usa request.rawBody en el service para verificar la firma
+  fastify.post('/webhook', billingController.stripeWebhook);
+};
+```
+
+**En el controller**, se accede a `request.rawBody` con fallback por si el parser no se ejecutó:
+
+```js
+const rawBody = request.rawBody || JSON.stringify(request.body);
+const result  = await stripeService.handleWebhookEvent(rawBody, signature);
+```
+
+**Reglas:**
+- Nunca instales el raw body parser en el plugin global — afectaría a todos los endpoints y degradaría el rendimiento.
+- Solo aplicar el parser en el plugin (archivo de rutas) del canal que lo necesita.
+- Los canales que usan este patrón actualmente: `billingRoutes.js` (Stripe + Wompi), `whatsappRoutes.js` (HMAC-SHA256), `facebookRoutes.js` (HMAC-SHA256), `instagramRoutes.js` (HMAC-SHA256).

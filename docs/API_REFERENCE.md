@@ -1878,52 +1878,156 @@ curl -s -b "connex_access=<token>" http://localhost:4000/api/ai/usage
 
 ## Pipeline de Ventas
 
-> **NOTA:** La documentación de esta sección contiene errores de encoding en algunas líneas (caracteres renderizados vacíos). Revisión pendiente. La especificación técnica completa está en el Sprint 6 de `docs/PENDING.md`.
-
 **Prefijo:** `/api/pipeline`  
-**Auth:** JWT requerido. POST/PUT/DELETE de stages requieren rol `admin` u `owner`.
+**Auth:** JWT + resolveTenant requerido. POST/PUT/DELETE de stages requieren rol `admin` u `owner`.
 
-El pipeline es ortogonal al campo  (soporte).  significa que la conversación no está en el pipeline de ventas.
+El pipeline de ventas es ortogonal al soporte. El campo `pipelineStageId` en una conversación puede ser `null` (conversación fuera del pipeline) o un UUID de etapa válida del tenant.
 
 ---
 
 ### GET /api/pipeline/stages
 
-Lista etapas del tenant del usuario autenticado, ordenadas por  ASC.
+Lista todas las etapas del pipeline del tenant autenticado, ordenadas por `sortOrder` ASC.
 
+**Auth:** JWT + resolveTenant  
 **Response 200:**
-\
+```json
+{
+  "success": true,
+  "data": {
+    "stages": [
+      {
+        "id": "uuid",
+        "tenantId": "uuid",
+        "name": "Prospecto",
+        "color": "#6B7280",
+        "sortOrder": 0,
+        "isDefault": false,
+        "createdAt": "2026-06-01T00:00:00.000Z"
+      }
+    ]
+  }
+}
+```
+
 ---
 
 ### POST /api/pipeline/stages
 
-Crea una etapa. Requiere rol admin/owner.
+Crea una nueva etapa del pipeline. Requiere rol `admin` u `owner`.
 
-**Body:**   
-**Response 201:** 
+**Auth:** JWT + resolveTenant + requireRole([admin, owner])  
+**Body:**
+```json
+{
+  "name": "Calificado",
+  "color": "#3B82F6",
+  "sortOrder": 1,
+  "isDefault": false
+}
+```
+
+> `name` es obligatorio. `color` default `#6B7280`. `sortOrder` default `0`. `isDefault` default `false`.
+
+**Response 201:**
+```json
+{
+  "success": true,
+  "data": {
+    "stage": { "id": "uuid", "name": "Calificado", "color": "#3B82F6", "sortOrder": 1, "isDefault": false, "createdAt": "..." }
+  }
+}
+```
+
 ---
 
 ### PUT /api/pipeline/stages/:id
 
-Actualiza etapa. Requiere rol admin/owner.  es obligatorio.  
-**Response 404** si no existe o pertenece a otro tenant.
+Actualiza una etapa existente. Requiere rol `admin` u `owner`.
+
+**Auth:** JWT + resolveTenant + requireRole([admin, owner])  
+**Body:** mismos campos que POST — `name` es obligatorio.
+
+**Response 200:** `{ "success": true, "data": { "stage": { ...campos actualizados... } } }`  
+**Response 404:** etapa no encontrada o pertenece a otro tenant.
 
 ---
 
 ### DELETE /api/pipeline/stages/:id
 
-Elimina etapa. Requiere rol admin/owner.  
-**Response 409** si la etapa tiene conversaciones asignadas (moverlas primero).
+Elimina una etapa. Requiere rol `admin` u `owner`.
+
+**Auth:** JWT + resolveTenant + requireRole([admin, owner])
+
+**Response 200:** `{ "success": true, "data": { "id": "uuid" } }`  
+**Response 404:** etapa no encontrada.  
+**Response 409:** la etapa tiene conversaciones asignadas — moverlas a otra etapa primero.
 
 ---
 
 ### PATCH /api/pipeline/conversations/:id/stage
 
-Mueve conversación a etapa del pipeline. Enviar  quita la conversación del pipeline.
+Mueve una conversación a una etapa del pipeline, o la quita del pipeline enviando `stageId: null`.
 
-**Body:**   
-**Response 200:** 
-\
+**Auth:** JWT + resolveTenant  
+**Body:**
+```json
+{ "stageId": "uuid-de-etapa" }
+```
+
+> Enviar `stageId: null` elimina la conversación del pipeline sin borrar la conversación.
+
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": { "conversationId": "uuid", "stageId": "uuid-de-etapa" }
+}
+```
+
+---
+
+### POST /api/pipeline/contacts/:contactId/move
+
+Mueve un contacto a una etapa del pipeline (upsert — un contacto solo puede estar en una etapa a la vez por tenant).
+
+**Auth:** JWT + resolveTenant  
+**Body:**
+```json
+{ "stageId": "uuid-de-etapa", "notes": "Cliente interesado en plan Pro" }
+```
+
+> `stageId` es obligatorio. `notes` es opcional.
+
+**Response 200:** `{ "success": true, "data": { "record": { ...pipeline_contacts row... } } }`
+
+---
+
+### GET /api/pipeline/board
+
+Devuelve el tablero Kanban completo: todas las etapas del tenant con sus contactos asignados.
+
+**Auth:** JWT + resolveTenant  
+**Response 200:**
+```json
+{
+  "success": true,
+  "data": {
+    "stages": [
+      {
+        "id": "uuid",
+        "name": "Prospecto",
+        "color": "#6B7280",
+        "sortOrder": 0,
+        "contacts": [
+          { "contactId": "uuid", "name": "Juan Pérez", "notes": "..." }
+        ]
+      }
+    ]
+  }
+}
+```
+
 ---
 
 ## Workflows
@@ -3371,10 +3475,13 @@ Crea un borrador de campaña.
 
 ### POST /api/campaigns/:id/send
 
-Despacha el envío de la campaña en background. Retorna inmediatamente.
+Despacha el envío de la campaña en background. Retorna inmediatamente mientras el envío continúa en un `setImmediate`.
 
-**Response 200:** `{ "success": true, "data": { "dispatched": true } }`  
-**Response 409:** campaña ya está activa o fue completada.
+**Response 200:** `{ "success": true, "data": { "started": true, "recipientCount": 150 } }`  
+**Response 400:** campaña no está en estado `draft` (ya fue enviada o completada).  
+**Response 404:** campaña no encontrada.
+
+> `recipientCount` refleja el número de destinatarios con teléfono válido que serán procesados. El envío ocurre en batches de 10 con 300 ms de pausa entre mensajes.
 
 ---
 
@@ -3387,15 +3494,19 @@ Devuelve estadísticas agregadas del envío.
 {
   "success": true,
   "data": {
-    "stats": {
-      "total": 150,
-      "sent": 143,
-      "failed": 7,
-      "pending": 0
-    }
+    "id": "uuid",
+    "name": "Promo Julio",
+    "status": "completed",
+    "recipientCount": 150,
+    "sentCount": 143,
+    "failedCount": 7,
+    "sentAt": "2026-07-01T10:00:00.000Z",
+    "createdAt": "2026-06-30T09:00:00.000Z"
   }
 }
 ```
+
+> Los campos se devuelven directamente en `data` sin ningún wrapper `stats{}`. `status` puede ser `draft`, `sending`, `completed` o `failed`.
 
 ---
 
@@ -3525,12 +3636,15 @@ Estado del período de prueba del tenant.
 {
   "success": true,
   "data": {
-    "isInTrial": true,
-    "trialEndsAt": "2026-07-04T00:00:00.000Z",
-    "daysRemaining": 7
+    "active": true,
+    "daysRemaining": 7,
+    "expired": false,
+    "trialEndsAt": "2026-07-04T00:00:00.000Z"
   }
 }
 ```
+
+> `active` es `true` mientras el trial no ha vencido y el plan sigue siendo `"trial"`. `expired` es `true` cuando el período terminó. Cuando el plan ya no es `"trial"` (e.g. pasó a `"pro"`), ambos campos son `false`.
 
 ---
 
@@ -3548,7 +3662,7 @@ Crea una sesión de pago Stripe y devuelve la URL de la página de pago.
 }
 ```
 
-**Response 200:** `{ "success": true, "data": { "checkoutUrl": "https://checkout.stripe.com/..." } }`
+**Response 200:** `{ "success": true, "data": { "url": "https://checkout.stripe.com/...", "sessionId": "cs_live_..." } }`
 
 ---
 
@@ -3634,7 +3748,7 @@ Catálogo de planes con el plan activo del tenant autenticado.
 Cancela la suscripción Stripe activa al final del período corriente.
 
 **Auth:** JWT + resolveTenant  
-**Response 200:** `{ "success": true, "data": { "cancelAtPeriodEnd": true } }`  
+**Response 200:** `{ "success": true, "data": { "cancelled": true, "subscriptionId": "sub_..." } }`  
 **Response 400:** sin suscripción activa.
 
 ---
