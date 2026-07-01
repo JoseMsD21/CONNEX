@@ -151,6 +151,24 @@ npm run seed
 | `APP_URL` | string | — | No | URL pública del backend (ej. `https://xxxx.ngrok.io`). Usada para registrar el webhook de Telegram. Si no se define, `index.js` la auto-detecta desde ngrok al arrancar en desarrollo. En producción debe definirse explícitamente. |
 | `REDIS_URL` | string | — | No | BullMQ. Sin esto: cola in-process |
 | `MULTI_TENANT_STRICT` | boolean | `false` | No | `true` en multi-tenant real (Fase 5) |
+| `ENCRYPTION_KEY` | string | — | No | Clave AES-256-CBC para encriptar datos sensibles en DB (customApiKey BYOK). Requerida si un tenant usa BYOK. Generar con: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` — mínimo 32 bytes. (`cryptoUtils.js`) |
+| `STRIPE_SECRET_KEY` | string | — | No | API key secreta de Stripe para billing. Formato `sk_test_...` en desarrollo, `sk_live_...` en producción. Sin este valor el módulo de billing Stripe corre en modo no-op. |
+| `STRIPE_WEBHOOK_SECRET` | string | — | No | Secret para verificar la firma HMAC de webhooks de Stripe. Formato `whsec_...`. Obtener desde el dashboard de Stripe al configurar el endpoint de webhook. |
+| `STRIPE_PRICE_FREE` | string | — | No | Price ID del plan Free en Stripe (formato `price_...`). Crear producto en Stripe Dashboard. |
+| `STRIPE_PRICE_PRO` | string | — | No | Price ID del plan Pro en Stripe. |
+| `STRIPE_PRICE_BUSINESS` | string | — | No | Price ID del plan Business en Stripe. |
+| `STRIPE_PRICE_ENTERPRISE` | string | — | No | Price ID del plan Enterprise en Stripe. |
+| `WOMPI_PRIVATE_KEY` | string | — | No | API key privada de Wompi para pagos en Colombia (PSE, Nequi, Daviplata). Formato `prv_test_...` en desarrollo. Sin este valor el módulo Wompi corre en modo no-op. (`wompiService.js`) |
+| `WOMPI_PUBLIC_KEY` | string | — | No | API key pública de Wompi. Usada para crear links de pago. |
+| `VAPID_PUBLIC_KEY` | string | — | No | Clave pública VAPID para Web Push. Generar con `npx web-push generate-vapid-keys`. Compartida con el frontend como `VITE_VAPID_PUBLIC_KEY`. (`pushService.js`) |
+| `VAPID_PRIVATE_KEY` | string | — | No | Clave privada VAPID para Web Push. Nunca exponer al frontend. |
+| `VAPID_EMAIL` | string | — | No | Email del servidor para identificación en notificaciones push. Formato `mailto:ops@tu-dominio.com`. Requerido junto con `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`. |
+| `GROQ_API_KEY` | string | — | No | API key de Groq. Usada como proveedor IA para los planes Trial y Básico (modelo `llama-3.1-70b-versatile`). Obtener en groq.com. (`aiService.js`) |
+| `GOOGLE_AI_KEY` | string | — | No | API key de Google AI Studio para Gemini. Usada como proveedor IA en el plan Profesional (modelo `gemini-1.5-flash`). Obtener en aistudio.google.com. (`aiService.js`) |
+| `GLITCHTIP_DSN` | string | — | No | DSN para error tracking con GlitchTip (alternativa open-source a Sentry). Sin este valor `errorTracker.js` corre en modo no-op silencioso. Formato: `https://<key>@glitchtip.tu-dominio.com/<project-id>`. |
+| `AXIOM_TOKEN` | string | — | No | Token de acceso a Axiom para agregación de logs estructurados. Sin este valor `logger.js` escribe solo a stdout. Obtener en axiom.co. |
+| `MEILISEARCH_URL` | string | — | No | URL del servidor Meilisearch para búsqueda full-text (`/api/search`). Sin este valor `searchService.js` responde siempre con resultados vacíos (no-op). Ejemplo: `http://localhost:7700`. (`searchService.js`) |
+| `MEILISEARCH_MASTER_KEY` | string | — | No | Clave maestra del servidor Meilisearch. Requerida si Meilisearch fue iniciado con autenticación habilitada. |
 
 ### Frontend (`frontend/.env`)
 
@@ -231,7 +249,7 @@ Los tests corren en modo fallback in-memory — no requieren SQL Server.
 cd backend
 npm test
 
-# Corre todas las suites (229 casos en total — 19+ archivos de test en backend/test/)
+# Corre todas las suites (365 casos en total — 19+ archivos de test en backend/test/)
 ```
 
 **Helper compartido:** `test/helpers/buildApp.js` — inicializa la app Fastify sin el servidor HTTP para tests.

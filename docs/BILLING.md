@@ -140,17 +140,38 @@ IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenant
 
 ---
 
-## Planes disponibles (legacy — referencia de DB)
+## Estructura de planes activa en el código
 
-| Campo                  | Free    | Pro     | Enterprise |
-| `maxMessagesPerMonth`  | 1 000   | 10 000  | 999 999    |
-| `maxKnowledgeBaseItems`| 20      | 100     | 999 999    |
-| `maxAgents`            | 2       | 10      | 999        |
-| Precio referencia      | $0/mes  | $29/mes | Negociado  |
+La tabla `tenants` tiene dos columnas de plan que coexisten:
 
-El valor `999999` actúa como "sin límite práctico" — no es infinito, pero ningún tenant PYME lo alcanzará en un ciclo normal.
+| Columna | Default en DB | Quién la lee | Valores válidos |
+|---------|--------------|--------------|-----------------|
+| `subscriptionPlan` | `'free'` | `authApiToken.js`, `tenantMembersController.js` | `'free'`, `'pro'`, `'enterprise'` |
+| `plan` | `'trial'` | `stripeService.js`, `plansService.js`, `trialService.js` | `'trial'`, `'free'`, `'pro'`, `'business'`, `'enterprise'` |
 
-La columna `plan` en la tabla `tenants` almacena uno de tres valores literales: `'free'`, `'pro'`, `'enterprise'`.
+La columna `plan` es la activa para todo el módulo de billing de Fase 6E. La columna `subscriptionPlan` es la original de Fase 5 y aún es leída por el middleware de API tokens y la vista de miembros del tenant.
+
+Los valores de string son compatibles entre ambas columnas para los planes comunes (`'free'`, `'pro'`, `'enterprise'`). Los planes `'trial'` y `'business'` solo existen en `plan`.
+
+### Nota de migración — antes del primer cobro real
+
+Antes de activar pagos en producción, sincronizar ambas columnas para evitar inconsistencias entre el rate limiting de API tokens (que lee `subscriptionPlan`) y el billing (que lee `plan`):
+
+```sql
+-- Sincronizar subscriptionPlan desde plan para tenants que ya tienen plan activo
+UPDATE dbo.tenants
+SET subscriptionPlan = plan
+WHERE plan IN ('free', 'pro', 'business', 'enterprise')
+  AND subscriptionPlan != plan;
+
+-- Verificar que no quedan inconsistencias
+SELECT id, name, subscriptionPlan, plan
+FROM dbo.tenants
+WHERE subscriptionPlan != plan
+  AND plan != 'trial'; -- trial no tiene equivalente en subscriptionPlan, es normal
+```
+
+A largo plazo, consolidar en una sola columna (`plan`) y actualizar `authApiToken.js` y `tenantMembersController.js` para leerla en lugar de `subscriptionPlan`.
 
 ---
 
@@ -165,7 +186,7 @@ Estas cuatro columnas ya existen en producción (agregadas por `migrateTenantLim
 | `currentMonthMessages`   | INT         | 0        | Contador acumulado del ciclo activo |
 | `billingCycleResetAt`    | DATETIME2   | NULL     | Fecha UTC del próximo reset del contador |
 
-La columna `subscriptionPlan` ya existía en el schema original de `tenants` (creada como `subscriptionPlan NVARCHAR(50) DEFAULT 'free'`). La columna `plan` referenciada en la documentación de producto es un alias lógico de este campo.
+La columna `subscriptionPlan` existe desde el schema original (`NVARCHAR(50) DEFAULT 'free'`). La columna `plan` fue agregada por la migración `migrateTenantTrialColumns()` en `initDb.js` (`NVARCHAR(50) DEFAULT 'trial'`). Son columnas distintas — ver sección "Nota de migración" más arriba.
 
 ---
 
@@ -263,7 +284,7 @@ Esta política es correcta para desarrollo local. En producción SQL Server debe
 
 ## Invariantes de negocio
 
-- Un tenant en plan `free` con `currentMonthMessages >= 1000` no puede enviar mensajes por WhatsApp ni Telegram hasta el próximo reset.
+- Un tenant en plan `free` con `currentMonthMessages >= maxMessagesPerMonth` (2,000 en el catálogo activo de Fase 6E) no puede enviar mensajes por WhatsApp ni Telegram hasta el próximo reset.
 - El plan `enterprise` tiene `maxMessagesPerMonth = 999999` — el check de límite sigue ejecutándose pero nunca bloquea en condiciones normales.
 - Los registros en `billing_events` son inmutables. No hay endpoint DELETE para esta tabla.
 - El campo `metadata` es JSON libre pero debe contener al mínimo `{ "channel": "whatsapp|telegram" }` en eventos `message_sent`.

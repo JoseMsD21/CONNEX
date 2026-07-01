@@ -31,8 +31,24 @@ La plantilla canonica es `backend/.env.example`.
 | `AI_MAX_TOKENS_PER_REPLY` | Opcional | `500` | Limite de tokens por respuesta generada. Default: 500. Reducir para controlar costos. |
 | `REDIS_URL` | Opcional | `redis://localhost:6379` | URL de Redis para BullMQ. Si no esta definida, la cola de mensajes corre in-process. |
 | `OPENAI_API_KEY` | Opcional | `sk-...` | Requerida solo si un tenant tiene `ai_configs.provider = 'openai'`. Sin este valor, solo el proveedor Claude esta disponible. |
-| `STRIPE_SECRET_KEY` | Opcional | `sk_live_...` | Reservado para el modulo de facturacion (Bloque 7 — no implementado aun). |
-| `STRIPE_WEBHOOK_SECRET` | Opcional | `whsec_...` | Reservado para el modulo de facturacion (Bloque 7 — no implementado aun). |
+| `STRIPE_SECRET_KEY` | Opcional | `sk_live_...` | API key secreta de Stripe para billing (Fase 6E). Sin este valor el módulo de billing Stripe corre en modo no-op. En producción usar `sk_live_...`, nunca `sk_test_...`. |
+| `STRIPE_WEBHOOK_SECRET` | Opcional | `whsec_...` | Secret HMAC para verificar webhooks de Stripe. Obtener desde el dashboard de Stripe al crear el endpoint. |
+| `STRIPE_PRICE_FREE` | Opcional | `price_...` | Price ID del plan Free en Stripe Dashboard. |
+| `STRIPE_PRICE_PRO` | Opcional | `price_...` | Price ID del plan Pro en Stripe Dashboard. |
+| `STRIPE_PRICE_BUSINESS` | Opcional | `price_...` | Price ID del plan Business en Stripe Dashboard. |
+| `STRIPE_PRICE_ENTERPRISE` | Opcional | `price_...` | Price ID del plan Enterprise en Stripe Dashboard. |
+| `WOMPI_PRIVATE_KEY` | Opcional | `prv_prod_...` | API key privada de Wompi para pagos en Colombia. En producción usar `prv_prod_...`, nunca `prv_test_...`. |
+| `WOMPI_PUBLIC_KEY` | Opcional | `pub_prod_...` | API key pública de Wompi. |
+| `ENCRYPTION_KEY` | Opcional* | *(hex de 64 chars)* | Clave AES-256-CBC para encriptar API keys de tenants BYOK en DB. *Obligatoria si algún tenant Enterprise usa clave propia (BYOK).* Generar con: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `VAPID_PUBLIC_KEY` | Opcional | — | Clave pública VAPID para notificaciones Web Push. Generar con `npx web-push generate-vapid-keys`. |
+| `VAPID_PRIVATE_KEY` | Opcional | — | Clave privada VAPID para notificaciones Web Push. Nunca exponer al frontend. |
+| `VAPID_EMAIL` | Opcional | `mailto:ops@tu-dominio.com` | Email identificador del servidor para notificaciones push. Formato `mailto:...`. |
+| `GROQ_API_KEY` | Opcional | `gsk_...` | API key de Groq para proveedor IA de planes Trial y Básico. |
+| `GOOGLE_AI_KEY` | Opcional | `AI...` | API key de Google AI Studio (Gemini) para el plan Profesional. |
+| `GLITCHTIP_DSN` | Opcional | `https://key@glitchtip.host/id` | DSN para error tracking con GlitchTip. Sin este valor `errorTracker.js` corre en modo no-op silencioso. |
+| `AXIOM_TOKEN` | Opcional | — | Token de Axiom para agregación de logs estructurados. Sin este valor los logs van solo a stdout. |
+| `MEILISEARCH_URL` | Opcional | `http://meilisearch:7700` | URL del servidor Meilisearch. Sin este valor `/api/search` responde con resultados vacíos (no-op). |
+| `MEILISEARCH_MASTER_KEY` | Opcional | — | Clave maestra del servidor Meilisearch. Requerida si Meilisearch usa autenticación. |
 | `WHATSAPP_PHONE_NUMBER_ID` | Opcional | `1234567890` | ID del numero de telefono en Meta. Tambien configurable desde el dashboard (Settings → Integraciones). |
 | `WHATSAPP_BUSINESS_ACCOUNT_ID` | Opcional | `0987654321` | ID de la cuenta de negocio en Meta. |
 | `WHATSAPP_ACCESS_TOKEN` | Opcional | `EAAa...` | Token de acceso permanente de Meta. Nunca se devuelve en respuestas GET. |
@@ -294,6 +310,18 @@ Antes de hacer cualquier deploy a produccion, verificar cada item. Esta lista co
 - [ ] `initDb.js` ejecutado exitosamente — las migraciones son idempotentes y se pueden re-ejecutar sin riesgo
 - [ ] Invitaciones de tenant configuradas si se van a usar multiples tenants (tabla `tenant_members` populada)
 - [ ] `GET /api/health` devuelve 200 antes de redirigir trafico al nuevo deploy
+
+### Fase 6 — Billing, Push, Búsqueda y Observabilidad
+
+- [ ] `ENCRYPTION_KEY` generado con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` y configurado. Obligatoria si algún tenant Enterprise usará BYOK (clave IA propia). Sin esta variable `cryptoUtils.encryptApiKey` lanza error al intentar encriptar.
+- [ ] Claves VAPID generadas con `npx web-push generate-vapid-keys` y configuradas en `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_EMAIL`. Sin estas variables el endpoint `/api/push` no puede suscribir dispositivos.
+- [ ] Si se usa Meilisearch en producción: `MEILISEARCH_URL` apunta al servidor real y `MEILISEARCH_MASTER_KEY` coincide con la clave con la que se inició el servidor Meilisearch (`./meilisearch --master-key <MEILISEARCH_MASTER_KEY>`).
+- [ ] Si Redis está en producción, `REDIS_URL` incluye usuario y contraseña: `redis://user:password@host:6379`. Redis sin autenticación no debe exponerse a internet.
+- [ ] Si se usa GlitchTip: `GLITCHTIP_DSN` configurado y `GLITCHTIP_SECRET_KEY` configurado en el servidor GlitchTip (no es variable de CONNEX, es configuración del servidor GlitchTip propio).
+- [ ] `STRIPE_SECRET_KEY` usa clave de producción (`sk_live_...`), no de test (`sk_test_...`). Verificar que los `STRIPE_PRICE_*` también sean IDs del modo live, no test.
+- [ ] `WOMPI_PRIVATE_KEY` usa clave de producción (`prv_prod_...`), no de sandbox (`prv_test_...`).
+- [ ] Webhook de Stripe configurado en el dashboard de Stripe apuntando a `https://tu-dominio.com/api/billing/stripe-webhook` con los eventos: `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.payment_failed`.
+- [ ] Webhook de Wompi configurado apuntando a `https://tu-dominio.com/api/billing/wompi-webhook`.
 
 ---
 
