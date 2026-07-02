@@ -48,6 +48,97 @@ Necesarias antes de abrir el registro y los pagos al público general. Ninguna r
 
 ---
 
+## Deploy Pre-Producción — Fly.io + Vercel (Fase de Pruebas)
+
+> **Objetivo:** Tener la app accesible públicamente para pruebas con testers usando el fallback en memoria (sin SQL Server).
+> **Costo:** $0/mes. Sin base de datos persistente — los datos se reinician con el servidor.
+> **Agente responsable:** `devops--connex`
+
+### DEPLOY-01 — Setup Vercel (frontend) — una sola vez
+
+- [ ] Crear cuenta en [vercel.com](https://vercel.com) con la cuenta de GitHub
+- [ ] Nuevo proyecto → importar repo `CONNEX` desde GitHub
+- [ ] Configurar root directory: `frontend/`
+- [ ] Framework preset: **Vite** (Vercel lo detecta automáticamente)
+- [ ] Agregar variable de entorno: `VITE_API_URL` = `https://<nombre-app>.fly.dev` (se obtiene en DEPLOY-02)
+- [ ] Deploy → Vercel genera URL pública tipo `connex-abc123.vercel.app`
+- [ ] Desde ese momento: cada `git push` a `main` redespliega el frontend automáticamente
+
+### DEPLOY-02 — Setup Fly.io (backend) — una sola vez
+
+**Prerequisitos (instalar una vez en la máquina local):**
+```
+# Windows PowerShell
+iwr https://fly.io/install.ps1 -useb | iex
+```
+
+**Pasos:**
+- [ ] Crear cuenta en [fly.io](https://fly.io) (gratis, no pide tarjeta para el free tier)
+- [ ] `flyctl auth login` — abre el navegador para autenticar
+- [ ] `cd backend && flyctl launch` — detecta Node.js automáticamente, genera `fly.toml`
+  - App name: elegir (ej. `connex-backend`)
+  - Region: `iad` (Virginia, USA) o `gru` (São Paulo) — el más cercano
+  - No configurar PostgreSQL cuando pregunte (usamos fallback en memoria)
+- [ ] Configurar los secrets (variables de entorno) con el comando:
+  ```
+  flyctl secrets set NODE_ENV=production JWT_SECRET=<openssl rand -hex 32>
+  ```
+- [ ] Ver lista completa de variables mínimas en **DEPLOY-03** abajo
+- [ ] `flyctl deploy` — primer deploy (~3-4 min)
+- [ ] `flyctl status` — verificar que la app está `running`
+- [ ] Copiar la URL pública (`https://connex-backend.fly.dev`) y usarla en DEPLOY-01 como `VITE_API_URL`
+
+### DEPLOY-03 — Variables de entorno mínimas en Fly.io
+
+Configurar con `flyctl secrets set NOMBRE=valor` o desde el dashboard de Fly.io → Secrets:
+
+| Variable | Descripción | Valor de ejemplo |
+|----------|-------------|-----------------|
+| `NODE_ENV` | Modo producción | `production` |
+| `JWT_SECRET` | Clave de firma JWT — generar aleatoria | `openssl rand -hex 32` |
+| `CORS_ORIGIN` | URL del frontend en Vercel | `https://connex-abc123.vercel.app` |
+| `SEED_ADMIN_EMAIL` | Email del usuario admin | `admin@connex.io` |
+| `SEED_ADMIN_PASSWORD` | Password del usuario admin | `AdminConnex2025++` |
+| `SEED_SUBADMIN_EMAIL` | — | `subadmin@connex.io` |
+| `SEED_SUBADMIN_PASSWORD` | — | `SubAdminConnex2025++` |
+| `SEED_BACKUP_EMAIL` | — | `backup.admin@connex.io` |
+| `SEED_BACKUP_PASSWORD` | — | `BackupAdminConnex2025++` |
+| `SEED_TESTER1_EMAIL` | — | `tester1@connex.io` |
+| `SEED_TESTER1_PASSWORD` | — | `Tester1Connex2025++` |
+| `SEED_TESTER2_EMAIL` | — | `tester2@connex.io` |
+| `SEED_TESTER2_PASSWORD` | — | `Tester2Connex2025++` |
+| `SEED_DEMO_EMAIL` | — | `demo@connex.io` |
+| `SEED_DEMO_PASSWORD` | — | `DemoConnex2025++` |
+| `SEED_TESTUSER_EMAIL` | — | `test.user@connex.io` |
+| `SEED_TESTUSER_PASSWORD` | — | `TestUserConnex2025++` |
+
+> **Sin SQL Server:** no configurar `MSSQL_*`. El backend arranca en modo fallback en memoria automáticamente.
+> **Verificar nombres exactos** de las variables SEED en `backend/.env.example` antes de configurarlas.
+
+### DEPLOY-04 — Deploy automático con GitHub Actions (opcional pero recomendado)
+
+Permite que cada `git push` redeploy tanto el frontend como el backend automáticamente:
+
+- [ ] Obtener token de Fly.io: `flyctl tokens create deploy` → copiar el token
+- [ ] En GitHub: Settings → Secrets and variables → Actions → New repository secret
+  - `FLY_API_TOKEN` = token de Fly.io
+  - `VERCEL_TOKEN` = token de Vercel (Settings → Tokens en vercel.com)
+  - `VERCEL_ORG_ID` y `VERCEL_PROJECT_ID` (se obtienen con `vercel link` en la carpeta `frontend/`)
+- [ ] El archivo `.github/workflows/deploy-staging.yml` ya está configurado — solo necesita los secrets
+
+### DEPLOY-05 — Verificación post-deploy
+
+Después de que ambos estén arriba, verificar en orden:
+
+- [ ] `https://connex-backend.fly.dev/api/health` → debe devolver `{ "status": "ok" }`
+- [ ] Abrir `https://connex-abc123.vercel.app` → debe cargar el Landing
+- [ ] Login con `admin@connex.io` / `AdminConnex2025++` → debe entrar al dashboard
+- [ ] Inbox carga sin errores en consola
+- [ ] Socket.IO conecta (ícono de estado en el dashboard)
+- [ ] Compartir URL con los testers y confirmar que pueden loguear
+
+---
+
 ## Deuda Técnica
 
 ### DOC-04 — 4 decisiones arquitectónicas sin ADR formal
