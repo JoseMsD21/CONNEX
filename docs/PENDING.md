@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-01 — QA-01 cerrado (cryptoUtils.test.js existe y pasa 12/12 tests). DEPLOY_CHECKLIST.md creado. Solo FE-02 y DOC-04 activos como deuda técnica. Cambios temporales para pruebas con testers activados.
+> **Última actualización:** 2026-07-01 — Agregada sección "Sprints de Paridad Competitiva — respond.io" (15 ítems COMP-01 a COMP-15) tras auditoría hands-on de una cuenta trial real. QA-01 cerrado (cryptoUtils.test.js existe y pasa 12/12 tests). DEPLOY_CHECKLIST.md creado. Solo FE-02 y DOC-04 activos como deuda técnica. Cambios temporales para pruebas con testers activados.
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 completados.
 
 ---
@@ -234,6 +234,259 @@ Necesarias antes de abrir el registro y los pagos al público general. Ninguna r
 - Crear badges de confianza en hero: "🤝 Meta Business Partner", "🔒 SSL Certificado" — usar SVG oficial cuando esté disponible
 - Agregar sistema de ratings propio cuando haya reviews reales (placeholder por ahora)
 - Integrar todas las secciones nuevas en `Landing.jsx` en el orden correcto
+
+---
+
+## Sprints de Paridad Competitiva — respond.io (Backend + IA + Canales existentes)
+
+> **Origen:** Auditoría hands-on de una cuenta trial real de respond.io (2026-07-01) — dashboard completo, AI Agent probado en vivo con conversación real, DevTools (Network/Console/Storage), catálogo de canales, pricing público y páginas de producto (`respond.io/surveys`, `/lead-distribution`, `/send-promotions-and-newsletters`, `/conversational-support`, entre otras).
+> **Detalle narrativo completo:** `docs/FASE6_POST_PRODUCCION.md` → "Plataforma 4: Respond.io" (actualizado 2026-07-01).
+> **Alcance deliberado:** estas tareas solo cubren (a) mejoras a canales que CONNEX **ya tiene** — WhatsApp, Telegram, Instagram, Facebook Messenger, Email — y (b) funciones transversales (IA, asignación, CRM, reportes, campañas, seguridad) que no dependen de canales nuevos.
+> **Explícitamente fuera de alcance:** no agregar TikTok, Viber, LINE, WeChat, SMS (Twilio/MessageBird/Vonage), Calls/VoIP (Telnyx), Salesforce/HubSpot nativos, SSO ni multi-workspace — son canales/integraciones que CONNEX no tiene implementados hoy.
+> **Agente responsable por defecto:** `backend--dev--connex` · `ia--specialist--connex` para los ítems de IA · `db--admin--connex` para cambios de schema.
+
+---
+
+### COMP-01 — AI Agent: Acciones estructuradas configurables
+
+**Prioridad:** 🔴 Alta
+**Esfuerzo estimado:** 3-4 días
+**Dependencias:** Ninguna (extiende `aiAgentService.js` existente)
+
+**Contexto:** Hoy `aiAgentService.js` solo guarda `name` + `systemPrompt` (texto libre único) + `isActive`. respond.io separa el comportamiento en acciones discretas (cerrar conversación, asignar a agente/equipo, actualizar lifecycle stage, actualizar tags, disparar workflow, agregar comentario interno), cada una con su propio toggle on/off y su propia instrucción en texto libre. Probado en vivo: al publicar un agente con esta estructura y escribirle en español sin haber terminado de indexar la fuente de conocimiento, ejecutó exactamente la acción de escalación definida ("assign to anyone in the workspace") — el patrón funciona de verdad, no es solo marketing.
+
+**Tareas:**
+- Nueva tabla `ai_agent_actions` (o columna JSON `actions` en `ai_agents`): `{ actionType, isEnabled, instructions }` por agente
+- `actionType` inicial: `close_conversation`, `assign_to_agent`, `update_lifecycle`, `update_tags`, `add_internal_comment` (usar servicios ya existentes: `pipelineService`, `tagsService`, `commentsService`, `chatService`)
+- Extender `aiPipeline.js` para leer las acciones habilitadas del agente activo y ejecutar la que corresponda según la instrucción, no solo generar texto de respuesta
+- UI en el editor de AI Agent: lista de acciones con toggle + textarea de instrucción (mismo patrón que el prompt principal)
+- Test: conversación simulada donde el agente escala correctamente cuando no encuentra la respuesta en la KB
+
+---
+
+### COMP-02 — Knowledge Base: Ingesta por crawler de sitio web
+
+**Prioridad:** 🟡 Media
+**Esfuerzo estimado:** 2-3 días
+**Dependencias:** Ninguna (extiende `knowledgeBaseDocumentService.js`)
+
+**Contexto:** Hoy la Knowledge Base solo acepta documentos subidos manualmente. respond.io permite dar una URL con opción "cargar desde sitemap", profundidad máxima de crawling (default 3) e include/exclude URL globs, con resync programado.
+
+**Tareas:**
+- Nuevo tipo de fuente `website` en `knowledge_base` (junto al tipo documento existente)
+- Job async (reusar `jobQueue.js`) que descarga el sitemap (o crawlea enlaces hasta `maxDepth`), extrae texto de cada página y lo pasa por el mismo chunking que ya usa `knowledgeBaseDocumentService.js` para RAG
+- Campos: `sourceUrl`, `maxDepth` (default 3), `includeGlobs[]`, `excludeGlobs[]`, `resyncSchedule` (never/daily/weekly)
+- Estado visible: `pending` / `in_progress` / `completed` / `failed` (mismo patrón que `jobsController.js`)
+- UI: formulario "Agregar fuente" con las dos opciones (archivo / sitio web)
+
+---
+
+### COMP-03 — AI Suggestions: Persona configurable + fallback a conocimiento general
+
+**Prioridad:** 🟡 Media
+**Esfuerzo estimado:** 1 día
+**Dependencias:** Ninguna (extiende `aiSuggestionsService.js`)
+
+**Contexto:** `aiSuggestionsService.js` ya genera 3 sugerencias de respuesta con RAG + historial (Fase 3 Sprint 5). respond.io agrega 3 controles que faltan: una "persona" de marca en texto libre que se antepone al prompt, un toggle para permitir que la IA responda con conocimiento general cuando no hay match en la KB (vs. negarse), y un toggle para usar las respuestas rápidas (`quickRepliesService.js`) como fuente adicional de contexto.
+
+**Tareas:**
+- Agregar `aiPersona` (texto libre) y `allowGeneralKnowledge` (boolean) a `ai_configs`
+- `aiSuggestionsService.js`: anteponer `aiPersona` al prompt del sistema; si `allowGeneralKnowledge=false` y no hay match en KB, devolver sugerencia de "no tengo información" en vez de inventar
+- Toggle `useQuickRepliesAsSource`: al generar sugerencias, incluir el texto de los quick replies del tenant como contexto adicional para el RAG
+- UI en Settings → IA: textarea de persona + 2 toggles
+
+---
+
+### COMP-04 — Composer: Acciones rápidas de IA (AI Prompts)
+
+**Prioridad:** 🔵 Backlog
+**Esfuerzo estimado:** 2 días
+**Dependencias:** UX-APP-12 (Input Enriquecido, recomendado hacerlo junto)
+
+**Contexto:** respond.io tiene 4 botones inline en el compositor del chat que aplican una transformación de IA al borrador actual: cambiar tono, traducir, corregir gramática, simplificar. Aplica igual sobre cualquier canal que CONNEX ya tenga conectado (WhatsApp, Telegram, Instagram, Facebook, Email) porque opera sobre el texto antes de enviarlo, no sobre el canal.
+
+**Tareas:**
+- Nuevo endpoint `POST /api/ai/transform-draft` — body `{ text, transformType }`, `transformType`: `change_tone` | `translate` | `fix_grammar` | `simplify`
+- Reutilizar el cliente Claude/proveedor ya configurado en `aiService.js` con un prompt corto por tipo de transformación
+- Toolbar en el input del chat (`Inbox.jsx`) con 4 botones que llaman al endpoint y reemplazan el borrador
+- Throttle igual al de `suggest-reply` (1500ms) para evitar spam de requests
+
+---
+
+### COMP-05 — Asignación: Nuevas estrategias de ruteo
+
+**Prioridad:** 🟡 Media
+**Esfuerzo estimado:** 2-3 días
+**Dependencias:** Ninguna (extiende `assignmentService.js`)
+
+**Contexto:** `assignmentService.js` solo asigna por carga del agente (menos conversaciones abiertas). respond.io ofrece, además: round robin puro, por turno/horario (ya existe `businessHoursHelper.js` — reutilizable), por tipo de cliente (nuevo vs. recurrente, usando `lifecycle stage`), y por idioma (usando el campo de idioma del contacto). Skill-based ya está deliberadamente diferido a Fase 5 en `BUSINESS_RULES_ASSIGNMENT.md` — no tocar esa decisión aquí.
+
+**Tareas:**
+- Config por tenant: `assignmentStrategy` = `load_based` (actual, default) | `round_robin` | `shift_based` | `customer_type` | `language_based`
+- `round_robin`: mantener puntero del último agente asignado por tenant, rotar al siguiente disponible
+- `shift_based`: usar `isWithinBusinessHours()` de `businessHoursHelper.js` para filtrar agentes en turno antes de aplicar `load_based` entre ellos
+- `customer_type`: si el contacto es nuevo (sin conversaciones previas) → equipo/agente configurado para "nuevos"; si ya es cliente (lifecycle stage avanzado) → agente configurado para "recurrentes"
+- `language_based`: match entre el campo idioma del contacto y el/los idiomas configurados por agente (requiere nuevo campo `languages[]` en el perfil de agente)
+- UI en Settings → Asignación: selector de estrategia + configuración específica de la elegida
+
+---
+
+### COMP-06 — Contactos: Segmentos dinámicos guardados
+
+**Prioridad:** 🟡 Media
+**Esfuerzo estimado:** 2 días
+**Dependencias:** Ninguna
+
+**Contexto:** respond.io permite guardar filtros de contacto como "segmentos" reutilizables: creados hace menos de 7 días, inactivos hace más de 30 días, con tags, país conocido, idioma conocido. Hoy `Contacts.jsx` solo tiene búsqueda/filtro puntual, sin guardar la definición.
+
+**Tareas:**
+- Nueva tabla `contact_segments`: `{ id, tenantId, name, filterDefinition (JSON), createdBy }`
+- `filterDefinition` soporta: rango de fecha de creación, última actividad, presencia de tags, país conocido/desconocido, idioma conocido/desconocido — reusando campos que ya existen en `crmContactsService.js`
+- Endpoint `GET/POST/DELETE /api/contacts/segments`
+- Sidebar de `Contacts.jsx`: sección "Segmentos" con los guardados + botón "Guardar filtro actual como segmento"
+- Los segmentos guardados deben poder reutilizarse como audiencia en Campañas (ver COMP-08)
+
+---
+
+### COMP-07 — Pipeline: Etapa "Perdido" distinta + flags Default/Ganada
+
+**Prioridad:** 🔵 Backlog
+**Esfuerzo estimado:** 1 día
+**Dependencias:** Ninguna (ajuste a `pipelineService.js` / `Pipeline.jsx`)
+
+**Contexto:** respond.io separa visualmente las etapas activas del pipeline de una sección aparte de "Lost Stages" (ej. "Cold Lead"), y marca una etapa como "Default stage" (donde caen los contactos nuevos) y otra como "Won stage" (cierre exitoso). El Kanban actual de `Pipeline.jsx` ya soporta `isDefault` en `POST /api/pipeline/stages` pero no distingue una etapa de "perdido" ni una de "ganado" con flags propios.
+
+**Tareas:**
+- Agregar `stageFlag` (nullable) a la tabla de stages: `'default' | 'won' | 'lost' | null`
+- Sección visualmente separada en `Pipeline.jsx` para stages con `stageFlag='lost'` (fuera del flujo lineal principal)
+- Badge visual en la columna con `stageFlag='won'` (verde) y `stageFlag='default'` (azul)
+- Reportes de conversión deben excluir o mostrar aparte las etapas marcadas como `lost`
+
+---
+
+### COMP-08 — Campañas: Segmentación dinámica + Calendario + tipos de contenido
+
+**Prioridad:** 🟡 Media
+**Esfuerzo estimado:** 3-4 días
+**Dependencias:** COMP-06 (Segmentos dinámicos) recomendado antes
+
+**Contexto:** `campaignService.js` hoy hace bulk WhatsApp simple (batch 10, delay 300ms) sobre una lista fija de contactos. respond.io permite elegir un segmento dinámico como audiencia, ver una vista Calendario mensual de campañas programadas, y variar el tipo de contenido (texto / opción múltiple con botones / archivo / imagen-video), no solo texto plano.
+
+**Tareas:**
+- `CampaignForm.jsx`: selector de audiencia — lista fija actual **o** un segmento dinámico de COMP-06 (se recalcula el destinatario al momento de enviar, no al crear la campaña)
+- Nueva vista Calendario en `Campaigns.jsx` (mes actual, campañas programadas como chips por día) — alternativa a la tabla existente, patrón similar a `UX-APP-05`
+- Tipo de contenido de la campaña: `text` (actual) | `multiple_choice` (botones, solo en canales que lo soporten — ver COMP-09) | `file` | `media`
+- Métricas ya existentes (`getCampaignStats()`) deben desglosar por tipo de contenido
+
+---
+
+### COMP-09 — Canales existentes: Botones de respuesta rápida nativos (WhatsApp/Telegram/Instagram/Facebook)
+
+**Prioridad:** 🟡 Media
+**Esfuerzo estimado:** 2-3 días
+**Dependencias:** Ninguna
+
+**Contexto:** Los 4 canales de mensajería que CONNEX ya tiene soportan nativamente mensajes con botones de respuesta rápida (WhatsApp: `interactive` reply buttons; Telegram: `inline_keyboard`; Instagram/Facebook: quick replies de la Messenger Platform). Hoy `whatsappService.js`, `telegramService.js` y `facebookService.js` solo envían texto plano. Esto habilita de una vez COMP-10 (CSAT) y mejora COMP-08 (multiple choice en campañas) sin agregar canales nuevos.
+
+**Tareas:**
+- `channelBase.js`: función común `buildQuickReplyPayload(channel, text, options[])` que arma el payload específico de cada canal (WhatsApp interactive buttons máx. 3, Telegram inline_keyboard, Messenger quick_replies)
+- Extender `whatsappService.js`, `telegramService.js`, `facebookService.js` con un método `sendQuickReply(to, text, options[])` que use el payload correspondiente
+- Webhook de cada canal: capturar la respuesta del botón presionado (`button_reply` en WhatsApp, `callback_query` en Telegram, `postback`/`quick_reply` en Messenger) y normalizarla igual que un mensaje de texto
+- Instagram no soporta quick replies de la misma forma que Messenger — verificar límite real de la Graph API antes de implementar (documentar en `WHATSAPP_SETUP.md`/`TELEGRAM_SETUP.md` si aplica una limitación)
+
+---
+
+### COMP-10 — Encuestas CSAT/NPS automáticas post-cierre
+
+**Prioridad:** 🟡 Media
+**Esfuerzo estimado:** 2 días
+**Dependencias:** COMP-09 (botones de respuesta rápida) — sin esto, la encuesta es solo texto
+
+**Contexto:** respond.io envía automáticamente una encuesta de satisfacción (CSAT 1-5 o NPS) por el mismo canal justo después de cerrar una conversación, y guarda el resultado para reportar. CONNEX no tiene esto hoy; aplica directo sobre WhatsApp/Telegram ya implementados.
+
+**Tareas:**
+- Nueva tabla `csat_responses`: `{ id, tenantId, conversationId, contactId, channel, score, respondedAt }`
+- Al cerrar una conversación (mismo punto donde se dispara `conversationSummaryService.js`), si el tenant tiene CSAT habilitado, enviar mensaje con botones 1-5 usando `sendQuickReply()` de COMP-09
+- Webhook normalizado captura la respuesta del botón y la guarda en `csat_responses`
+- Config por tenant: habilitar/deshabilitar, texto del mensaje, canal(es) donde aplica
+- Nuevo reporte en `Reports.jsx`/`Analytics.jsx`: CSAT promedio, distribución de respuestas, tasa de respuesta
+
+---
+
+### COMP-11 — Reportes: Buckets de tiempo de respuesta/resolución + comparación de periodo
+
+**Prioridad:** 🟡 Media
+**Esfuerzo estimado:** 2 días
+**Dependencias:** Ninguna (extiende `analyticsService.js`)
+
+**Contexto:** `analyticsService.js` hoy da un promedio global y por agente de tiempo de primera respuesta. respond.io desglosa en buckets (<30s, 30s-2m, 2m-5m, 5m-10m, 10m-30m, 30m-1h, >1h) como % de conversaciones, y compara el periodo actual contra el periodo anterior equivalente.
+
+**Tareas:**
+- `analyticsService.js`: nueva función `getResponseTimeBreakdown(tenantId, range)` que devuelve el % de conversaciones en cada bucket
+- Misma lógica para tiempo de resolución (`getResolutionTimeBreakdown`)
+- Endpoint(s) nuevos o extender `GET /api/analytics/response-time` con query param `?breakdown=true`
+- Calcular automáticamente el "periodo anterior equivalente" (si el rango es "últimos 14 días", comparar contra los 14 días previos a esos)
+- UI: tabla de buckets + variación porcentual vs. periodo anterior (ver UX-APP-19, hacerlos juntos si es posible)
+
+---
+
+### COMP-12 — Reportes: Log de auditoría de asignaciones
+
+**Prioridad:** 🔵 Backlog
+**Esfuerzo estimado:** 1-2 días
+**Dependencias:** Ninguna
+
+**Contexto:** respond.io mantiene un log completo de cada cambio de asignación: timestamp, conversación, contacto, asignado anterior, asignado nuevo, quién hizo el cambio, origen (manual/automático). CONNEX asigna (`assignmentController.js`) pero no deja rastro histórico consultable.
+
+**Tareas:**
+- Nueva tabla `assignment_audit_log`: `{ id, tenantId, conversationId, contactId, previousAssignee, newAssignee, assignedBy, source ('manual'|'auto'), createdAt }`
+- Insertar una fila cada vez que se ejecuta una reasignación (tanto manual vía endpoint existente como automática vía `assignmentService.js`)
+- Nuevo endpoint `GET /api/reports/assignment-log` con paginación y filtros por fecha/agente
+- Vista de tabla en `Reports.jsx`
+
+---
+
+### COMP-13 — Reportes: Leaderboard de agentes (humano + IA)
+
+**Prioridad:** 🔵 Backlog
+**Esfuerzo estimado:** 1-2 días
+**Dependencias:** COMP-01 (para que el AI Agent tenga actividad medible)
+
+**Contexto:** respond.io mide a los AI Agents como una entidad más en su leaderboard de rendimiento, junto a los agentes humanos (conversaciones asignadas, cerradas, etc.). Esto es coherente con que CONNEX ya trata a los agentes IA como registros propios en `ai_agents`.
+
+**Tareas:**
+- Extender `getAgentPerf()` de `analyticsService.js` para incluir filas de tipo `ai_agent` junto a las de usuarios humanos (mismo shape: assigned/closed/resolutionRate)
+- UI: tabla combinada ordenable, con un ícono distinto para filas de tipo IA
+
+---
+
+### COMP-14 — Seguridad: Consentimiento explícito para acceso de soporte
+
+**Prioridad:** 🔵 Backlog
+**Esfuerzo estimado:** 1 día
+**Dependencias:** Ninguna
+
+**Contexto:** respond.io tiene un toggle explícito en Organization → Security: "Grant [empresa] team permission to access account for support" — el cliente decide si el equipo de soporte puede entrar a su cuenta, en vez de tener acceso implícito. Es un patrón de confianza barato de implementar.
+
+**Tareas:**
+- Campo `supportAccessGranted` (boolean, default false) en la tabla de organización/tenant
+- Toggle en Settings → Seguridad (solo visible para owner/admin)
+- Cualquier acceso futuro de "impersonation" por soporte (si se construye) debe verificar este flag antes de permitirse — documentar la regla en `SECURITY.md` aunque el impersonation en sí no exista todavía
+
+---
+
+### COMP-15 — Evaluación futura: Workflows multi-paso (NO iniciar sin aprobación)
+
+**Prioridad:** 🔵 Backlog — solo para evaluación, no para implementar directo
+**Esfuerzo estimado:** N/A (requiere spec nuevo si se aprueba)
+**Dependencias:** Decisión explícita de `arquitecto--connex` + `product-owner--architect-superior--connex`
+
+**Contexto:** respond.io permite encadenar hasta 100 pasos por workflow con 11 tipos de trigger y 19 tipos de acción (incluyendo branch condicional, wait, jump to step, HTTP request saliente). CONNEX tomó la decisión deliberada y documentada (`UX_SPEC_WORKFLOW_BUILDER.md`) de soportar exactamente 1 trigger + 1 acción por workflow, tras descartar un canvas libre sobre-diseñado. **No se recomienda revertir esa decisión solo por paridad con un competidor.**
+
+**Tareas (solo si se decide avanzar):**
+- Sesión de brainstorming con `product-owner--architect-superior--connex` para definir si el dolor real de los usuarios justifica el salto de complejidad
+- Si se aprueba: nuevo spec en `docs/UX_SPEC_WORKFLOW_BUILDER_V2.md` antes de tocar código
+- Referencia de paleta de nodos observada en respond.io (para inspiración, no como lista de requisitos): Branch, Wait, Jump to Step, Update Contact Field/Tag, HTTP Request, Trigger Another Workflow
 
 ---
 

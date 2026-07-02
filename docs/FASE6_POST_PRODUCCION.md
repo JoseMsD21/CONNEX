@@ -2,8 +2,9 @@
 ## Análisis Competitivo y Plan de Mejoras
 
 > Generado: 2026-06-14 · Revisado por: 9 agentes especializados (pm--orchestrator--connex)
+> Actualizado: 2026-07-01 · Sección "Plataforma 4: Respond.io" reemplazada por auditoría hands-on de cuenta trial real. Tareas accionables en `docs/PENDING.md` → "Sprints de Paridad Competitiva — respond.io".
 > Estado: **Documento de referencia — revisar antes de iniciar Fase 6**
-> Este documento NO es urgente para el launch. Las Fases 1-5 están completas (229/229 tests).
+> Este documento NO es urgente para el launch. Las Fases 1-5 + 6A-6E están completas (365/365 tests backend + 19/19 frontend).
 > Leer este documento después de producción para planear los próximos sprints.
 
 ---
@@ -141,77 +142,36 @@ Login con diseño split-screen (pantalla dividida):
 ### Plataforma 4: Respond.io
 
 **Tipo:** Plataforma omnichannel de atención al cliente (competidor directo más relevante)
-**Empresa:** Respond.io (con sede en Malaysia, mercado global)
+**Empresa:** Respond.io (Malaysia, mercado global, **acaba de levantar $62.5M en Series B** — competidor agresivamente financiado, 10k+ marcas cliente incl. Toyota, McDonald's, Hertz)
 
-**Funcionalidades identificadas:**
+> **Actualización 2026-07-01:** análisis original (arriba, 2026-06-14) hecho por revisión externa/documental. Esta sección se reemplaza por una auditoría **hands-on** de una cuenta trial real (dashboard completo, AI Agent probado en vivo, DevTools, sitio público y páginas de producto). Las tareas accionables derivadas están en `docs/PENDING.md` → sección "Sprints de Paridad Competitiva — respond.io".
 
-**Inbox y conversaciones:**
-- Inbox unificado con tabs: Chats + Calls en una sola vista
-- Filtros rápidos: Todo / Solo los míos / Sin asignar / Sin responder
-- Lista de conversaciones con vista previa del último mensaje y etiqueta de lifecycle stage
-- Panel de conversación con historial completo, indicadores de estado de entrega (✓✓)
-- Selector de canal al responder (WhatsApp / Email / etc.) desde el mismo campo de texto
-- Botón "AI Assist" para sugerencias de respuesta al agente
-- Botón "Summarize" para resumen automático de la conversación por IA
-- Panel lateral del contacto con etapa de lifecycle, asignado a, y campos CRM
+**Ya implementado en CONNEX desde el análisis original (no repetir):** Pipeline/Lifecycle Kanban (Sprint 6), AI Suggestions / equivalente a "AI Assist" (Fase 3 Sprint 5), Comments internos con menciones (Fase 6C), Resumen automático de conversación / "Summarize" (`conversationSummaryService.js`, Fase 6C), Broadcasts vía `campaignService.js` (Fase 6D), canales Instagram/Facebook Messenger/Email (Fase 6C-6D).
 
-**Canales soportados:**
-WhatsApp Business API, Facebook Messenger, Instagram DM, TikTok, Telegram, Viber, LINE, WeChat, VoIP, SMS, Email, Live Chat web, Custom Channel (webhook genérico), 40+ integraciones
+**Stack técnico de respond.io** (vía DevTools — referencia, no acción): Vue 3 + Rolldown/Vite (no React), auth con AWS Cognito, Sentry, Statsig (feature flags), Segment→Mixpanel+PostHog, Pendo (tours in-app), Stripe, editor Quill.js, uploads Uppy.js. API versionada v2/v3 conviviendo.
 
-**Lifecycle Stages (Pipeline de ventas):**
-- Stages configurables: New Lead → Hot Lead → Payment → Customer → Closed-Won
-- La IA puede actualizar el stage automáticamente cuando detecta señales en la conversación
-- Historial de cambios de stage visible en el hilo de conversación
-- Filtro por stage en el sidebar izquierdo con contadores
+**Gaps reales encontrados al probar la cuenta a fondo** (con equivalente actual de CONNEX):
 
-**AI Agents:**
-- Agentes con nombre, emoji identificador y descripción
-- Instructions en texto libre (secciones: `# CONTEXT`, `# ROLE & COMMUNICATION STYLE`, `# STEPS`)
-- Actions que el agente puede realizar: cerrar conversación, asignar a agente, actualizar campos del contacto, actualizar lifecycle stage, disparar workflows, agregar comentarios internos, atender llamadas de voz
-- Panel de prueba del agente en tiempo real antes de publicar
-- Botón "Optimize" para mejorar las instrucciones con IA
-- "Add prompt templates" con plantillas pre-hechas por caso de uso
+| Área respond.io | Cómo funciona allá | Equivalente actual en CONNEX | Brecha |
+|---|---|---|---|
+| **AI Agent** | Acciones estructuradas independientes (cerrar conversación, asignar, actualizar lifecycle/tags/campos, disparar workflow, agregar comentario), cada una con **toggle + instrucción propia en texto libre** | `aiAgentService.js` solo tiene `name` + `systemPrompt` (texto libre único) + `isActive` | El agente no tiene acciones discretas configurables — todo depende de que el prompt "recuerde" hacerlo |
+| **Knowledge Base** | Fuente de tipo "Add website" con crawler: carga sitemap, profundidad configurable, include/exclude URL globs, resync automático | `knowledgeBaseDocumentService.js` solo soporta subir documentos manualmente | No hay ingesta automática desde una URL/sitio |
+| **AI Assist (sugerencias)** | Toggle "responder fuera de las fuentes de conocimiento" (fallback a LLM general), toggle "usar snippets como fuente", persona de marca configurable en texto | `aiSuggestionsService.js` genera 3 sugerencias con RAG + historial, sin esos 3 controles | Falta persona configurable y los 2 toggles |
+| **AI Prompts** | Botones inline en el compositor: cambiar tono, traducir, corregir gramática, simplificar | No existe | Feature nueva, aplica a cualquier canal ya implementado |
+| **Asignación** | Round robin, por turno/horario, por tipo de cliente, por idioma, además de por carga | `assignmentService.js` solo por carga del agente (skill-based ya diferido a Fase 5 en `BUSINESS_RULES_ASSIGNMENT.md`) | Faltan 4 estrategias adicionales |
+| **CRM Contactos** | Segmentos dinámicos guardados: "creados <7 días", "inactivos >30 días", "con tags", "país/idioma conocido" | CRUD de contactos sin segmentos guardados | Falta la capa de segmentación dinámica |
+| **Pipeline/Lifecycle** | Etapas "Lost Stages" separadas de las activas, flags de etapa "Default" y "Won" | Kanban de `Pipeline.jsx` sin esa distinción explícita | Refinamiento menor |
+| **Reports** | 11 categorías incl. desglose de tiempo de respuesta/resolución por buckets (<30s, 30s-2m...) comparado con periodo anterior, log de auditoría de asignaciones, leaderboard humano+IA combinado | `analyticsService.js` con volume/responseTime/agentPerf/messageMetrics (promedios, sin buckets ni comparación ni auditoría) | Falta granularidad y el log de auditoría |
+| **Campañas** | Segmentación dinámica de audiencia, vista Calendario, tipos de contenido (texto/opción múltiple/archivo/media), gestión automática de opt-out para evitar bloqueo por spam | `campaignService.js`: bulk WhatsApp simple (batch 10, delay 300ms) | Falta segmentación, calendario, tipos de contenido variados y opt-out |
+| **CSAT/NPS** | Encuesta automática por chat (botones de calificación) tras cerrar conversación, resultado a reporte | No existe | Feature nueva usable sobre WhatsApp/Telegram ya implementados |
+| **Seguridad** | Toggle explícito "Grant [company] team permission to access account for support" | No existe patrón de consentimiento de acceso de soporte | Backlog de seguridad, baja prioridad |
+| **Workflows** | 11 triggers × 19 tipos de acción encadenables (hasta 100 pasos), incl. Branch condicional, Wait, Jump to Step, HTTP Request | **Decisión ya tomada y documentada en `UX_SPEC_WORKFLOW_BUILDER.md`**: exactamente 1 trigger + 1 acción por workflow, sin encadenar — fue un rollback deliberado de un canvas libre sobre-diseñado | No es un gap a cerrar sin más — requiere decisión del arquitecto antes de tocarlo (ver nota abajo) |
 
-**Broadcasts (Campañas masivas):**
-- Selección de segmento de contactos (por etiqueta, lifecycle stage, etc.)
-- Tipo de canal: Específico o "Último canal con el que interactuó"
-- Contenido: plantilla de WhatsApp aprobada con variables ($contact.name)
-- Programación o envío inmediato
-- Métricas: enviados, entregados, leídos, fallidos
+**Nota sobre Workflows:** el modelo simple de 1 trigger→1 acción fue una decisión de producto explícita (ver `UX_SPEC_WORKFLOW_BUILDER.md` línea 27: *"Eso es 400+ líneas de infraestructura que no resuelven ningún problema de negocio"*). No se recomienda expandirlo solo porque respond.io tiene más — se deja como ítem de evaluación a futuro en `PENDING.md`, no como tarea de sprint.
 
-**Team Inbox:**
-- Equipos configurables (Sales APAC, Sales EMEA, Marketing APAC, etc.)
-- Custom Inbox filtrable (All / By Me / By Others)
-- Campaigns en el sidebar
+**Canales de respond.io que CONNEX NO tiene y no se recomienda agregar todavía:** TikTok, Viber, LINE, WeChat, SMS (Twilio/MessageBird/Vonage), Calls/VoIP (Telnyx), Salesforce/HubSpot nativos, SSO, multi-workspace. Se excluyen intencionalmente de las tareas nuevas — ver decisión de alcance en `PENDING.md`.
 
-**Reports:**
-- Lifecycle Journey Funnel con conversión entre stages
-- Calls, Conversations, Responses, Resolutions, Messages, Contacts, Assignments
-- Leaderboard de agentes
-- Broadcasts performance
-
-**Comments internos:**
-- El agente puede dejar notas visibles solo para el equipo (no para el cliente)
-- Se pueden mencionar compañeros con @nombre
-- Aparecen en el hilo de conversación con fondo diferente
-
-**Integrations:**
-- HubSpot, Salesforce nativas
-- Zapier, Make
-- 40+ más
-
-**Qué aplica a CONNEX (prioridad alta):**
-- Pipeline de ventas / Lifecycle Stages
-- Asistente IA en tiempo real para agentes (AI Assist)
-- Comments internos entre agentes
-- Resumen automático de conversación (Summarize)
-- Broadcasts (campañas masivas)
-- Canales adicionales: Instagram DM, Facebook Messenger, Email
-
-**Qué NO aplica por ahora:**
-- VoIP y llamadas (infraestructura de telefonía separada)
-- TikTok (API muy restrictiva)
-- Integraciones HubSpot/Salesforce (Fase 6E)
+**Posicionamiento de marca (referencia, no acción):** ranking G2 "Best Results" 4.8/5 (450+ reviews), Partner Program/Directory (revendedores), herramientas SEO gratuitas (WhatsApp Pricing/Link/QR generators), `llms.txt` público, certificación ISO 27001 + GDPR, Meta Business Partner y TikTok Marketing Partner oficiales.
 
 ---
 

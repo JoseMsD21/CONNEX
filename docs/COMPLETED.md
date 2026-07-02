@@ -2,7 +2,34 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-07-01 — NEG-01/02/03, QA-02 a QA-07, DOC-02/03/05/06/07/08, Mesa de Trabajo 2026-06-29 completada.
+> **Última actualización:** 2026-07-02 — QA-01 cerrado. Preparación fase de pruebas con testers completada (4 archivos frontend).
+
+---
+
+## Preparación fase de pruebas con testers (2026-07-02, commit `73d2b99`)
+
+Cambios temporales para permitir pruebas privadas con amigos y programadores sin requerir pagos reales ni registro público. Los 4 cambios son reversibles con una sola constante cada uno.
+
+| Archivo | Cambio | Cómo revertir |
+|---------|--------|---------------|
+| `frontend/src/data/companyInfo.js` | NIT, teléfono y dirección con valores demo ficticios | Reemplazar con datos reales |
+| `frontend/src/components/pages/PreciosPage.jsx` | `PURCHASES_ENABLED = false` — botones deshabilitados | Cambiar a `true` |
+| `frontend/src/components/Login.jsx` | `PUBLIC_REGISTRATION_ENABLED = false` — registro cerrado | Cambiar a `true` |
+| `frontend/src/components/Landing.jsx` | CTAs cambiados a "Iniciar Sesión" | Restaurar textos originales |
+
+Ver estado actual en `docs/PENDING.md` → sección "Cambios Temporales — Fase de Pruebas con Testers".
+
+---
+
+## QA-01 — cryptoUtils.test.js (Resuelto 2026-07-01)
+
+Cobertura de seguridad para `backend/src/utils/cryptoUtils.js` (AES-256-CBC con IV aleatorio). 12 tests en `backend/test/cryptoUtils.test.js`:
+
+- Round-trip encrypt → decrypt devuelve texto original
+- Key corrupta o ausente lanza error descriptivo (no 500 opaco)
+- `ENCRYPTION_KEY` ausente en `.env` lanza error en startup
+- Cifrado produce output distinto en cada llamada (IV aleatorio)
+- Texto cifrado no contiene el plaintext en ninguna forma
 
 ---
 
