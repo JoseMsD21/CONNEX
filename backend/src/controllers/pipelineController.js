@@ -84,6 +84,9 @@ exports.deleteStage = async (request, reply) => {
     if (result.error === 'HAS_CONVERSATIONS') {
       return sendError(reply, `No se puede eliminar: ${result.count} conversación(es) asignada(s) a esta etapa`, 409);
     }
+    if (result.error === 'HAS_CONTACTS') {
+      return sendError(reply, `No se puede eliminar: ${result.count} contacto(s) asignado(s) a esta etapa`, 409);
+    }
     return sendSuccess(reply, { id }, 200);
   } catch (error) {
     request.log.error({ err: error }, 'deleteStage error');

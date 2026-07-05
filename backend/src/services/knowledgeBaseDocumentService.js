@@ -94,6 +94,24 @@ const insertChunksInDb = async (pool, chunks) => {
   }
 };
 
+// AUDIT-MEDIO Hallazgo 3: the document INSERT and the per-chunk INSERTs used to
+// run outside any transaction — a failure mid-chunk left the document row
+// committed with only a partial chunk set, so RAG search would silently return
+// incomplete results with no indication anything had failed. Wrapping both in a
+// single transaction makes the write all-or-nothing.
+const insertDocumentWithChunksInDb = async (pool, doc, chunks) => {
+  const tx = pool.transaction();
+  await tx.begin();
+  try {
+    await insertDocumentInDb(tx, doc);
+    await insertChunksInDb(tx, chunks);
+    await tx.commit();
+  } catch (txErr) {
+    try { await tx.rollback(); } catch (_) { /* already rolled back */ }
+    throw txErr;
+  }
+};
+
 // ─── addDocument ──────────────────────────────────────────────────────────────
 
 /**
@@ -120,8 +138,7 @@ const addDocument = async (tenantId, { title, sourceType, sourceUrl, content }) 
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      await insertDocumentInDb(pool, doc);
-      await insertChunksInDb(pool, chunks);
+      await insertDocumentWithChunksInDb(pool, doc, chunks);
       return { ...doc, chunkCount: chunks.length };
     } catch (err) {
       console.warn('knowledgeBaseDocumentService.addDocument DB error, using memory:', err.message);

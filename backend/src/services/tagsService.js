@@ -92,25 +92,50 @@ async function updateTag(tagId, tenantId, { name, color }) {
   return inMemoryTags[idx];
 }
 
+// Removes associations scoped to the tenant — JOIN prevents cross-tenant cascade.
+async function deleteTagAssociationsInDb(tx, tagId, tenantId) {
+  await tx.request()
+    .input('tagId',    db.mssql.NVarChar(50), tagId)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
+    .query(`
+      DELETE ct
+      FROM dbo.conversation_tags ct
+      JOIN dbo.tags t ON ct.tagId = t.id
+      WHERE ct.tagId = @tagId AND t.tenantId = @tenantId
+    `);
+}
+
+async function deleteTagRowInDb(tx, tagId, tenantId) {
+  const res = await tx.request()
+    .input('id',       db.mssql.NVarChar(50), tagId)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
+    .query('DELETE FROM dbo.tags WHERE id = @id AND tenantId = @tenantId');
+  return (res.rowsAffected[0] ?? 0) > 0;
+}
+
+// AUDIT-MEDIO Hallazgo 2: the association DELETE and the tag DELETE used to run
+// as two independent statements — if the second failed, the first stayed applied,
+// leaving conversation_tags rows orphaned from a tag that still existed nowhere
+// else. Wrapping both in one transaction makes the operation all-or-nothing.
+async function deleteTagInDb(pool, tagId, tenantId) {
+  const tx = pool.transaction();
+  await tx.begin();
+  try {
+    await deleteTagAssociationsInDb(tx, tagId, tenantId);
+    const deleted = await deleteTagRowInDb(tx, tagId, tenantId);
+    await tx.commit();
+    return deleted;
+  } catch (txErr) {
+    try { await tx.rollback(); } catch (_) { /* already rolled back */ }
+    throw txErr;
+  }
+}
+
 async function deleteTag(tagId, tenantId) {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      // Remove associations scoped to the tenant — JOIN prevents cross-tenant cascade
-      await pool.request()
-        .input('tagId',    db.mssql.NVarChar(50), tagId)
-        .input('tenantId', db.mssql.NVarChar(50), tenantId)
-        .query(`
-          DELETE ct
-          FROM dbo.conversation_tags ct
-          JOIN dbo.tags t ON ct.tagId = t.id
-          WHERE ct.tagId = @tagId AND t.tenantId = @tenantId
-        `);
-      const res = await pool.request()
-        .input('id',       db.mssql.NVarChar(50), tagId)
-        .input('tenantId', db.mssql.NVarChar(50), tenantId)
-        .query('DELETE FROM dbo.tags WHERE id = @id AND tenantId = @tenantId');
-      return (res.rowsAffected[0] ?? 0) > 0;
+      return await deleteTagInDb(pool, tagId, tenantId);
     } catch (err) {
       console.warn('DB deleteTag failed, falling back to memory:', err.message);
     }

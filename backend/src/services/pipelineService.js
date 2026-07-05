@@ -93,20 +93,47 @@ async function updateStage(id, tenantId, { name, color, sortOrder, isDefault }) 
   return inMemoryStages[idx];
 }
 
+// Internal helper: counts conversations still pinned to this stage (conversations.pipelineStageId FK).
+async function countConversationsInStage(pool, id, tenantId) {
+  const result = await pool.request()
+    .input('id',       db.mssql.NVarChar(50), id)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
+    .query(`
+      SELECT COUNT(1) AS conversationCount
+      FROM dbo.conversations
+      WHERE pipelineStageId = @id AND tenantId = @tenantId
+    `);
+  return result.recordset[0]?.conversationCount ?? 0;
+}
+
+// AUDIT-MEDIO Hallazgo 1: contact_pipeline.stageId has a real FK to
+// pipeline_stages.id with no ON DELETE CASCADE. Deleting a stage still
+// referenced there used to fail with a raw SQL Server FK violation (500).
+// Counting first lets the controller map this to a clean 409.
+async function countContactsInStage(pool, id, tenantId) {
+  const result = await pool.request()
+    .input('id',       db.mssql.NVarChar(50), id)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
+    .query(`
+      SELECT COUNT(1) AS contactCount
+      FROM dbo.contact_pipeline
+      WHERE stageId = @id AND tenantId = @tenantId
+    `);
+  return result.recordset[0]?.contactCount ?? 0;
+}
+
+function countContactsInStageMemory(id, tenantId) {
+  return inMemoryContactPipeline.filter(cp => cp.stageId === id && cp.tenantId === tenantId).length;
+}
+
 async function deleteStage(id, tenantId) {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      const countResult = await pool.request()
-        .input('id',       db.mssql.NVarChar(50), id)
-        .input('tenantId', db.mssql.NVarChar(50), tenantId)
-        .query(`
-          SELECT COUNT(1) AS conversationCount
-          FROM dbo.conversations
-          WHERE pipelineStageId = @id AND tenantId = @tenantId
-        `);
-      const count = countResult.recordset[0]?.conversationCount ?? 0;
-      if (count > 0) return { error: 'HAS_CONVERSATIONS', count };
+      const conversationCount = await countConversationsInStage(pool, id, tenantId);
+      if (conversationCount > 0) return { error: 'HAS_CONVERSATIONS', count: conversationCount };
+      const contactCount = await countContactsInStage(pool, id, tenantId);
+      if (contactCount > 0) return { error: 'HAS_CONTACTS', count: contactCount };
 
       await pool.request()
         .input('id',       db.mssql.NVarChar(50), id)
@@ -118,10 +145,13 @@ async function deleteStage(id, tenantId) {
     }
   }
 
-  // In-memory fallback: skip conversation check (no shared reference to chatService conversations).
-  // This is acceptable in dev mode — the pipeline check is enforced at the DB level in production.
+  // In-memory fallback: contact_pipeline rows live in this same file
+  // (inMemoryContactPipeline), so the HAS_CONTACTS guard can be enforced here too
+  // (conversations stay DB-only, as before — chatService owns that array).
   const idx = inMemoryStages.findIndex(s => s.id === id && s.tenantId === tenantId);
   if (idx === -1) return null;
+  const contactCount = countContactsInStageMemory(id, tenantId);
+  if (contactCount > 0) return { error: 'HAS_CONTACTS', count: contactCount };
   inMemoryStages.splice(idx, 1);
   return { id };
 }
