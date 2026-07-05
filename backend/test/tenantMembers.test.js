@@ -155,6 +155,48 @@ describe('Tenant Members — CRUD endpoints (MT-06)', () => {
     assert.equal(res.statusCode, 400);
   });
 
+  // SEC-AUDIT-04: the route now enforces an explicit enum schema (owner/admin/
+  // agent/viewer) with additionalProperties: false, at the Fastify validation
+  // layer — before this, only a service-level check guarded against privilege
+  // escalation via an out-of-whitelist role value.
+  test('PATCH /api/tenants/:id/members/:membId/role → 400 con rol fuera del enum (SEC-AUDIT-04)', async () => {
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/api/tenants/${TENANT_ID}/members/fake-id/role`,
+      headers: { cookie: authCookies },
+      payload: { role: 'superadmin' },
+    });
+    assert.equal(res.statusCode, 400, 'debe rechazar valores fuera de owner/admin/agent/viewer en la capa de schema');
+  });
+
+  // Fastify's default ajv-compiler options set removeAdditional: true, so
+  // additionalProperties: false does not turn extra fields into a 400 — ajv
+  // silently strips them from request.body before the handler runs instead.
+  // The security value of additionalProperties: false here is that an extra
+  // field (e.g. an attempted mass-assignment of an unrelated column) never
+  // reaches the controller/service at all; it is not that the request is
+  // rejected outright. This test documents that actual, verified behavior.
+  test('PATCH /api/tenants/:id/members/:membId/role → 200 con role válido; campo extra es descartado silenciosamente', async () => {
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/api/tenants/${TENANT_ID}/members/fake-id/role`,
+      headers: { cookie: authCookies },
+      payload: { role: 'admin', isSuperAdmin: true },
+    });
+    assert.equal(res.statusCode, 200, 'role válido debe pasar aunque el body traiga un campo extra no declarado');
+    assert.ok(res.json().success, 'la respuesta debe indicar éxito');
+  });
+
+  test('PATCH /api/tenants/:id/members/:membId/role → 400 sin role en el body', async () => {
+    const res = await app.inject({
+      method: 'PATCH',
+      url: `/api/tenants/${TENANT_ID}/members/fake-id/role`,
+      headers: { cookie: authCookies },
+      payload: {},
+    });
+    assert.equal(res.statusCode, 400, 'debe rechazar body sin el campo role requerido');
+  });
+
   test('PATCH /api/tenants/:id/members/:membId/role → 200 actualiza rol', async () => {
     const inviteRes = await app.inject({
       method: 'POST',

@@ -9,6 +9,7 @@ const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 const messageQueue = require('../queues/messageQueue');
 const { runPipeline } = require('../utils/aiPipeline');
 const { isWithinBusinessHours } = require('../utils/businessHoursHelper');
+const { omitFields } = require('../utils/channelConfigBase');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 const WHATSAPP_SIGNATURE_HEADER = 'x-hub-signature-256';
@@ -177,7 +178,10 @@ exports.saveConfig = async (request, reply) => {
       verifyToken,
       appSecret: appSecret !== undefined ? appSecret : '',
     }, request.tenantId);
-    const { accessToken: _omitToken, appSecret: _omitSecret, ...safeConfig } = saved;
+    // SEC-AUDIT-03: verifyToken authenticates Meta's webhook verification GET
+    // request — must be omitted along with accessToken/appSecret to prevent
+    // webhook spoofing by any authenticated tenant client.
+    const safeConfig = omitFields(saved, whatsappService.SENSITIVE_FIELDS);
     sendSuccess(reply, { config: safeConfig }, 200);
   } catch (error) {
     request.log.error({ err: error }, 'saveConfig error');

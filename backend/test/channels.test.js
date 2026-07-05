@@ -691,3 +691,81 @@ describe('QA-07 — GET config no expone campos sensibles', () => {
     assert.ok('botUsername' in body.config, 'botUsername debe estar presente en la respuesta');
   });
 });
+
+// ─── Auditoria Integral 2026-07-03/04 — AUDIT-SEC-01 (CRITICO) y SEC-AUDIT-03 ──
+//
+// AUDIT-SEC-01 (CRITICO): PUT /api/telegram/config only omitted botToken from
+// the response, leaking secretToken — the value that authenticates inbound
+// Telegram webhooks. Any authenticated tenant client could read it and forge
+// webhook calls impersonating Telegram. Fixed by routing the response through
+// omitFields(saved, telegramService.SENSITIVE_FIELDS) instead of manual
+// destructuring that only knew about botToken.
+//
+// SEC-AUDIT-03 (MEDIO): PUT /api/whatsapp/config omitted accessToken and
+// appSecret but not verifyToken, which authenticates Meta's webhook
+// verification GET request. Same fix applied via whatsappService.SENSITIVE_FIELDS.
+
+describe('PUT config — SEC-AUDIT-01/03: secretToken y verifyToken nunca en la respuesta', () => {
+  test('PUT /api/telegram/config → secretToken ausente en la respuesta (AUDIT-SEC-01 CRITICO)', async () => {
+    // getBotInfo calls the real Telegram HTTPS API to validate the token — stub
+    // it out so the test does not depend on network access or a real bot token.
+    const telegramService = require('../src/services/telegramService');
+    const originalGetBotInfo = telegramService.getBotInfo;
+    telegramService.getBotInfo = async () => ({ username: 'test_sec_audit_01_bot' });
+
+    const originalWarn = console.warn;
+    console.warn = () => {};
+
+    const res = await app.inject({
+      method:  'PUT',
+      url:     '/api/telegram/config',
+      headers: { Authorization: `Bearer ${authToken}`, 'content-type': 'application/json' },
+      payload: { botToken: 'test-bot-token-sec-audit-01' },
+    });
+
+    // Restore stubbed function and clear config so other tests are not polluted
+    telegramService.getBotInfo = originalGetBotInfo;
+    await telegramService.persistChannelConfig({ botToken: '', botUsername: '', webhookUrl: '', secretToken: '' });
+    console.warn = originalWarn;
+
+    assert.equal(res.statusCode, 200, `PUT telegram/config debe devolver 200, recibió ${res.statusCode}: ${res.body}`);
+    const body = JSON.parse(res.body);
+    assert.ok(body.success, 'success debe ser true');
+    assert.ok(body.config, 'debe incluir objeto config');
+    assert.equal(body.config.secretToken, undefined, 'AUDIT-SEC-01: secretToken NUNCA debe estar en la respuesta PUT');
+    assert.equal(body.config.botToken, undefined, 'botToken NO debe estar en la respuesta PUT');
+  });
+
+  test('PUT /api/whatsapp/config → verifyToken ausente en la respuesta (SEC-AUDIT-03)', async () => {
+    const whatsappService = require('../src/services/whatsappService');
+    const originalWarn = console.warn;
+    console.warn = () => {};
+
+    const res = await app.inject({
+      method:  'PUT',
+      url:     '/api/whatsapp/config',
+      headers: { Authorization: `Bearer ${authToken}`, 'content-type': 'application/json' },
+      payload: {
+        phoneNumberId:     'test-phone-sec-audit-03',
+        businessAccountId: 'test-biz-sec-audit-03',
+        accessToken:       'test-access-token-sec-audit-03',
+        verifyToken:       'test-verify-token-sec-audit-03',
+        appSecret:         'test-app-secret-sec-audit-03',
+      },
+    });
+
+    // Restore empty config so other tests are not polluted
+    await whatsappService.persistChannelConfig({
+      phoneNumberId: '', businessAccountId: '', accessToken: '', verifyToken: '', appSecret: '',
+    });
+    console.warn = originalWarn;
+
+    assert.equal(res.statusCode, 200, `PUT whatsapp/config debe devolver 200, recibió ${res.statusCode}: ${res.body}`);
+    const body = JSON.parse(res.body);
+    assert.ok(body.success, 'success debe ser true');
+    assert.ok(body.config, 'debe incluir objeto config');
+    assert.equal(body.config.verifyToken, undefined, 'SEC-AUDIT-03: verifyToken NUNCA debe estar en la respuesta PUT');
+    assert.equal(body.config.accessToken, undefined, 'accessToken NO debe estar en la respuesta PUT');
+    assert.equal(body.config.appSecret, undefined, 'appSecret NO debe estar en la respuesta PUT');
+  });
+});

@@ -325,4 +325,9 @@ const tenantMembersService = {
 tenantMembersService.inMemoryMembers = inMemoryMembers;
 tenantMembersService.buildMemberRecord = buildMemberRecord;
 
+// SEC-AUDIT-04: exposed so the route schema (tenantMembersRoutes.js) can build
+// its enum validator from the same source of truth instead of duplicating the
+// role whitelist as a hardcoded literal.
+tenantMembersService.VALID_ROLES = VALID_ROLES;
+
 module.exports = tenantMembersService;

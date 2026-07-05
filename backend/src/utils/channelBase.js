@@ -4,6 +4,7 @@
  * Exports pure functions — no state beyond the idempotency Set for fallback mode.
  */
 
+const https = require('https');
 const chatService = require('../services/chatService');
 const db = require('../db/sqlServer');
 
@@ -80,6 +81,84 @@ const retryWithBackoff = async (asyncFn, maxRetries = MAX_SEND_RETRIES, baseDela
 };
 
 /**
+ * Reads a full https response body as UTF-8 text.
+ * Extracted so postJsonOverHttps stays under the 30-line function limit.
+ *
+ * @param {import('http').IncomingMessage} res
+ * @returns {Promise<string>} Accumulated raw response body.
+ */
+const readResponseBody = (res) =>
+  new Promise((resolve) => {
+    let raw = '';
+    res.on('data', (chunk) => { raw += chunk; });
+    res.on('end', () => resolve(raw));
+  });
+
+/**
+ * Registers a 'timeout' listener on the request that destroys it with a
+ * descriptive error. No-op when `timeoutMs` is falsy, matching the behavior
+ * of channels that never set a timeout on their https.request options today
+ * (only Telegram does, via TELEGRAM_API_TIMEOUT_MS).
+ *
+ * @param {import('http').ClientRequest} req
+ * @param {number|undefined} timeoutMs
+ * @param {string} errorPrefix - Prefix used in the timeout error message.
+ */
+const attachTimeoutHandler = (req, timeoutMs, errorPrefix) => {
+  if (!timeoutMs) return;
+  req.on('timeout', () => {
+    req.destroy(new Error(`${errorPrefix} timeout after ${timeoutMs}ms`));
+  });
+};
+
+/**
+ * Shared HTTPS JSON POST helper used by every channel service (WhatsApp, Telegram,
+ * Facebook, Instagram) to talk to their respective provider APIs. Centralizes the
+ * request/response plumbing (body serialization, Content-Length, response body
+ * accumulation, JSON parsing, error wiring) that was previously duplicated 4 times.
+ *
+ * Each provider still decides its own hostname/path/headers/auth placement via
+ * `options`, and its own success/failure semantics via `resolveResult` — WhatsApp,
+ * Facebook and Instagram validate `res.statusCode >= 400`, while Telegram validates
+ * `parsed.ok` and resolves `parsed.result` instead of the full body. Preserving
+ * those differences here (instead of unifying them) keeps this refactor behavior-neutral.
+ *
+ * @param {object}   options            - Node https.request options (hostname, path, method, headers, timeout).
+ * @param {object}   payload            - Object to be JSON-stringified as the request body.
+ * @param {(parsed: any, res: import('http').IncomingMessage, raw: string, resolve: (v:any)=>void, reject: (e:Error)=>void) => void} resolveResult
+ *        Called once the response body has been parsed as JSON. Must call `resolve`
+ *        or `reject` itself — this mirrors each provider's original inline validation
+ *        so a failed validation is never mistaken for a JSON parse error.
+ * @param {string}   [errorPrefix]      - Prefix used in parse-error and timeout-error messages.
+ * @returns {Promise<any>} Whatever `resolveResult` resolves with.
+ */
+const postJsonOverHttps = (options, payload, resolveResult, errorPrefix = 'HTTP API') => {
+  const bodyStr = JSON.stringify(payload);
+  const requestOptions = {
+    ...options,
+    headers: { ...options.headers, 'Content-Length': Buffer.byteLength(bodyStr) },
+  };
+
+  return new Promise((resolve, reject) => {
+    const req = https.request(requestOptions, async (res) => {
+      const raw = await readResponseBody(res);
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (parseErr) {
+        reject(new Error(`${errorPrefix} parse error: ${raw}`));
+        return;
+      }
+      resolveResult(parsed, res, raw, resolve, reject);
+    });
+    attachTimeoutHandler(req, options.timeout, errorPrefix);
+    req.on('error', reject);
+    req.write(bodyStr);
+    req.end();
+  });
+};
+
+/**
  * Evicts the oldest entry from seenExternalIds when the cap is reached.
  * Set iteration order is insertion order in V8, so the first value is the oldest.
  */
@@ -140,6 +219,7 @@ module.exports = {
   retryWithBackoff,
   isExternalIdDuplicate,
   markExternalIdSeen,
+  postJsonOverHttps,
   MAX_SEND_RETRIES,
   RETRY_BASE_DELAY_MS,
 };

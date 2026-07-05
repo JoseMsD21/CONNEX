@@ -8,6 +8,7 @@ const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 const { runPipeline } = require('../utils/aiPipeline');
 const { isWithinBusinessHours } = require('../utils/businessHoursHelper');
+const { omitFields } = require('../utils/channelConfigBase');
 const messageQueue = require('../queues/messageQueue');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
@@ -152,12 +153,7 @@ exports.saveConfig = async (request, reply) => {
       verifyToken,
     }, request.tenantId);
     // Strip all sensitive fields before returning to the frontend
-    const {
-      pageAccessToken: _omitToken,
-      appSecret: _omitSecret,
-      verifyToken: _omitVerify,
-      ...safeConfig
-    } = saved;
+    const safeConfig = omitFields(saved, facebookService.SENSITIVE_FIELDS);
     sendSuccess(reply, { config: safeConfig }, 200);
   } catch (error) {
     request.log.error({ err: error }, 'facebook saveConfig error');

@@ -240,4 +240,8 @@ module.exports = {
   hasRealCredentials,
   updateLastMessageAtInDb,
   mergeChannelConfig,
+  // SEC-AUDIT-03: exported so channel controllers can strip SENSITIVE_FIELDS
+  // from a raw persisted config before sending it in an HTTP response, instead
+  // of reimplementing the same destructuring by hand in every controller.
+  omitFields,
 };

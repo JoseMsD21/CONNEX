@@ -1,6 +1,5 @@
 'use strict';
 
-const https = require('https');
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
@@ -10,6 +9,7 @@ const {
   retryWithBackoff,
   isExternalIdDuplicate,
   markExternalIdSeen,
+  postJsonOverHttps,
 } = require('../utils/channelBase');
 const {
   fetchSafeConfig,
@@ -177,35 +177,19 @@ const buildOutgoingPayload = (recipientId, text) => ({
 
 // Sends a message to a recipient via the Facebook Messenger Graph API using https natively.
 const postToGraphApi = (pageAccessToken, recipientId, text) => {
-  const bodyStr = JSON.stringify(buildOutgoingPayload(recipientId, text));
   const options = {
     hostname: 'graph.facebook.com',
     path: `/${GRAPH_API_VERSION}/me/messages?access_token=${pageAccessToken}`,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Content-Length': Buffer.byteLength(bodyStr),
     },
   };
 
-  return new Promise((resolve, reject) => {
-    const req = https.request(options, (res) => {
-      let raw = '';
-      res.on('data', (chunk) => { raw += chunk; });
-      res.on('end', () => {
-        try {
-          const parsed = JSON.parse(raw);
-          if (res.statusCode >= 400) reject(new Error(`Facebook Graph API ${res.statusCode}: ${raw}`));
-          else resolve(parsed);
-        } catch (parseErr) {
-          reject(new Error(`Facebook Graph API parse error: ${raw}`));
-        }
-      });
-    });
-    req.on('error', reject);
-    req.write(bodyStr);
-    req.end();
-  });
+  return postJsonOverHttps(options, buildOutgoingPayload(recipientId, text), (parsed, res, raw, resolve, reject) => {
+    if (res.statusCode >= 400) reject(new Error(`Facebook Graph API ${res.statusCode}: ${raw}`));
+    else resolve(parsed);
+  }, 'Facebook Graph API');
 };
 
 const recordSendError = (tenantId, errorMessage) => {
@@ -284,4 +268,8 @@ module.exports = {
   extractMessagingEvent,
   sendFacebookMessage,
   processIncomingWebhook,
+  // SEC-AUDIT-03: exported so controllers can omit these fields from any
+  // response built from a raw persisted config (e.g. PUT saveConfig), instead
+  // of re-declaring the sensitive field list by hand in each controller.
+  SENSITIVE_FIELDS,
 };

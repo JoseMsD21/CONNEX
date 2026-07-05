@@ -1,8 +1,13 @@
-const https = require('https');
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const chatService = require('./chatService');
-const { findOrCreateConversationByParticipant, retryWithBackoff, isExternalIdDuplicate, markExternalIdSeen } = require('../utils/channelBase');
+const {
+  findOrCreateConversationByParticipant,
+  retryWithBackoff,
+  isExternalIdDuplicate,
+  markExternalIdSeen,
+  postJsonOverHttps,
+} = require('../utils/channelBase');
 const {
   fetchSafeConfig,
   getFullConfig: getFullConfigBase,
@@ -165,7 +170,6 @@ const initializeFromDb = (tenantId = DEFAULT_TENANT_ID) =>
 // ---------------------------------------------------------------------------
 
 const callTelegramApi = (botToken, method, payload) => {
-  const bodyStr = JSON.stringify(payload);
   const options = {
     hostname: TELEGRAM_API_HOST,
     path: `/bot${botToken}/${method}`,
@@ -173,31 +177,13 @@ const callTelegramApi = (botToken, method, payload) => {
     timeout: TELEGRAM_API_TIMEOUT_MS,
     headers: {
       'Content-Type': 'application/json',
-      'Content-Length': Buffer.byteLength(bodyStr),
     },
   };
 
-  return new Promise((resolve, reject) => {
-    const req = https.request(options, (res) => {
-      let raw = '';
-      res.on('data', (chunk) => { raw += chunk; });
-      res.on('end', () => {
-        try {
-          const parsed = JSON.parse(raw);
-          if (!parsed.ok) reject(new Error(`Telegram API error: ${parsed.description || raw}`));
-          else resolve(parsed.result);
-        } catch (parseErr) {
-          reject(new Error(`Telegram API parse error: ${raw}`));
-        }
-      });
-    });
-    req.on('timeout', () => {
-      req.destroy(new Error(`Telegram API timeout after ${TELEGRAM_API_TIMEOUT_MS}ms`));
-    });
-    req.on('error', reject);
-    req.write(bodyStr);
-    req.end();
-  });
+  return postJsonOverHttps(options, payload, (parsed, res, raw, resolve, reject) => {
+    if (!parsed.ok) reject(new Error(`Telegram API error: ${parsed.description || raw}`));
+    else resolve(parsed.result);
+  }, 'Telegram API');
 };
 
 const sendTelegramMessage = async (chatId, text, botToken) => {
@@ -286,4 +272,8 @@ module.exports = {
   setWebhook,
   getBotInfo,
   processIncomingWebhook,
+  // AUDIT-SEC-01: exported so controllers can omit these fields from any
+  // response built from a raw persisted config (e.g. PUT saveConfig), instead
+  // of re-declaring the sensitive field list by hand in each controller.
+  SENSITIVE_FIELDS,
 };

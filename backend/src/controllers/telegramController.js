@@ -9,6 +9,7 @@ const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 const messageQueue = require('../queues/messageQueue');
 const { runPipeline } = require('../utils/aiPipeline');
 const { isWithinBusinessHours } = require('../utils/businessHoursHelper');
+const { omitFields } = require('../utils/channelConfigBase');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 const TELEGRAM_SECRET_HEADER = 'x-telegram-bot-api-secret-token';
@@ -126,7 +127,7 @@ const disconnectBot = async (tenantId, reply, log) => {
     isConnected: false,
   }, tenantId);
   log.info('Telegram bot disconnected — config cleared');
-  const { botToken: _omit, secretToken: _omitSecret, ...safeConfig } = cleared;
+  const safeConfig = omitFields(cleared, telegramService.SENSITIVE_FIELDS);
   return sendSuccess(reply, { config: safeConfig, botInfo: null }, 200);
 };
 
@@ -174,7 +175,10 @@ exports.saveConfig = async (request, reply) => {
       request.log.warn('APP_URL not set — bot token saved but webhook not registered with Telegram');
     }
 
-    const { botToken: _omit, ...safeConfig } = saved;
+    // AUDIT-SEC-01: secretToken authenticates inbound Telegram webhooks — if it
+    // leaked here, any authenticated tenant client could read it and forge
+    // webhook calls impersonating Telegram. Must be omitted along with botToken.
+    const safeConfig = omitFields(saved, telegramService.SENSITIVE_FIELDS);
     sendSuccess(reply, { config: safeConfig, botInfo }, 200);
   } catch (error) {
     request.log.error({ err: error }, 'telegram saveConfig error');
