@@ -54,7 +54,11 @@ exports.createCampaign = async (request, reply) => {
     });
     return sendSuccess(reply, campaign, 201);
   } catch (error) {
-    return sendError(reply, error.message, 500);
+    // SEC-NEW-03: message-length violations are a client input error (400), not a
+    // server fault — the service throws before persisting anything, so no
+    // campaign/recipient row is ever created for a non-compliant message.
+    const statusCode = error.message.includes('excede el límite') ? 400 : 500;
+    return sendError(reply, error.message, statusCode);
   }
 };
 

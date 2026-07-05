@@ -49,9 +49,20 @@ const suggestReplySchema = {
   },
 };
 
+// SEC-NEW-02: /suggest-reply calls the Claude API directly — direct monetary cost per
+// call (input+output tokens). aiController.js already applies a 1500ms per-agent app-level
+// throttle, but that only debounces bursts from the same tab; it is not a hard Fastify-level
+// cap and does not protect against multiple tabs/scripts hammering the endpoint. 20/min per
+// IP still allows an agent to request a suggestion on every few messages of a busy chat.
+const SUGGEST_REPLY_RATE_LIMIT = { max: 20, timeWindow: '1 minute' };
+
 module.exports = async (fastify) => {
   fastify.get('/config',         { preHandler }, aiController.getConfig);
   fastify.put('/config',         { preHandler, schema: updateAiConfigSchema }, aiController.updateConfig);
   fastify.get('/usage',          { preHandler }, aiController.getUsage);
-  fastify.post('/suggest-reply', { preHandler, schema: suggestReplySchema }, aiController.suggestReply);
+  fastify.post('/suggest-reply', {
+    preHandler,
+    schema: suggestReplySchema,
+    config: { rateLimit: SUGGEST_REPLY_RATE_LIMIT },
+  }, aiController.suggestReply);
 };

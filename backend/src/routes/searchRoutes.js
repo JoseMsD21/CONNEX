@@ -16,6 +16,11 @@ const auth = require('../middleware/auth');
 const resolveTenant = require('../middleware/resolveTenant');
 const searchController = require('../controllers/searchController');
 
+// SEC-NEW-02: search is a read-only, cheap Meilisearch lookup (no LLM/DB-heavy cost),
+// so it gets a much more generous per-route limit than the write-heavy/costly endpoints
+// (reports/campaigns/AI). 60/min still protects Meilisearch from a scripted scraping loop.
+const SEARCH_RATE_LIMIT = { max: 60, timeWindow: '1 minute' };
+
 async function searchRoutes(fastify) {
   /**
    * GET /api/search?q=texto&index=kb_articles
@@ -27,6 +32,7 @@ async function searchRoutes(fastify) {
    */
   fastify.get('/', {
     preHandler: [auth, resolveTenant],
+    config: { rateLimit: SEARCH_RATE_LIMIT },
   }, searchController.search);
 }
 

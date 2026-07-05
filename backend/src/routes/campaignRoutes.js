@@ -20,6 +20,12 @@ const MAX_CAMPAIGN_NAME_LENGTH    = 100;
 const MAX_CAMPAIGN_MESSAGE_LENGTH = 10000;
 const MAX_CHANNEL_LENGTH          = 30;
 
+// SEC-NEW-02: /:id/send fires a bulk WhatsApp dispatch to the campaign's whole recipient
+// list — each call has direct monetary cost (WhatsApp Business API pricing per message)
+// and can affect the tenant's sender reputation if fired repeatedly. 10/min per IP is
+// generous for legitimate retries after a failed send but blocks accidental/scripted spam.
+const SEND_CAMPAIGN_RATE_LIMIT = { max: 10, timeWindow: '1 minute' };
+
 // SEC-NEW-01: Schema for POST / — enforces required fields and max lengths.
 const createCampaignSchema = {
   body: {
@@ -54,7 +60,10 @@ module.exports = async (fastify) => {
    * POST /api/campaigns/:id/send
    * Dispatches the campaign send in the background and returns immediately.
    */
-  fastify.post('/:id/send', { preHandler: PREHANDLER }, campaignController.sendCampaign);
+  fastify.post('/:id/send', {
+    preHandler: PREHANDLER,
+    config: { rateLimit: SEND_CAMPAIGN_RATE_LIMIT },
+  }, campaignController.sendCampaign);
 
   /**
    * GET /api/campaigns/:id/stats

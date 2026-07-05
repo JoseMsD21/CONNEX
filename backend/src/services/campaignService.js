@@ -38,6 +38,12 @@ const BLOCK_RATE_ALERT_THRESHOLD    = 0.015;
 const DEFAULT_HOURLY_RATE_LIMIT     = 1000;
 const META_UNDELIVERABLE_ERROR_CODE = 131026;
 
+// SEC-NEW-03: WhatsApp Business API rejects free-form text messages longer than
+// 1024 characters. Validated in createCampaign — before any campaign or recipient
+// row is written — so a non-compliant campaign can never reach addRecipients/sendCampaign
+// and fail for every single recipient at send time.
+const WHATSAPP_MAX_MESSAGE_LENGTH = 1024;
+
 // ---------------------------------------------------------------------------
 // Private helpers — DB
 // ---------------------------------------------------------------------------
@@ -362,6 +368,16 @@ const assertCampaignIsDraft = (campaign, action) => {
   }
 };
 
+// SEC-NEW-03: rejects a campaign message that would fail on every send attempt
+// because it exceeds WhatsApp Business API's 1024-character limit for free-form text.
+const assertMessageWithinWhatsAppLimit = (message) => {
+  if (typeof message === 'string' && message.length > WHATSAPP_MAX_MESSAGE_LENGTH) {
+    throw new Error(
+      `El mensaje excede el límite de ${WHATSAPP_MAX_MESSAGE_LENGTH} caracteres de WhatsApp Business API (actual: ${message.length})`
+    );
+  }
+};
+
 // Loads campaign and pending recipients from DB or memory.
 const loadCampaignData = async (tenantId, campaignId) => {
   let pool       = null;
@@ -547,6 +563,11 @@ async function getHourlySentCount(tenantId, campaignId, poolRef) {
  * Returns the new campaign object.
  */
 async function createCampaign(tenantId, { name, message, channel = 'whatsapp', scheduledAt, hourlyRateLimit = DEFAULT_HOURLY_RATE_LIMIT, templateName = null } = {}) {
+  // SEC-NEW-03: validate BEFORE building/persisting the campaign — a campaign that
+  // fails this check must never reach the DB/memory store, and therefore can never
+  // have recipients added to it via addRecipients().
+  assertMessageWithinWhatsAppLimit(message);
+
   const campaign = {
     id:               uuidv4(),
     tenantId,
@@ -770,4 +791,7 @@ module.exports = {
   addOptOut,
   getOptOuts,
   deleteOptOut,
+  // SEC-NEW-03: exported so callers (controller, tests) can reference the same
+  // limit instead of hardcoding 1024 in multiple places.
+  WHATSAPP_MAX_MESSAGE_LENGTH,
 };

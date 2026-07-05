@@ -5,6 +5,25 @@ const resolveTenant = require('../middleware/resolveTenant');
 // MT-04: CRM contact routes use [auth, resolveTenant] to inject request.tenantId.
 const preHandler = [auth, resolveTenant];
 
+// Maximum field lengths — prevents oversized input from reaching the controller (SEC-NEW-01).
+const MAX_CHANNEL_LENGTH          = 30;
+const MAX_CHANNEL_USER_ID_LENGTH  = 100;
+const MAX_CHANNEL_USER_NAME_LENGTH = 200;
+
+// SEC-NEW-01: Schema for POST /:id/channels — controller requires channel and channelUserId.
+const addChannelSchema = {
+  body: {
+    type: 'object',
+    required: ['channel', 'channelUserId'],
+    additionalProperties: false,
+    properties: {
+      channel:         { type: 'string', maxLength: MAX_CHANNEL_LENGTH },
+      channelUserId:   { type: 'string', maxLength: MAX_CHANNEL_USER_ID_LENGTH },
+      channelUserName: { type: 'string', maxLength: MAX_CHANNEL_USER_NAME_LENGTH },
+    },
+  },
+};
+
 module.exports = async function crmContactsRoutes(fastify) {
   // Channel identity endpoints
   fastify.get(
@@ -14,7 +33,7 @@ module.exports = async function crmContactsRoutes(fastify) {
   );
   fastify.post(
     '/:id/channels',
-    { preHandler, schema: { body: { type: 'object' } } },
+    { preHandler, schema: addChannelSchema },
     crmController.addChannelToContact,
   );
   fastify.delete(

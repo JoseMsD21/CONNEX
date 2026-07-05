@@ -8,6 +8,71 @@ const resolveTenant        = require('../middleware/resolveTenant');
 // can use request.tenantId consistently instead of request.params.tenantId.
 const preHandler = [auth, resolveTenant];
 
+// Maximum field lengths — prevents oversized input from reaching the controller (SEC-NEW-01).
+const MAX_STATUS_LENGTH   = 20;
+const MAX_MESSAGE_LENGTH  = 500;   // overflow/afterHours/queueTimeout messages shown to end users
+const MAX_JSON_BLOB_LENGTH = 5000; // businessHours is a serialized JSON blob (days/hours per tenant)
+const MAX_TIMEZONE_LENGTH = 100;
+const MAX_FIELD_KEY_LENGTH   = 100;
+const MAX_LABEL_LENGTH       = 200;
+const MAX_FIELD_TYPE_LENGTH  = 50;
+const MAX_OPTION_LENGTH      = 100;
+const MAX_OPTIONS_COUNT      = 50; // reasonable cap for a select/multiselect field
+
+// SEC-NEW-01: Schema for PUT /tenants/:tenantId/assignment-config.
+// All fields optional — updateAssignmentConfig merges only the provided keys (partial update).
+const updateAssignmentConfigSchema = {
+  body: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      assignmentMode:       { type: 'string', enum: ['manual', 'automatic'] },
+      defaultMaxConcurrent: { type: 'number', minimum: 0 },
+      maxQueueSize:         { type: 'number', minimum: 0 },
+      queueTimeoutMinutes:  { type: 'number', minimum: 0 },
+      overflowMessage:      { type: ['string', 'null'], maxLength: MAX_MESSAGE_LENGTH },
+      afterHoursMessage:    { type: ['string', 'null'], maxLength: MAX_MESSAGE_LENGTH },
+      queueTimeoutMessage:  { type: ['string', 'null'], maxLength: MAX_MESSAGE_LENGTH },
+      businessHours:        { type: ['string', 'null'], maxLength: MAX_JSON_BLOB_LENGTH },
+      timezone:             { type: 'string', maxLength: MAX_TIMEZONE_LENGTH },
+    },
+  },
+};
+
+// SEC-NEW-01: Schema for PUT /agent/status — controller requires `status`.
+const setAgentStatusSchema = {
+  body: {
+    type: 'object',
+    required: ['status'],
+    additionalProperties: false,
+    properties: {
+      status: { type: 'string', maxLength: MAX_STATUS_LENGTH },
+    },
+  },
+};
+
+// SEC-NEW-01: Schema for POST/PUT /tenants/:tenantId/contact-fields.
+// Controller requires fieldKey and label; fieldType/options/isRequired/displayOrder are optional.
+const contactFieldSchema = {
+  body: {
+    type: 'object',
+    required: ['fieldKey', 'label'],
+    additionalProperties: false,
+    properties: {
+      fieldKey:     { type: 'string', maxLength: MAX_FIELD_KEY_LENGTH },
+      label:        { type: 'string', maxLength: MAX_LABEL_LENGTH },
+      fieldType:    { type: 'string', maxLength: MAX_FIELD_TYPE_LENGTH },
+      options:      {
+        type: 'array',
+        maxItems: MAX_OPTIONS_COUNT,
+        items: { type: 'string', maxLength: MAX_OPTION_LENGTH },
+      },
+      isRequired:   { type: 'boolean' },
+      displayOrder: { type: 'number' },
+    },
+  },
+};
+
 module.exports = async function assignmentRoutes(fastify) {
   fastify.get(
     '/tenants/:tenantId/assignment-config',
@@ -16,7 +81,7 @@ module.exports = async function assignmentRoutes(fastify) {
   );
   fastify.put(
     '/tenants/:tenantId/assignment-config',
-    { preHandler, schema: { body: { type: 'object' } } },
+    { preHandler, schema: updateAssignmentConfigSchema },
     assignmentController.updateAssignmentConfig,
   );
   fastify.get(
@@ -35,7 +100,7 @@ module.exports = async function assignmentRoutes(fastify) {
   // Agent self-service status update
   fastify.put(
     '/agent/status',
-    { preHandler, schema: { body: { type: 'object' } } },
+    { preHandler, schema: setAgentStatusSchema },
     assignmentController.setAgentStatus,
   );
 
@@ -47,12 +112,12 @@ module.exports = async function assignmentRoutes(fastify) {
   );
   fastify.post(
     '/tenants/:tenantId/contact-fields',
-    { preHandler, schema: { body: { type: 'object' } } },
+    { preHandler, schema: contactFieldSchema },
     crmController.createCustomFieldDefinition,
   );
   fastify.put(
     '/tenants/:tenantId/contact-fields/:fieldId',
-    { preHandler, schema: { body: { type: 'object' } } },
+    { preHandler, schema: contactFieldSchema },
     crmController.updateCustomFieldDefinition,
   );
 };
