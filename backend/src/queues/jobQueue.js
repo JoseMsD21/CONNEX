@@ -12,6 +12,7 @@
  */
 
 const { v4: uuidv4 } = require('uuid');
+const jobDeadLetterStore = require('./jobDeadLetterStore');
 
 const QUEUE_NAME = 'general-jobs';
 const MAX_JOB_ATTEMPTS = 3;
@@ -63,36 +64,58 @@ const readJobState = async (jobId) => {
 
 // ─── In-process execution ─────────────────────────────────────────────────────
 
+// AUDIT-MEDIO: a job that fails permanently (or is orphaned by a process
+// restart mid-execution) must leave a trace in jobDeadLetterStore instead of
+// vanishing silently. See jobDeadLetterStore.js for the ledger semantics.
+
+const finalizeMissingHandler = async (jobId, jobType, payload, runningState) => {
+  const errorMessage = `No handler registered for type '${jobType}'`;
+  const failedState = { ...runningState, status: 'failed', error: errorMessage };
+  await persistJobState(failedState);
+  await jobDeadLetterStore.markFailed(jobId, jobType, payload, errorMessage);
+};
+
+const finalizeJobSuccess = async (jobId, runningState, result) => {
+  const doneState = {
+    ...runningState,
+    status: 'completed',
+    completedAt: new Date().toISOString(),
+    result: result ?? null,
+  };
+  await persistJobState(doneState);
+  await jobDeadLetterStore.markResolved(jobId);
+};
+
+const finalizeJobFailure = async (jobId, jobType, payload, runningState, err) => {
+  const errorMessage = err.message || String(err);
+  const failedState = {
+    ...runningState,
+    status: 'failed',
+    completedAt: new Date().toISOString(),
+    error: errorMessage,
+  };
+  await persistJobState(failedState);
+  await jobDeadLetterStore.markFailed(jobId, jobType, payload, errorMessage);
+  console.error(`jobQueue: job ${jobId} (${jobType}) failed — ${errorMessage}`);
+};
+
 const runJobInProcess = (jobId, jobType, payload) => {
   setImmediate(async () => {
     const runningState = { ...(await readJobState(jobId)), status: 'running' };
     await persistJobState(runningState);
+    await jobDeadLetterStore.markRunning(jobId, jobType, payload);
 
     const handler = handlerRegistry.get(jobType);
     if (!handler) {
-      const failedState = { ...runningState, status: 'failed', error: `No handler registered for type '${jobType}'` };
-      await persistJobState(failedState);
+      await finalizeMissingHandler(jobId, jobType, payload, runningState);
       return;
     }
 
     try {
       const result = await handler(payload);
-      const doneState = {
-        ...runningState,
-        status: 'completed',
-        completedAt: new Date().toISOString(),
-        result: result ?? null,
-      };
-      await persistJobState(doneState);
+      await finalizeJobSuccess(jobId, runningState, result);
     } catch (err) {
-      const failedState = {
-        ...runningState,
-        status: 'failed',
-        completedAt: new Date().toISOString(),
-        error: err.message || String(err),
-      };
-      await persistJobState(failedState);
-      console.error(`jobQueue: job ${jobId} (${jobType}) failed — ${err.message}`);
+      await finalizeJobFailure(jobId, jobType, payload, runningState, err);
     }
   });
 };
@@ -109,6 +132,7 @@ const dispatchBullJob = async (job) => {
 
   const runningState = { ...(await readJobState(jobId)), status: 'running' };
   await persistJobState(runningState);
+  await jobDeadLetterStore.markRunning(jobId, jobType, payload);
 
   const handler = handlerRegistry.get(jobType);
   if (!handler) throw new Error(`No handler registered for type '${jobType}'`);
@@ -121,7 +145,57 @@ const dispatchBullJob = async (job) => {
     result: result ?? null,
   };
   await persistJobState(doneState);
+  await jobDeadLetterStore.markResolved(jobId);
   return result;
+};
+
+// BullMQ retries a failing job up to its configured 'attempts' (see
+// buildBullJobOptions). The 'failed' event fires after every attempt, so we
+// only write a dead letter once attemptsMade reaches the limit — earlier
+// failures still have a retry coming and should not be treated as permanent.
+const handleBullJobPermanentFailure = async (job, err) => {
+  if (!job) return;
+  const attemptsMade = job.attemptsMade ?? 0;
+  const maxAttempts  = job.opts?.attempts ?? MAX_JOB_ATTEMPTS;
+  if (attemptsMade < maxAttempts) return;
+
+  const { jobId, jobType, payload } = job.data;
+  const previousState = await readJobState(jobId);
+  const failedState = {
+    ...previousState,
+    status: 'failed',
+    completedAt: new Date().toISOString(),
+    error: err.message || String(err),
+  };
+  await persistJobState(failedState);
+  await jobDeadLetterStore.markFailed(jobId, jobType, payload, failedState.error);
+};
+
+// BullMQ requires separate IORedis instances: Workers use blocking commands
+// (BLMOVE/BRPOP) that monopolise the connection — sharing with Queue or
+// status reads causes silent stalls under load.
+const createRedisConnections = async (redisUrl) => {
+  const { createRedisConnection } = require('./redisConnection');
+  const queueConnection  = createRedisConnection(redisUrl);
+  const workerConnection = createRedisConnection(redisUrl);
+  const statusConnection = createRedisConnection(redisUrl);
+
+  await Promise.all([
+    queueConnection.connect(),
+    workerConnection.connect(),
+    statusConnection.connect(),
+  ]);
+
+  return { queueConnection, workerConnection, statusConnection };
+};
+
+const attachBullWorkerFailureHandler = (worker) => {
+  worker.on('failed', (job, err) => {
+    console.error(`jobQueue worker: job ${job?.id} failed — ${err.message}`);
+    handleBullJobPermanentFailure(job, err).catch((deadLetterErr) => {
+      console.error(`jobQueue worker: dead-letter recording failed — ${deadLetterErr.message}`);
+    });
+  });
 };
 
 const tryInitBullMQ = async () => {
@@ -132,28 +206,12 @@ const tryInitBullMQ = async () => {
   const redisUrl = process.env.REDIS_URL;
   try {
     const { Queue, Worker } = require('bullmq');
-    const { createRedisConnection } = require('./redisConnection');
-
-    // BullMQ requires separate IORedis instances: Workers use blocking commands
-    // (BLMOVE/BRPOP) that monopolise the connection — sharing with Queue or
-    // status reads causes silent stalls under load.
-    const queueConnection  = createRedisConnection(redisUrl);
-    const workerConnection = createRedisConnection(redisUrl);
-    const statusConnection = createRedisConnection(redisUrl);
-
-    await Promise.all([
-      queueConnection.connect(),
-      workerConnection.connect(),
-      statusConnection.connect(),
-    ]);
+    const { queueConnection, workerConnection, statusConnection } = await createRedisConnections(redisUrl);
 
     redisClient = statusConnection;
     bullQueue   = new Queue(QUEUE_NAME, { connection: queueConnection });
     bullWorker  = new Worker(QUEUE_NAME, dispatchBullJob, { connection: workerConnection });
-
-    bullWorker.on('failed', (job, err) => {
-      console.error(`jobQueue worker: job ${job?.id} failed — ${err.message}`);
-    });
+    attachBullWorkerFailureHandler(bullWorker);
 
     redisIsAvailable = true;
     console.warn(`jobQueue: BullMQ active — Redis at ${redisUrl}`);
@@ -213,8 +271,16 @@ const getJobStatus = async (jobId) => {
 /**
  * Initialises BullMQ if Redis is reachable. Falls back silently otherwise.
  * Must be called once at server startup.
+ *
+ * Before anything else, recovers jobs left 'running' by a previous process
+ * that restarted mid-execution (AUDIT-MEDIO) — those are finalized as failed
+ * in jobDeadLetterStore instead of disappearing without a trace.
  */
 const startJobWorker = async () => {
+  const recoveredJobIds = await jobDeadLetterStore.recoverOrphanedJobs();
+  if (recoveredJobIds.length > 0) {
+    console.warn(`jobQueue: recovered ${recoveredJobIds.length} orphaned job(s) into dead-letter — ${recoveredJobIds.join(', ')}`);
+  }
   await tryInitBullMQ();
 };
 
@@ -226,4 +292,33 @@ const closeJobQueue = async () => {
   if (bullQueue)  await bullQueue.close();
 };
 
-module.exports = { registerWorker, enqueueJob, getJobStatus, startJobWorker, closeJobQueue };
+/**
+ * Returns the dead-letter ledger row for a job (any status — 'running' or
+ * 'failed'), or null if the job was never tracked. Useful to prove a failed
+ * or orphaned job left a trace instead of vanishing silently.
+ *
+ * @param {string} jobId
+ * @returns {Promise<object|null>}
+ */
+const getJobDeadLetter = async (jobId) => jobDeadLetterStore.getDeadLetter(jobId);
+
+/**
+ * Finds jobs still marked 'running' — orphans left by a process that
+ * restarted mid-job — and finalizes them as failed in the dead-letter ledger.
+ * Called automatically by startJobWorker(); exposed here so it can also be
+ * exercised directly (e.g. in tests simulating a restart without killing the
+ * real test process).
+ *
+ * @returns {Promise<string[]>} jobIds that were recovered.
+ */
+const recoverOrphanedJobs = async () => jobDeadLetterStore.recoverOrphanedJobs();
+
+module.exports = {
+  registerWorker,
+  enqueueJob,
+  getJobStatus,
+  startJobWorker,
+  closeJobQueue,
+  getJobDeadLetter,
+  recoverOrphanedJobs,
+};
