@@ -2,7 +2,63 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-07-04 — Cierre del bloqueador Multi-Tenant (`AUDIT-MT-BLOCKER`) y 5 hallazgos CRÍTICOS de producto/datos (`AUDIT-CRIT-01` a `05`) de la Auditoría Integral CONNEX 2026-07-03.
+> **Última actualización:** 2026-07-05 — Cierre del CRÍTICO `AUDIT-SEC-01` y las 14 tareas MEDIO de la Auditoría Integral CONNEX 2026-07-03.
+
+---
+
+## Auditoría Integral CONNEX — Cierre de CRÍTICO `AUDIT-SEC-01` y 14 hallazgos MEDIO (2026-07-05)
+
+Cierre del resto del trabajo abierto en la Auditoría Integral 2026-07-03 (tras el cierre del bloqueador Multi-Tenant y los 5 CRÍTICOS de producto/datos el 2026-07-04, ver sección siguiente). Detalle original de severidad/agente/archivo:línea en el histórico de `docs/PENDING.md` (sección "Deuda Técnica", ahora marcado ✅ RESUELTO).
+
+### Seguridad — credenciales de canal
+
+- **`AUDIT-SEC-01` (CRÍTICO):** `telegramController.js` `saveConfig` filtraba `secretToken` completo en `PUT /api/telegram/config` (solo omitía `botToken`). Corregido usando `omitFields(saved, telegramService.SENSITIVE_FIELDS)`.
+- **`AUDIT-SEC-03` (MEDIO):** mismo problema en WhatsApp (`verifyToken` no omitido). Corregido con el mismo patrón.
+- **Causa raíz:** `omitFields()` de `channelConfigBase.js` existía pero no estaba exportada, y ningún controller de canal la usaba (cada uno reimplementaba destructuring manual). Se exportó `omitFields` y `SENSITIVE_FIELDS` de los 4 services de canal (whatsapp/telegram/facebook/instagram) y se migraron los 4 controllers a la utilidad compartida, cerrando la causa raíz para que este tipo de fuga no se repita.
+- **Enum de rol:** `tenantMembersRoutes.js` (`PATCH /:tenantId/members/:membId/role`) ahora valida `enum: VALID_ROLES` + `additionalProperties: false` — cierra el riesgo de escalación de privilegios por falta de whitelist.
+- **Tests:** `backend/test/channels.test.js` (describe `PUT config — SEC-AUDIT-01/03`), `backend/test/tenantMembers.test.js`.
+
+### Seguridad — cifrado de credenciales de email
+
+`email_configs.smtpPass`/`imapPass` se guardaban en texto plano. `backend/src/services/emailService.js` ahora cifra ambos campos con AES-256-CBC (`cryptoUtils.js`, misma `ENCRYPTION_KEY`) antes de escribir (SQL y fallback en memoria), y los descifra justo antes de abrir la conexión real (nodemailer/imapflow). Se agregó `backend/src/scripts/backfillEmailConfigEncryption.js` para las filas existentes — **escrito y testeado, no ejecutado contra ninguna base de datos real**, requiere aprobación humana antes del deploy (ver `docs/PENDING.md` → "Decisiones Pendientes de Aprobación Humana"). Tests: `backend/test/emailConfigEncryption.test.js`, `backend/test/backfillEmailConfigEncryption.test.js`.
+
+### Integridad de datos — transacciones faltantes
+
+- `pipelineService.js` (`deleteStage`) no validaba `contact_pipeline` antes del DELETE — ahora retorna `HAS_CONTACTS` (mapeado a 409 en `pipelineController.js`) tanto en SQL como en memoria.
+- `tagsService.js` (`deleteTag`) sin transacción entre sus 2 DELETE — envuelto en `pool.transaction()`.
+- `knowledgeBaseDocumentService.js` (`addDocument`) sin transacción entre documento y chunks — envuelto en `pool.transaction()`, rollback verificado con mock de fallo a mitad de inserción.
+- **Test:** `backend/test/audit_medio_integrity.test.js` (7 tests: happy path + rollback + 409 vía HTTP real por cada uno de los 3 casos).
+
+### Endurecimiento de API
+
+- ~20 rutas con schema Fastify vacío (`assignmentRoutes`, `conversationStatusesRoutes`, `conversationTagsRoutes`, `crmContactsRoutes`, `tagsRoutes`, `pipelineRoutes`, `pqrRoutes`, `notificationsRoutes`) ahora con `additionalProperties: false` y `maxLength`/`enum` donde aplica.
+- Rate limit propio en las 4 rutas costosas: `POST /api/reports/generate` (10/min), `POST /api/campaigns/:id/send` (10/min), `POST /api/ai/suggest-reply` (20/min), `GET /api/search` (60/min). Test: `backend/test/rate_limit_endpoints.test.js`.
+- `campaignService.assertMessageWithinWhatsAppLimit()` valida el límite de 1024 caracteres de WhatsApp antes de crear destinatarios (400 en vez de fallar después en el envío). Test: `backend/test/campaign_message_length.test.js`.
+
+### Confiabilidad — dead-letter para `jobQueue.js`
+
+Tabla `dbo.job_dead_letters` (migración `007_job_dead_letters.sql`, **no ejecutada contra datos reales**) + `backend/src/queues/jobDeadLetterStore.js` con fallback en memoria: cada job escribe una fila `running` antes de ejecutarse, se borra al terminar bien, y se marca `failed` si falla permanentemente o queda huérfana tras un reinicio del proceso (`recoverOrphanedJobs()` al arrancar). Ver detalle de columnas en `docs/DATABASE.md` → `job_dead_letters`. Test: `backend/test/jobDeadLetterStore.test.js`.
+
+### Calidad — DRY del wrapper HTTP de canales
+
+Wrapper `https.request` duplicado 4 veces entre servicios de canal extraído a `postJsonOverHttps()` en `backend/src/utils/channelBase.js`, usado por `whatsappService.js`, `telegramService.js`, `facebookService.js` e `instagramService.js`. Las diferencias reales de comportamiento entre canales (validación por `statusCode` vs `parsed.ok` de Telegram, timeout solo en Telegram, distinta ubicación de credenciales) se preservaron intencionalmente, no se unificaron.
+
+### Frontend
+
+- `Campaigns.jsx`: el borrado de campañas ahora pasa por `ConfirmModal` (mismo patrón que `Workflows.jsx`) en vez de eliminar directo.
+- `Inbox.jsx`: nuevo banner `ConversationsLoadErrorBanner` con botón "Reintentar" cuando falla la carga de conversaciones.
+- `Landing.jsx`: botón "Ver Demo" hace scroll a `#features`; links sociales sin destino real quedan deshabilitados de forma accesible (`aria-disabled`, sin `TODO` visible); copyright usa `new Date().getFullYear()`.
+- **Tests:** `frontend/src/components/Campaigns.test.jsx` (nuevo), `frontend/src/components/Landing.test.jsx` (nuevo), `frontend/src/components/Inbox.test.jsx` (extendido).
+
+### Resultado de tests (verificado directamente 2026-07-05)
+
+- Backend `npm test` → **563 pass / 0 fail** (línea base antes de empezar: 517).
+- Frontend `npx vitest run` → **32 pass / 0 fail** (línea base antes de empezar: 24).
+
+### Pendiente de decisión humana (no ejecutado en este cierre)
+
+- **Ejecutar `backend/src/scripts/backfillEmailConfigEncryption.js`** contra datos reales — ver `docs/PENDING.md` → "Decisiones Pendientes de Aprobación Humana".
+- **`AUDIT-SEC-02`/nodemailer (ALTO)** — upgrade de versión con CVEs de SSRF/CRLF, sigue abierto, asignado a `devops--connex` para hacerlo en staging.
 
 ---
 

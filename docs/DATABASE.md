@@ -1353,6 +1353,8 @@ Suscripciones Web Push (VAPID) por usuario y dispositivo. Un usuario puede tener
 
 Configuración SMTP/IMAP del canal Email por tenant. Un tenant tiene como máximo una fila (UNIQUE tenantId). Las contraseñas (`smtpPass`, `imapPass`) nunca se devuelven en GET.
 
+> **Cifrado en reposo (desde 2026-07-05):** `smtpPass`/`imapPass` se cifran con AES-256-CBC (`backend/src/utils/cryptoUtils.js`, misma `ENCRYPTION_KEY` que protege otros secretos) antes de escribirse, tanto en SQL Server como en el fallback en memoria. Se descifran solo en el momento de abrir la conexión real (nodemailer/imapflow). Un valor que no tiene el formato `iv:ciphertext` se trata como no cifrado (compatibilidad hacia atrás). **Filas existentes previas a este cambio siguen en texto plano** hasta correr `backend/src/scripts/backfillEmailConfigEncryption.js` (escrito y testeado, no ejecutado contra datos reales — requiere aprobación humana antes del deploy, ver `docs/PENDING.md`).
+
 | Columna | Tipo | Constraints | Descripción |
 |---------|------|-------------|-------------|
 | id | NVARCHAR(36) | PK NOT NULL | UUID |
@@ -1360,11 +1362,11 @@ Configuración SMTP/IMAP del canal Email por tenant. Un tenant tiene como máxim
 | smtpHost | NVARCHAR(200) | NULL | Host del servidor SMTP |
 | smtpPort | INT | DEFAULT 587 | Puerto SMTP (587 = STARTTLS, 465 = TLS implícito) |
 | smtpUser | NVARCHAR(200) | NULL | Usuario SMTP (generalmente el email remitente) |
-| smtpPass | NVARCHAR(MAX) | NULL | Contraseña SMTP — **NUNCA en GET** |
+| smtpPass | NVARCHAR(MAX) | NULL | Contraseña SMTP, cifrada AES-256-CBC — **NUNCA en GET** |
 | imapHost | NVARCHAR(200) | NULL | Host del servidor IMAP |
 | imapPort | INT | DEFAULT 993 | Puerto IMAP (993 = TLS) |
 | imapUser | NVARCHAR(200) | NULL | Usuario IMAP |
-| imapPass | NVARCHAR(MAX) | NULL | Contraseña IMAP — **NUNCA en GET** |
+| imapPass | NVARCHAR(MAX) | NULL | Contraseña IMAP, cifrada AES-256-CBC — **NUNCA en GET** |
 | fromName | NVARCHAR(200) | NULL | Nombre visible en campo "De:" de emails salientes |
 | fromEmail | NVARCHAR(200) | NULL | Dirección email en campo "De:" |
 | isActive | BIT | DEFAULT 1 | Si el canal email está habilitado |
@@ -1423,4 +1425,26 @@ Un registro por contacto por campaña. El estado pasa de `pending` a `sent` o `f
 
 ---
 
-> **Nota:** Todas las tablas de Fases 1 a 6E están implementadas en `initDb.js` y documentadas en este archivo. No hay tablas planeadas pendientes de implementación — las 42 tablas documentadas corresponden exactamente a las existentes en el schema de producción.
+### job_dead_letters
+
+Ledger de jobs en curso/fallidos de `jobQueue.js` (cola in-process usada cuando `REDIS_URL` no está configurado). Una fila por intento de ejecución: se escribe en `running` antes de correr el handler, se borra si el job termina bien (`markResolved`), y se marca `failed` si falla permanentemente o si queda huérfana tras un reinicio del proceso (`recoverOrphanedJobs()` al arrancar). Agregada por la migración `007_job_dead_letters.sql` (no ejecutada contra datos reales — staged para revisión humana, ver `docs/PENDING.md`). Con SQL Server no configurado, `jobDeadLetterStore.js` mantiene el mismo ledger en un `Map` en memoria.
+
+| Columna | Tipo | Constraints | Descripción |
+|---------|------|-------------|-------------|
+| id | NVARCHAR(50) | PK NOT NULL | UUID de la fila del ledger |
+| jobId | NVARCHAR(50) | NOT NULL | Id del job en `jobQueue.js` |
+| jobType | NVARCHAR(100) | NOT NULL | Tipo de job (nombre del handler registrado) |
+| tenantId | NVARCHAR(50) | NULL | Tenant asociado, si aplica |
+| payload | NVARCHAR(MAX) | NULL | Payload del job serializado a JSON |
+| status | NVARCHAR(20) | DEFAULT 'running' | `running` o `failed` |
+| errorMessage | NVARCHAR(500) | NULL | Mensaje de error si `status = 'failed'` |
+| createdAt | DATETIME2 | DEFAULT SYSUTCDATETIME() | |
+| failedAt | DATETIME2 | NULL | Momento en que se marcó `failed` |
+
+**Índices:**
+- `IX_JobDeadLetters_JobId`: INDEX en `(jobId)` — lookup usado por `markResolved`/`markFailed`/`getDeadLetter`
+- `IX_JobDeadLetters_Status`: INDEX en `(status)` — escaneo de filas `running` huérfanas en `recoverOrphanedJobs()`
+
+---
+
+> **Nota:** Todas las tablas de Fases 1 a 6E más `job_dead_letters` (Auditoría Integral 2026-07-03/05) están implementadas en `initDb.js`/migraciones versionadas y documentadas en este archivo.

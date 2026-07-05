@@ -739,7 +739,7 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 
 ## Estado del Proyecto
 
-**Fase actual:** NEG-01/NEG-02/NEG-03 COMPLETADOS 2026-07-01. Sprint Escalabilidad y Seguridad COMPLETADO 2026-06-29 — Fases 1-5 + 6A-6E CERRADAS. Auditoría Integral 2026-07-03: bloqueador Multi-Tenant + 5 CRÍTICOS RESUELTOS 2026-07-04. **506/506 tests backend** (16/16 en modo `MULTI_TENANT_STRICT=true`) **+ 24/24 tests frontend** (verificado 2026-07-04). Ver `docs/COMPLETED.md` para historial completo.
+**Fase actual:** NEG-01/NEG-02/NEG-03 COMPLETADOS 2026-07-01. Sprint Escalabilidad y Seguridad COMPLETADO 2026-06-29 — Fases 1-5 + 6A-6E CERRADAS. Auditoría Integral 2026-07-03: bloqueador Multi-Tenant + 5 CRÍTICOS RESUELTOS 2026-07-04. Auditoría Integral 2026-07-05: CRÍTICO `AUDIT-SEC-01` (Telegram `secretToken` filtrado) y las 14 tareas MEDIO restantes (WhatsApp `verifyToken`, cifrado SMTP/IMAP, transacciones en `deleteStage`/`deleteTag`/`addDocument`, ~20 schemas Fastify endurecidos, rate limit en 4 rutas costosas, límite WhatsApp 1024 chars, dead-letter de `jobQueue.js`, DRY del wrapper https de canales, ConfirmModal/retry/fixes de frontend) RESUELTAS Y VERIFICADAS. **563/563 tests backend** (16/16 en modo `MULTI_TENANT_STRICT=true`) **+ 32/32 tests frontend** (verificado 2026-07-05). Pendiente de aprobación humana: ejecutar el script de backfill de cifrado de email antes del deploy (ver `docs/PENDING.md`). Ver `docs/COMPLETED.md` para historial completo.
 
 **NEG-01 a NEG-03 (commit 2026-07-01) — Resumen:**
 - NEG-01: Onboarding wizard 3 pasos — `onboardingService.js`, `onboardingController.js`, `onboardingRoutes.js`, `OnboardingWizard.jsx` rediseñado, `GET /api/onboarding/status`, 16 tests
