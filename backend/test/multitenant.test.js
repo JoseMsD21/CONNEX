@@ -324,3 +324,245 @@ describe('Cross-tenant data isolation (QA-01)', () => {
       'tags de tenantA (default) no deben aparecer en el listado de tenantB');
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUDIT-MT-03: Cross-tenant channel config isolation
+//
+// Before the fix, GET/PUT /api/{whatsapp,telegram,instagram,facebook}/config only
+// had `auth` as preHandler (no `resolveTenant`), and instagram/facebook stored their
+// config in a single scalar variable (not keyed by tenant). Any authenticated user
+// of ANY tenant could read or overwrite the WhatsApp accessToken / Telegram botToken /
+// Instagram & Facebook pageAccessToken belonging to every other tenant.
+//
+// This suite proves, per channel:
+//   1. tenantB reading /config never sees a value written by tenantA.
+//   2. tenantB writing /config never overwrites tenantA's stored value
+//      (tenantA's config is re-read afterwards and must be unchanged).
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Cross-tenant channel config isolation (AUDIT-MT-03)', () => {
+  let app;
+  let authCookiesTenantA;
+  let tokenTenantB;
+
+  const TENANT_B_ID = 'tenant-b-channel-config';
+
+  before(async () => {
+    app = await buildApp();
+
+    const loginRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
+    });
+    authCookiesTenantA = loginRes.headers['set-cookie'];
+
+    if (!JWT_SECRET) return;
+
+    const tenantMembersService = require('../src/services/tenantMembersService');
+    await tenantMembersService.addMember(TENANT_B_ID, 'user-channel-b-001', 'agent');
+
+    tokenTenantB = jwt.sign(
+      { sub: 'user-channel-b-001', email: 'chanb@tenantb.com', role: 'user', tenantId: TENANT_B_ID, tenantRole: 'agent' },
+      JWT_SECRET,
+      { expiresIn: '15m' }
+    );
+  });
+
+  after(async () => { await app.close(); });
+
+  // ─── WhatsApp ─────────────────────────────────────────────────────────────
+
+  test('WhatsApp: tenantB no puede leer ni sobrescribir el accessToken de tenantA', async () => {
+    if (!JWT_SECRET) return;
+
+    const putA = await app.inject({
+      method: 'PUT',
+      url: '/api/whatsapp/config',
+      headers: { cookie: authCookiesTenantA },
+      payload: {
+        phoneNumberId: 'phone-tenantA-wa',
+        businessAccountId: 'baid-tenantA',
+        accessToken: 'secret-token-tenantA-wa',
+        verifyToken: 'verify-tenantA-wa',
+      },
+    });
+    assert.equal(putA.statusCode, 200, 'tenantA debe poder guardar su config de WhatsApp');
+
+    // tenantB reads /config — must not see tenantA's phoneNumberId
+    const getB = await app.inject({
+      method: 'GET',
+      url: '/api/whatsapp/config',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+    });
+    assert.equal(getB.statusCode, 200, 'tenantB con membership válido debe recibir 200');
+    const bodyB = getB.json();
+    assert.notEqual(bodyB.config.phoneNumberId, 'phone-tenantA-wa',
+      'tenantB no debe ver el phoneNumberId de tenantA');
+
+    // tenantB writes its own config
+    const putB = await app.inject({
+      method: 'PUT',
+      url: '/api/whatsapp/config',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+      payload: {
+        phoneNumberId: 'phone-tenantB-wa',
+        businessAccountId: 'baid-tenantB',
+        accessToken: 'secret-token-tenantB-wa',
+        verifyToken: 'verify-tenantB-wa',
+      },
+    });
+    assert.equal(putB.statusCode, 200, 'tenantB debe poder guardar su propia config de WhatsApp');
+
+    // tenantA re-reads its config — must be unaffected by tenantB's write
+    const getA = await app.inject({
+      method: 'GET',
+      url: '/api/whatsapp/config',
+      headers: { cookie: authCookiesTenantA },
+    });
+    assert.equal(getA.json().config.phoneNumberId, 'phone-tenantA-wa',
+      'la config de WhatsApp de tenantA no debe ser sobrescrita por el PUT de tenantB');
+  });
+
+  // ─── Instagram ────────────────────────────────────────────────────────────
+
+  test('Instagram: tenantB no puede leer ni sobrescribir el pageAccessToken de tenantA', async () => {
+    if (!JWT_SECRET) return;
+
+    const putA = await app.inject({
+      method: 'PUT',
+      url: '/api/instagram/config',
+      headers: { cookie: authCookiesTenantA },
+      payload: {
+        pageId: 'page-tenantA-ig',
+        pageAccessToken: 'secret-token-tenantA-ig',
+        verifyToken: 'verify-tenantA-ig',
+      },
+    });
+    assert.equal(putA.statusCode, 200, 'tenantA debe poder guardar su config de Instagram');
+
+    const getB = await app.inject({
+      method: 'GET',
+      url: '/api/instagram/config',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+    });
+    assert.equal(getB.statusCode, 200);
+    assert.notEqual(getB.json().config.pageId, 'page-tenantA-ig',
+      'tenantB no debe ver el pageId de tenantA');
+
+    const putB = await app.inject({
+      method: 'PUT',
+      url: '/api/instagram/config',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+      payload: {
+        pageId: 'page-tenantB-ig',
+        pageAccessToken: 'secret-token-tenantB-ig',
+        verifyToken: 'verify-tenantB-ig',
+      },
+    });
+    assert.equal(putB.statusCode, 200, 'tenantB debe poder guardar su propia config de Instagram');
+
+    const getA = await app.inject({
+      method: 'GET',
+      url: '/api/instagram/config',
+      headers: { cookie: authCookiesTenantA },
+    });
+    assert.equal(getA.json().config.pageId, 'page-tenantA-ig',
+      'la config de Instagram de tenantA no debe ser sobrescrita por el PUT de tenantB');
+  });
+
+  // ─── Facebook ─────────────────────────────────────────────────────────────
+
+  test('Facebook: tenantB no puede leer ni sobrescribir el pageAccessToken de tenantA', async () => {
+    if (!JWT_SECRET) return;
+
+    const putA = await app.inject({
+      method: 'PUT',
+      url: '/api/facebook/config',
+      headers: { cookie: authCookiesTenantA },
+      payload: {
+        pageId: 'page-tenantA-fb',
+        pageAccessToken: 'secret-token-tenantA-fb',
+        verifyToken: 'verify-tenantA-fb',
+      },
+    });
+    assert.equal(putA.statusCode, 200, 'tenantA debe poder guardar su config de Facebook');
+
+    const getB = await app.inject({
+      method: 'GET',
+      url: '/api/facebook/config',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+    });
+    assert.equal(getB.statusCode, 200);
+    assert.notEqual(getB.json().config.pageId, 'page-tenantA-fb',
+      'tenantB no debe ver el pageId de tenantA');
+
+    const putB = await app.inject({
+      method: 'PUT',
+      url: '/api/facebook/config',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+      payload: {
+        pageId: 'page-tenantB-fb',
+        pageAccessToken: 'secret-token-tenantB-fb',
+        verifyToken: 'verify-tenantB-fb',
+      },
+    });
+    assert.equal(putB.statusCode, 200, 'tenantB debe poder guardar su propia config de Facebook');
+
+    const getA = await app.inject({
+      method: 'GET',
+      url: '/api/facebook/config',
+      headers: { cookie: authCookiesTenantA },
+    });
+    assert.equal(getA.json().config.pageId, 'page-tenantA-fb',
+      'la config de Facebook de tenantA no debe ser sobrescrita por el PUT de tenantB');
+  });
+
+  // ─── Telegram ─────────────────────────────────────────────────────────────
+  // saveConfig calls the real Telegram API (getBotInfo) to validate the token,
+  // so PUT cannot be exercised over HTTP without network mocking. Config is
+  // seeded directly through the service (same Map-based storage the controller
+  // uses) to prove per-tenant isolation at both the route (GET) and storage layer.
+
+  test('Telegram: tenantB no puede leer el botToken/botUsername de tenantA; el storage está aislado por tenant', async () => {
+    if (!JWT_SECRET) return;
+
+    const telegramService = require('../src/services/telegramService');
+    await telegramService.persistChannelConfig({
+      botToken: 'secret-token-tenantA-tg',
+      botUsername: 'tenantA_bot',
+      secretToken: 'webhook-secret-tenantA',
+    }, 'default');
+    await telegramService.persistChannelConfig({
+      botToken: 'secret-token-tenantB-tg',
+      botUsername: 'tenantB_bot',
+      secretToken: 'webhook-secret-tenantB',
+    }, TENANT_B_ID);
+
+    // Route-level isolation: tenantB's GET must reflect only its own config
+    const getB = await app.inject({
+      method: 'GET',
+      url: '/api/telegram/config',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+    });
+    assert.equal(getB.statusCode, 200);
+    assert.notEqual(getB.json().config.botUsername, 'tenantA_bot',
+      'tenantB no debe ver el botUsername de tenantA');
+
+    const getA = await app.inject({
+      method: 'GET',
+      url: '/api/telegram/config',
+      headers: { cookie: authCookiesTenantA },
+    });
+    assert.equal(getA.json().config.botUsername, 'tenantA_bot',
+      'tenantA debe seguir viendo su propio botUsername, sin cruce con tenantB');
+
+    // Storage-level isolation: full config (with secrets) must never cross tenants
+    const fullA = await telegramService.getFullConfig('default');
+    const fullB = await telegramService.getFullConfig(TENANT_B_ID);
+    assert.equal(fullA.botToken, 'secret-token-tenantA-tg');
+    assert.equal(fullB.botToken, 'secret-token-tenantB-tg');
+    assert.notEqual(fullA.botToken, fullB.botToken,
+      'el botToken de cada tenant debe mantenerse independiente en el Map por tenantId');
+  });
+});

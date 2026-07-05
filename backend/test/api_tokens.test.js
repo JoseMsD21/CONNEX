@@ -68,6 +68,64 @@ test('API Tokens — Bloque 3', async (t) => {
     assert.equal(res.statusCode, 400);
   });
 
+  // AUDIT-ALTO-01: schema Fastify — name excede MAX_TOKEN_NAME_LENGTH (100).
+  await t.test('POST /api/tokens → 400 con name de 200 caracteres (excede el límite)', async () => {
+    const res = await app.inject({
+      method: 'POST', url: '/api/tokens',
+      headers: { cookie: accessCookie },
+      payload: { name: 'x'.repeat(200) },
+    });
+    assert.equal(res.statusCode, 400);
+  });
+
+  // AUDIT-ALTO-01: schema Fastify — expiresAt debe cumplir formato date-time.
+  await t.test('POST /api/tokens → 400 con expiresAt en formato inválido', async () => {
+    const res = await app.inject({
+      method: 'POST', url: '/api/tokens',
+      headers: { cookie: accessCookie },
+      payload: { name: 'Token expiración inválida', expiresAt: 'no-es-una-fecha' },
+    });
+    assert.equal(res.statusCode, 400);
+  });
+
+  // AUDIT-ALTO-01: schema Fastify — permissions debe ser un array de strings.
+  // Fastify usa coerceTypes:'array' por defecto (ajv), que envuelve un valor escalar
+  // (string/number) en un array de un elemento — 'read' se vuelve ['read'], no un error.
+  // Un objeto, en cambio, no es coercionable a array y sí debe rechazarse con 400.
+  await t.test('POST /api/tokens → 400 con permissions que es un objeto (no coercionable a array)', async () => {
+    const res = await app.inject({
+      method: 'POST', url: '/api/tokens',
+      headers: { cookie: accessCookie },
+      payload: { name: 'Token permissions inválido', permissions: { admin: true } },
+    });
+    assert.equal(res.statusCode, 400);
+  });
+
+  await t.test('POST /api/tokens → 201 con permissions como string escalar (coercionado a array)', async () => {
+    const res = await app.inject({
+      method: 'POST', url: '/api/tokens',
+      headers: { cookie: accessCookie },
+      payload: { name: 'Token permissions escalar', permissions: 'read' },
+    });
+    assert.equal(res.statusCode, 201);
+  });
+
+  // AUDIT-ALTO-01: Fastify usa removeAdditional:true por defecto (ver default-ajv-options.js
+  // de @fastify/ajv-compiler) — con additionalProperties:false, los campos no declarados se
+  // ELIMINAN silenciosamente antes de llegar al controller, en vez de rechazar la request con
+  // 400. Es el mismo comportamiento que ya tiene contactsRoutes.js en este proyecto. El efecto
+  // de seguridad buscado (que el controller nunca reciba `foo`) sí se cumple.
+  await t.test('POST /api/tokens → 201 con campo extra no declarado; el campo se descarta', async () => {
+    const res = await app.inject({
+      method: 'POST', url: '/api/tokens',
+      headers: { cookie: accessCookie },
+      payload: { name: 'Token con campo extra', foo: 'bar' },
+    });
+    assert.equal(res.statusCode, 201);
+    const body = JSON.parse(res.body);
+    assert.equal(body.foo, undefined, 'el campo no declarado no debe llegar a la respuesta');
+  });
+
   await t.test('POST /api/tokens → 201 crea token y devuelve rawToken', async () => {
     const res = await app.inject({
       method: 'POST', url: '/api/tokens',

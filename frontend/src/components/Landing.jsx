@@ -1,51 +1,83 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, MessageCircle, Users, BarChart3, Zap, Globe, Lock, Check } from 'lucide-react';
+import { ArrowRight, MessageCircle, Users, BarChart3, Zap, Globe, Lock, Check, Menu, X } from 'lucide-react';
 import { PLANS } from '../data/plans';
 
 export default function Landing({ onEnter = () => {} }) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const closeMobileMenu = () => setMobileMenuOpen(false);
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
       {/* Navigation */}
       <nav className="fixed w-full bg-slate-900/95 backdrop-blur border-b border-slate-700 z-50">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-lg flex items-center justify-center">
-              <MessageCircle size={24} className="text-white" />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-lg flex items-center justify-center shrink-0">
+              <MessageCircle size={22} className="text-white" />
             </div>
-            <span className="text-2xl font-bold bg-gradient-to-r from-indigo-400 to-indigo-600 bg-clip-text text-transparent">CONNEX</span>
+            <span className="text-lg sm:text-2xl font-bold bg-gradient-to-r from-indigo-400 to-indigo-600 bg-clip-text text-transparent">CONNEX</span>
           </div>
-          <div className="flex items-center gap-6">
-            <Link to="/caracteristicas" className="text-slate-300 hover:text-white transition">Características</Link>
-            <Link to="/precios" className="text-slate-300 hover:text-white transition">Precios</Link>
-            <button onClick={onEnter} className="px-6 py-2 bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold transition">
+          <div className="flex items-center gap-3 sm:gap-6">
+            <div className="hidden md:flex items-center gap-6">
+              <Link to="/caracteristicas" className="text-slate-300 hover:text-white transition">Características</Link>
+              <Link to="/precios" className="text-slate-300 hover:text-white transition">Precios</Link>
+            </div>
+            <button
+              onClick={onEnter}
+              className="px-3 py-1.5 text-xs sm:px-4 sm:py-2 sm:text-sm md:px-6 md:py-2 md:text-base bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold transition whitespace-nowrap"
+            >
               Iniciar Sesión
+            </button>
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="md:hidden p-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition"
+              aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="landing-mobile-menu"
+            >
+              {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
           </div>
         </div>
+
+        {mobileMenuOpen && (
+          <div id="landing-mobile-menu" className="md:hidden border-t border-slate-700 bg-slate-900/98 backdrop-blur px-4 py-3 flex flex-col gap-1">
+            <Link to="/caracteristicas" onClick={closeMobileMenu} className="px-3 py-3 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition text-sm font-medium">
+              Características
+            </Link>
+            <Link to="/precios" onClick={closeMobileMenu} className="px-3 py-3 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition text-sm font-medium">
+              Precios
+            </Link>
+          </div>
+        )}
       </nav>
 
       {/* Hero Section */}
-      <section className="pt-32 pb-20 px-6">
+      <section className="pt-24 sm:pt-28 md:pt-32 pb-12 sm:pb-16 md:pb-20 px-4 sm:px-6">
         <div className="max-w-4xl mx-auto text-center">
-          <h1 className="text-6xl font-bold text-white mb-6">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold text-white mb-4 sm:mb-6 leading-tight">
             Plataforma Omnichannel para Atención al Cliente
           </h1>
-          <p className="text-xl text-slate-400 mb-8">
+          <p className="text-base sm:text-lg md:text-xl text-slate-400 mb-6 sm:mb-8">
             Conecta con tus clientes en WhatsApp, Telegram, Facebook y más. Gestiona todas tus conversaciones desde una única plataforma impulsada por IA.
           </p>
-          <div className="flex items-center justify-center gap-4">
-            <button onClick={onEnter} className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold text-lg transition flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4">
+            <button
+              onClick={onEnter}
+              className="w-full sm:w-auto justify-center px-6 sm:px-8 py-3 bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold text-base sm:text-lg transition flex items-center gap-2"
+            >
               Iniciar Sesion
               <ArrowRight size={20} />
             </button>
-            <button className="px-8 py-3 border border-slate-700 hover:border-slate-600 rounded-lg text-white font-semibold text-lg transition">
+            <button className="w-full sm:w-auto px-6 sm:px-8 py-3 border border-slate-700 hover:border-slate-600 rounded-lg text-white font-semibold text-base sm:text-lg transition text-center">
               Ver Demo
             </button>
           </div>
 
           {/* Hero Image Placeholder */}
-          <div className="mt-16 p-8 bg-gradient-to-b from-slate-800 to-slate-900 rounded-2xl border border-slate-700">
+          <div className="mt-10 sm:mt-12 md:mt-16 p-4 sm:p-6 md:p-8 bg-gradient-to-b from-slate-800 to-slate-900 rounded-2xl border border-slate-700">
             <div className="aspect-video bg-slate-900 rounded-lg flex items-center justify-center text-slate-600">
               <MessageCircle size={64} />
             </div>
@@ -54,30 +86,30 @@ export default function Landing({ onEnter = () => {} }) {
       </section>
 
       {/* Stats */}
-      <section className="py-16 bg-slate-800/50 border-y border-slate-700">
-        <div className="max-w-6xl mx-auto px-6 grid grid-cols-3 gap-8 text-center">
+      <section className="py-10 sm:py-12 md:py-16 bg-slate-800/50 border-y border-slate-700">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8 text-center">
           <div>
-            <p className="text-4xl font-bold text-indigo-400">50+</p>
+            <p className="text-3xl sm:text-4xl font-bold text-indigo-400">50+</p>
             <p className="text-slate-400 mt-2">Empresas Confían</p>
           </div>
           <div>
-            <p className="text-4xl font-bold text-indigo-400">100K+</p>
+            <p className="text-3xl sm:text-4xl font-bold text-indigo-400">100K+</p>
             <p className="text-slate-400 mt-2">Conversaciones Mensuales</p>
           </div>
           <div>
-            <p className="text-4xl font-bold text-indigo-400">99.9%</p>
+            <p className="text-3xl sm:text-4xl font-bold text-indigo-400">99.9%</p>
             <p className="text-slate-400 mt-2">Disponibilidad</p>
           </div>
         </div>
       </section>
 
       {/* Features */}
-      <section id="features" className="py-20 px-6">
+      <section id="features" className="py-12 sm:py-16 md:py-20 px-4 sm:px-6">
         <div className="max-w-6xl mx-auto">
-          <h2 className="text-4xl font-bold text-white mb-4 text-center">Características Principales</h2>
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mb-3 sm:mb-4 text-center">Características Principales</h2>
           <p className="text-slate-400 text-center mb-16">Todo lo que necesitas para gestionar tus clientes</p>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 md:gap-8">
             {[
               { icon: Globe, title: 'Omnichannel', desc: 'WhatsApp, Telegram, Facebook, Email y más' },
               { icon: Users, title: 'Gestión de Contactos', desc: 'Base de datos completa de tus clientes' },
@@ -100,14 +132,14 @@ export default function Landing({ onEnter = () => {} }) {
       </section>
 
       {/* Pricing */}
-      <section id="pricing" className="py-20 px-6 bg-slate-800/50 border-y border-slate-700">
+      <section id="pricing" className="py-12 sm:py-16 md:py-20 px-4 sm:px-6 bg-slate-800/50 border-y border-slate-700">
         <div className="max-w-6xl mx-auto">
-          <h2 className="text-4xl font-bold text-white mb-4 text-center">Planes Simples y Transparentes</h2>
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mb-3 sm:mb-4 text-center">Planes Simples y Transparentes</h2>
           <p className="text-slate-400 text-center mb-12">
             Sin costos ocultos. Diseñados para el mercado colombiano y latinoamericano.
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
             {PLANS.map((plan) => {
               const Icon = plan.icon;
               const previewFeatures = plan.features.slice(0, 3);
@@ -184,19 +216,22 @@ export default function Landing({ onEnter = () => {} }) {
       </section>
 
       {/* CTA */}
-      <section className="py-20 px-6">
+      <section className="py-12 sm:py-16 md:py-20 px-4 sm:px-6">
         <div className="max-w-4xl mx-auto text-center">
-          <h2 className="text-4xl font-bold text-white mb-6">¿Listo para transformar tu atención al cliente?</h2>
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mb-4 sm:mb-6">¿Listo para transformar tu atención al cliente?</h2>
           <p className="text-slate-400 text-lg mb-8">Únete a los equipos que ya confían en CONNEX</p>
-          <button onClick={onEnter} className="px-8 py-4 bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold text-lg transition">
+          <button
+            onClick={onEnter}
+            className="w-full sm:w-auto px-6 sm:px-8 py-3.5 sm:py-4 bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold text-base sm:text-lg transition"
+          >
             Iniciar Sesion
           </button>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-slate-700 bg-slate-900 py-8 px-6">
-        <div className="max-w-6xl mx-auto grid grid-cols-4 gap-8 mb-8">
+      <footer className="border-t border-slate-700 bg-slate-900 py-8 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-6 sm:gap-8 mb-8">
           <div>
             <h4 className="text-white font-semibold mb-4">Producto</h4>
             <ul className="space-y-2 text-slate-400 text-sm">
@@ -230,7 +265,7 @@ export default function Landing({ onEnter = () => {} }) {
             </ul>
           </div>
         </div>
-        <div className="text-center text-slate-600 text-sm border-t border-slate-700 pt-8">
+        <div className="text-center text-slate-400 text-sm border-t border-slate-700 pt-8">
           <p>&copy; 2025 CONNEX. Todos los derechos reservados. Conecta, Atiende, Crece.</p>
         </div>
       </footer>

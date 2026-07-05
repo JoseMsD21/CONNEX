@@ -142,8 +142,8 @@ describe('NEG-03-B — Anti-spam config endpoints', () => {
     const body = JSON.parse(res.body);
     assert.equal(body.success, true, 'body.success debe ser true');
     assert.ok(
-      typeof body.data?.hourlyRateLimit === 'number',
-      `data.hourlyRateLimit debe ser un número, recibió: ${typeof body.data?.hourlyRateLimit}`
+      typeof body.hourlyRateLimit === 'number',
+      `hourlyRateLimit debe ser un número, recibió: ${typeof body.hourlyRateLimit}`
     );
   });
 
@@ -161,8 +161,8 @@ describe('NEG-03-B — Anti-spam config endpoints', () => {
     const body = JSON.parse(res.body);
     assert.equal(body.success, true, 'body.success debe ser true');
     assert.equal(
-      body.data?.hourlyRateLimit, 500,
-      `data.hourlyRateLimit debe ser 500, recibió: ${body.data?.hourlyRateLimit}`
+      body.hourlyRateLimit, 500,
+      `hourlyRateLimit debe ser 500, recibió: ${body.hourlyRateLimit}`
     );
   });
 
@@ -198,7 +198,7 @@ describe('NEG-03-B — Anti-spam config endpoints', () => {
 
 describe('NEG-03-C — Opt-out CRUD vía HTTP', () => {
 
-  test('GET /api/campaigns/optouts → 200, data es un array', async () => {
+  test('GET /api/campaigns/optouts → 200, optouts es un array', async () => {
     const res = await app.inject({
       method:  'GET',
       url:     '/api/campaigns/optouts',
@@ -211,12 +211,12 @@ describe('NEG-03-C — Opt-out CRUD vía HTTP', () => {
     const body = JSON.parse(res.body);
     assert.equal(body.success, true, 'body.success debe ser true');
     assert.ok(
-      Array.isArray(body.data),
-      `body.data debe ser un array, recibió: ${typeof body.data}`
+      Array.isArray(body.optouts),
+      `body.optouts debe ser un array, recibió: ${typeof body.optouts}`
     );
   });
 
-  test('DELETE /api/campaigns/optouts/+573001234567 → 200, data.deleted=true (idempotente)', async () => {
+  test('DELETE /api/campaigns/optouts/+573001234567 → 200, deleted=true (idempotente)', async () => {
     // Phone that does not exist in opt-outs — deleteOptOut is idempotent: never throws.
     const encodedPhone = encodeURIComponent('+573001234567');
     const res = await app.inject({
@@ -231,8 +231,8 @@ describe('NEG-03-C — Opt-out CRUD vía HTTP', () => {
     const body = JSON.parse(res.body);
     assert.equal(body.success, true, 'body.success debe ser true');
     assert.equal(
-      body.data?.deleted, true,
-      `data.deleted debe ser true, recibió: ${body.data?.deleted}`
+      body.deleted, true,
+      `deleted debe ser true, recibió: ${body.deleted}`
     );
   });
 

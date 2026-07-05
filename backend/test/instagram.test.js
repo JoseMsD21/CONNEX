@@ -264,3 +264,71 @@ describe('verifyInstagramSignature', () => {
     );
   });
 });
+
+// ─── AUDIT-ALTO-06: idempotencia de mensajes entrantes (BACK-07 pattern) ──────
+//
+// Replica el patrón de channels.test.js "QA-06: Message idempotency by
+// externalId" para el canal Instagram: entregar el mismo webhook dos veces no
+// debe crear 2 mensajes/conversaciones — instagramService.processIncomingWebhook
+// ya usa isExternalIdDuplicate/markExternalIdSeen de utils/channelBase.js.
+
+describe('AUDIT-ALTO-06: Instagram — idempotencia por externalId', () => {
+  const instagramService = require('../src/services/instagramService');
+
+  const buildIgWebhookBody = (senderId, text, mid) => ({
+    object: 'instagram',
+    entry: [{
+      messaging: [{
+        sender:  { id: senderId },
+        message: { mid, text },
+      }],
+    }],
+  });
+
+  test('mismo webhook entregado dos veces → solo 1 mensaje en la conversación', async () => {
+    const chatService = require('../src/services/chatService');
+    const mid = `ig-idem-${Date.now()}`;
+    const senderId = 'ig-sender-idem-001';
+    const webhookBody = buildIgWebhookBody(senderId, 'Hola, mensaje duplicado', mid);
+
+    const firstResult = await instagramService.processIncomingWebhook(webhookBody);
+    assert.ok(firstResult !== null, 'primer webhook debe ser aceptado');
+    assert.ok(firstResult.message, 'debe retornar el mensaje creado');
+    assert.ok(firstResult.conversation, 'debe retornar la conversación');
+
+    const secondResult = await instagramService.processIncomingWebhook(webhookBody);
+    assert.equal(secondResult, null, 'webhook duplicado debe retornar null (ignorado)');
+
+    const updatedConv = await chatService.getConversationById(
+      firstResult.conversation.id,
+      firstResult.conversation.tenantId
+    );
+    const externalId = `ig:${mid}`;
+    const duplicateMessages = (updatedConv.messages || []).filter((m) => m.externalId === externalId);
+    assert.equal(
+      duplicateMessages.length,
+      1,
+      `externalId=${externalId} debe aparecer exactamente 1 vez, encontrado: ${duplicateMessages.length}`
+    );
+  });
+
+  test('dos webhooks con mid distintos del mismo remitente → 2 mensajes independientes', async () => {
+    const chatService = require('../src/services/chatService');
+    const ts = Date.now();
+    const senderId = 'ig-sender-idem-002';
+    const mid1 = `ig-idem-multi-1-${ts}`;
+    const mid2 = `ig-idem-multi-2-${ts + 1}`;
+
+    const result1 = await instagramService.processIncomingWebhook(buildIgWebhookBody(senderId, 'Mensaje uno', mid1));
+    const result2 = await instagramService.processIncomingWebhook(buildIgWebhookBody(senderId, 'Mensaje dos', mid2));
+
+    assert.ok(result1 !== null, 'primer webhook con mid1 debe ser aceptado');
+    assert.ok(result2 !== null, 'segundo webhook con mid2 debe ser aceptado');
+
+    const conv = await chatService.getConversationById(result1.conversation.id, result1.conversation.tenantId);
+    const newMessages = (conv.messages || []).filter(
+      (m) => m.externalId === `ig:${mid1}` || m.externalId === `ig:${mid2}`
+    );
+    assert.equal(newMessages.length, 2, 'deben existir exactamente 2 mensajes con externalIds distintos');
+  });
+});

@@ -10,8 +10,9 @@
  *   confirmLabel {string}   — label for the confirm button (default "Eliminar")
  *   cancelLabel  {string}   — label for the cancel button (default "Cancelar")
  */
-import React from 'react';
+import React, { useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import useFocusTrap from '../hooks/useFocusTrap';
 
 const DEFAULT_CONFIRM_LABEL = 'Eliminar';
 const DEFAULT_CANCEL_LABEL  = 'Cancelar';
@@ -25,11 +26,17 @@ export default function ConfirmModal({
   confirmLabel = DEFAULT_CONFIRM_LABEL,
   cancelLabel  = DEFAULT_CANCEL_LABEL,
 }) {
+  const dialogRef = useRef(null);
+  const cancelButtonRef = useRef(null);
+
+  useFocusTrap(dialogRef, { isOpen, onClose: onCancel, initialFocusRef: cancelButtonRef });
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
@@ -44,6 +51,7 @@ export default function ConfirmModal({
 
         <div className="flex gap-3 justify-end pt-1">
           <button
+            ref={cancelButtonRef}
             type="button"
             onClick={onCancel}
             className="px-4 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-700 transition"

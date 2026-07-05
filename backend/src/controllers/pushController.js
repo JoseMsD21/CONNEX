@@ -27,6 +27,7 @@ module.exports = {
       await pushNotificationService.saveSubscription(tenantId, userId, subscription, userAgent);
       return sendSuccess(reply, { subscribed: true }, 201);
     } catch (err) {
+      request.log.error({ err }, 'Failed to save push subscription');
       return sendError(reply, err.message || 'Error al guardar la suscripción push', 500);
     }
   },
@@ -46,6 +47,7 @@ module.exports = {
       await pushNotificationService.removeSubscription(tenantId, userId, endpoint);
       return sendSuccess(reply, { unsubscribed: true });
     } catch (err) {
+      request.log.error({ err }, 'Failed to remove push subscription');
       return sendError(reply, err.message || 'Error al eliminar la suscripción push', 500);
     }
   },

@@ -61,8 +61,11 @@ module.exports = async (fastify) => {
     },
   };
 
-  // Protected — only authenticated agents can read/write config and send replies
-  fastify.get('/config', { preHandler: auth }, getConfig);
+  // Protected — only authenticated agents can read/write config and send replies.
+  // AUDIT-MT-03: GET now requires resolveTenant too — config is tenant-scoped
+  // (Map keyed by tenantId in instagramService.js), so request.tenantId must be
+  // set before the controller reads the caller's own tenant's config.
+  fastify.get('/config', { preHandler: [auth, resolveTenant] }, getConfig);
   fastify.put('/config', { preHandler: [auth, resolveTenant], schema: saveConfigSchema }, saveConfig);
   fastify.post('/send', {
     preHandler: [auth, resolveTenant, checkUsageLimits('message')],

@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-01 — Agregada sección "Sprints de Paridad Competitiva — respond.io" (15 ítems COMP-01 a COMP-15) tras auditoría hands-on de una cuenta trial real. QA-01 cerrado (cryptoUtils.test.js existe y pasa 12/12 tests). DEPLOY_CHECKLIST.md creado. Solo FE-02 y DOC-04 activos como deuda técnica. Cambios temporales para pruebas con testers activados.
+> **Última actualización:** 2026-07-04 — **Cierre del bloqueador Multi-Tenant (`AUDIT-MT-BLOCKER`) + 5 hallazgos CRÍTICOS de producto/datos (`AUDIT-CRIT-01` a `05`) de la Auditoría Integral 2026-07-03.** Los 3 puntos del bloqueador (MT-01, MT-02, MT-03) y los 5 CRÍTICOS fueron resueltos y verificados con tests — detalle completo en `docs/COMPLETED.md`. Verificado directamente: `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` → **16/16 pass** (antes 7 pass/5 fail). `npm test` completo en modo normal → **506/506 pass**. Frontend `npx vitest run` → **24/24 pass**. **`MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real** — el código queda listo y verificado, pero faltan los criterios G-03 a G-10 (migración de datos del tenant `'default'`, ver `docs/MULTITENANT_ACTIVATION_CRITERIA.md`). Persisten activos y sin tocar en este cierre: `AUDIT-SEC-01` (Telegram `secretToken` filtrado, CRÍTICO de seguridad) + los hallazgos ALTOS/MEDIOS/BAJOS restantes de la auditoría (ver "Deuda Técnica" abajo). Se agrega 1 hallazgo colateral nuevo (`AUDIT-COLATERAL-01`, sin fix) y queda pendiente de aprobación humana la migración completa de columna `subscriptionPlan`→`plan` en `dbo.tenants` (ver sección "Decisiones Pendientes de Aprobación Humana" más abajo).
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 completados.
 
 ---
@@ -17,7 +17,9 @@
 | Fase 6C — Canales + CRM + IA | COMPLETA 2026-06-27 |
 | Fase 6D — Campañas + Email + Flujos | COMPLETA 2026-06-27 |
 | Fase 6E — Billing + Infra | COMPLETA 2026-06-27 |
-| Sprint Escalabilidad y Seguridad | COMPLETO 2026-06-29 — 365/365 tests |
+| Sprint Escalabilidad y Seguridad | COMPLETO 2026-06-29 — ver conteo real de tests actualizado abajo (AUDIT-2026-07-04) |
+
+> ✅ **AUDIT-2026-07-04 — Conteo de tests verificado tras cierre del bloqueador Multi-Tenant y 5 CRÍTICOS:** ejecución directa confirma **backend: 506 tests, 506 pass, 0 fail** (`npm test`, modo normal) y **backend modo estricto: 16 tests, 16 pass, 0 fail** (`MULTI_TENANT_STRICT=true node --test test/multitenant.test.js`). Frontend: **24 tests, 24 pass, 0 fail** (`npx vitest run`). La discrepancia de `phase4_crm.test.js` (AUDIT-QA-01, 3 tests) y de `Inbox.test.jsx` (AUDIT-QA-02, 2 tests) documentada en la corrección anterior (AUDIT-2026-07-03) ya no se reproduce — ambos archivos pasan al 100% en la verificación directa de hoy. Detalle del cierre del bloqueador MT + 5 CRÍTICOS en `docs/COMPLETED.md`.
 
 ---
 
@@ -48,98 +50,145 @@ Necesarias antes de abrir el registro y los pagos al público general. Ninguna r
 
 ---
 
-## Deploy Pre-Producción — Fly.io + Vercel (Fase de Pruebas)
+## Deuda Técnica
 
-> **Objetivo:** Tener la app accesible públicamente para pruebas con testers usando el fallback en memoria (sin SQL Server).
-> **Costo:** $0/mes. Sin base de datos persistente — los datos se reinician con el servidor.
-> **Agente responsable:** `devops--connex`
+> **Sección agregada 2026-07-03 — Auditoría Integral CONNEX.** Hallazgos confirmados con evidencia directa (archivo:línea) por 9 agentes especializados (seguridad, backend, frontend, UX/accesibilidad, BD schema, BD transacciones, calidad, QA end-to-end, contrato API↔frontend) + verificación cruzada del orquestador en los hallazgos más críticos. Ordenados por severidad. Los ítems de seguridad (AUDIT-SEC-*) tienen su detalle completo en `docs/SECURITY.md` → Security Debt.
 
-### DEPLOY-01 — Setup Vercel (frontend) — una sola vez
+### ~~🔴🔴🔴 AUDIT-MT-BLOCKER — Multi-tenant estricto NO está listo para producción (3 hallazgos convergentes)~~ — ✅ RESUELTO Y VERIFICADO 2026-07-04
 
-- [ ] Crear cuenta en [vercel.com](https://vercel.com) con la cuenta de GitHub
-- [ ] Nuevo proyecto → importar repo `CONNEX` desde GitHub
-- [ ] Configurar root directory: `frontend/`
-- [ ] Framework preset: **Vite** (Vercel lo detecta automáticamente)
-- [ ] Agregar variable de entorno: `VITE_API_URL` = `https://<nombre-app>.fly.dev` (se obtiene en DEPLOY-02)
-- [ ] Deploy → Vercel genera URL pública tipo `connex-abc123.vercel.app`
-- [ ] Desde ese momento: cada `git push` a `main` redespliega el frontend automáticamente
+- **Detalle completo del cierre:** `docs/COMPLETED.md` → "Auditoría Integral CONNEX — Cierre de bloqueador Multi-Tenant y 5 hallazgos CRÍTICOS (2026-07-04)".
+- **AUDIT-MT-01:** decisión de arquitecto (Opción A) implementada en `tenantMembersService.js` (`getMemberByUserId`/`getTenantMembers` ya no aplican `validateStrictTenantId`, sí se mantiene en `addMember`/`updateMemberRole`/`inviteMember`). La misma guardia duplicada se corrigió con el mismo criterio en `chatService.js`, `contactsService.js`, `knowledgeBaseService.js`, `reportsService.js` y `workflowsService.js`. `test/helpers/buildApp.js` siembra membresía activa `'owner'` para el tenant `'default'`.
+- **AUDIT-MT-02:** queda documentado como comportamiento inherente y aceptado del modo NO estricto — sin fix de código, ver `docs/MULTITENANT_ACTIVATION_CRITERIA.md`.
+- **AUDIT-MT-03:** `resolveTenant` agregado al preHandler de `GET`/`PUT /config` en `whatsappRoutes.js`, `telegramRoutes.js`, `instagramRoutes.js`, `facebookRoutes.js`. Instagram y Facebook requirieron refactor de `instagramService.js`/`facebookService.js` de variable escalar única a `Map` en memoria keyeado por `tenantId` (mismo patrón que `whatsappService.js`). Se descubrieron y corrigieron 2 gaps colaterales de la misma vulnerabilidad: los 4 handlers `sendReply` (whatsapp/telegram/instagram/facebook) y `campaignService.sendCampaign` usaban credenciales del tenant `'default'` sin importar el tenant autenticado; `channelStatusService`/`channelsController` (`GET /api/channels/status`) tampoco propagaban tenantId.
+- **Tests:** 4 tests nuevos `Cross-tenant channel config isolation (AUDIT-MT-03)` en `backend/test/multitenant.test.js`.
+- **Verificado directamente (2026-07-04):** `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` → **16/16 pass**. `npm test` completo modo normal → **506/506 pass**.
+- **No se activó `MULTI_TENANT_STRICT=true` en ningún entorno real** — el código queda listo y verificado; activación sigue pendiente de completar G-03 a G-10 (migración de datos del tenant `'default'`, ver `docs/MULTITENANT_ACTIVATION_CRITERIA.md`).
 
-### DEPLOY-02 — Setup Fly.io (backend) — una sola vez
+### ~~🔴 AUDIT-CRIT-01 — `Inbox.jsx` usa `chatService` sin importarlo — rompe la vista principal en producción~~ — ✅ RESUELTO Y VERIFICADO 2026-07-04
 
-**Prerequisitos (instalar una vez en la máquina local):**
-```
-# Windows PowerShell
-iwr https://fly.io/install.ps1 -useb | iex
-```
+Se agregó `import chatService from '../services/chatService';` a `frontend/src/components/Inbox.jsx` y se corrigió la llamada al método inexistente `chatService.getConversation()` por el método real `getConversationById()`. Detalle en `docs/COMPLETED.md`.
 
-**Pasos:**
-- [ ] Crear cuenta en [fly.io](https://fly.io) (gratis, no pide tarjeta para el free tier)
-- [ ] `flyctl auth login` — abre el navegador para autenticar
-- [ ] `cd backend && flyctl launch` — detecta Node.js automáticamente, genera `fly.toml`
-  - App name: elegir (ej. `connex-backend`)
-  - Region: `iad` (Virginia, USA) o `gru` (São Paulo) — el más cercano
-  - No configurar PostgreSQL cuando pregunte (usamos fallback en memoria)
-- [ ] Configurar los secrets (variables de entorno) con el comando:
-  ```
-  flyctl secrets set NODE_ENV=production JWT_SECRET=<openssl rand -hex 32>
-  ```
-- [ ] Ver lista completa de variables mínimas en **DEPLOY-03** abajo
-- [ ] `flyctl deploy` — primer deploy (~3-4 min)
-- [ ] `flyctl status` — verificar que la app está `running`
-- [ ] Copiar la URL pública (`https://connex-backend.fly.dev`) y usarla en DEPLOY-01 como `VITE_API_URL`
+### ~~🔴 AUDIT-CRIT-02 — Landing y páginas públicas sin ningún breakpoint responsive~~ — ✅ RESUELTO Y VERIFICADO 2026-07-04
 
-### DEPLOY-03 — Variables de entorno mínimas en Fly.io
+Spec creado en `docs/UX_SPEC_PUBLIC_RESPONSIVE.md` (breakpoints Tailwind default) e implementado en `frontend/src/components/Landing.jsx` (31 usos de `sm:`/`md:`/`lg:`) y `frontend/src/components/pages/PageLayout.jsx` (6 usos) — navbar con menú hamburguesa accesible, hero/grids/footer responsive. Detalle en `docs/COMPLETED.md`.
 
-Configurar con `flyctl secrets set NOMBRE=valor` o desde el dashboard de Fly.io → Secrets:
+### ~~🔴 AUDIT-CRIT-03 — Pagos aprobados (Stripe/Wompi) nunca generan `billing_events`~~ — ✅ RESUELTO Y VERIFICADO 2026-07-04
 
-| Variable | Descripción | Valor de ejemplo |
-|----------|-------------|-----------------|
-| `NODE_ENV` | Modo producción | `production` |
-| `JWT_SECRET` | Clave de firma JWT — generar aleatoria | `openssl rand -hex 32` |
-| `CORS_ORIGIN` | URL del frontend en Vercel | `https://connex-abc123.vercel.app` |
-| `SEED_ADMIN_EMAIL` | Email del usuario admin | `admin@connex.io` |
-| `SEED_ADMIN_PASSWORD` | Password del usuario admin | `AdminConnex2025++` |
-| `SEED_SUBADMIN_EMAIL` | — | `subadmin@connex.io` |
-| `SEED_SUBADMIN_PASSWORD` | — | `SubAdminConnex2025++` |
-| `SEED_BACKUP_EMAIL` | — | `backup.admin@connex.io` |
-| `SEED_BACKUP_PASSWORD` | — | `BackupAdminConnex2025++` |
-| `SEED_TESTER1_EMAIL` | — | `tester1@connex.io` |
-| `SEED_TESTER1_PASSWORD` | — | `Tester1Connex2025++` |
-| `SEED_TESTER2_EMAIL` | — | `tester2@connex.io` |
-| `SEED_TESTER2_PASSWORD` | — | `Tester2Connex2025++` |
-| `SEED_DEMO_EMAIL` | — | `demo@connex.io` |
-| `SEED_DEMO_PASSWORD` | — | `DemoConnex2025++` |
-| `SEED_TESTUSER_EMAIL` | — | `test.user@connex.io` |
-| `SEED_TESTUSER_PASSWORD` | — | `TestUserConnex2025++` |
+`stripeService.handleCheckoutCompleted` y `wompiService.handleTransactionApproved` envuelven la actualización de `tenants.plan`/`wompiTransactionId` + el INSERT a `billing_events` en una sola transacción `pool.transaction()` (mismo patrón que `campaignService.js:600-611`). `billing_events` sigue siendo DB-only por diseño (mismo precedente que `checkUsageLimits.js`). Detalle en `docs/COMPLETED.md`.
 
-> **Sin SQL Server:** no configurar `MSSQL_*`. El backend arranca en modo fallback en memoria automáticamente.
-> **Verificar nombres exactos** de las variables SEED en `backend/.env.example` antes de configurarlas.
+### ~~🔴 AUDIT-CRIT-04 — `tenants.subscriptionPlan` vs `tenants.plan`: bug de datos activo, no solo deuda documental~~ — ✅ FIX DE BAJO RIESGO APLICADO 2026-07-04 (migración completa pendiente de aprobación humana)
 
-### DEPLOY-04 — Deploy automático con GitHub Actions (opcional pero recomendado)
+`backend/src/middleware/authApiToken.js` y `backend/src/controllers/tenantMembersController.js` (`getTenantUsage`) ahora leen `COALESCE(plan, subscriptionPlan, 'free') AS plan` en vez de solo `subscriptionPlan`. La migración completa de columna (`UPDATE dbo.tenants SET plan = subscriptionPlan WHERE plan IS NULL` + eliminación de la columna legado) NO se ejecutó — ver "Decisiones Pendientes de Aprobación Humana" abajo. Detalle en `docs/COMPLETED.md`.
 
-Permite que cada `git push` redeploy tanto el frontend como el backend automáticamente:
+### ~~🔴 AUDIT-CRIT-05 — Flujo de pagos sin cobertura de tests + webhook Wompi malformado indetectable~~ — ✅ RESUELTO Y VERIFICADO 2026-07-04
 
-- [ ] Obtener token de Fly.io: `flyctl tokens create deploy` → copiar el token
-- [ ] En GitHub: Settings → Secrets and variables → Actions → New repository secret
-  - `FLY_API_TOKEN` = token de Fly.io
-  - `VERCEL_TOKEN` = token de Vercel (Settings → Tokens en vercel.com)
-  - `VERCEL_ORG_ID` y `VERCEL_PROJECT_ID` (se obtienen con `vercel link` en la carpeta `frontend/`)
-- [ ] El archivo `.github/workflows/deploy-staging.yml` ya está configurado — solo necesita los secrets
+`wompiService.handleWebhookEvent` aísla el `JSON.parse` del body en su propio try/catch (retorna `{ error: 'Malformed webhook payload: ...' }` en vez de dejar subir la excepción). Los 6 handlers de `billingController.js` (`getTrialStatus`, `createCheckoutSession`, `getSubscriptionStatus`, `stripeWebhook`, `createWompiLink`, `wompiWebhook`) ahora llaman `request.log.error(...)` antes de responder error. Suite nueva `backend/test/billing_webhooks.test.js` (7 tests: firma HMAC válida/inválida Stripe y Wompi, JSON malformado Wompi) agregada al script `npm test`. Detalle en `docs/COMPLETED.md`.
 
-### DEPLOY-05 — Verificación post-deploy
+### 🟡 AUDIT-COLATERAL-01 — Bug de mapeo de campos en modo memoria de `stripeService.js` (hallazgo colateral, sin fix aplicado)
 
-Después de que ambos estén arriba, verificar en orden:
-
-- [ ] `https://connex-backend.fly.dev/api/health` → debe devolver `{ "status": "ok" }`
-- [ ] Abrir `https://connex-abc123.vercel.app` → debe cargar el Landing
-- [ ] Login con `admin@connex.io` / `AdminConnex2025++` → debe entrar al dashboard
-- [ ] Inbox carga sin errores en consola
-- [ ] Socket.IO conecta (ícono de estado en el dashboard)
-- [ ] Compartir URL con los testers y confirmar que pueden loguear
+- **Detectado durante:** verificación de AUDIT-CRIT-03/05 (2026-07-04). No estaba en la lista original de hallazgos de la auditoría 2026-07-03.
+- **Archivo:línea:** `backend/src/services/stripeService.js` — `buildSubscriptionStatus(row)` (línea ~285) siempre lee `row.stripeCustomerId`/`row.stripeSubscriptionId` (nombres de columna DB), pero cuando se llama con el objeto de `subscriptionMemory` (fallback en memoria, sin SQL Server) ese objeto usa los nombres `customerId`/`subscriptionId` (ver línea ~154 `subscriptionMemory.set(tenantId, { ...existing, customerId })` y línea ~260 `{ ...existing, plan, subscriptionId }`).
+- **Impacto:** `getSubscriptionStatus(tenantId)` en modo memoria **siempre** devuelve `customerId: null, subscriptionId: null, isActive: false`, aunque esos datos sí existan en memoria — el dashboard de facturación muestra estado incorrecto en cualquier instalación sin SQL Server.
+- **Severidad:** MEDIA — solo afecta instalaciones en modo memoria puro (hoy el modo de desarrollo/pruebas, no el de producción con SQL Server configurado).
+- **Acción:** sin fix aplicado. Queda para una tarea futura de `backend--dev--connex`: unificar los nombres de campo entre el objeto DB y el objeto de `subscriptionMemory`, o hacer que `buildSubscriptionStatus` acepte ambos alias.
 
 ---
 
-## Deuda Técnica
+### 🟠 Hallazgos ALTO (resumen — ver detalle completo por agente abajo si se requiere ampliar)
+
+- ~~**AUDIT-ALTO-01 (rutas):** `apiTokensRoutes.js:19` (`POST /api/tokens`, genera credenciales de acceso) y `emailRoutes.js:22,23` (`POST /config` y `/send`) **sin ningún schema Fastify** — riesgo de payloads sin límite y, en `/send`, de inyección de cabeceras si el controller no sanitiza (relacionado con AUDIT-SEC-02 de nodemailer).~~ — ✅ CERRADO 2026-07-04: schema Fastify (`maxLength`, `additionalProperties: false`) agregado a `POST /api/tokens`, `DELETE /api/tokens/:id`, `POST /email/config` y `POST /email/send`; defensa adicional contra CRLF/header injection en `to`/`subject` vía `pattern` del schema + chequeo explícito en `emailController.sendEmail`. Tests en `backend/test/email_channel.test.js` (13 casos) y `backend/test/api_tokens.test.js`. El upgrade de versión de `nodemailer` (AUDIT-SEC-02/SEC-AUDIT-03) sigue pendiente por separado — este fix es defensa en profundidad a nivel de payload HTTP, no reemplaza ese upgrade.
+- ~~**AUDIT-ALTO-02 (seguridad):** `whatsappController.js:105-109` — la verificación HMAC del webhook solo se ejecuta si `config.appSecret` está configurado (`appSecret` no es `required` en `saveConfigSchema`). Un tenant que no configuró `appSecret` acepta webhooks de WhatsApp sin validar origen. Verificado directamente por el orquestador: el schema no marca `appSecret` como requerido y el controller solo emite un `warn`, nunca rechaza.~~ — ✅ CERRADO 2026-07-04: `whatsappController.js` ahora rechaza (no solo advierte) el webhook cuando `appSecret` no está configurado para el tenant.
+- ~~**AUDIT-ALTO-03 (datos):** `contactsService.js:204-222` (`deleteContact`) no limpia `contact_channels`/`contact_pipeline` ni desvincula `conversations.primaryContactId` (columna sin FK). Si hay filas relacionadas, el DELETE falla por FK y cae silenciosamente al fallback en memoria (la UI confirma "eliminado" pero en SQL Server el contacto sigue existiendo); si no hay filas relacionadas, deja huérfano `primaryContactId`, rompiendo el historial 360° sin aviso. Recomendación: usar el soft-delete ya existente (`crmContactsService.softDeleteContact`) en vez del hard-delete, o envolver en transacción que limpie ambas tablas + `UPDATE ... SET primaryContactId = NULL`.~~ — ✅ CERRADO 2026-07-04: se eligió soft-delete (opción A) tras verificar que existen FK reales (`FK_ContactChannels_Contacts`, `FK_ContactPipeline_Contacts`) sin `ON DELETE CASCADE`. `deleteContact` ahora delega a `crmContactsService.softDeleteContact` (SQL) o a la nueva `softDeleteInMemoryContact` (memoria); lecturas filtran `deletedAt IS NULL`. Test nuevo: `backend/test/contacts_soft_delete.test.js`.
+- ~~**AUDIT-ALTO-04 (contrato API):** `billingService.getPlanDetails()` (frontend) llama a `/billing/plan` (singular) — la ruta real es `/billing/plans` (plural) — y aunque existiera, espera un campo `plan` que el backend nunca envía (envía `currentPlan`). `useBillingPlan()` en `Settings.jsx` falla silenciosamente (catch vacío) y la sección BYOK queda oculta por defecto para todos los tenants.~~ — ✅ CERRADO 2026-07-04: `billingService.js` corregido para llamar `/billing/plans` y leer `currentPlan`.
+- ~~**AUDIT-ALTO-05 (calidad):** de las 177 llamadas a `sendSuccess()` en el backend, 9 envuelven la respuesta en `{ data: X }` de forma inconsistente con el resto (concentradas en `campaignAntiSpamController.js` y `crmContactsController.js`) — causa raíz confirmada de los 3 tests de `phase4_crm.test.js` (ver AUDIT-QA-01 abajo). 22 bloques `catch` en 6 archivos (`billingController` 8, `apiTokensController` 3, `campaignAntiSpamController` 6, `notificationsController` 2, `pushController` 2, `searchController` 1) no llaman `request.log.error` antes de `sendError` — errores 500 invisibles en logs de producción.~~ — ✅ CERRADO 2026-07-04: convención `sendSuccess()` unificada (`crmContactsController.js` y `campaignAntiSpamController.js` ya no usan el wrapper `{ data: X }`); los 22 catches ahora llaman `request.log.error` antes de `sendError`. Efecto colateral: los 3 tests de `phase4_crm.test.js` (AUDIT-QA-01) ya pasan.
+- ~~**AUDIT-ALTO-06 (cobertura):** 10 servicios de Fase 6 sin ningún test dedicado — prioritarios: `aiAgentService.js`, `knowledgeBaseDocumentService.js`. Gap de cobertura Facebook/Instagram (12-13 tests) vs WhatsApp/Telegram (32 tests) — posible falta de casos HMAC inválido/idempotencia.~~ — ✅ CERRADO 2026-07-04: tests nuevos `backend/test/aiAgentService.test.js` y `backend/test/knowledgeBaseDocumentService.test.js`; casos de HMAC inválido/idempotencia agregados a `facebook.test.js` e `instagram.test.js`.
+- ~~**AUDIT-ALTO-07 (frontend):** `Sidebar.jsx:11-22` no filtra ítems de navegación por rol (a diferencia de `Settings.jsx`, que sí lo hace correctamente — patrón a replicar). `Contacts.jsx:217` e `Inbox.jsx:604` no usan paginación real pese a que el backend la soporta (`?page&pageSize`).~~ — ✅ CERRADO 2026-07-04: `Sidebar.jsx` filtra por rol (patrón de `Settings.jsx` replicado, test nuevo `Sidebar.test.jsx`); `Contacts.jsx` e `Inbox.jsx` usan paginación real (`?page&pageSize`).
+- ~~**AUDIT-ALTO-08 (accesibilidad):** ningún modal (`ConfirmModal`, `CampaignForm`, `WorkflowBuilder`) implementa focus trap ni cierre con `Escape`, pese a tener `aria-modal` correcto en el markup. Botón "Enviar" del chat sin `aria-label` (`Inbox.jsx:1220`); 2 botones "X" sin `aria-label` (`Inbox.jsx:133,1095` — el patrón correcto ya existe en la línea 1112 del mismo archivo, replicar). Contraste WCAG real (fórmula de luminancia) falla AA en usos concretos: copyright del footer (2.36:1) y canales deshabilitados del sidebar (1.93:1). **Corrección de backlog:** el conteo real de componentes con `aria-*`/`role=` es 22 de 53, no 8 como estimaba `PENDING.md`/`UX-APP-10` — actualizar esa estimación.~~ — ✅ CERRADO 2026-07-04: hook `useFocusTrap` (`frontend/src/hooks/useFocusTrap.js`) aplicado a los 3 modales (aísla diálogos anidados vía `closest('[role="dialog"]')`); 3 `aria-label` agregados en `Inbox.jsx`; contraste corregido en footer (`Landing.jsx`, `PageLayout.jsx`) y canales deshabilitados del sidebar; conteo de `UX-APP-10` corregido a 22/53. Detalle en sección `UX-APP-10` más abajo.
+
+---
+
+### 🟡 Hallazgos MEDIO (resumen)
+
+- WhatsApp `saveConfig` no omite `verifyToken` (ver `docs/SECURITY.md` → `SEC-AUDIT-03`).
+- `email_configs.smtpPass`/`imapPass` se guardan sin cifrar — existe `cryptoUtils.js` (AES-256-CBC) sin usar para este caso.
+- `jobQueue.js` no tiene dead-letter en SQL — pierde estado de jobs en curso si el proceso reinicia sin Redis activo.
+- `campaigns.message` no valida el límite de 1024 caracteres de WhatsApp antes de crear destinatarios.
+- `pipelineService.js:96-127` (`deleteStage`) no valida `contact_pipeline` antes del DELETE — puede devolver 500 en vez de 409 (confirmado por 2 agentes independientes: BD schema y BD transacciones).
+- `tagsService.js:95-124` (`deleteTag`) sin transacción entre sus 2 DELETE.
+- `knowledgeBaseDocumentService.js:106-134` (`addDocument`) sin transacción entre documento y chunks — si falla a mitad, el RAG busca contra contenido incompleto sin aviso.
+- ~20 rutas con schema Fastify vacío (`{ type: 'object' }`, sin `additionalProperties`/`maxLength`) en `assignmentRoutes`, `conversationStatusesRoutes`, `conversationTagsRoutes`, `crmContactsRoutes`, `tagsRoutes`, `pipelineRoutes`, `pqrRoutes`, `notificationsRoutes`.
+- 4 rutas costosas sin rate limit propio: `POST /api/reports/generate`, `POST /api/campaigns/:id/send`, `POST /api/ai/suggest-reply` (costo monetario por token), `GET /api/search`.
+- `tenantMembersRoutes.js:14` (cambio de rol) sin schema/enum — riesgo de escalación de privilegios mal validada por falta de whitelist explícita de valores.
+- `Campaigns.jsx:77-88` elimina campañas sin `ConfirmModal`, inconsistente con el resto de la app (que sí confirma en la mayoría de acciones destructivas).
+- `Inbox.jsx` sin estado de error/retry visible al usuario cuando falla la carga.
+- Duplicación de código: wrapper HTTP crudo (`postJsonHttps`) repetido 4 veces entre servicios de canal — candidato a extraer a `channelBase.js`.
+- Landing.jsx: botón "Ver Demo" sin `onClick` (líneas 42-44), links sociales con `TODO` literal en el href (líneas 226-229), copyright con año desactualizado (línea 234).
+
+---
+
+### 🟢 Hallazgos BAJO (resumen)
+
+- N+1 confirmado por 2 agentes independientes: `campaignService.js:323` (`sendAllRecipients`) ejecuta 1 SELECT de `isOptedOut()` por destinatario en el loop — con 10k contactos son 10k queries. Fix: precargar un `Set` de opt-outs antes del loop.
+- `knowledgeBaseDocumentService.js:82-95` — 1 INSERT por chunk en loop (~22 roundtrips por documento de 10k caracteres). Fix: bulk insert, mismo patrón que ya existe en `campaignService.js`.
+- `knowledgeBaseDocumentService.js:176-192` (`deleteDocument`) sin transacción — impacto bajo.
+- `backend/src/services/aiAgentService.js:116` — función `getActiveAgent` (exportada línea 238) sin ningún caller en el código — candidata a eliminar.
+- Radicado de PQR teóricamente enumerable (mitigado parcialmente por el rate limit ya existente en `GET /api/pqr/:radicado`).
+- Conocimiento Base Entrenable (`GET/POST /api/kb/documents`, `/api/kb/agents`, Fase 6B) tiene backend completo pero **cero consumo desde el frontend** — feature huérfana, no es un bug pero sí trabajo incompleto de Fase 6B no reflejado en el estado documentado como "COMPLETA".
+- Discrepancias menores de documentación en `API_REFERENCE.md`: `GET /api/billing/subscription` (campos documentados no coinciden con el código, sin consumidor frontend hoy), `GET /api/channels/email/config` (faltan `fromName`/`fromEmail`/`isActive` en la doc), `GET /api/search` (doc menciona un campo `total` inexistente; el código real devuelve `index`/`processingTimeMs` no documentados).
+
+### AUDIT-DEAD-01 — Código muerto detectado (⚠️ NO eliminar sin verificar caso por caso)
+
+> **Verificación cruzada del orquestador (2026-07-03):** de las 12 funciones reportadas como "sin ningún caller", se confirmó con grep dirigido que **al menos 2 no son cruft, son features a medio cablear** — recomendación de no borrar en bloque:
+> - `crmContactsService.js:369` `softDeleteContact` — sin caller hoy, pero es exactamente la función recomendada en **AUDIT-ALTO-03** (arriba) para reemplazar el hard-delete roto de `contactsService.deleteContact`. **No eliminar — cablear.**
+> - `campaignService.js:587` `addRecipients` — sin caller ni en el controller ni internamente en el propio service, pero tiene test dedicado (`campaigns.test.js:206`) que documenta explícitamente "No hay endpoint HTTP para addRecipients". Sugiere que crear una campaña hoy no tiene forma de agregarle destinatarios vía API — **posible feature incompleta de Fase 6D, no cruft.** Confirmar con `product-owner--architect-superior--connex` si el flujo de creación de campaña debería exponer este método antes de decidir.
+>
+> Las 10 restantes no fueron re-verificadas por el orquestador — tratar como candidatas, no como confirmadas, hasta que `backend--dev--connex` revise cada una individualmente:
+> `aiAgentService.js:116` `getActiveAgent` · `apiTokensService.js:181` `findCandidateTokens` · `assignmentService.js:469` `onConversationResolved` · `assignmentService.js:535` `recalculateAgentLoad` · `emailService.js:227` `pollInbox` · `searchService.js:96` `indexDocument` · `wompiService.js:246` `getTransactionStatus` (verificado por el orquestador: sin caller confirmado — candidata real de las 12) · `trialService.js:89` `isTrialActive` · `trialService.js:97` `getTrialDaysRemaining`.
+>
+> **INFO — impacto cosmético, no funcional:** hay una lista adicional de funciones exportadas pero usadas solo internamente en su propio archivo (`export` innecesario) en `authService.js`, `stripeService.js`, `wompiService.js`, `campaignService.js`, `facebookService.js`, `instagramService.js`, `pqrService.js`, `searchService.js`, `knowledgeBaseDocumentService.js`, `workflowsService.js`, `businessHoursHelper.js`, `cacheManager.js`, `channelBase.js`, `embeddingHelper.js`, `aiService.js`, `apiTokensService.js` — limpieza opcional de bajo impacto, no requiere acción previa a ningún deploy.
+
+### Confirmado: sin TODOs/FIXMEs ocultos adicionales
+
+Verificado de forma independiente por 3 agentes distintos (backend, calidad, contrato API↔frontend): solo existen los 2 ya documentados — `backend/src/jobs/slaBreachChecker.js:55` y `backend/src/services/trialService.js:81`. Ninguno nuevo detectado en toda la auditoría.
+
+---
+
+### 🔴 AUDIT-SEC-01 — Telegram filtra `secretToken` en `saveConfig` (CRÍTICO)
+
+- **Agente:** `backend--dev--connex` (fix) + `seguridad--connex` (verificación)
+- **Archivo:línea:** `backend/src/controllers/telegramController.js:177`
+- **Descripción:** `saveConfig` (handler de `PUT /api/telegram/config`) solo omite `botToken` del objeto de respuesta: `const { botToken: _omit, ...safeConfig } = saved;`. El campo `secretToken` — que autentica los webhooks entrantes de Telegram — se devuelve completo en el JSON de respuesta. Cualquier cliente autenticado del tenant (o quien intercepte esa respuesta) puede leer el secreto y falsificar webhooks hacia esa instancia.
+- **Referencia de la corrección:** `disconnectBot()` en el mismo archivo, línea 129, ya omite ambos campos correctamente: `const { botToken: _omit, secretToken: _omitSecret, ...safeConfig } = cleared;` — replicar ese patrón en `saveConfig`.
+- **Esfuerzo estimado:** menos de 30 minutos. Prioridad: antes de cualquier otra tarea nueva.
+
+### 🟠 AUDIT-SEC-02 — nodemailer con CVEs de SSRF/CRLF injection (ALTO)
+
+- **Agente:** `backend--dev--connex` + `seguridad--connex`
+- **Archivo:línea:** `backend/package.json:32` (`nodemailer@^6.9.0`, instalado 6.10.1) + `backend/src/services/emailService.js:168-188` + `backend/src/services/transactionalEmailService.js:48-51`
+- **Descripción:** `npm audit --production` en `backend/` reporta 8 advisories sobre `nodemailer <=9.0.0`: SSRF/lectura de archivos (GHSA-p6gq-j5cr-w38f), SMTP command injection (GHSA-c7w3-x93f-qmm8), CRLF injection (GHSA-vvjj-xcjg-gr5g, GHSA-268h-hp4c-crq3). `POST /api/channels/email/send` pasa `to`/`subject`/`html` del body sin sanitizar a `transport.sendMail()`. `imapflow@1.4.3` arrastra `nodemailer@9.0.1` transitivo con el mismo problema.
+- **Acción:** actualizar a `nodemailer@^7.0.9` o `>=9.0.3` (breaking change — probar en staging) + sanear `\r`/`\n` en `to`/`subject` en `emailController.js:42-57` como defensa adicional.
+
+### 🟡 AUDIT-SEC-03 — WhatsApp no omite `verifyToken` en `saveConfig` (MEDIO)
+
+- **Agente:** `backend--dev--connex`
+- **Archivo:línea:** `backend/src/controllers/whatsappController.js:174`
+- **Descripción:** omite `accessToken` y `appSecret` pero no `verifyToken` (declarado en `SENSITIVE_FIELDS` de `whatsappService.js:22`). Menor severidad que AUDIT-SEC-01 porque solo se expone al propio tenant autenticado.
+- **Recomendación de diseño (aplica a ambos hallazgos de canal):** `backend/src/utils/channelConfigBase.js:146` ya exporta `omitFields(obj, fields)`, pero ningún controller de canal la usa — cada uno (`whatsappController`, `telegramController`, `facebookController`, `instagramController`) reimplementa el destructuring a mano. Esa duplicación es la causa raíz de ambos hallazgos. Migrar los 4 controllers a `omitFields(saved, SENSITIVE_FIELDS)` previene que vuelva a ocurrir.
+
+### 🟡 AUDIT-QA-01 — 3 tests fallando en `phase4_crm.test.js` (contrato API inconsistente)
+
+- **Agente:** `backend--dev--connex` + `qa--tester--connex`
+- **Archivo:línea:** `backend/test/phase4_crm.test.js:43,96,122` — controllers afectados: `backend/src/controllers/crmContactsController.js` (`getContactChannels`, `getContactConversations`, `getCustomFieldDefinitions`)
+- **Descripción:** los 3 controllers llaman `sendSuccess(reply, { data: X })`, que produce `{ success: true, data: X, timestamp }`. Los tests hacen `assert.ok(Array.isArray(body))` sobre el body completo, esperando el array directo sin envolver — inconsistente con el resto de la API (patrón `{success, data}` que el frontend ya desenvuelve vía interceptor de axios). Sin implicación de seguridad confirmada.
+- **Acción recomendada:** actualizar los 3 tests para leer `body.data` (consistente con el resto de la API) en vez de cambiar el contrato de los controllers — evita romper compatibilidad con cualquier otro consumidor que ya asuma `{success, data}`.
+- **Esfuerzo estimado:** menos de 1 hora.
+
+### 🔴 AUDIT-QA-02 — RECLASIFICADO: 2 tests de `Inbox.test.jsx` detectan correctamente el bug real AUDIT-CRIT-01
+
+- **Agente:** `frontend--dev--connex` — reclasificado por el orquestador tras verificación adicional.
+- **Archivo:línea:** `frontend/src/components/Inbox.test.jsx` (tests "shows a loading indicator..." y "renders the demo banner...")
+- **Historial de esta entrada (transparencia del proceso de auditoría):** la primera pasada del orquestador concluyó que el texto "Vista de demostración" seguía existiendo en `Inbox.jsx:132` (componente `DemoBanner`) y que por tanto los 2 tests fallaban por timing/mock desactualizado, no por una regresión real. Una segunda verificación más profunda (agente `frontend--dev--connex`) encontró la causa raíz real: `Inbox.jsx` usa `chatService` en 5 líneas pero **nunca lo importa** — ver **AUDIT-CRIT-01** arriba. `loadConversations()` lanza `ReferenceError` en runtime, cae al catch, y el `DemoBanner` nunca llega a renderizarse en la práctica. Los 2 tests estaban correctamente fallando por un bug real, no por estar desactualizados.
+- **Acción:** se resuelve automáticamente al corregir AUDIT-CRIT-01 (agregar el import faltante). No requiere cambio adicional en el test.
 
 ### DOC-04 — 4 decisiones arquitectónicas sin ADR formal
 
@@ -154,6 +203,146 @@ Después de que ambos estén arriba, verificar en orden:
 
 ---
 
+## Plan de Trabajo Segmentado por Agente — Mesa de Trabajo 2026-07-03
+
+> Fase 3 de la auditoría integral. Cada bloque es ejecutable en una sesión independiente. Las tareas referencian los hallazgos `AUDIT-*` de la sección "Deuda Técnica" de arriba (detalle completo archivo:línea ahí) — aquí solo se agrega la secuencia, criterios de aceptación y dependencias entre agentes. No dupliques la descripción del hallazgo, solo ejecútalo.
+>
+> ✅ **Cerradas 2026-07-04** (ver "Deuda Técnica" arriba y `docs/COMPLETED.md` para el detalle): tarea 1 de `frontend--dev--connex` (AUDIT-CRIT-01), tareas 3, 4, 6 y 7 de `backend--dev--connex` (AUDIT-MT-01, AUDIT-MT-03, AUDIT-CRIT-03, AUDIT-CRIT-04 — fix de bajo riesgo), tarea 2 de `qa--tester--connex` (AUDIT-CRIT-05). El resto de las tareas de este plan (AUDIT-SEC-01/02/03, AUDIT-ALTO-*, N+1, transacciones MEDIO/BAJO, ADRs, specs de UX) sigue pendiente sin cambios.
+
+### `frontend--dev--connex`
+
+1. **Fix AUDIT-CRIT-01 (bloqueante, hacer primero de todo el plan)** — agregar `import chatService from '../services/chatService';` a `Inbox.jsx` y corregir la llamada `chatService.getConversation()` → `chatService.getConversationById()` en la línea 789.
+   - Criterio de aceptación: `npx vitest run src/components/Inbox.test.jsx` → 4/4 tests verdes. Probar manualmente: crear tenant nuevo sin conversaciones, confirmar que `DemoBanner` renderiza en vez de pantalla en blanco/error de consola.
+   - Dependencias: ninguna. No depende de otro agente.
+2. **Fix AUDIT-CRIT-02** — breakpoints responsive (`sm:`/`md:`/`lg:`) en `Landing.jsx` y `pages/PageLayout.jsx`: hero, navbar con menú hamburguesa, grids de features, footer.
+   - Criterio de aceptación: sin overflow horizontal ni texto cortado en viewport 375px (iPhone SE) y 768px (tablet). Verificar con Playwright/DevTools en ambos breakpoints.
+   - Dependencias: espera el spec de `ux-ui--designer--connex` (tarea 1 de ese agente) si se quiere un diseño dirigido; si no hay spec en 1 sesión, aplicar el mínimo viable descrito en AUDIT-CRIT-02 sin bloquear.
+3. **Fix AUDIT-ALTO-04** — corregir `billingService.getPlanDetails()`: endpoint `/billing/plan` → `/billing/plans`, y leer `currentPlan` en vez de `plan` del response.
+   - Criterio de aceptación: `useBillingPlan()` en `Settings.jsx` deja de fallar silenciosamente; la sección BYOK aparece cuando el plan del tenant lo permite. Agregar 1 test de integración cubriendo esta llamada.
+   - Dependencias: ninguna.
+4. **Fix AUDIT-ALTO-07** — `Sidebar.jsx` filtra ítems por rol (replicar patrón de `Settings.jsx`); `Contacts.jsx` e `Inbox.jsx` usan paginación real (`?page&pageSize`) en vez de traer todo de una vez.
+   - Criterio de aceptación: un usuario `viewer` no ve ítems de Sidebar restringidos a `admin`/`owner`. Contacts/Inbox con 100+ registros no degradan performance perceptible (verificar Network tab, tamaño de payload por página).
+   - Dependencias: ninguna.
+5. **Limpieza MEDIO** — `Campaigns.jsx` usa `ConfirmModal` antes de eliminar (consistente con el resto de la app); `Inbox.jsx` muestra estado de error/retry visible cuando falla la carga; `Landing.jsx` corrige botón "Ver Demo" sin `onClick`, links sociales con `TODO` literal, año de copyright desactualizado.
+   - Criterio de aceptación: sin acciones destructivas sin confirmación en toda la app; sin literales `TODO` visibles en producción.
+   - Dependencias: ninguna.
+
+### `backend--dev--connex`
+
+1. **Fix AUDIT-SEC-01 (bloqueante de seguridad, hacer primero)** — `telegramController.js:177` `saveConfig` debe omitir `secretToken` además de `botToken`, replicando el patrón ya correcto de `disconnectBot()` (línea 129).
+   - Criterio de aceptación: `PUT /api/telegram/config` nunca devuelve `secretToken` en el body de respuesta. Agregar test que lo verifique explícitamente (no hay uno hoy).
+   - Dependencias: ninguna. Coordinar con `seguridad--connex` para verificación cruzada post-fix.
+2. **Fix AUDIT-SEC-03 y migración a `omitFields()`** — agregar `verifyToken` a la omisión en `whatsappController.js:174`; migrar los 4 controllers de canal (whatsapp/telegram/facebook/instagram) a usar `omitFields(saved, SENSITIVE_FIELDS)` de `channelConfigBase.js:146` en vez de destructuring manual, para que este tipo de fuga no se repita.
+   - Criterio de aceptación: los 4 controllers usan la utilidad compartida; ningún campo de `SENSITIVE_FIELDS` aparece en ninguna respuesta JSON de esos 4 controllers (test por canal).
+   - Dependencias: hacer después de la tarea 1 (mismo patrón, mismo PR es razonable).
+3. **Fix AUDIT-MT-01** — `resolveTenant.js` en modo estricto debe aceptar el tenant `'default'` usado en fixtures, o (preferido) `test/helpers/buildApp.js:100-137` debe sembrar `inMemoryMembers` para `'default'` correctamente.
+   - Criterio de aceptación: `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` → 12/12 pass.
+   - Dependencias: bloquea a `arquitecto--connex` (no puede dar luz verde a MT-BLOCKER sin esto) y a `qa--tester--connex` (tarea 3).
+4. **Fix AUDIT-MT-03 (el hallazgo más grave del bloque multi-tenant)** — agregar `resolveTenant` al `preHandler` de `GET`/`PUT /api/whatsapp/config`, `/telegram/config`, `/instagram/config`, `/facebook/config`.
+   - Criterio de aceptación: un usuario autenticado del tenant A recibe 403/404 (no los datos) al pedir `GET /api/telegram/config` de un recurso del tenant B en modo `MULTI_TENANT_STRICT=true`. Agregar test de aislamiento cross-tenant específico para estos 4 endpoints (no existe hoy).
+   - Dependencias: ninguna técnica, pero es prerequisito para que `arquitecto--connex` apruebe activar `MULTI_TENANT_STRICT=true`.
+5. **Fix AUDIT-QA-01** — actualizar los 3 tests de `phase4_crm.test.js` (líneas 43, 96, 122) para leer `body.data` en vez de `body` directo.
+   - Criterio de aceptación: `node --test test/phase4_crm.test.js` → 11/11 pass. No cambiar el contrato de los controllers (ya es correcto).
+   - Dependencias: ninguna. Tarea de menos de 1 hora, hacer temprano.
+6. **Fix AUDIT-CRIT-03** — envolver actualización de `tenants.plan` + INSERT en `billing_events` en `pool.transaction()` en `stripeService.js:215-237` y `wompiService.js:209-240` (patrón ya usado en `campaignService.js:600-611`).
+   - Criterio de aceptación: un pago aprobado end-to-end (test con mock de Stripe/Wompi) deja exactamente 1 fila nueva en `billing_events` con `eventType` correspondiente.
+   - Dependencias: coordinar con `db--admin--connex` (revisa la transacción) y `qa--tester--connex` (tarea 2, cobertura de billing).
+7. **Fix AUDIT-CRIT-04** — decidir con `db--admin--connex` si se unifica `subscriptionPlan`→`plan` con migración de datos, o si `authApiToken.js:60-68` lee `plan` con fallback a `subscriptionPlan`. Implementar la opción elegida.
+   - Criterio de aceptación: un tenant que hace upgrade ve su rate limit de API pública actualizado inmediatamente después del pago, sin reiniciar sesión.
+   - Dependencias: espera decisión de `db--admin--connex` (tarea 2).
+8. **Fix AUDIT-ALTO-02/05** — ~~agregar schema Fastify a `apiTokensRoutes.js` (`POST /api/tokens`) y `emailRoutes.js` (`/config`, `/send`)~~ (✅ CERRADO 2026-07-04, ver AUDIT-ALTO-01 arriba); marcar `appSecret` como `required` en `saveConfigSchema` de WhatsApp o rechazar explícitamente si falta (hoy solo hace `warn`); agregar `request.log.error({err}, ...)` a los 22 catches identificados en `billingController` (8), `apiTokensController` (3), `campaignAntiSpamController` (6), `notificationsController` (2), `pushController` (2), `searchController` (1).
+   - Criterio de aceptación: WhatsApp sin `appSecret` configurado rechaza webhooks en vez de solo advertir; los 22 catches loguean antes de responder error.
+   - Dependencias: ninguna, se puede paralelizar en varias sesiones cortas.
+
+### `code--reviewer--connex`
+
+1. Revisar y aprobar (o pedir cambios) en los PRs de `backend--dev--connex` tareas 1-4 (los de seguridad y multi-tenant) antes de que se consideren cerrados — son los de mayor blast radius del plan completo.
+2. **AUDIT-ALTO-05 (consistencia)** — auditar las 177 llamadas a `sendSuccess()` y documentar/enforzar una única convención (`{data: X}` vs valor directo) para que no se repita el bug de AUDIT-QA-01 en el futuro. Proponer un lint rule o helper único si aplica.
+3. **AUDIT-DEAD-01** — revisar caso por caso (no en bloque) las 10 funciones candidatas restantes tras descartar las 2 ya reclasificadas como features incompletas (`softDeleteContact`, `addRecipients`). Confirmar con `product-owner--architect-superior--connex` antes de borrar cualquiera relacionada a negocio.
+4. Extraer el wrapper HTTP `postJsonHttps` duplicado 4 veces entre servicios de canal a `channelBase.js` (DRY, regla de calidad del proyecto).
+   - Criterio de aceptación: los 4 servicios de canal importan la versión compartida; sin duplicación de esa función en el repo.
+   - Dependencias: ninguna.
+
+### `data--engineer--connex`
+
+1. **Fix N+1 en `campaignService.js:323`** (`sendAllRecipients`) — precargar un `Set` de opt-outs con una sola query antes del loop, en vez de 1 SELECT por destinatario.
+   - Criterio de aceptación: enviar una campaña a 1000 contactos hace 1 query de opt-outs, no 1000. Medir con contador de queries en el test.
+   - Dependencias: ninguna.
+2. **Fix N+1 en `knowledgeBaseDocumentService.js:82-95`** — bulk insert de chunks en vez de 1 INSERT por chunk en loop (mismo patrón que ya existe en `campaignService.js`).
+   - Criterio de aceptación: agregar un documento de 10k caracteres (~22 chunks) genera 1 roundtrip a DB, no 22.
+   - Dependencias: ninguna.
+3. **`jobQueue.js` sin dead-letter** — diseñar e implementar persistencia mínima en SQL Server para jobs en curso, de forma que un reinicio del proceso sin Redis activo no pierda el estado.
+   - Criterio de aceptación: matar el proceso a mitad de un job encolado y reiniciarlo — el job se recupera o al menos queda registrado como fallido, no desaparece silenciosamente.
+   - Dependencias: ninguna, pero coordinar con `devops--connex` si implica cambios de infraestructura (Redis obligatorio vs opcional).
+4. Validar el límite de 1024 caracteres de WhatsApp en `campaigns.message` antes de crear destinatarios (evita crear campañas que luego fallan en el envío).
+   - Dependencias: ninguna.
+
+### `db--admin--connex`
+
+1. **ADR de `AUDIT-MT-02`** — documentar formalmente que `tenantUtils.assertTenantScope()` en modo no-strict es una protección opcional (solo `warning`), y decidir si eso es aceptable como diseño permanente o si debe endurecerse antes de considerar el aislamiento multi-tenant "completo". Este ADR es insumo directo para la decisión de `arquitecto--connex`.
+2. **Decisión AUDIT-CRIT-04** — junto con `backend--dev--connex` tarea 7, decidir la estrategia de unificación `subscriptionPlan`/`plan` (migración de datos vs fallback en código) y escribir la migración si aplica en `initDb.js`.
+   - Criterio de aceptación: migración idempotente, probada contra una copia de datos con ambas columnas en estados divergentes.
+3. **Fix AUDIT-ALTO-03** — reemplazar el hard-delete de `contactsService.deleteContact` por `crmContactsService.softDeleteContact` (ya existe, sin caller hoy — ver AUDIT-DEAD-01), o envolver en transacción que limpie `contact_channels`/`contact_pipeline` y ponga `NULL` en `conversations.primaryContactId`.
+   - Criterio de aceptación: eliminar un contacto con canales/pipeline/conversaciones vinculadas no deja huérfanos ni falla silenciosamente al fallback en memoria.
+   - Dependencias: coordinar con `product-owner--architect-superior--connex` si el comportamiento correcto de negocio es soft-delete (recomendado) o hard-delete real.
+4. **Transacciones faltantes MEDIO/BAJO** — `pipelineService.js:96-127` (`deleteStage`, validar antes del DELETE, debe devolver 409 no 500), `tagsService.js:95-124` (`deleteTag`, 2 DELETEs en transacción), `knowledgeBaseDocumentService.js:106-134` (`addDocument`, documento+chunks en transacción), `knowledgeBaseDocumentService.js:176-192` (`deleteDocument`, agregar transacción).
+   - Criterio de aceptación: cada operación es atómica — un fallo a mitad no deja estado parcial.
+5. Revisar y aprobar la transacción de AUDIT-CRIT-03 que implementa `backend--dev--connex` (tarea 6).
+
+### `devops--connex`
+
+1. **No ejecutar el plan de deploy Fly.io+Vercel** de este mismo archivo (sección "Revisión Humana Pendiente") hasta que el propietario del negocio resuelva el checklist de decisión de persistencia de datos. Este es el único ítem de este agente que está formalmente bloqueado por decisión humana, no técnica.
+2. **Corregir `deploy-staging.yml`** — hoy despliega por SSH a un VPS con `docker compose`, contradice tanto `DEPLOY-04` (que asumía que ya estaba listo para Fly.io/Vercel) como `DEPLOYMENT.md`. Reescribirlo para el destino que finalmente se decida (Fly.io+Vercel, o VPS si esa es la decisión), y marcar explícitamente cuál de los 4 documentos de deploy es la fuente de verdad.
+   - Dependencias: bloqueado por la misma decisión humana del punto 1.
+3. **Rollout de `nodemailer` (AUDIT-SEC-02)** — actualizar a `>=7.0.9` o `>=9.0.3` en un entorno de staging primero (es breaking change), correr la suite completa de tests de email antes de promover a producción.
+   - Dependencias: espera a que `backend--dev--connex` confirme que `emailService.js`/`transactionalEmailService.js` no usan APIs removidas en la nueva major version.
+4. Declarar HSTS explícito (`SEC-AUDIT-04`) en la config de `@fastify/helmet` en `backend/src/index.js:80-84`.
+   - Criterio de aceptación: header `Strict-Transport-Security` presente y con `maxAge`/`includeSubDomains` explícitos en la respuesta, no solo el default implícito de la librería.
+
+### `product-owner--architect-superior--connex`
+
+1. **Decidir el destino de `addRecipients` (`campaignService.js:587`)** — hoy no tiene endpoint HTTP que lo invoque; el propio test lo documenta como gap. Definir si el flujo de creación de campaña en `Campaigns.jsx` debería exponer "agregar destinatarios" como paso separado, y si es así, especificar el contrato del endpoint nuevo para `backend--dev--connex`.
+2. **Decidir el destino de la Knowledge Base Entrenable sin frontend** — backend completo (`GET/POST /api/kb/documents`, `/api/kb/agents`, Fase 6B) pero cero consumo desde el frontend. Definir si esto se prioriza para conectar la UI (y en qué sprint) o se deja explícitamente fuera de alcance por ahora — hoy el estado documentado como "Fase 6B COMPLETA" es engañoso si nadie puede usarlo desde el dashboard.
+3. **Confirmar comportamiento de negocio de `deleteContact`** — insumo directo para `db--admin--connex` tarea 3: ¿el negocio espera que eliminar un contacto sea reversible (soft-delete) o definitivo? Afecta también cómo se comunica en la UI.
+4. Revisar y priorizar (no bloqueante para el resto del plan) los hallazgos MEDIO/BAJO de UX ya existentes en las secciones `Sprints de UX del Dashboard` y `Sprints de Paridad Competitiva` de este mismo archivo, ahora que hay contexto adicional de deuda técnica que puede cambiar el orden (ej. AUDIT-ALTO-07 de paginación real interactúa con UX-APP-18 "Inbox: Filtros Avanzados").
+
+### `qa--tester--connex`
+
+1. Verificar que `backend--dev--connex` tarea 5 (fix AUDIT-QA-01) deja `node --test` en 459/459 pass, y que `frontend--dev--connex` tarea 1 (fix AUDIT-CRIT-01) deja `npx vitest run` en 19/19 pass. Actualizar el conteo real en `AGENTS_QUICK_REF.md` una vez confirmado (coordinar con `tech--writer--connex`).
+2. **AUDIT-CRIT-05** — escribir suite de tests de billing con webhooks Stripe/Wompi reales: payload válido, firma inválida, JSON malformado. Verificar que `wompiService.js:200` no deja un `JSON.parse` sin try/catch propio tras el fix de `backend--dev--connex`.
+3. Verificar `backend--dev--connex` tarea 3 y 4 (fixes MT-01/MT-03): confirmar 12/12 en `multitenant.test.js` en modo estricto, y agregar el test de aislamiento cross-tenant específico para los 4 endpoints de config de canal que hoy no lo tienen.
+4. **AUDIT-ALTO-06** — priorizar tests para los servicios de Fase 6 sin cobertura: empezar por `aiAgentService.js` y `knowledgeBaseDocumentService.js`. Igualar cobertura de Facebook/Instagram (hoy 12-13 tests) con WhatsApp/Telegram (32 tests), enfocándose en casos de HMAC inválido e idempotencia.
+   - Dependencias: ninguna, se puede paralelizar con el resto del plan.
+
+### `seguridad--connex`
+
+1. **Verificación cruzada de AUDIT-SEC-01/02/03** después de que `backend--dev--connex` los implemente — confirmar con una prueba manual (no solo el test agregado) que ningún campo de `SENSITIVE_FIELDS` sale en ninguna respuesta de los 4 controllers de canal.
+2. **AUDIT-ALTO-02** — validar que el fix de HMAC obligatorio en WhatsApp (`backend--dev--connex` tarea 8) no rompe instalaciones existentes que aún no configuraron `appSecret`; definir el mensaje de error/guía de migración si aplica.
+3. **SEC-AUDIT-05 (bajo, cosmético pero real)** — alinear el checklist visual de `Login.jsx:110` (hoy exige 6+ caracteres) con la política real del backend (8+ con mayúscula+dígito+especial) para que el usuario no reciba un error tardío inconsistente con lo que el frontend le mostró como válido.
+4. Firmar el veredicto final de activación de `MULTI_TENANT_STRICT=true` junto con `arquitecto--connex`, una vez que `backend--dev--connex` cierre las tareas 3 y 4 (MT-01, MT-03) y `db--admin--connex` entregue el ADR de MT-02.
+
+### `arquitecto--connex`
+
+1. **Veredicto AUDIT-MT-BLOCKER** — es el único agente con autoridad para dar luz verde a `MULTI_TENANT_STRICT=true` en producción. Depende de: `backend--dev--connex` tareas 3-4 (MT-01, MT-03 resueltos y verificados), `db--admin--connex` tarea 1 (ADR de MT-02), `seguridad--connex` tarea 4 (firma conjunta). No iniciar esta tarea hasta que las tres estén cerradas.
+2. Revisar y aprobar la migración de los 4 controllers de canal a `omitFields()` (`backend--dev--connex` tarea 2) como patrón arquitectónico estándar — decidir si se documenta como regla obligatoria en `.claude/rules/reglas-backend-connex.instructions.md`.
+3. Decidir la fuente de verdad única de infraestructura de deploy (ver "Revisión Humana Pendiente" en este archivo) — esta decisión es de negocio/producto primero, pero requiere el visto bueno arquitectónico de que la opción elegida (memoria vs Azure SQL vs otra) no contradice la decisión ya tomada de "SQL Server con fallback en memoria obligatorio".
+
+### `tech--writer--connex`
+
+1. **DOC-04** — redactar los 4 ADRs pendientes (cacheManager, jobQueue, cryptoUtils, tenantUtils) en `docs/ARCHITECTURE.md`.
+2. Corregir las discrepancias de `API_REFERENCE.md` detectadas en la auditoría: `GET /api/billing/subscription` (campos documentados no coinciden con el código), `GET /api/channels/email/config` (faltan `fromName`/`fromEmail`/`isActive`), `GET /api/search` (doc menciona `total` inexistente; el código real devuelve `index`/`processingTimeMs`).
+3. Una vez que `qa--tester--connex` confirme los conteos reales de tests (tarea 1 de ese agente), actualizar `AGENTS_QUICK_REF.md` → "Estado del Proyecto" con el número final (hoy en transición: 459/459 backend y 19/19 frontend son la meta, no el estado actual).
+4. Cuando `devops--connex` y el propietario del negocio resuelvan la decisión de infraestructura de deploy, consolidar `DEPLOYMENT.md`, `DEPLOY_CHECKLIST.md` y la sección "Revisión Humana Pendiente" de este archivo en una sola fuente de verdad, marcando lo obsoleto explícitamente — tal como pide el checklist de esa sección.
+
+### `ux-ui--designer--connex`
+
+1. **Spec para AUDIT-CRIT-02** — definir el diseño responsive de `Landing.jsx`/`PageLayout.jsx` (breakpoints, comportamiento del navbar en móvil, orden de contenido en el hero) para que `frontend--dev--connex` lo implemente sin improvisar. Si no alcanza a completarse en 1 sesión, `frontend--dev--connex` no debe esperar — aplica el mínimo viable ya descrito en el hallazgo.
+2. **Spec para AUDIT-ALTO-08 (accesibilidad)** — definir el patrón único de focus trap + cierre con `Escape` para todos los modales (`ConfirmModal`, `CampaignForm`, `WorkflowBuilder`); especificar los `aria-label` faltantes (botón "Enviar" del chat, 2 botones "X" en `Inbox.jsx:133,1095`, replicando el patrón ya correcto de la línea 1112); corregir los 2 casos de contraste WCAG AA fallido (copyright del footer 2.36:1, canales deshabilitados del sidebar 1.93:1).
+   - Nota: la estimación previa de `UX-APP-10` (8 de 53 componentes con `aria-*`/`role=`) es incorrecta — el conteo real verificado es 22 de 53. Corregir esa cifra en la sección `UX-APP-10` de este mismo archivo.
+3. Entregar la spec a `frontend--dev--connex` para implementación (tarea 2 de accesibilidad no está asignada arriba a ningún agente de código — asignar a `frontend--dev--connex` una vez exista la spec, o incluirla junto a su tarea 5 de limpieza MEDIO).
+
+---
+
 ## Acciones Manuales (no son código)
 
 > Las acciones de la fase de pruebas y pre-lanzamiento están en **## Cambios Temporales** (arriba).
@@ -161,8 +350,22 @@ Después de que ambos estén arriba, verificar en orden:
 
 ### BILLING-DOC — Actualizar docs/BILLING.md con estructura de precios final
 
-- **Descripción:** La inconsistencia entre planes legacy (`subscriptionPlan`) y activos (`plan`) debe resolverse antes del primer cobro real. Ver `docs/BILLING.md`.
+- **Descripción:** La inconsistencia entre planes legacy (`subscriptionPlan`) y activos (`plan`) debe resolverse antes del primer cobro real. Ver `docs/BILLING.md`. **Actualización 2026-07-04:** se aplicó un fix de bajo riesgo (`COALESCE(plan, subscriptionPlan, 'free')`, ver `AUDIT-CRIT-04` arriba) que corrige el síntoma funcional (rate limit/dashboard de uso desactualizado tras upgrade), pero la migración de datos y consolidación de columna sigue pendiente — ver "Decisiones Pendientes de Aprobación Humana" abajo.
 - **Responsable:** Propietario del negocio + db--admin--connex (migración de valores en DB).
+
+---
+
+## Decisiones Pendientes de Aprobación Humana (agregado 2026-07-04)
+
+> Ambas decisiones tienen el código de menor riesgo ya aplicado y verificado — lo que falta es una decisión explícita del propietario del negocio/arquitecto antes de ejecutar el paso final.
+
+### Migración completa `subscriptionPlan` → `plan` en `dbo.tenants`
+
+`db--admin--connex` determinó que la columna `plan` es NULLABLE sin backfill retroactivo — migrar de golpe (`UPDATE dbo.tenants SET plan = subscriptionPlan WHERE plan IS NULL` + eliminación de la columna legado) sería peor que el bug actual si hay tenants existentes sin backfill. Se aplicó el fix de bajo riesgo (`COALESCE`, ver `AUDIT-CRIT-04` arriba), pero la migración completa de datos queda pendiente de decisión explícita del propietario del negocio — no se ejecutó.
+
+### Activación de `MULTI_TENANT_STRICT=true`
+
+El código ya está listo y verificado (16/16 tests en modo estricto, ver `AUDIT-MT-BLOCKER` arriba), pero la activación en cualquier entorno real sigue requiriendo completar el resto de los criterios Go/No-Go de `docs/MULTITENANT_ACTIVATION_CRITERIA.md` (migración de datos del tenant `'default'` a un tenant real, criterios G-03 a G-10) — no se activó en ningún entorno como parte de este trabajo.
 
 ---
 
@@ -170,18 +373,18 @@ Después de que ambos estén arriba, verificar en orden:
 
 > Ver criterios completos en `docs/MULTITENANT_ACTIVATION_CRITERIA.md`
 
-| Criterio | Descripción |
-|----------|-------------|
-| G-01 | `multitenant.test.js` existe y pasa con `MULTI_TENANT_STRICT=true` |
-| G-02 | `npm test` incluye multitenant.test.js y pasa 100% |
-| G-03 | Al menos un tenant real creado distinto de `'default'` |
-| G-04 | Usuarios operativos tienen fila activa en `tenant_members` |
-| G-05 | `POST /api/auth/switch-tenant` funciona para todos los roles |
-| G-06 | Migración de datos del tenant `'default'` ejecutada y verificada |
-| G-07 | `GET /api/channels/status` muestra estado correcto con nuevo tenantId |
-| G-08 | Suite completa pasa con `MULTI_TENANT_STRICT=true` en staging |
-| G-09 | Bearer token solo activo en dev/test |
-| G-10 | assignmentController usa `request.tenantId` del middleware |
+| Criterio | Descripción | Estado (verificado 2026-07-04) |
+|----------|-------------|------|
+| G-01 | `multitenant.test.js` existe y pasa con `MULTI_TENANT_STRICT=true` | ✅ Cumple — 16/16 pass |
+| G-02 | `npm test` incluye multitenant.test.js y pasa 100% | ✅ Cumple — 506/506 pass en modo normal |
+| G-03 | Al menos un tenant real creado distinto de `'default'` | ⏳ Pendiente |
+| G-04 | Usuarios operativos tienen fila activa en `tenant_members` | ⏳ Pendiente |
+| G-05 | `POST /api/auth/switch-tenant` funciona para todos los roles | ⏳ Pendiente de verificación en staging/producción |
+| G-06 | Migración de datos del tenant `'default'` ejecutada y verificada | ⏳ Pendiente |
+| G-07 | `GET /api/channels/status` muestra estado correcto con nuevo tenantId | ⏳ Pendiente de verificación en staging/producción |
+| G-08 | Suite completa pasa con `MULTI_TENANT_STRICT=true` en staging | ⏳ Pendiente (verificado en local/CI, no en staging) |
+| G-09 | Bearer token solo activo en dev/test | ⏳ Pendiente |
+| G-10 | assignmentController usa `request.tenantId` del middleware | ⏳ Pendiente |
 
 ---
 
@@ -786,13 +989,13 @@ Después de que ambos estén arriba, verificar en orden:
 **Esfuerzo estimado:** 3 días  
 **Dependencias:** Ninguna (puede hacerse en paralelo)
 
-**Contexto:** Solo 8 componentes tienen `aria-*`. Requerido para clientes enterprise y mercados regulados (sector salud, gobierno, banca).
+**Contexto:** 22 de 53 componentes tienen `aria-*`/`role=` (conteo real verificado 2026-07-04 con grep recursivo — la estimación previa de 8/53 era incorrecta). Requerido para clientes enterprise y mercados regulados (sector salud, gobierno, banca).
 
 **Tareas:**
-- Agregar `aria-label` a todos los botones que solo tienen ícono (sin texto visible): sidebar items, botones de cerrar modal, botones de acción en chat
-- Implementar focus trap en modales: `Tab` y `Shift+Tab` ciclan dentro del modal, `Escape` cierra
+- ~~Agregar `aria-label` a todos los botones que solo tienen ícono (sin texto visible): sidebar items, botones de cerrar modal, botones de acción en chat~~ — ✅ CERRADO 2026-07-04 (AUDIT-ALTO-08): agregados en `Inbox.jsx` (botón cerrar `DemoBanner`, botón cerrar alerta de escalamiento, botón "Enviar" del chat). Queda por revisar el resto de botones-ícono fuera de `Inbox.jsx` en una pasada de auditoría completa.
+- ~~Implementar focus trap en modales: `Tab` y `Shift+Tab` ciclan dentro del modal, `Escape` cierra~~ — ✅ CERRADO 2026-07-04 (AUDIT-ALTO-08): hook `useFocusTrap` (`frontend/src/hooks/useFocusTrap.js`) aplicado a `ConfirmModal.jsx`, `CampaignForm.jsx` y `WorkflowBuilder.jsx`. Aísla diálogos anidados vía `closest('[role="dialog"]')` (el discard-`ConfirmModal` dentro de `WorkflowBuilder` no dispara el trap del padre).
 - Agregar `<SkipToContent />` — link invisible que aparece al hacer Tab desde el inicio, salta al contenido principal
-- Verificar contraste de colores WCAG AA: indigo-400 sobre slate-800 debe pasar 4.5:1
+- ~~Verificar contraste de colores WCAG AA: indigo-400 sobre slate-800 debe pasar 4.5:1~~ — ✅ CERRADO 2026-07-04 (AUDIT-ALTO-08): footer copyright (`Landing.jsx`, `PageLayout.jsx`) y canales deshabilitados del sidebar (`Sidebar.jsx`) cambiados de `text-slate-600` (2.36:1 / 1.93:1, fallaban AA) a `text-slate-400` (6.97:1 / 5.71:1). Falta una pasada de contraste sobre el resto de la UI — esto solo cubrió los 2 casos reportados en el audit.
 - `role="dialog"` + `aria-modal="true"` + `aria-labelledby` en todos los modales (`ConfirmModal.jsx`, paneles de canales)
 - `role="alert"` en los toasts de error
 - `aria-live="polite"` en el contador de conversaciones no leídas del sidebar
@@ -1178,3 +1381,128 @@ Después de que ambos estén arriba, verificar en orden:
 - Persistir idioma en `localStorage('connex_lang')`
 - Detectar idioma del browser en primer uso como default
 - La Landing también soporta ambos idiomas con selector en el navbar
+
+---
+
+## Revisión Humana Pendiente — Infraestructura de Deploy (Vercel, Fly.io, Azure SQL)
+
+> **Estado:** en pausa, a propósito. No tocar código ni docs de deploy hasta que el propietario del negocio decida.
+> **Agregado:** 2026-07-02.
+
+### Contexto del problema
+
+Hay 4 documentos describiendo infraestructuras de deploy distintas sin que ninguno esté marcado como obsoleto:
+
+- `docs/DEPLOYMENT.md` §2-3 — Railway o VPS+Docker Compose, ambos con SQL Server obligatorio.
+- `.github/workflows/deploy-staging.yml` — VPS vía SSH + GHCR + `docker compose`. No es Railway ni Fly.io.
+- El plan Fly.io + Vercel (movido íntegro a esta sección más abajo, ver "Plan de deploy Fly.io + Vercel") — sin SQL Server (fallback en memoria).
+- `docs/DEPLOY_CHECKLIST.md` (actualizado 2026-07-01) — vuelve a asumir SQL Server + Docker Compose, no menciona Fly.io ni Vercel.
+
+Contradicción adicional detectada: el paso **DEPLOY-04** (ver "Plan de deploy Fly.io + Vercel" más abajo en esta misma sección) decía originalmente que `deploy-staging.yml` "ya está configurado" para el plan Fly.io+Vercel, pero ese workflow en realidad despliega por SSH a un VPS con `docker compose` — la infraestructura vieja que este plan reemplaza, no Fly.io/Vercel. Ya se corrigió la nota de DEPLOY-04 abajo para reflejar esto.
+
+### El problema de fondo (no es solo documentación)
+
+El plan Fly.io+Vercel usa fallback en memoria: los datos (cuentas, conversaciones, feedback de testers) se pierden en cada reinicio del contenedor. Para una fase de pruebas abierta de varios días con testers externos, eso puede borrar el feedback antes de poder revisarlo.
+
+### Opciones evaluadas (sin decidir todavía)
+
+1. **Mantener Fly.io + Vercel + memoria** — $0, cero esfuerzo extra, pero se pierde el estado entre reinicios.
+2. **Fly.io + Vercel + Azure SQL free tier** — $0, T-SQL real compatible con el driver `mssql` actual, sin tocar código del backend. Resuelve la pérdida de datos sin abrir una migración.
+3. **Migrar a Supabase/Postgres** — NO recomendado para esta fase. Contradice la decisión de arquitectura ya tomada ("Base de datos: SQL Server con fallback en memoria", ver `.claude/rules/roadmap-features-connex.instructions.md`). Requeriría reescribir queries T-SQL → Postgres en todos los services. Es un proyecto de arquitectura aparte, no un ajuste de deploy.
+
+### Pendiente de decisión humana
+
+- [ ] Confirmar si el free tier de Fly.io sigue sin pedir tarjeta (las políticas cambian; verificar en fly.io antes de usarlo).
+- [ ] Decidir si la fase de pruebas necesita persistencia real (Azure SQL) o si alcanza con fallback en memoria para sesiones cortas.
+- [ ] Decidir si Supabase/Postgres se evalúa a futuro como cambio de arquitectura para producción (cuando haya presupuesto/clientes), no como parte de esta fase.
+- [ ] Una vez decidido, consolidar `DEPLOYMENT.md`, `DEPLOY_CHECKLIST.md`, `deploy-staging.yml` y esta sección de `PENDING.md` en una sola fuente de verdad, marcando lo obsoleto explícitamente.
+
+### Plan de deploy Fly.io + Vercel (movido aquí desde "Deploy Pre-Producción", en pausa)
+
+> **Objetivo original:** Tener la app accesible públicamente para pruebas con testers usando el fallback en memoria (sin SQL Server).
+> **Costo:** $0/mes. Sin base de datos persistente — los datos se reinician con el servidor.
+> **Agente responsable:** `devops--connex`
+> **No ejecutar** hasta resolver el checklist de decisiones de arriba (persistencia de datos durante pruebas).
+
+#### DEPLOY-01 — Setup Vercel (frontend) — una sola vez
+
+- [ ] Crear cuenta en [vercel.com](https://vercel.com) con la cuenta de GitHub
+- [ ] Nuevo proyecto → importar repo `CONNEX` desde GitHub
+- [ ] Configurar root directory: `frontend/`
+- [ ] Framework preset: **Vite** (Vercel lo detecta automáticamente)
+- [ ] Agregar variable de entorno: `VITE_API_URL` = `https://<nombre-app>.fly.dev` (se obtiene en DEPLOY-02)
+- [ ] Deploy → Vercel genera URL pública tipo `connex-abc123.vercel.app`
+- [ ] Desde ese momento: cada `git push` a `main` redespliega el frontend automáticamente
+
+#### DEPLOY-02 — Setup Fly.io (backend) — una sola vez
+
+**Prerequisitos (instalar una vez en la máquina local):**
+```
+# Windows PowerShell
+iwr https://fly.io/install.ps1 -useb | iex
+```
+
+**Pasos:**
+- [ ] Crear cuenta en [fly.io](https://fly.io) (gratis, no pide tarjeta para el free tier — verificar vigencia, ver checklist arriba)
+- [ ] `flyctl auth login` — abre el navegador para autenticar
+- [ ] `cd backend && flyctl launch` — detecta Node.js automáticamente, genera `fly.toml`
+  - App name: elegir (ej. `connex-backend`)
+  - Region: `iad` (Virginia, USA) o `gru` (São Paulo) — el más cercano
+  - No configurar PostgreSQL cuando pregunte (usamos fallback en memoria)
+- [ ] Configurar los secrets (variables de entorno) con el comando:
+  ```
+  flyctl secrets set NODE_ENV=production JWT_SECRET=<openssl rand -hex 32>
+  ```
+- [ ] Ver lista completa de variables mínimas en **DEPLOY-03** abajo
+- [ ] `flyctl deploy` — primer deploy (~3-4 min)
+- [ ] `flyctl status` — verificar que la app está `running`
+- [ ] Copiar la URL pública (`https://connex-backend.fly.dev`) y usarla en DEPLOY-01 como `VITE_API_URL`
+
+#### DEPLOY-03 — Variables de entorno mínimas en Fly.io
+
+Configurar con `flyctl secrets set NOMBRE=valor` o desde el dashboard de Fly.io → Secrets:
+
+| Variable | Descripción | Valor de ejemplo |
+|----------|-------------|-----------------|
+| `NODE_ENV` | Modo producción | `production` |
+| `JWT_SECRET` | Clave de firma JWT — generar aleatoria | `openssl rand -hex 32` |
+| `CORS_ORIGIN` | URL del frontend en Vercel | `https://connex-abc123.vercel.app` |
+| `SEED_ADMIN_EMAIL` | Email del usuario admin | `admin@connex.io` |
+| `SEED_ADMIN_PASSWORD` | Password del usuario admin | `AdminConnex2025++` |
+| `SEED_SUBADMIN_EMAIL` | — | `subadmin@connex.io` |
+| `SEED_SUBADMIN_PASSWORD` | — | `SubAdminConnex2025++` |
+| `SEED_BACKUP_EMAIL` | — | `backup.admin@connex.io` |
+| `SEED_BACKUP_PASSWORD` | — | `BackupAdminConnex2025++` |
+| `SEED_TESTER1_EMAIL` | — | `tester1@connex.io` |
+| `SEED_TESTER1_PASSWORD` | — | `Tester1Connex2025++` |
+| `SEED_TESTER2_EMAIL` | — | `tester2@connex.io` |
+| `SEED_TESTER2_PASSWORD` | — | `Tester2Connex2025++` |
+| `SEED_DEMO_EMAIL` | — | `demo@connex.io` |
+| `SEED_DEMO_PASSWORD` | — | `DemoConnex2025++` |
+| `SEED_TESTUSER_EMAIL` | — | `test.user@connex.io` |
+| `SEED_TESTUSER_PASSWORD` | — | `TestUserConnex2025++` |
+
+> **Sin SQL Server:** no configurar `MSSQL_*`. El backend arranca en modo fallback en memoria automáticamente.
+> **Verificar nombres exactos** de las variables SEED en `backend/.env.example` antes de configurarlas.
+
+#### DEPLOY-04 — Deploy automático con GitHub Actions (opcional pero recomendado)
+
+Permite que cada `git push` redeploy tanto el frontend como el backend automáticamente:
+
+- [ ] Obtener token de Fly.io: `flyctl tokens create deploy` → copiar el token
+- [ ] En GitHub: Settings → Secrets and variables → Actions → New repository secret
+  - `FLY_API_TOKEN` = token de Fly.io
+  - `VERCEL_TOKEN` = token de Vercel (Settings → Tokens en vercel.com)
+  - `VERCEL_ORG_ID` y `VERCEL_PROJECT_ID` (se obtienen con `vercel link` en la carpeta `frontend/`)
+- [ ] **Corregir antes de usar:** `.github/workflows/deploy-staging.yml` actualmente despliega por SSH a un VPS con `docker compose` (infraestructura vieja), NO a Fly.io/Vercel. Hay que reescribirlo o crear un workflow nuevo.
+
+#### DEPLOY-05 — Verificación post-deploy
+
+Después de que ambos estén arriba, verificar en orden:
+
+- [ ] `https://connex-backend.fly.dev/api/health` → debe devolver `{ "status": "ok" }`
+- [ ] Abrir `https://connex-abc123.vercel.app` → debe cargar el Landing
+- [ ] Login con `admin@connex.io` / `AdminConnex2025++` → debe entrar al dashboard
+- [ ] Inbox carga sin errores en consola
+- [ ] Socket.IO conecta (ícono de estado en el dashboard)
+- [ ] Compartir URL con los testers y confirmar que pueden loguear

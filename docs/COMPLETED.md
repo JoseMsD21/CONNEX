@@ -2,7 +2,69 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-07-02 — QA-01 cerrado. Preparación fase de pruebas con testers completada (4 archivos frontend).
+> **Última actualización:** 2026-07-04 — Cierre del bloqueador Multi-Tenant (`AUDIT-MT-BLOCKER`) y 5 hallazgos CRÍTICOS de producto/datos (`AUDIT-CRIT-01` a `05`) de la Auditoría Integral CONNEX 2026-07-03.
+
+---
+
+## Auditoría Integral CONNEX — Cierre de bloqueador Multi-Tenant y 5 hallazgos CRÍTICOS (2026-07-04)
+
+Cierre del trabajo abierto en la Auditoría Integral 2026-07-03. Resuelve el bloqueador #1 absoluto (`AUDIT-MT-BLOCKER`, 3 puntos) y los 5 hallazgos CRÍTICOS de producto/datos (`AUDIT-CRIT-01` a `05`). El detalle original de severidad/agente/archivo:línea sigue en el histórico de `docs/PENDING.md` (sección "Deuda Técnica", ahora marcado ✅ RESUELTO) — aquí queda el resultado verificado del cierre.
+
+### AUDIT-MT-BLOCKER — Multi-tenant estricto (3 puntos convergentes)
+
+**AUDIT-MT-01 — `resolveTenant` rechazaba `tenantId='default'` en modo estricto**
+- Decisión del arquitecto (Opción A) implementada: `backend/src/services/tenantMembersService.js` ya no aplica `validateStrictTenantId` en `getMemberByUserId`/`getTenantMembers` (funciones de lectura que `resolveTenant` necesita para verificar membresía legítima), pero sí la mantiene en `addMember`/`updateMemberRole`/`inviteMember` (funciones que expanden el tenant legacy).
+- La misma guardia duplicada existía también en `chatService.js`, `contactsService.js`, `knowledgeBaseService.js`, `reportsService.js` y `workflowsService.js` — las 5 se corrigieron con el mismo criterio (solo rechazan tenantId ausente/undefined, ya no rechazan `'default'` explícito).
+- `backend/test/helpers/buildApp.js` siembra una membresía activa `'owner'` para el tenant `'default'` del usuario de test.
+
+**AUDIT-MT-02 — `assertTenantScope` solo advierte en modo no-strict**
+- Queda documentado como comportamiento inherente y aceptado del modo NO estricto (el modo actual de producción) — no requiere fix de código, es exactamente lo que el modo estricto existe para endurecer. Ver `docs/MULTITENANT_ACTIVATION_CRITERIA.md`.
+
+**AUDIT-MT-03 — rutas de config de canal sin `resolveTenant` (vulnerabilidad de seguridad activa)**
+- `resolveTenant` agregado al preHandler de `GET`/`PUT /config` en `whatsappRoutes.js`, `telegramRoutes.js`, `instagramRoutes.js`, `facebookRoutes.js`.
+- Instagram y Facebook requirieron refactor de `instagramService.js`/`facebookService.js`: de una variable escalar única (`channelConfigMemory`, singleton real) a un `Map` en memoria keyeado por `tenantId` (mismo patrón que `whatsappService.js` ya tenía), con las funciones `fetchChannelConfig`/`persistChannelConfig`/`getFullConfig` aceptando `tenantId` como parámetro. Los controllers de los 4 canales se actualizaron para pasar `request.tenantId`.
+- Durante la verificación de seguridad se encontraron y corrigieron 2 gaps adicionales de la misma vulnerabilidad, no listados en el hallazgo original:
+  - Los 4 handlers `sendReply` (whatsapp/telegram/instagram/facebook) llamaban `getFullConfig()` sin tenantId — el envío real de mensajes salientes siempre usaba las credenciales del tenant `'default'`, sin importar el tenant autenticado. Corregido en los 4 controllers.
+  - `campaignService.js` (`sendCampaign`) tenía el mismo bug — las campañas masivas de WhatsApp de cualquier tenant se enviaban con el `accessToken` del tenant `'default'`. Corregido.
+  - `channelStatusService.js`/`channelsController.js` (`GET /api/channels/status`) no propagaban tenantId — corregido para reportar el estado del tenant correcto.
+- Se agregó el describe block `Cross-tenant channel config isolation (AUDIT-MT-03)` con 4 tests nuevos en `backend/test/multitenant.test.js`.
+
+**Resultado de tests (verificado directamente 2026-07-04):**
+- `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` → **16/16 pass** (antes de empezar: 7 pass / 5 fail).
+- `npm test` completo en modo normal → **506 pass / 0 fail** (línea base antes de empezar: 456 pass / 3 fail sobre 459 tests).
+
+**No se activó `MULTI_TENANT_STRICT=true` en ningún entorno real** — solo se dejó el código listo y verificado para cuando se active después. Ver `docs/PENDING.md` → "Decisiones Pendientes de Aprobación Humana" y `docs/MULTITENANT_ACTIVATION_CRITERIA.md` (criterios G-03 a G-10 aún pendientes).
+
+### AUDIT-CRIT-01 — `Inbox.jsx` usaba `chatService` sin importarlo
+
+`frontend/src/components/Inbox.jsx`: se agregó `import chatService from '../services/chatService';` (faltaba pese a usarse en 5 líneas) y se corrigió la llamada a un método inexistente `chatService.getConversation()` por el método real `getConversationById()`. Tests frontend: 24/24 pass (verificado 2026-07-04 con `npx vitest run`).
+
+### AUDIT-CRIT-02 — Landing y páginas públicas sin ningún breakpoint responsive
+
+Se creó el spec de diseño `docs/UX_SPEC_PUBLIC_RESPONSIVE.md` (breakpoints Tailwind default: sm 640px, md 768px umbral navbar↔hamburguesa, lg 1024px). Se implementó en `frontend/src/components/Landing.jsx` (31 usos de `sm:`/`md:`/`lg:`) y `frontend/src/components/pages/PageLayout.jsx` (6 usos) — navbar con menú hamburguesa accesible (`aria-label`, `aria-expanded`, `aria-controls`), hero reflowed, grids de stats/features/pricing responsive, footer apilable. Tests frontend en verde.
+
+### AUDIT-CRIT-03 — Pagos aprobados (Stripe/Wompi) nunca generaban `billing_events`
+
+`backend/src/services/stripeService.js` (`handleCheckoutCompleted`) y `backend/src/services/wompiService.js` (`handleTransactionApproved`): ambos ahora envuelven la actualización de `tenants.plan`/`wompiTransactionId` + un INSERT a `billing_events` (`eventType: 'payment_approved'`, con `metadata` JSON del proveedor/plan/IDs) en una sola transacción `pool.transaction()` (mismo patrón que `campaignService.js:600-611`). `billing_events` sigue siendo DB-only por diseño (mismo precedente que `checkUsageLimits.js`) — el fallback en memoria preserva plan/subscriptionId pero no el registro de auditoría del evento de pago.
+
+### AUDIT-CRIT-04 — `tenants.subscriptionPlan` vs `tenants.plan` (fix de bajo riesgo aplicado; migración completa pendiente de aprobación humana)
+
+`backend/src/middleware/authApiToken.js` (`fetchSubscriptionPlan`) y `backend/src/controllers/tenantMembersController.js` (`getTenantUsage`): la query SQL ahora usa `COALESCE(plan, subscriptionPlan, 'free') AS plan`, leyendo el alias `plan` en JS en vez de `subscriptionPlan`. Esto asegura que un tenant que actualiza su plan vía Stripe/Wompi (que escriben la columna `plan`) ya no queda limitado al rate limit del plan gratuito en la API pública ni ve su plan viejo en el dashboard de uso, sin requerir la migración completa de columna (que `db--admin--connex` determinó insegura hoy porque `plan` es NULLABLE sin backfill retroactivo para tenants existentes). Migración completa: ver `docs/PENDING.md` → "Decisiones Pendientes de Aprobación Humana".
+
+### AUDIT-CRIT-05 — Flujo de pagos sin cobertura de tests + webhook Wompi malformado indetectable
+
+`backend/src/services/wompiService.js` (`handleWebhookEvent`): el `JSON.parse` del body ahora está en su propio try/catch, retorna `{ error: 'Malformed webhook payload: ...' }` en vez de dejar subir la excepción sin control. `backend/src/controllers/billingController.js`: los 6 handlers (`getTrialStatus`, `createCheckoutSession`, `getSubscriptionStatus`, `stripeWebhook`, `createWompiLink`, `wompiWebhook`) ahora llaman `request.log.error(...)` antes de responder con error. Se creó `backend/test/billing_webhooks.test.js` con 7 tests nuevos: firma HMAC válida/inválida para Stripe y Wompi, y JSON malformado para Wompi — agregado al script `"test"` de `backend/package.json`.
+
+### Hallazgo colateral nuevo detectado durante el cierre (sin resolver): AUDIT-COLATERAL-01
+
+No estaba en la lista de la auditoría original 2026-07-03. Bug de mapeo de campos en modo memoria — `stripeService.js`: la función `buildSubscriptionStatus(row)` siempre lee `row.stripeCustomerId`/`row.stripeSubscriptionId` (nombres de columna DB), pero cuando se llama con el objeto de `subscriptionMemory` (fallback en memoria) ese objeto usa `customerId`/`subscriptionId`. Resultado: `getSubscriptionStatus(tenantId)` en modo memoria siempre devuelve `isActive: false` aunque los datos existan. Severidad MEDIA (solo modo memoria puro). Sin fix aplicado — ver `docs/PENDING.md` → "Deuda Técnica" para el detalle completo, queda para una tarea futura de `backend--dev--connex`.
+
+### Pendiente de decisión humana (no ejecutado en este cierre)
+
+- **Migración completa `subscriptionPlan` → `plan` en `dbo.tenants`.**
+- **Activación de `MULTI_TENANT_STRICT=true`** en cualquier entorno real (código listo y verificado, criterios G-03 a G-10 aún pendientes).
+
+Ambas quedan detalladas en `docs/PENDING.md` → "Decisiones Pendientes de Aprobación Humana".
 
 ---
 

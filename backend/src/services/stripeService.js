@@ -11,6 +11,7 @@
 
 'use strict';
 
+const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 
 // Map plan name → Stripe Price ID from environment variables.
@@ -225,13 +226,36 @@ const handleCheckoutCompleted = async (session) => {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      await persistStripeDataToDb(pool, tenantId, { plan, subscriptionId });
+      // AUDIT-CRIT-03: wrap the plan/subscription UPDATE and the billing_events
+      // INSERT in a single transaction so a partial failure never leaves the
+      // tenant upgraded without an auditable payment_approved record.
+      const tx = pool.transaction();
+      await tx.begin();
+      try {
+        await persistStripeDataToDb(tx, tenantId, { plan, subscriptionId });
+        await tx.request()
+          .input('id', db.mssql.NVarChar(50), uuidv4())
+          .input('tenantId', db.mssql.NVarChar(50), tenantId)
+          .input('eventType', db.mssql.NVarChar(50), 'payment_approved')
+          .input('metadata', db.mssql.NVarChar(db.mssql.MAX), JSON.stringify({ provider: 'stripe', plan, subscriptionId }))
+          .query(`
+            INSERT INTO dbo.billing_events (id, tenantId, eventType, metadata)
+            VALUES (@id, @tenantId, @eventType, @metadata)
+          `);
+        await tx.commit();
+      } catch (txErr) {
+        try { await tx.rollback(); } catch (_) { /* already rolled back */ }
+        throw txErr;
+      }
       return;
     } catch (err) {
       console.warn('stripeService.handleCheckoutCompleted: DB write failed, using memory:', err.message);
     }
   }
 
+  // billing_events is DB-only by design (same precedent as checkUsageLimits.js,
+  // which explicitly skips billing audit events in memory mode) — the in-memory
+  // fallback below only preserves plan/subscriptionId, not the payment_approved audit trail.
   const existing = subscriptionMemory.get(tenantId) || {};
   subscriptionMemory.set(tenantId, { ...existing, plan, subscriptionId });
 };

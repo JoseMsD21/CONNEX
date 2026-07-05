@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Send, Save } from 'lucide-react';
 import campaignService from '../../services/campaignService';
 import campaignAntiSpamService from '../../services/campaignAntiSpamService';
+import useFocusTrap from '../../hooks/useFocusTrap';
 
 const MIN_HOURLY_RATE = 1;
 const MAX_HOURLY_RATE = 5000;
@@ -47,6 +48,10 @@ export default function CampaignForm({ campaign, onSaved, onClose }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [tenantRateLimit, setTenantRateLimit] = useState(DEFAULT_HOURLY_RATE);
+  const dialogRef = useRef(null);
+  const nameInputRef = useRef(null);
+
+  useFocusTrap(dialogRef, { isOpen: true, onClose, initialFocusRef: nameInputRef });
 
   // Load tenant rate limit to use as default for new campaigns.
   useEffect(() => {
@@ -112,6 +117,7 @@ export default function CampaignForm({ campaign, onSaved, onClose }) {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={campaign ? 'Editar campaña' : 'Nueva campaña'}
@@ -140,6 +146,7 @@ export default function CampaignForm({ campaign, onSaved, onClose }) {
               Nombre de la campaña <span className="text-red-400">*</span>
             </label>
             <input
+              ref={nameInputRef}
               id="cf-name"
               type="text"
               value={form.name}

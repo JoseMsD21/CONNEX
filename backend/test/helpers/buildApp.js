@@ -13,6 +13,7 @@ const TEST_BCRYPT_ROUNDS = 1;
 
 const TEST_USER_EMAIL    = 'testuser@connex.test';
 const TEST_USER_PASSWORD = 'TestPass123!';
+const TEST_USER_ID       = 'test-user-001';
 
 /**
  * Registers shared JSON schemas that routes reference via $ref.
@@ -50,9 +51,11 @@ function registerRoutes(app) {
   const contactsRoutes         = require('../../src/routes/contactsRoutes');
   const crmContactsRoutes      = require('../../src/routes/crmContactsRoutes');
   const channelsRoutes         = require('../../src/routes/channelsRoutes');
+  const emailRoutes            = require('../../src/routes/emailRoutes');
   const whatsappRoutes         = require('../../src/routes/whatsappRoutes');
   const telegramRoutes         = require('../../src/routes/telegramRoutes');
   const instagramRoutes        = require('../../src/routes/instagramRoutes');
+  const facebookRoutes         = require('../../src/routes/facebookRoutes');
   const notificationsRoutes    = require('../../src/routes/notificationsRoutes');
   const tagsRoutes             = require('../../src/routes/tagsRoutes');
   const conversationTagsRoutes = require('../../src/routes/conversationTagsRoutes');
@@ -67,6 +70,7 @@ function registerRoutes(app) {
   const pipelineRoutes             = require('../../src/routes/pipelineRoutes');
   const reportsRoutes              = require('../../src/routes/reportsRoutes');
   const onboardingRoutes           = require('../../src/routes/onboardingRoutes');
+  const billingRoutes              = require('../../src/routes/billingRoutes');
 
   app.register(authRoutes,             { prefix: '/api/auth' });
   app.register(chatRoutes,             { prefix: '/api/chat' });
@@ -75,9 +79,11 @@ function registerRoutes(app) {
   app.register(contactsRoutes,         { prefix: '/api/contacts' });
   app.register(crmContactsRoutes,      { prefix: '/api/contacts' });
   app.register(channelsRoutes,         { prefix: '/api/channels' });
+  app.register(emailRoutes,            { prefix: '/api/channels' });
   app.register(whatsappRoutes,         { prefix: '/api/whatsapp' });
   app.register(telegramRoutes,         { prefix: '/api/telegram' });
   app.register(instagramRoutes,        { prefix: '/api/instagram' });
+  app.register(facebookRoutes,         { prefix: '/api/facebook' });
   app.register(notificationsRoutes,    { prefix: '/api/notifications' });
   app.register(tagsRoutes,             { prefix: '/api/tags' });
   app.register(assignmentRoutes,       { prefix: '/api' });
@@ -91,6 +97,7 @@ function registerRoutes(app) {
   app.register(pipelineRoutes,             { prefix: '/api/pipeline' });
   app.register(reportsRoutes,              { prefix: '/api/reports' });
   app.register(onboardingRoutes,           { prefix: '/api/onboarding' });
+  app.register(billingRoutes,              { prefix: '/api/billing' });
 
   app.get('/api/health', async () => ({
     status: 'OK',
@@ -104,8 +111,10 @@ async function buildApp() {
   const db = require('../../src/db/sqlServer');
   db.isConfigured = false;
 
-  const errorHandler      = require('../../src/middleware/errorHandler');
-  const { inMemoryUsers } = require('../../src/services/authService');
+  const errorHandler          = require('../../src/middleware/errorHandler');
+  const { inMemoryUsers }     = require('../../src/services/authService');
+  const tenantMembersService  = require('../../src/services/tenantMembersService');
+  const { DEFAULT_TENANT_ID } = require('../../src/config/constants');
 
   const app = fastify({ logger: false });
 
@@ -124,7 +133,7 @@ async function buildApp() {
   if (!alreadySeeded) {
     const hash = await bcrypt.hash(TEST_USER_PASSWORD, TEST_BCRYPT_ROUNDS);
     inMemoryUsers.push({
-      id:       'test-user-001',
+      id:       TEST_USER_ID,
       email:    TEST_USER_EMAIL,
       name:     'Test User',
       password: hash,
@@ -132,8 +141,32 @@ async function buildApp() {
     });
   }
 
+  await seedDefaultTenantMembership(tenantMembersService, DEFAULT_TENANT_ID);
+
   await app.ready();
   return app;
+}
+
+/**
+ * Seeds an active 'owner' membership for the test user on the 'default' tenant.
+ * resolveTenant (and, in strict mode, every read-only lookup in
+ * tenantMembersService) depends on this record existing — without it, every
+ * request made with the default-tenant test login gets rejected by
+ * resolveTenant with 403 before it ever reaches a controller.
+ *
+ * Pushes the record directly into tenantMembersService.inMemoryMembers instead
+ * of calling addMember(), because addMember() intentionally rejects tenantId
+ * 'default' when MULTI_TENANT_STRICT=true (AUDIT-MT-01) — that guard targets
+ * real API calls that expand the legacy tenant, not test fixture setup.
+ *
+ * @param {import('../../src/services/tenantMembersService')} tenantMembersService
+ * @param {string} tenantId
+ */
+async function seedDefaultTenantMembership(tenantMembersService, tenantId) {
+  const alreadyMember = await tenantMembersService.getMemberByUserId(tenantId, TEST_USER_ID);
+  if (alreadyMember) return;
+  const member = tenantMembersService.buildMemberRecord(tenantId, TEST_USER_ID, 'owner');
+  tenantMembersService.inMemoryMembers.push(member);
 }
 
 /**

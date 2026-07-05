@@ -1,10 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Mail, Phone, Users, Loader, XCircle, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Mail, Phone, Users, Loader, XCircle, Pencil, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { contactsService } from '../services/contactsService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
 import { MOCK_CONTACTS } from '../data/mockConversations';
 
 const EMPTY_FORM = { name: '', email: '', phone: '', company: '', notes: '' };
+
+// Number of contacts fetched per page — mirrors the backend default pageSize
+const CONTACTS_PAGE_SIZE = 20;
+
+// Debounce delay before querying the server when searchTerm changes,
+// consistent with the pattern used in KnowledgeBase.jsx
+const SEARCH_DEBOUNCE_MS = 300;
 
 const buildAvatar = (name) =>
   (name || 'X').split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || 'X';
@@ -209,22 +216,41 @@ export default function Contacts({ searchTerm = '' }) {
   const [error, setError]                     = useState(null);
   const [isMockData, setIsMockData]           = useState(false);
 
+  // AUDIT-ALTO-07 — real pagination (page is base-0, matches GET /api/contacts contract)
+  const [page, setPage]                       = useState(0);
+  const [totalContacts, setTotalContacts]     = useState(0);
+
+  // Reset to the first page whenever the search term changes — otherwise a new
+  // search could silently query an out-of-range page and look like "no results".
+  useEffect(() => {
+    setPage(0);
+  }, [searchTerm]);
+
+  // Loads the current page (and, when present, the current search term) from the
+  // server. Debounced so fast typing in the search box doesn't fire a request per
+  // keystroke — same pattern as the debounced search in KnowledgeBase.jsx.
   useEffect(() => {
     let cancelled = false;
-    const load = async () => {
+    const trimmedSearch = searchTerm.trim();
+
+    const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await contactsService.getContacts();
+        const params = { page, pageSize: CONTACTS_PAGE_SIZE };
+        if (trimmedSearch) params.search = trimmedSearch;
+        const res = await contactsService.getContacts(params);
+        if (cancelled) return;
         const items = res?.items || [];
-        if (!cancelled) {
-          if (items.length === 0) {
-            setContacts(MOCK_CONTACTS);
-            setIsMockData(true);
-          } else {
-            setContacts(items);
-            setIsMockData(false);
-          }
+        if (items.length === 0 && page === 0 && !trimmedSearch) {
+          setContacts(MOCK_CONTACTS);
+          setIsMockData(true);
+          setTotalContacts(MOCK_CONTACTS.length);
+        } else {
+          setContacts(items);
+          setIsMockData(false);
+          setTotalContacts(res?.total || 0);
         }
+        setError(null);
       } catch (err) {
         if (!cancelled) {
           setError('No se pudieron cargar los datos.');
@@ -233,25 +259,21 @@ export default function Contacts({ searchTerm = '' }) {
       } finally {
         if (!cancelled) setLoading(false);
       }
-    };
-    load();
-    return () => { cancelled = true; };
-  }, []);
+    }, SEARCH_DEBOUNCE_MS);
 
-  const filtered = contacts.filter(c => {
-    const term = searchTerm.toLowerCase();
-    return (
-      !searchTerm ||
-      c.name.toLowerCase().includes(term) ||
-      (c.email   && c.email.toLowerCase().includes(term)) ||
-      (c.phone   && c.phone.includes(searchTerm)) ||
-      (c.company && c.company.toLowerCase().includes(term))
-    );
-  });
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [page, searchTerm]);
+
+  // The server already applies the search filter — `contacts` is the current page's data.
+  const filtered = contacts;
+  const totalPages = Math.max(1, Math.ceil(totalContacts / CONTACTS_PAGE_SIZE));
+  const canGoPrevPage = page > 0;
+  const canGoNextPage = page < totalPages - 1;
 
   const handleContactCreated = async (form) => {
     const created = await contactsService.createContact(form);
     setContacts(prev => [created, ...prev]);
+    setTotalContacts(prev => prev + 1);
     setSelectedContact(created);
     setIsMockData(false);
     setShowNewForm(false);
@@ -269,6 +291,7 @@ export default function Contacts({ searchTerm = '' }) {
     try {
       await contactsService.deleteContact(selectedContact.id);
       setContacts(prev => prev.filter(c => c.id !== selectedContact.id));
+      setTotalContacts(prev => Math.max(0, prev - 1));
       setSelectedContact(null);
     } catch (err) {
       setError(err.response?.data?.error || 'Error al eliminar el contacto.');
@@ -378,14 +401,14 @@ export default function Contacts({ searchTerm = '' }) {
           {filtered.length === 0 ? (
             <EmptyStateWithCTA
               icon={Users}
-              title={contacts.length === 0 ? 'Aún no hay contactos' : 'Sin resultados'}
+              title={searchTerm.trim() ? 'Sin resultados' : 'Aún no hay contactos'}
               subtitle={
-                contacts.length === 0
-                  ? 'Agrega tu primer contacto para comenzar a gestionarlos desde CONNEX.'
-                  : 'Ningún contacto coincide con tu búsqueda.'
+                searchTerm.trim()
+                  ? 'Ningún contacto coincide con tu búsqueda.'
+                  : 'Agrega tu primer contacto para comenzar a gestionarlos desde CONNEX.'
               }
-              ctaLabel={contacts.length === 0 ? 'Agregar contacto' : undefined}
-              onCTA={contacts.length === 0 ? openNewContactForm : undefined}
+              ctaLabel={searchTerm.trim() ? undefined : 'Agregar contacto'}
+              onCTA={searchTerm.trim() ? undefined : openNewContactForm}
             />
           ) : filtered.map(c => (
             <ContactItem
@@ -396,6 +419,31 @@ export default function Contacts({ searchTerm = '' }) {
             />
           ))}
         </div>
+
+        {/* AUDIT-ALTO-07 — pagination controls, hidden for the demo dataset */}
+        {!isMockData && totalContacts > CONTACTS_PAGE_SIZE && (
+          <div className="flex items-center justify-between px-4 py-2 border-t border-slate-700/50 text-xs text-slate-400 shrink-0">
+            <button
+              onClick={() => setPage(p => p - 1)}
+              disabled={!canGoPrevPage}
+              aria-label="Página anterior de contactos"
+              className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-700 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-slate-400 transition"
+            >
+              <ChevronLeft size={14} />
+              Anterior
+            </button>
+            <span>Página {page + 1} de {totalPages}</span>
+            <button
+              onClick={() => setPage(p => p + 1)}
+              disabled={!canGoNextPage}
+              aria-label="Página siguiente de contactos"
+              className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-700 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-slate-400 transition"
+            >
+              Siguiente
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        )}
       </div>
 
       {renderDetail()}

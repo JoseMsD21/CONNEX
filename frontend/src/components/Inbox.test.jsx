@@ -30,14 +30,19 @@ vi.mock('../services/socketService', () => ({
 // Individual tests override it via mockResolvedValueOnce.
 const mockGetConversations = vi.fn().mockResolvedValue({ items: [] });
 
-vi.mock('../services/chatService', () => ({
-  chatService: {
+// chatService.js exports both a default export and a named export
+// (`export { chatService }; export default chatService;`), so the mock must
+// mirror that shape — Inbox.jsx imports it as a default import.
+vi.mock('../services/chatService', () => {
+  const chatServiceMock = {
     getConversations: (...args) => mockGetConversations(...args),
+    getConversationById: vi.fn(),
     sendMessage: vi.fn(),
     deleteConversation: vi.fn(),
     updateBuiltinStatus: vi.fn(),
-  },
-}));
+  };
+  return { chatService: chatServiceMock, default: chatServiceMock };
+});
 
 vi.mock('../services/authService', () => ({
   default: {

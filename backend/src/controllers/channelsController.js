@@ -13,7 +13,8 @@ const { sendSuccess, sendError } = require('../utils/response');
  */
 exports.getStatus = async (request, reply) => {
   try {
-    const status = await channelStatusService.getChannelsStatus();
+    // AUDIT-MT-03: request.tenantId is injected by resolveTenant (already on this route).
+    const status = await channelStatusService.getChannelsStatus(request.tenantId);
     sendSuccess(reply, status, 200);
   } catch (error) {
     request.log.error({ err: error }, 'channelsController.getStatus error');

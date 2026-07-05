@@ -23,8 +23,7 @@ const CHANNEL_NAME = 'instagram';
 const SENSITIVE_FIELDS = ['pageAccessToken', 'appSecret', 'verifyToken'];
 const IG_REQUIRED_FIELDS = ['pageId', 'pageAccessToken', 'verifyToken'];
 
-// In-memory config fallback when SQL Server is not available
-let channelConfigMemory = {
+const EMPTY_IG_CONFIG = {
   pageId: '',
   pageAccessToken: '',
   appSecret: '',
@@ -34,27 +33,36 @@ let channelConfigMemory = {
   lastError: null,
 };
 
+// AUDIT-MT-03: per-tenant config map — key is tenantId. Replaces the previous
+// singleton `channelConfigMemory` object, which leaked one tenant's Instagram
+// credentials to every other tenant reading/writing GET|PUT /api/instagram/config.
+const channelConfigsMemory = new Map();
+
+const getMemoryConfig = (tenantId) =>
+  channelConfigsMemory.get(tenantId) || { ...EMPTY_IG_CONFIG, tenantId };
+
+const setMemoryConfig = (tenantId, config) =>
+  channelConfigsMemory.set(tenantId, { ...config, tenantId });
+
 // ---------------------------------------------------------------------------
 // DB helpers
 // ---------------------------------------------------------------------------
 
-const DEFAULT_CHANNEL_ID = 'default';
-
-const runDbQuery = async (pool) => {
+const queryByTenantId = async (pool, tenantId) => {
   const result = await pool.request()
-    .input('tenantId', db.mssql.NVarChar(50), DEFAULT_CHANNEL_ID)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
     .query(
-      'SELECT TOP 1 pageId, pageAccessToken, appSecret, verifyToken, isConnected, lastMessageAt, lastError FROM dbo.instagram_channels WHERE tenantId = @tenantId'
+      'SELECT pageId, pageAccessToken, appSecret, verifyToken, isConnected, lastMessageAt, lastError, tenantId FROM dbo.instagram_channels WHERE tenantId = @tenantId'
     );
   return result.recordset[0] || null;
 };
 
-const upsertConfigToDb = async (pool, config) => {
+const upsertConfigToDb = async (pool, tenantId, config) => {
   // newId is only consumed by WHEN NOT MATCHED — updates preserve the existing PK
   const newId = uuidv4();
   await pool.request()
     .input('id',              db.mssql.NVarChar(50),  newId)
-    .input('tenantId',        db.mssql.NVarChar(50),  DEFAULT_CHANNEL_ID)
+    .input('tenantId',        db.mssql.NVarChar(50),  tenantId)
     .input('pageId',          db.mssql.NVarChar(100), config.pageId)
     .input('pageAccessToken', db.mssql.NVarChar(500), config.pageAccessToken)
     .input('appSecret',       db.mssql.NVarChar(255), config.appSecret)
@@ -72,21 +80,26 @@ const upsertConfigToDb = async (pool, config) => {
     `);
 };
 
-const setMemory = (config) => {
-  channelConfigMemory = { ...channelConfigMemory, ...config };
-};
-
 // ---------------------------------------------------------------------------
 // Config API — delegates to channelConfigBase
 // ---------------------------------------------------------------------------
 
 // Returns config without sensitive credentials — safe for API responses
-const fetchChannelConfig = () =>
-  fetchSafeConfig(runDbQuery, SENSITIVE_FIELDS, channelConfigMemory, CHANNEL_NAME);
+const fetchChannelConfig = (tenantId = DEFAULT_TENANT_ID) =>
+  fetchSafeConfig(
+    (pool) => queryByTenantId(pool, tenantId),
+    SENSITIVE_FIELDS,
+    getMemoryConfig(tenantId),
+    CHANNEL_NAME
+  );
 
 // Returns full config including secrets — for internal use only
-const getFullConfig = () =>
-  getFullConfigBase(runDbQuery, channelConfigMemory, CHANNEL_NAME);
+const getFullConfig = (tenantId = DEFAULT_TENANT_ID) =>
+  getFullConfigBase(
+    (pool) => queryByTenantId(pool, tenantId),
+    getMemoryConfig(tenantId),
+    CHANNEL_NAME
+  );
 
 // AUDIT-MEDIO-13: Fields to merge from PUT payload. mergeChannelConfig handles
 // the "undefined → keep existing" logic; this list is the only thing to update
@@ -96,21 +109,34 @@ const IG_MERGE_FIELDS = ['pageId', 'pageAccessToken', 'appSecret', 'verifyToken'
 // undefined → preserve existing value; any other value (including '') → overwrite.
 // Delegates to the shared mergeChannelConfig helper to eliminate the duplicated
 // per-field ternary logic that existed in the previous implementation.
-const buildUpdatedConfig = (incoming) => {
-  const merged = mergeChannelConfig(incoming, channelConfigMemory, IG_MERGE_FIELDS);
+const buildUpdatedConfig = (incoming, memConfig) => {
+  const merged = mergeChannelConfig(incoming, memConfig, IG_MERGE_FIELDS);
   merged.isConnected = hasRealCredentials(merged, IG_REQUIRED_FIELDS);
   return merged;
 };
 
-const persistChannelConfig = async (configPayload) => {
-  const updated = buildUpdatedConfig(configPayload);
-  return persistConfig(updated, upsertConfigToDb, setMemory, DEV_STORE_KEY, CHANNEL_NAME);
+// configPayload first keeps backward compatibility with existing call sites that omit tenantId.
+const persistChannelConfig = async (configPayload, tenantId = DEFAULT_TENANT_ID) => {
+  const memConfig = getMemoryConfig(tenantId);
+  const updated = buildUpdatedConfig(configPayload, memConfig);
+  return persistConfig(
+    updated,
+    (pool, config) => upsertConfigToDb(pool, tenantId, config),
+    (config) => setMemoryConfig(tenantId, config),
+    DEV_STORE_KEY,
+    CHANNEL_NAME
+  );
 };
 
-// Loads config from DB (or dev file store) into channelConfigMemory at startup.
+// Loads config from DB (or dev file store) into memory at startup.
 // Called once from index.js after initDb() completes.
-const initializeFromDb = () =>
-  initializeConfigFromDb(runDbQuery, setMemory, DEV_STORE_KEY, CHANNEL_NAME);
+const initializeFromDb = (tenantId = DEFAULT_TENANT_ID) =>
+  initializeConfigFromDb(
+    (pool) => queryByTenantId(pool, tenantId),
+    (config) => setMemoryConfig(tenantId, config),
+    DEV_STORE_KEY,
+    CHANNEL_NAME
+  );
 
 // ---------------------------------------------------------------------------
 // HMAC-SHA256 signature verification
@@ -182,18 +208,21 @@ const postToGraphApi = (pageAccessToken, recipientId, text) => {
   });
 };
 
-const recordSendError = (errorMessage) => {
-  channelConfigMemory.lastError = errorMessage;
+const recordSendError = (tenantId, errorMessage) => {
+  const memConfig = getMemoryConfig(tenantId);
+  setMemoryConfig(tenantId, { ...memConfig, lastError: errorMessage });
 };
 
 // Sends an Instagram DM with exponential backoff retry.
 // Throws on all-retries-exhausted failure so the controller can return an error.
+// AUDIT-MT-03: now resolves the config for the caller's own tenant instead of
+// the single shared config — tenantId was previously accepted but unused.
 const sendInstagramMessage = async (tenantId, recipientId, text) => {
-  const config = await getFullConfig();
+  const config = await getFullConfig(tenantId);
   try {
     return await retryWithBackoff(() => postToGraphApi(config.pageAccessToken, recipientId, text));
   } catch (err) {
-    recordSendError(err.message);
+    recordSendError(tenantId, err.message);
     throw err;
   }
 };
@@ -206,14 +235,14 @@ const sendInstagramMessage = async (tenantId, recipientId, text) => {
 // instagram_channels uses tenantId (not id) as the lookup field because the
 // MERGE query in upsertConfigToDb matches on tenantId. The whitelist in
 // channelConfigBase.js includes 'tenantId' as an allowed lookup field.
-const updateLastMessageAt = async () => {
-  channelConfigMemory.lastMessageAt = new Date().toISOString();
-  channelConfigMemory.lastError = null;
+const updateLastMessageAt = async (tenantId) => {
+  const memConfig = getMemoryConfig(tenantId);
+  setMemoryConfig(tenantId, { ...memConfig, lastMessageAt: new Date().toISOString(), lastError: null });
 
   if (!db.isConfigured) return;
   try {
     const pool = await db.connect();
-    await updateLastMessageAtInDb(pool, 'dbo.instagram_channels', 'tenantId', DEFAULT_CHANNEL_ID);
+    await updateLastMessageAtInDb(pool, 'dbo.instagram_channels', 'tenantId', tenantId);
   } catch (err) {
     console.warn('DB updateLastMessageAt (instagram) failed:', err.message);
   }
@@ -239,7 +268,7 @@ const processIncomingWebhook = async (webhookBody, tenantId = DEFAULT_TENANT_ID)
   const conversation = await findOrCreateConversationByParticipant(senderId, senderId, 'instagram', tenantId);
   const message = await chatService.addMessage(conversation.id, { senderId, content: event.message.text, externalId }, tenantId);
   markExternalIdSeen(externalId);
-  await updateLastMessageAt();
+  await updateLastMessageAt(tenantId);
   return { conversation, message };
 };
 

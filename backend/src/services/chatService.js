@@ -9,12 +9,15 @@ const DEFAULT_STATUS = 'open';
 const DEV_STORE_KEY = 'conversations';
 
 // MT-09: In strict mode, every public function that receives tenantId must be called
-// with a real tenant value. Falling back to DEFAULT_TENANT_ID would silently expose
-// the sentinel tenant's data to any user whose route preHandler was misconfigured.
+// with a real tenant value. Only rejects a MISSING tenantId (controller forgot to pass
+// request.tenantId) — it does NOT special-case 'default' anymore (AUDIT-MT-01). Once
+// resolveTenant has verified an active membership for 'default', that tenantId is exactly
+// as legitimate as any other and must not be rejected again here; resolveTenant is the
+// single source of truth for whether 'default' is allowed through in strict mode.
 // Read IS_STRICT at call time (not at module load) so tests can toggle the env var
 // without restarting the process (MULTI_TENANT_STRICT=true is only set in production).
 const validateStrictTenantId = (tenantId, context) => {
-  if (process.env.MULTI_TENANT_STRICT === 'true' && (!tenantId || tenantId === DEFAULT_TENANT_ID)) {
+  if (process.env.MULTI_TENANT_STRICT === 'true' && !tenantId) {
     throw new Error(`[${context}] tenantId real requerido en modo strict. Recibido: ${tenantId}`);
   }
 };

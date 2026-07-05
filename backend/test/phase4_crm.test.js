@@ -48,7 +48,7 @@ test('GET /api/contacts/:id/channels → 200 lista canales (inicialmente vacío)
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
-  assert.ok(Array.isArray(body), 'debe retornar array');
+  assert.ok(Array.isArray(body.channels), 'debe retornar array en body.channels');
 });
 
 test('POST /api/contacts/:id/channels → 400 sin channel o channelUserId', async () => {
@@ -101,7 +101,7 @@ test('GET /api/contacts/:id/conversations → 200 retorna array vacío sin conve
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
-  assert.ok(Array.isArray(body), 'debe retornar array');
+  assert.ok(Array.isArray(body.conversations), 'debe retornar array en body.conversations');
 });
 
 test('GET /api/contacts/:id/stats → 200 retorna métricas del contacto', async () => {
@@ -126,7 +126,7 @@ test('GET /api/tenants/:id/contact-fields → 200 lista campos custom (vacío)',
   });
   assert.equal(res.statusCode, 200);
   const body = JSON.parse(res.body);
-  assert.ok(Array.isArray(body), 'debe retornar array');
+  assert.ok(Array.isArray(body.fieldDefinitions), 'debe retornar array en body.fieldDefinitions');
 });
 
 test('POST /api/tenants/:id/contact-fields → 400 sin fieldKey o label', async () => {

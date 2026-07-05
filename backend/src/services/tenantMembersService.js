@@ -101,7 +101,12 @@ const buildMemberRecord = (tenantId, userId, role) => ({
   joinedAt: new Date().toISOString(), removedAt: null,
 });
 
-// MT-09: In strict mode, getTenantMembers must be called with a real tenantId.
+// MT-09/AUDIT-MT-01: In strict mode, functions that EXPAND membership on the
+// 'default' tenant (addMember, updateMemberRole, inviteMember) must be called
+// with a real tenantId. Read-only lookups (getTenantMembers, getMemberByUserId)
+// do NOT use this guard — they must keep working for users already seeded into
+// 'default' during the migration window, and resolveTenant depends on
+// getMemberByUserId succeeding for 'default' to even evaluate strict mode.
 // Read process.env at call time so tests can toggle the flag without restarts.
 const validateStrictTenantId = (tenantId, context) => {
   if (process.env.MULTI_TENANT_STRICT === 'true' && (!tenantId || tenantId === DEFAULT_TENANT_ID)) {
@@ -112,8 +117,11 @@ const validateStrictTenantId = (tenantId, context) => {
 // --- Service object ----------------------------------------------------
 
 const tenantMembersService = {
+  // AUDIT-MT-01: no validateStrictTenantId guard — this is a read reached via
+  // GET /api/tenants/:tenantId/members, which already passed resolveTenant.
+  // Rejecting 'default' here would block legacy-tenant members from listing
+  // their own tenant even in the migration window.
   async getTenantMembers(tenantId = DEFAULT_TENANT_ID) {
-    validateStrictTenantId(tenantId, 'tenantMembersService.getTenantMembers');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -130,8 +138,11 @@ const tenantMembersService = {
     return this.getMemberByUserId(tenantId, userId);
   },
 
+  // AUDIT-MT-01: no validateStrictTenantId guard — resolveTenant calls this
+  // (via getMembership) to verify membership BEFORE strict mode can even be
+  // evaluated for the request. Auto-rejecting 'default' here would be a
+  // chicken-and-egg problem that locks out every legacy-tenant user in strict mode.
   async getMemberByUserId(tenantId, userId) {
-    validateStrictTenantId(tenantId, 'tenantMembersService.getMemberByUserId');
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -151,6 +162,8 @@ const tenantMembersService = {
     return inMemoryMembers.find(m => m.tenantId === tenantId && m.userId === userId && m.isActive) || null;
   },
 
+  // AUDIT-MT-01: guard kept — this EXPANDS membership on the tenant (adds a new
+  // member), which strict mode discourages for 'default' to push adoption of real tenants.
   async addMember(tenantId, userId, role = 'agent') {
     validateStrictTenantId(tenantId, 'tenantMembersService.addMember');
     const member = buildMemberRecord(tenantId, userId, role);
@@ -186,6 +199,8 @@ const tenantMembersService = {
   },
 
   // MT-06: updateMemberRole — changes the role of an active member within a tenant.
+  // AUDIT-MT-01: guard kept — this EXPANDS privileges within the tenant (role
+  // promotion), which strict mode discourages for 'default'.
   async updateMemberRole(tenantId, memberId, role) {
     validateStrictTenantId(tenantId, 'tenantMembersService.updateMemberRole');
     if (!VALID_ROLES.includes(role)) {
@@ -207,6 +222,8 @@ const tenantMembersService = {
 
   // MT-06: inviteMember — creates a pending invitation record with a one-time token.
   // The raw token is returned once and must be sent via email to the invitee.
+  // AUDIT-MT-01: guard kept — this EXPANDS the tenant (creates a pending new
+  // member invitation), which strict mode discourages for 'default'.
   async inviteMember(tenantId, email, role = 'agent', invitedBy = null) {
     validateStrictTenantId(tenantId, 'tenantMembersService.inviteMember');
     if (!VALID_ROLES.includes(role)) {
@@ -300,5 +317,12 @@ const tenantMembersService = {
     return member;
   },
 };
+
+// Exposed for test fixtures only (e.g. buildApp.js seeding a 'default' tenant
+// membership). Direct access bypasses the strict-mode guard on addMember(),
+// which is correct here — seeding a pre-existing membership row is not the
+// same as an API call that expands the 'default' tenant.
+tenantMembersService.inMemoryMembers = inMemoryMembers;
+tenantMembersService.buildMemberRecord = buildMemberRecord;
 
 module.exports = tenantMembersService;

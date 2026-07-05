@@ -1,6 +1,34 @@
 import React, { useState } from 'react';
 import { MessageCircle, Users, Settings, BarChart3, TrendingUp, LineChart, LogOut, Plus, AlertTriangle, X, BookOpen, Zap, FileText, Megaphone } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
+import authService from '../services/authService';
+
+// Roles allowed to see items marked adminOnly (per docs/ROLES_AND_PERMISSIONS.md §4:
+// "Configurar IA y workflows" — owner/admin únicamente).
+const ADMIN_ROLES = new Set(['owner', 'admin']);
+
+// Returns the current user's tenant role, falling back to 'viewer' (most restrictive)
+// when it is unavailable — same safe-default pattern used in Settings.jsx.
+const getCurrentTenantRole = () => authService.getUser()?.tenantRole || 'viewer';
+
+// Full nav item list. Only 'automations' carries adminOnly:true — it is the sole item
+// with an explicit owner/admin-only restriction in the roles matrix. Items like
+// reports/analytics/pqr/contacts/knowledge-base/campaigns/pipeline are readable by all
+// roles per the matrix (viewer is read-only, not blocked from viewing), so they are not
+// restricted here — restricting them without a documented basis would hide navigation
+// that viewer/agent roles are actually entitled to use.
+const MENU_ITEMS = [
+  { id: 'inbox',          icon: MessageCircle, labelKey: 'nav.inbox' },
+  { id: 'contacts',       icon: Users,         labelKey: 'nav.contacts' },
+  { id: 'pqr',            icon: FileText,      labelKey: 'nav.pqr' },
+  { id: 'pipeline',       icon: TrendingUp,    labelKey: 'nav.pipeline' },
+  { id: 'campaigns',      icon: Megaphone,     labelKey: 'nav.campaigns' },
+  { id: 'reports',        icon: BarChart3,     labelKey: 'nav.reports' },
+  { id: 'analytics',      icon: LineChart,     labelKey: 'nav.analytics' },
+  { id: 'knowledge-base', icon: BookOpen,      labelKey: 'nav.knowledge' },
+  { id: 'automations',    icon: Zap,           labelKey: 'nav.automations', adminOnly: true },
+  { id: 'settings',       icon: Settings,      labelKey: 'nav.settings' },
+];
 
 // Sidebar renders as a permanent rail on md+ screens.
 // On small screens it slides in from the left as an overlay drawer.
@@ -8,18 +36,8 @@ export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen,
   const { t, settings } = useSettings();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
-  const menuItems = [
-    { id: 'inbox',          icon: MessageCircle, labelKey: 'nav.inbox' },
-    { id: 'contacts',       icon: Users,         labelKey: 'nav.contacts' },
-    { id: 'pqr',            icon: FileText,      labelKey: 'nav.pqr' },
-    { id: 'pipeline',       icon: TrendingUp,    labelKey: 'nav.pipeline' },
-    { id: 'campaigns',      icon: Megaphone,     labelKey: 'nav.campaigns' },
-    { id: 'reports',        icon: BarChart3,     labelKey: 'nav.reports' },
-    { id: 'analytics',      icon: LineChart,     labelKey: 'nav.analytics' },
-    { id: 'knowledge-base', icon: BookOpen,      labelKey: 'nav.knowledge' },
-    { id: 'automations',    icon: Zap,           labelKey: 'nav.automations' },
-    { id: 'settings',       icon: Settings,      labelKey: 'nav.settings' },
-  ];
+  const isAdminOrOwner = ADMIN_ROLES.has(getCurrentTenantRole());
+  const menuItems = MENU_ITEMS.filter((item) => !item.adminOnly || isAdminOrOwner);
 
   // Navigate and close the mobile drawer in a single action
   const handleNavigate = (viewId) => {
@@ -101,10 +119,12 @@ export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen,
               {['Facebook', 'Email'].map((channel) => (
                 <button
                   key={channel}
-                  className="w-full text-left px-4 py-2 text-slate-600 rounded-lg text-sm cursor-not-allowed"
+                  className="w-full text-left px-4 py-2 rounded-lg text-sm cursor-not-allowed flex items-center gap-2 text-slate-400"
                   disabled
                 >
-                  {channel}
+                  <span className="w-2 h-2 bg-slate-600 rounded-full shrink-0" />
+                  <span className="flex-1">{channel}</span>
+                  <span className="bg-slate-700 text-slate-400 text-[10px] px-1.5 py-0.5 rounded">Próximamente</span>
                 </button>
               ))}
             </div>

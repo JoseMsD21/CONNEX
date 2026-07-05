@@ -324,7 +324,7 @@ function useBillingPlan() {
     const load = async () => {
       try {
         const res = await getPlanDetails();
-        const plan = res?.data?.plan || res?.plan || null;
+        const plan = res?.data?.currentPlan || null;
         if (!cancelled) setCurrentPlan(plan);
       } catch (_err) {
         // Plan unavailable — BYOK section stays hidden (safe default)

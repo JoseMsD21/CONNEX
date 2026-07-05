@@ -12,7 +12,9 @@ Este documento especifica las condiciones exactas que deben cumplirse antes de c
 
 ## 1. Estado actual de MT-01 a MT-10
 
-Todos los items del bloque multi-tenant estan COMPLETADOS. La siguiente tabla refleja el estado verificado en codigo fuente al 2026-06-24.
+> ✅ **ACTUALIZACIÓN 2026-07-04 (cierre del bloqueador):** los 3 puntos de la corrección 2026-07-03 (AUDIT-MT-01, AUDIT-MT-02, AUDIT-MT-03) fueron resueltos y verificados. `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` → **16/16 pass** (antes: 7 pass/5 fail). El criterio G-01 ya se cumple. Detalle completo del fix en `docs/COMPLETED.md` → "Auditoría Integral CONNEX — Cierre de bloqueador Multi-Tenant y 5 hallazgos CRÍTICOS (2026-07-04)". **`MULTI_TENANT_STRICT=true` sigue sin activarse en ningún entorno real** — faltan los criterios G-03 a G-10 (migración de datos del tenant `'default'` a un tenant real, ver sección 3 de este documento) antes de poder activarlo en producción.
+
+MT-01 a MT-10 están completados y verificados. La siguiente tabla refleja el estado verificado en codigo fuente al 2026-06-24 (MT-08 corregido y re-verificado 2026-07-04).
 
 | Item | Descripcion | Estado | Archivo clave |
 |------|------------|--------|--------------|
@@ -23,11 +25,17 @@ Todos los items del bloque multi-tenant estan COMPLETADOS. La siguiente tabla re
 | MT-05 | Socket.IO usa rooms con prefijo `tenant:{tenantId}:conversation:{conversationId}`. `socket.tenantId` inyectado en handshake. `joinConversation` verifica pertenencia antes de hacer `socket.join`. | COMPLETO | `backend/src/index.js` |
 | MT-06 | CRUD completo de miembros del tenant: `list`, `invite`, `remove`, `updateRole`, `acceptInvitation`. Tabla `tenant_invitations` implementada. `AcceptInvitation.jsx` en frontend. | COMPLETO | `backend/src/services/tenantMembersService.js`, `frontend/src/components/AcceptInvitation.jsx` |
 | MT-07 | `TenantSwitcher.jsx` con fetch dinamico via `GET /api/auth/tenants`. Switch funcional via `POST /api/auth/switch-tenant`. Oculto cuando `tenants.length < 2`. | COMPLETO | `frontend/src/components/TenantSwitcher.jsx` |
-| MT-08 | Suite de tests multi-tenant. `MULTI_TENANT_STRICT=true` activado en el entorno de test de esa suite. Tests de aislamiento cross-tenant. | COMPLETO — ver nota MT-08 abajo | `backend/test/multitenant.test.js` (si existe) |
+| MT-08 | Suite de tests multi-tenant. `MULTI_TENANT_STRICT=true` activado en el entorno de test de esa suite. Tests de aislamiento cross-tenant. | ✅ **COMPLETO — 16/16 tests pasan en modo strict (verificado 2026-07-04)** | `backend/test/multitenant.test.js` |
 | MT-09 | Code review de aislamiento cross-tenant aprobado con 3 fixes aplicados: `resolveTenant` en `/send` de WhatsApp y Telegram, operador `??` en `chatController`. | COMPLETO — 2026-06-13 | `backend/src/routes/whatsappRoutes.js`, `telegramRoutes.js`, `chatController.js` |
 | MT-10 | Documentacion post-MT actualizada: `ARCHITECTURE.md`, `AGENTS_QUICK_REF.md`, `PENDING.md`. | COMPLETO — 2026-06-13 | `docs/ARCHITECTURE.md` seccion 11 |
 
-**Nota MT-08:** Verificar que `backend/test/multitenant.test.js` existe y pasa antes de activar strict en produccion. Si el archivo no existe o no esta en el script `npm test`, es el unico prerequisito tecnico pendiente antes de activar `MULTI_TENANT_STRICT=true`.
+**Nota MT-08 (resuelta 2026-07-04):** Causa raíz identificada por la auditoría 2026-07-03: `resolveTenant.js` en modo strict llama `tenantMembersService.getMemberByUserId()`, que internamente validaba el `tenantId` con `validateStrictTenantId()` — rechazaba el string `'default'` usado en los fixtures de test. Fix (decisión de arquitecto, Opción A): `getMemberByUserId`/`getTenantMembers` ya no aplican esa validación (funciones de lectura que `resolveTenant` necesita para verificar membresía legítima); `addMember`/`updateMemberRole`/`inviteMember` sí la mantienen. La misma guardia duplicada se corrigió con el mismo criterio en `chatService.js`, `contactsService.js`, `knowledgeBaseService.js`, `reportsService.js` y `workflowsService.js`. `test/helpers/buildApp.js` ahora siembra `inMemoryMembers` con una membresía activa `'owner'` para el tenant `'default'`. Resultado verificado: `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` → 16/16 pass.
+
+**Dos hallazgos adicionales — ambos resueltos 2026-07-04 (auditoría integral 2026-07-03):**
+1. **AUDIT-MT-02 (BD):** `tenantUtils.assertTenantScope()` en modo `MULTI_TENANT_STRICT=false` (el modo actual, default) sigue registrando solo un `warning` y dejando pasar el acceso cross-tenant. Esto quedó documentado como comportamiento **inherente y aceptado** del modo NO estricto — es exactamente lo que el modo estricto existe para endurecer, no requiere fix de código.
+2. **AUDIT-MT-03 (rutas):** Los endpoints `GET`/`PUT /api/whatsapp/config`, `/api/telegram/config`, `/api/instagram/config`, `/api/facebook/config` ahora tienen `resolveTenant` en su preHandler. Instagram y Facebook requirieron además refactor de `instagramService.js`/`facebookService.js` (variable escalar única → `Map` en memoria por `tenantId`). Se corrigieron 2 gaps colaterales descubiertos en la verificación: los 4 handlers `sendReply` y `campaignService.sendCampaign` usaban credenciales del tenant `'default'` sin importar el tenant autenticado; `channelStatusService`/`channelsController` no propagaban tenantId. 4 tests nuevos de aislamiento cross-tenant en `multitenant.test.js`.
+
+**Veredicto actualizado 2026-07-04:** los 3 puntos que bloqueaban la activación están resueltos y verificados con tests. **`MULTI_TENANT_STRICT=true` sigue sin activarse en ningún entorno real** — activar en producción todavía requiere completar los criterios G-03 a G-10 de la sección 2 (migración de datos del tenant `'default'` a un tenant real, sección 3 de este documento). Ver `docs/PENDING.md` → "Decisiones Pendientes de Aprobación Humana" y `docs/COMPLETED.md` para el detalle completo del fix.
 
 ---
 
@@ -35,10 +43,12 @@ Todos los items del bloque multi-tenant estan COMPLETADOS. La siguiente tabla re
 
 ### Go — todas las condiciones deben ser verdaderas
 
-| # | Criterio | Como verificar |
-|---|---------|---------------|
-| G-01 | `backend/test/multitenant.test.js` existe y todos sus tests pasan con `MULTI_TENANT_STRICT=true` en el entorno de test | `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` |
-| G-02 | El script `npm test` incluye `multitenant.test.js` y pasa 100% | `npm test` en `backend/` — debe ser verde sin saltar el archivo |
+> ✅ G-01 y G-02 se cumplen, verificado 2026-07-04. G-03 a G-10 siguen pendientes (requieren migración de datos y pasos manuales en un entorno real).
+
+| # | Criterio | Como verificar | Estado (2026-07-04) |
+|---|---------|---------------|------|
+| G-01 | `backend/test/multitenant.test.js` existe y todos sus tests pasan con `MULTI_TENANT_STRICT=true` en el entorno de test | `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` | ✅ Cumple — 16/16 pass |
+| G-02 | El script `npm test` incluye `multitenant.test.js` y pasa 100% | `npm test` en `backend/` — debe ser verde sin saltar el archivo | ✅ Cumple — 506/506 pass |
 | G-03 | Existe al menos un tenant real creado en la tabla `dbo.tenants` distinto de `'default'` | `SELECT * FROM dbo.tenants WHERE id != 'default'` |
 | G-04 | Los usuarios operativos tienen una fila activa en `dbo.tenant_members` para el tenant real | `SELECT * FROM dbo.tenant_members WHERE tenantId = '<tenant-real-id>' AND isActive = 1` |
 | G-05 | El endpoint `POST /api/auth/switch-tenant` funciona correctamente para todos los roles | Test manual con curl o Postman — ver seccion 5 de este documento |
@@ -52,7 +62,7 @@ Todos los items del bloque multi-tenant estan COMPLETADOS. La siguiente tabla re
 
 | # | Condicion bloqueante |
 |---|---------------------|
-| NG-01 | `multitenant.test.js` no existe o tiene tests fallando con `MULTI_TENANT_STRICT=true` |
+| NG-01 | ~~`multitenant.test.js` no existe o tiene tests fallando con `MULTI_TENANT_STRICT=true`~~ — ✅ ya no aplica, 16/16 pass verificado 2026-07-04 |
 | NG-02 | Hay usuarios activos cuya unica fila en `tenant_members` tiene `isActive = 0` o no existe (quedarian sin acceso al activar strict) |
 | NG-03 | Los canales de WhatsApp/Telegram/Instagram tienen config guardada con `tenantId='default'` y no se ha migrado ese registro al nuevo tenantId |
 | NG-04 | El tenant `'default'` tiene conversaciones o contactos activos que aun se usan (migration incompleta) |

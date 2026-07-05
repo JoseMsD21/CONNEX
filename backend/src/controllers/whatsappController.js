@@ -99,16 +99,22 @@ exports.receiveWebhook = async (request, reply) => {
   const config = (await whatsappService.getChannelByPhoneNumberId(phoneNumberId))
     || (await whatsappService.getFullConfig(DEFAULT_TENANT_ID));
 
-  // If appSecret is configured, enforce HMAC-SHA256 verification (SEC-06).
-  // If appSecret is empty, skip verification and warn — allows testing without
-  // an App Secret configured in Meta (common during initial setup / ngrok testing).
-  if (config.appSecret) {
-    if (!isValidWhatsAppSignature(request.rawBody, signature, config.appSecret)) {
-      request.log.warn('WhatsApp webhook rejected — invalid or missing HMAC signature');
-      return reply.status(403).send({ error: 'Invalid signature' });
-    }
-  } else {
-    request.log.warn('WhatsApp appSecret not configured — skipping HMAC verification (testing mode)');
+  // AUDIT-ALTO-02: appSecret is mandatory to accept an inbound webhook. Without it
+  // there is no way to verify the request actually came from Meta, so anyone who
+  // discovers the webhook URL could forge messages into a tenant's inbox.
+  // saveConfigSchema intentionally does NOT require appSecret (so tenants can save
+  // phoneNumberId/accessToken/verifyToken first, then add appSecret in a later step) —
+  // the enforcement belongs here, at the point where an untrusted request is accepted.
+  if (!config.appSecret) {
+    request.log.warn('WhatsApp webhook rejected — appSecret not configured for this tenant');
+    return reply.status(401).send({
+      error: 'WhatsApp appSecret no configurado. Configura appSecret antes de recibir webhooks.',
+    });
+  }
+
+  if (!isValidWhatsAppSignature(request.rawBody, signature, config.appSecret)) {
+    request.log.warn('WhatsApp webhook rejected — invalid or missing HMAC signature');
+    return reply.status(403).send({ error: 'Invalid signature' });
   }
 
   // Reply 200 immediately — Meta retries on 5xx, not on 200
@@ -185,7 +191,10 @@ exports.sendReply = async (request, reply) => {
     if (!conversationId || !toPhone || !content) {
       return sendError(reply, 'conversationId, toPhone y content son requeridos', 400);
     }
-    const config = await whatsappService.getFullConfig();
+    // AUDIT-MT-03: use the caller's own tenant config, not the 'default' fallback —
+    // otherwise every tenant's outbound WhatsApp message would be sent (and billed)
+    // through whichever tenant happens to own the 'default' channel credentials.
+    const config = await whatsappService.getFullConfig(request.tenantId);
     if (!config.isConnected || !config.accessToken) {
       return sendError(reply, 'Canal de WhatsApp no configurado', 400);
     }
@@ -210,9 +219,12 @@ exports.sendReply = async (request, reply) => {
  * curl de prueba — verificación de webhook (Meta llama esto al activar el webhook):
  * curl "http://localhost:4000/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=TU_VERIFY_TOKEN&hub.challenge=test123"
  *
- * curl de prueba — simular mensaje entrante fuera de horario (requiere appSecret vacío para testing):
+ * curl de prueba — simular mensaje entrante (requiere appSecret configurado; agrega el
+ * header X-Hub-Signature-256 con el HMAC-SHA256 del body usando el appSecret del tenant,
+ * o el webhook responde 401 — ver AUDIT-ALTO-02):
  * curl -X POST http://localhost:4000/api/whatsapp/webhook \
  *   -H "Content-Type: application/json" \
+ *   -H "X-Hub-Signature-256: sha256=<hmac_sha256_hex_del_body>" \
  *   -d '{"object":"whatsapp_business_account","entry":[{"changes":[{"value":{"messages":[{"from":"5491100000000","type":"text","text":{"body":"Hola"}}],"contacts":[{"profile":{"name":"Test User"}}]}}]}]}'
  *
  * curl de prueba — guardar config con appSecret (reemplaza los valores):

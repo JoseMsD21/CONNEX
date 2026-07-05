@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown, Sparkles, ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import ContactContextPanel from './ContactContextPanel';
 import { socketService } from '../services/socketService';
+import chatService from '../services/chatService';
 import telegramService from '../services/telegramService';
 import whatsappService from '../services/whatsappService';
 import agentService from '../services/agentService';
@@ -52,6 +53,9 @@ const AI_SUGGESTION_MIN_LENGTH = 3;
 
 // Debounce delay (ms) before calling the AI suggestions endpoint
 const AI_SUGGESTION_DEBOUNCE_MS = 1500;
+
+// Number of conversations fetched per page — mirrors GET /api/chat/conversations pageSize
+const CONVERSATIONS_PAGE_SIZE = 20;
 
 // Filter tab definitions
 const FILTER_TABS = [
@@ -130,7 +134,7 @@ function DemoBanner({ onDismiss }) {
     <div className="flex items-center gap-3 px-4 py-2.5 bg-indigo-900/30 border-b border-indigo-700/40 text-indigo-300 text-xs">
       <Zap size={14} className="shrink-0 text-indigo-400" />
       <span className="flex-1">Vista de demostración — conecta un canal real en <strong>Configuración → Integraciones</strong> para ver conversaciones reales.</span>
-      <button onClick={onDismiss} className="text-indigo-400 hover:text-white transition text-xs shrink-0">
+      <button onClick={onDismiss} className="text-indigo-400 hover:text-white transition text-xs shrink-0" aria-label="Cerrar aviso de vista de demostración">
         <X size={14} />
       </button>
     </div>
@@ -406,6 +410,10 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   // Feature 3.2 — filter tabs
   const [activeFilter, setActiveFilter] = useState('all');
 
+  // AUDIT-ALTO-07 — real pagination for the conversation list
+  const [inboxPage, setInboxPage] = useState(0);
+  const [totalConversations, setTotalConversations] = useState(0);
+
   // Feature 3.3 — quick replies
   const [quickReplies, setQuickReplies] = useState([]);
   const [showQuickReplies, setShowQuickReplies] = useState(false);
@@ -526,9 +534,10 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     };
   }, []);
 
-  // Feature 3.2 — re-fetch when the active filter changes
+  // Feature 3.2 — re-fetch when the active filter changes (reset to first page)
   useEffect(() => {
-    loadConversations(activeFilter);
+    setInboxPage(0);
+    loadConversations(activeFilter, 0);
   }, [activeFilter]);
 
   useEffect(() => {
@@ -597,18 +606,23 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   // Data loading
   // ---------------------------------------------------------------------------
 
-  const loadConversations = async (filter) => {
+  const loadConversations = async (filter, page = 0) => {
     setLoading(true);
     try {
       const filterParam = filter === 'all' ? undefined : filter;
-      const res = await chatService.getConversations(filterParam);
+      const res = await chatService.getConversations({ filter: filterParam, page, pageSize: CONVERSATIONS_PAGE_SIZE });
       const items = res?.data?.items || res?.items || [];
-      if (items.length === 0) {
+      const total = res?.data?.total ?? res?.total ?? items.length;
+      // Mock fallback only applies to a truly empty first page — an empty later
+      // page (e.g. after deleting the last item on it) should show the empty state.
+      if (items.length === 0 && page === 0) {
         setConversations(MOCK_CONVERSATIONS);
         setIsMockData(true);
+        setTotalConversations(MOCK_CONVERSATIONS.length);
       } else {
         setConversations(items);
         setIsMockData(false);
+        setTotalConversations(total);
       }
     } catch (err) {
       setError('No se pudieron cargar los datos.');
@@ -618,6 +632,12 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     } finally {
       setLoading(false);
     }
+  };
+
+  // Fetches a specific page for the active filter and syncs the page state.
+  const goToConversationsPage = (nextPage) => {
+    setInboxPage(nextPage);
+    loadConversations(activeFilter, nextPage);
   };
 
   // ---------------------------------------------------------------------------
@@ -786,7 +806,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     const existing = conversations.find((c) => c.id === convId);
     if (existing) { setSelectedConversation(existing); return; }
     try {
-      const result = await chatService.getConversation(convId);
+      const result = await chatService.getConversationById(convId);
       if (result) setSelectedConversation(result);
     } catch (_err) {
       // Navigation failure is non-critical; the current conversation stays active
@@ -855,6 +875,12 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     (sum, conv) => sum + (typeof conv.unread === 'number' ? conv.unread : 0),
     0
   );
+
+  // AUDIT-ALTO-07 — pagination derived state. Hidden entirely in mock-data mode
+  // since the demo dataset has no server-side total to page through.
+  const totalConversationPages = Math.max(1, Math.ceil(totalConversations / CONVERSATIONS_PAGE_SIZE));
+  const canGoPrevPage = inboxPage > 0;
+  const canGoNextPage = inboxPage < totalConversationPages - 1;
 
   if (loading) {
     return (
@@ -1020,6 +1046,31 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
               })
             )}
           </div>
+
+          {/* AUDIT-ALTO-07 — pagination controls, hidden for the demo dataset */}
+          {!isMockData && totalConversations > CONVERSATIONS_PAGE_SIZE && (
+            <div className="flex items-center justify-between px-4 py-2 border-t border-slate-700/50 text-xs text-slate-400 shrink-0">
+              <button
+                onClick={() => goToConversationsPage(inboxPage - 1)}
+                disabled={!canGoPrevPage}
+                aria-label="Página anterior de conversaciones"
+                className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-700 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-slate-400 transition"
+              >
+                <ChevronLeft size={14} />
+                Anterior
+              </button>
+              <span>Página {inboxPage + 1} de {totalConversationPages}</span>
+              <button
+                onClick={() => goToConversationsPage(inboxPage + 1)}
+                disabled={!canGoNextPage}
+                aria-label="Página siguiente de conversaciones"
+                className="flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-700 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-slate-400 transition"
+              >
+                Siguiente
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Conversation detail — position:relative needed for the tablet toggle button */}
@@ -1092,7 +1143,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
               <div className="mx-4 mt-3 p-3 bg-orange-900/40 border border-orange-700/50 rounded-lg flex items-center gap-2 text-orange-300 text-sm">
                 <AlertTriangle size={16} className="shrink-0" />
                 <span className="flex-1">Esta conversación requiere atención de un agente. {escalatedAlert.reason ? `Motivo: ${escalatedAlert.reason}` : ''}</span>
-                <button onClick={() => setEscalatedAlert(null)} className="text-orange-400 hover:text-orange-200 transition">
+                <button onClick={() => setEscalatedAlert(null)} className="text-orange-400 hover:text-orange-200 transition" aria-label="Cerrar alerta de escalamiento">
                   <X size={14} />
                 </button>
               </div>
@@ -1221,6 +1272,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                   onClick={handleSendMessage}
                   disabled={!messageText.trim() || isMockData}
                   className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-600 text-white rounded-xl px-4 py-2.5 transition"
+                  aria-label="Enviar mensaje"
                 >
                   <Send size={18} />
                 </button>

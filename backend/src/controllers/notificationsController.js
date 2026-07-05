@@ -16,6 +16,7 @@ module.exports = {
       const prefs = await notificationsService.getPrefs(userId);
       return sendSuccess(reply, prefs);
     } catch (err) {
+      request.log.error({ err }, 'Failed to fetch notification preferences');
       return sendError(reply, 'Error al obtener preferencias de notificación', 500);
     }
   },
@@ -33,6 +34,7 @@ module.exports = {
       const saved = await notificationsService.savePrefs(userId, prefs);
       return sendSuccess(reply, saved);
     } catch (err) {
+      request.log.error({ err }, 'Failed to save notification preferences');
       return sendError(reply, 'Error al guardar preferencias de notificación', 500);
     }
   },

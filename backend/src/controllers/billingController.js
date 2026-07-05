@@ -36,6 +36,7 @@ exports.getTrialStatus = async (request, reply) => {
     const status   = await trialService.getTrialStatus(tenantId);
     return sendSuccess(reply, status, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to fetch trial status');
     return sendError(reply, error.message, 500);
   }
 };
@@ -73,6 +74,7 @@ exports.createCheckoutSession = async (request, reply) => {
     if (result?.error) return sendError(reply, result.error, 400);
     return sendSuccess(reply, result, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to create Stripe checkout session');
     return sendError(reply, error.message, 500);
   }
 };
@@ -94,6 +96,7 @@ exports.getSubscriptionStatus = async (request, reply) => {
     if (result?.error) return sendError(reply, result.error, 503);
     return sendSuccess(reply, result, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to fetch Stripe subscription status');
     return sendError(reply, error.message, 500);
   }
 };
@@ -125,6 +128,7 @@ exports.stripeWebhook = async (request, reply) => {
     if (result?.error) return sendError(reply, result.error, 400);
     return reply.status(200).send({ received: true });
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to process Stripe webhook');
     return sendError(reply, error.message, 500);
   }
 };
@@ -161,6 +165,7 @@ exports.createWompiLink = async (request, reply) => {
     if (result?.error) return sendError(reply, result.error, 400);
     return sendSuccess(reply, result, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to create Wompi payment link');
     return sendError(reply, error.message, 500);
   }
 };
@@ -181,9 +186,16 @@ exports.wompiWebhook = async (request, reply) => {
     const rawBody   = request.rawBody || JSON.stringify(request.body);
     const result    = await wompiService.handleWebhookEvent(rawBody, signature);
 
-    if (result?.error) return sendError(reply, result.error, 400);
+    if (result?.error) {
+      // Covers both signature rejection and malformed JSON payloads — without
+      // this log, a malformed Wompi webhook responds 400 with zero trace in
+      // production logs (AUDIT-CRIT-05).
+      request.log.error({ err: result.error }, 'Wompi webhook rejected');
+      return sendError(reply, result.error, 400);
+    }
     return reply.status(200).send({ received: true });
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to process Wompi webhook');
     return sendError(reply, error.message, 500);
   }
 };
@@ -207,6 +219,7 @@ exports.getPlans = async (request, reply) => {
     const result   = await plansService.getPlansWithCurrentPlan(tenantId);
     return sendSuccess(reply, result, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to fetch billing plans');
     return sendError(reply, error.message, 500);
   }
 };
@@ -227,6 +240,7 @@ exports.cancelSubscription = async (request, reply) => {
     if (result?.error) return sendError(reply, result.error, 400);
     return sendSuccess(reply, result, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to cancel Stripe subscription');
     return sendError(reply, error.message, 500);
   }
 };

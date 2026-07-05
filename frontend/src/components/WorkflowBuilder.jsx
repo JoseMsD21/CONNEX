@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { createWorkflow, updateWorkflow } from '../services/workflowsService';
 import ConfirmModal from './ConfirmModal';
+import useFocusTrap from '../hooks/useFocusTrap';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -608,6 +609,9 @@ export default function WorkflowBuilder({ workflow, onClose, onSaved }) {
   const [saveError,       setSaveError]       = useState(null);
   const [discardOpen,     setDiscardOpen]     = useState(false);
 
+  const dialogRef = useRef(null);
+  const nameInputRef = useRef(null);
+
   const selectedStep = steps.find((s) => s.id === selectedStepId) || null;
 
   const handleStepClick = useCallback((stepId) => {
@@ -655,6 +659,8 @@ export default function WorkflowBuilder({ workflow, onClose, onSaved }) {
     }
   }, [isEditing, workflowName, steps, onClose]);
 
+  useFocusTrap(dialogRef, { isOpen: true, onClose: handleRequestClose, initialFocusRef: nameInputRef });
+
   const handleSave = async () => {
     const trimmedName = workflowName.trim();
     const { hasTrigger, hasAction, allConfigured } = validateSteps(steps);
@@ -699,6 +705,7 @@ export default function WorkflowBuilder({ workflow, onClose, onSaved }) {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Editor de workflow"
@@ -719,6 +726,7 @@ export default function WorkflowBuilder({ workflow, onClose, onSaved }) {
 
         {/* Workflow name input */}
         <input
+          ref={nameInputRef}
           type="text"
           value={workflowName}
           onChange={(e) => { setWorkflowName(e.target.value.slice(0, MAX_WORKFLOW_NAME_LENGTH)); setNameError(false); }}

@@ -13,6 +13,6 @@ export const getTrialStatus = () => apiClient.get('/billing/trial-status');
 
 /**
  * Returns the current tenant's subscription plan details.
- * Response shape: { plan: string, status: string, nextBillingDate: string | null }
+ * Response shape: { plans: array, currentPlan: string }
  */
-export const getPlanDetails = () => apiClient.get('/billing/plan');
+export const getPlanDetails = () => apiClient.get('/billing/plans');

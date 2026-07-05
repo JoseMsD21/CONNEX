@@ -632,7 +632,11 @@ async function addRecipients(tenantId, campaignId, contactIds) {
  * @param {object} [server] - Fastify server instance for Socket.IO block-rate alerts (optional)
  */
 async function sendCampaign(tenantId, campaignId, server) {
-  const waConfig = await getFullConfig();
+  // AUDIT-MT-03 (residual): getFullConfig() defaults to DEFAULT_TENANT_ID when called
+  // with no argument — every tenant's campaign would have sent through the 'default'
+  // tenant's WhatsApp credentials instead of its own. tenantId is already resolved by
+  // the caller (campaignController.sendCampaign), so pass it through explicitly.
+  const waConfig = await getFullConfig(tenantId);
   if (!waConfig?.isConnected) throw new Error('WhatsApp channel is not connected');
 
   const { pool, campaign, recipients } = await loadCampaignData(tenantId, campaignId);

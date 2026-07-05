@@ -12,6 +12,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { v4: uuidv4 } = require('uuid');
 const db     = require('../db/sqlServer');
 
 // ---------------------------------------------------------------------------
@@ -197,7 +198,13 @@ async function handleWebhookEvent(body, signature) {
     return { error: 'Webhook signature invalid' };
   }
 
-  const event = typeof body === 'string' ? JSON.parse(body) : body;
+  let event;
+  try {
+    event = typeof body === 'string' ? JSON.parse(body) : body;
+  } catch (err) {
+    console.error('wompiService.handleWebhookEvent: malformed JSON payload:', err.message);
+    return { error: `Malformed webhook payload: ${err.message}` };
+  }
 
   if (event?.event === 'transaction.updated' && event?.data?.transaction?.status === 'APPROVED') {
     await handleTransactionApproved(event.data.transaction);
@@ -218,19 +225,44 @@ const handleTransactionApproved = async (transaction) => {
   if (db.isConfigured) {
     try {
       const pool   = await db.connect();
+      // Read-only lookup — runs outside the transaction, no write to roll back.
       const tenant = await fetchTenantByWompiReference(pool, reference);
       if (!tenant) {
         console.warn(`wompiService: no tenant found for reference ${reference}`);
         return;
       }
-      await persistWompiDataToDb(pool, tenant.id, { wompiTransactionId: transactionId });
+
+      // AUDIT-CRIT-03: wrap the wompiTransactionId UPDATE and the billing_events
+      // INSERT in a single transaction so a partial failure never leaves the
+      // approved payment recorded on the tenant without an auditable
+      // payment_approved event (or vice versa).
+      const tx = pool.transaction();
+      await tx.begin();
+      try {
+        await persistWompiDataToDb(tx, tenant.id, { wompiTransactionId: transactionId });
+        await tx.request()
+          .input('id', db.mssql.NVarChar(50), uuidv4())
+          .input('tenantId', db.mssql.NVarChar(50), tenant.id)
+          .input('eventType', db.mssql.NVarChar(50), 'payment_approved')
+          .input('metadata', db.mssql.NVarChar(db.mssql.MAX), JSON.stringify({ provider: 'wompi', plan: tenant.plan, transactionId, reference }))
+          .query(`
+            INSERT INTO dbo.billing_events (id, tenantId, eventType, metadata)
+            VALUES (@id, @tenantId, @eventType, @metadata)
+          `);
+        await tx.commit();
+      } catch (txErr) {
+        try { await tx.rollback(); } catch (_) { /* already rolled back */ }
+        throw txErr;
+      }
       return;
     } catch (err) {
       console.warn('wompiService.handleTransactionApproved: DB write failed, using memory:', err.message);
     }
   }
 
-  // Fallback: update memory entries where reference matches
+  // billing_events is DB-only by design (same precedent as checkUsageLimits.js,
+  // which explicitly skips billing audit events in memory mode) — the in-memory
+  // fallback below only preserves transactionId, not the payment_approved audit trail.
   for (const [tenantId, entry] of wompiMemory.entries()) {
     if (entry.reference === reference) {
       wompiMemory.set(tenantId, { ...entry, transactionId });

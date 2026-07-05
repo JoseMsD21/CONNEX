@@ -111,11 +111,15 @@ exports.getTenantUsage = async (request, reply) => {
     }
 
     const pool = await db.connect();
+    // AUDIT-CRIT-04: same COALESCE fallback as authApiToken.js — `plan` is the
+    // active column but has no retroactive backfill, so tenants created before
+    // it existed still only carry a value in the legacy subscriptionPlan column.
     const result = await pool.request()
       .input('tenantId', db.mssql.NVarChar(50), urlTenantId)
       .query(`
         SELECT maxMessagesPerMonth, maxKnowledgeBaseItems,
-               currentMonthMessages, billingCycleResetAt, subscriptionPlan
+               currentMonthMessages, billingCycleResetAt,
+               COALESCE(plan, subscriptionPlan, 'free') AS plan
         FROM dbo.tenants
         WHERE id = @tenantId
       `);
@@ -133,7 +137,7 @@ exports.getTenantUsage = async (request, reply) => {
         billingCycleResetAt:   row.billingCycleResetAt
           ? new Date(row.billingCycleResetAt).toISOString()
           : null,
-        plan: row.subscriptionPlan || 'free',
+        plan: row.plan || 'free',
       },
     }, 200);
   } catch (err) {

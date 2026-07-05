@@ -54,15 +54,20 @@ const fetchSubscriptionPlan = async (tenantId) => {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
+      // AUDIT-CRIT-04: read plan with a COALESCE fallback to the legacy
+      // subscriptionPlan column. `plan` is the active column written by
+      // stripeService/wompiService on payment approval, but it is NULLABLE
+      // with no retroactive backfill — tenants created before that column
+      // existed still only have subscriptionPlan populated.
       const result = await pool.request()
         .input('id', db.mssql.NVarChar(50), tenantId)
         .query(`
-          SELECT subscriptionPlan
+          SELECT COALESCE(plan, subscriptionPlan, 'free') AS plan
           FROM   dbo.tenants
           WHERE  id = @id AND isActive = 1
         `);
       if (result.recordset.length > 0) {
-        return result.recordset[0].subscriptionPlan || 'free';
+        return result.recordset[0].plan || 'free';
       }
     } catch (err) {
       console.warn('authApiToken: could not fetch subscriptionPlan:', err.message);

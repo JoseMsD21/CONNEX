@@ -34,14 +34,17 @@ exports.getAntiSpamConfig = async (request, reply) => {
             ORDER BY createdAt DESC
           `);
         const hourlyRateLimit = result.recordset[0]?.hourlyRateLimit ?? DEFAULT_HOURLY_RATE_LIMIT;
-        return sendSuccess(reply, { data: { hourlyRateLimit } }, 200);
+        // AUDIT-ALTO-05: descriptive key ("hourlyRateLimit") instead of generic "data",
+        // consistent with the dominant sendSuccess convention across the API.
+        return sendSuccess(reply, { hourlyRateLimit }, 200);
       } catch (dbErr) {
         console.warn('getAntiSpamConfig DB failed, falling back to memory:', dbErr.message);
       }
     }
     const hourlyRateLimit = rateLimitMemory.get(tenantId) ?? DEFAULT_HOURLY_RATE_LIMIT;
-    return sendSuccess(reply, { data: { hourlyRateLimit } }, 200);
+    return sendSuccess(reply, { hourlyRateLimit }, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to fetch anti-spam config');
     return sendError(reply, error.message, 500);
   }
 };
@@ -71,14 +74,15 @@ exports.updateAntiSpamConfig = async (request, reply) => {
             SET hourlyRateLimit = @hourlyRateLimit
             WHERE tenantId = @tenantId
           `);
-        return sendSuccess(reply, { data: { hourlyRateLimit } }, 200);
+        return sendSuccess(reply, { hourlyRateLimit }, 200);
       } catch (dbErr) {
         console.warn('updateAntiSpamConfig DB failed, falling back to memory:', dbErr.message);
       }
     }
     rateLimitMemory.set(tenantId, hourlyRateLimit);
-    return sendSuccess(reply, { data: { hourlyRateLimit } }, 200);
+    return sendSuccess(reply, { hourlyRateLimit }, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to update anti-spam config');
     return sendError(reply, error.message, 500);
   }
 };
@@ -87,8 +91,9 @@ exports.getOptOuts = async (request, reply) => {
   try {
     const tenantId = request.tenantId;
     const optouts  = await campaignService.getOptOuts(tenantId);
-    return sendSuccess(reply, { data: optouts }, 200);
+    return sendSuccess(reply, { optouts }, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to fetch opt-out list');
     return sendError(reply, error.message, 500);
   }
 };
@@ -99,8 +104,9 @@ exports.deleteOptOut = async (request, reply) => {
     const phone    = decodeURIComponent(request.params.phone || '');
     if (!phone) return sendError(reply, 'phone is required', 400);
     await campaignService.deleteOptOut(tenantId, phone);
-    return sendSuccess(reply, { data: { deleted: true } }, 200);
+    return sendSuccess(reply, { deleted: true }, 200);
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to delete opt-out entry');
     return sendError(reply, error.message, 500);
   }
 };

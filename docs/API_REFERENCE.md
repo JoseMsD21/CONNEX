@@ -2751,7 +2751,7 @@ Lista los canales de comunicación registrados para el contacto.
 ```json
 {
   "success": true,
-  "data": [
+  "channels": [
     { "id": "uuid", "channel": "whatsapp", "channelUserId": "573001234567", "isPrimary": true, "isActive": true }
   ]
 }
@@ -2780,7 +2780,7 @@ Historial paginado de conversaciones del contacto a través de todos sus canales
 
 **Query params:** `?page=0&limit=20&status=open`
 
-**Response 200:** Lista paginada de conversaciones con `total`, `page`, `pageSize`.
+**Response 200:** `{ "success": true, "conversations": [ { "id", "channel", "status", "lastMessage", "createdAt", "priority", "assignedAgentName" } ] }`
 
 ---
 
@@ -2810,7 +2810,7 @@ Métricas calculadas del contacto.
 
 Lista las definiciones de campos personalizados del tenant.
 
-**Response 200:** `{ "success": true, "data": [ { "fieldKey", "label", "fieldType", "isRequired" } ] }`
+**Response 200:** `{ "success": true, "fieldDefinitions": [ { "fieldKey", "label", "fieldType", "isRequired" } ] }`
 
 ---
 

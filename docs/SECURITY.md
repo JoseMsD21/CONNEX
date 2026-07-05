@@ -1,7 +1,7 @@
 # CONNEX — Security Model
 
-> **Version:** 2.3  
-> **Last updated:** 2026-06-29 — Campos sensibles Fase 6 documentados (instagram_channels, facebook_channels, email_configs, ai_configs.customApiKey). Checklist pre-deploy actualizado con ENCRYPTION_KEY y VAPID keys. MT-05 Socket.IO marcado como COMPLETADO. SEC-NEW-01 schemas Fastify: segunda ronda completa.  
+> **Version:** 2.4  
+> **Last updated:** 2026-07-03 — Auditoría integral: SEC-AUDIT-01 (CRÍTICO — Telegram `secretToken` filtrado en `saveConfig`), SEC-AUDIT-02 (MEDIO — WhatsApp `verifyToken` no omitido en `saveConfig`), SEC-AUDIT-03 (ALTO — nodemailer con CVEs de SSRF/CRLF injection), SEC-AUDIT-04/05 (BAJO). Ver `docs/PENDING.md` → Deuda Técnica para el detalle de remediación priorizado.  
 > **Owner:** seguridad--connex  
 > **Ante cualquier duda entre conveniencia y seguridad: elige seguridad.**
 
@@ -283,7 +283,9 @@ Campos que **nunca** se exponen en respuestas de la API:
 | users | passwordHash | Cualquier GET de usuario | Excluir de SELECT |
 | whatsapp_channels | accessToken | GET /api/whatsapp/config | Excluir del objeto de respuesta |
 | whatsapp_channels | appSecret | GET /api/whatsapp/config | Excluir del objeto de respuesta |
-| telegram_channels | botToken | GET /api/telegram/config | Excluir del objeto de respuesta |
+| whatsapp_channels | verifyToken | **PUT /api/whatsapp/config (`saveConfig`)** | ⚠️ **MEDIO — NO filtrado hoy.** `whatsappController.js:174` solo omite `accessToken` y `appSecret`; `verifyToken` (SENSITIVE_FIELDS en `whatsappService.js:22`) se devuelve completo en la respuesta de guardado. Ver Security Debt. |
+| telegram_channels | botToken | GET /api/telegram/config, PUT /api/telegram/config | Excluir del objeto de respuesta |
+| telegram_channels | secretToken | **PUT /api/telegram/config (`saveConfig`)** | 🔴 **CRÍTICO — NO filtrado hoy.** `telegramController.js:177` solo omite `botToken`; `secretToken` (mecanismo de autenticación de webhooks entrantes de Telegram) se devuelve completo en la respuesta JSON. Cualquiera con acceso a esa respuesta puede falsificar webhooks hacia esa instancia. `disconnectBot()` en la línea 129 del mismo archivo sí omite ambos campos correctamente — ese es el patrón a replicar. Ver Security Debt. |
 | instagram_channels | pageAccessToken | GET /api/instagram/config | Excluir del objeto de respuesta |
 | instagram_channels | appSecret | GET /api/instagram/config | Excluir del objeto de respuesta |
 | facebook_channels | pageAccessToken | GET /api/facebook/config | Excluir del objeto de respuesta |
@@ -485,7 +487,12 @@ Deuda de seguridad conocida, ordenada por impacto. Solo incluye ítems abiertos.
 
 | ID | Severidad | Descripción | Impacto | Acción requerida |
 |----|-----------|-------------|---------|-----------------|
+| SEC-AUDIT-01 | 🔴 Crítico | `backend/src/controllers/telegramController.js:177` — `saveConfig` filtra `secretToken` completo en la respuesta JSON de `PUT /api/telegram/config` (solo omite `botToken`). `secretToken` es el mecanismo de autenticación de webhooks entrantes de Telegram; su exposición permite falsificar webhooks hacia esa instancia. | Cualquier cliente autenticado del tenant (o quien intercepte la respuesta) puede leer el secreto y falsificar mensajes entrantes de Telegram para ese bot. | Aplicar el mismo destructuring que `disconnectBot()` (línea 129, mismo archivo, ya correcto): `const { botToken: _omit, secretToken: _omitSecret, ...safeConfig } = saved;`. Idealmente migrar a `omitFields(saved, SENSITIVE_FIELDS)` de `channelConfigBase.js:146` (ya existe pero ningún controller de canal la usa — todos reimplementan destructuring manual). |
+| SEC-AUDIT-02 | Medio | `backend/src/controllers/whatsappController.js:174` — `saveConfig` omite `accessToken` y `appSecret` pero no `verifyToken` (que sí está en `SENSITIVE_FIELDS` de `whatsappService.js:22`). | Menor severidad porque solo se expone al propio tenant autenticado (no es un secreto compartido entre webhooks de terceros como el caso de Telegram), pero rompe la política declarada de "nunca en GET/respuesta". | Agregar `verifyToken` al destructuring de omisión en `saveConfig`, o migrar a `omitFields()` compartida. |
 | SEC-11 | Bajo | No hay HTTPS enforced en el backend | Tráfico HTTP en texto plano posible | Configurar en reverse proxy (nginx/caddy) |
+| SEC-AUDIT-03 | Alto | `nodemailer@6.10.1` (`backend/package.json:32`) tiene 8 advisories de `npm audit`, incluyendo SSRF/lectura de archivos (GHSA-p6gq-j5cr-w38f), SMTP command injection (GHSA-c7w3-x93f-qmm8) y CRLF injection (GHSA-vvjj-xcjg-gr5g, GHSA-268h-hp4c-crq3). `POST /api/channels/email/send` pasa `to`/`subject`/`html` del body sin sanitizar a `transport.sendMail()` (`emailService.js:168-188`). `imapflow@1.4.3` arrastra `nodemailer@9.0.1` transitivo con el mismo problema. | Un tenant malicioso podría inyectar cabeceras SMTP o forzar SSRF a través del endpoint de envío de email saliente. | Actualizar a `nodemailer@^7.0.9` o `>=9.0.3` (breaking change — probar en staging) + sanear `\r`/`\n` en `to`/`subject` como defensa adicional en `emailController.js:42-57` antes de pasar a `sendMail()`. |
+| SEC-AUDIT-04 | Bajo | Falta declarar HSTS explícito en la configuración de `@fastify/helmet` (`backend/src/index.js:80-84`) | Probablemente activo por default de helmet, pero no está declarado ni controlado explícitamente — riesgo de que un futuro cambio de versión de helmet lo desactive silenciosamente | Declarar `hsts: { maxAge: ..., includeSubDomains: true }` explícito en la config de helmet |
+| SEC-AUDIT-05 | Bajo | `frontend/src/components/Login.jsx:110` exige contraseña de 6+ caracteres en el frontend; el backend (`authService.js:376-390`) exige 8+ con mayúscula+dígito+especial. No explotable — el backend rechaza correctamente el input débil — pero es inconsistencia de UX que confunde al usuario con un error tardío. | UX pobre, no vulnerabilidad real | Alinear el checklist visual de `Login.jsx` con la política real del backend |
 
 **Resueltos (referencia histórica):**
 | ID | Descripción | Fecha / Commit |

@@ -34,20 +34,20 @@ const deleteContact = async (id) => {
 };
 
 // GET /api/contacts/:id/channels — linked channel identities
-// Backend returns array directly (not wrapped in sendSuccess)
+// sendSuccess spreads payload: { success, channels, timestamp }
 const getContactChannels = async (id) => {
   const response = await apiClient.get(`/contacts/${id}/channels`);
-  // The interceptor unwraps response.data; arrays come back as-is
-  return Array.isArray(response) ? response : [];
+  return Array.isArray(response?.channels) ? response.channels : [];
 };
 
 // GET /api/contacts/:id/conversations — conversation history
-// Backend returns array directly; pass limit and exclude to narrow results
+// sendSuccess spreads payload: { success, conversations, timestamp }
+// pass limit and exclude to narrow results
 const getContactConversations = async (id, { limit = 3, exclude } = {}) => {
   const params = { limit };
   if (exclude) params.exclude = exclude;
   const response = await apiClient.get(`/contacts/${id}/conversations`, { params });
-  return Array.isArray(response) ? response : [];
+  return Array.isArray(response?.conversations) ? response.conversations : [];
 };
 
 // GET /api/contacts/:id/stats — aggregated 360° metrics

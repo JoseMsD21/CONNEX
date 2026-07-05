@@ -8,7 +8,10 @@ exports.getContactChannels = async (request, reply) => {
     const tenantId = request.tenantId;
     const { id } = request.params;
     const channels = await crmService.getContactChannels(id, tenantId);
-    sendSuccess(reply, { data: channels });
+    // AUDIT-ALTO-05: use a descriptive key ("channels"), consistent with the
+    // dominant sendSuccess convention across the API (e.g. { tags }, { workflows }),
+    // instead of a generic "data" wrapper.
+    sendSuccess(reply, { channels });
   } catch (err) {
     request.log.error({ err }, 'getContactChannels error');
     sendError(reply, 'Error al obtener canales del contacto', 500);
@@ -60,7 +63,8 @@ exports.getContactConversations = async (request, reply) => {
       limit: parseInt(limit) || 20,
       status,
     });
-    sendSuccess(reply, { data: conversations });
+    // AUDIT-ALTO-05: descriptive key ("conversations") instead of generic "data".
+    sendSuccess(reply, { conversations });
   } catch (err) {
     request.log.error({ err }, 'getContactConversations error');
     sendError(reply, 'Error al obtener conversaciones del contacto', 500);
@@ -88,7 +92,8 @@ exports.getCustomFieldDefinitions = async (request, reply) => {
     // Trusting request.params.tenantId would allow Tenant-A to read Tenant-B's field definitions.
     const tenantId = request.tenantId;
     const defs = await crmService.getCustomFieldDefinitions(tenantId);
-    sendSuccess(reply, { data: defs });
+    // AUDIT-ALTO-05: descriptive key ("fieldDefinitions") instead of generic "data".
+    sendSuccess(reply, { fieldDefinitions: defs });
   } catch (err) {
     request.log.error({ err }, 'getCustomFieldDefinitions error');
     sendError(reply, 'Error al obtener definiciones de campos personalizados', 500);

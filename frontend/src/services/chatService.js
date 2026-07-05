@@ -5,9 +5,20 @@ import apiClient from './api';
 // Exported as both a named export and a default export to keep all existing
 // import styles working: `import { chatService }` and `import chatService`.
 const chatService = {
-  async getConversations(filter) {
-    // filter: undefined = all, 'mine' = assigned to current user, 'unassigned' = no assignee
-    const params = filter ? { filter } : {};
+  // Accepts either a legacy filter string (backward-compatible with existing callers
+  // that only needed the filter tab) or an options object { filter, page, pageSize }
+  // for real pagination (GET /api/chat/conversations supports page/pageSize — see
+  // docs/API_REFERENCE.md). filter: undefined = all, 'mine' = assigned to current user,
+  // 'unassigned' = no assignee.
+  async getConversations(filterOrOptions) {
+    const options = typeof filterOrOptions === 'object' && filterOrOptions !== null
+      ? filterOrOptions
+      : { filter: filterOrOptions };
+    const { filter, page, pageSize } = options;
+    const params = {};
+    if (filter) params.filter = filter;
+    if (typeof page === 'number') params.page = page;
+    if (typeof pageSize === 'number') params.pageSize = pageSize;
     return apiClient.get('/chat/conversations', { params });
   },
 

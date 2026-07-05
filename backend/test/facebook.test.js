@@ -303,3 +303,71 @@ describe('POST /api/facebook/webhook — HMAC-SHA256 signature validation', () =
     assert.equal(res.statusCode, 200, 'sin appSecret debe retornar 200 (skip mode)');
   });
 });
+
+// ─── AUDIT-ALTO-06: idempotencia de mensajes entrantes (BACK-07 pattern) ──────
+//
+// Replica el patrón de channels.test.js "QA-06: Message idempotency by
+// externalId" para el canal Facebook: entregar el mismo webhook dos veces no
+// debe crear 2 mensajes/conversaciones — facebookService.processIncomingWebhook
+// ya usa isExternalIdDuplicate/markExternalIdSeen de utils/channelBase.js.
+
+describe('AUDIT-ALTO-06: Facebook — idempotencia por externalId', () => {
+  const facebookService = require('../src/services/facebookService');
+
+  const buildIdemWebhookBody = (senderId, text, mid) => ({
+    object: 'page',
+    entry: [{
+      messaging: [{
+        sender:  { id: senderId },
+        message: { mid, text },
+      }],
+    }],
+  });
+
+  test('mismo webhook entregado dos veces → solo 1 mensaje en la conversación', async () => {
+    const chatService = require('../src/services/chatService');
+    const mid = `fb-idem-${Date.now()}`;
+    const senderId = 'fb-sender-idem-001';
+    const webhookBody = buildIdemWebhookBody(senderId, 'Hola, mensaje duplicado', mid);
+
+    const firstResult = await facebookService.processIncomingWebhook(webhookBody);
+    assert.ok(firstResult !== null, 'primer webhook debe ser aceptado');
+    assert.ok(firstResult.message, 'debe retornar el mensaje creado');
+    assert.ok(firstResult.conversation, 'debe retornar la conversación');
+
+    const secondResult = await facebookService.processIncomingWebhook(webhookBody);
+    assert.equal(secondResult, null, 'webhook duplicado debe retornar null (ignorado)');
+
+    const updatedConv = await chatService.getConversationById(
+      firstResult.conversation.id,
+      firstResult.conversation.tenantId
+    );
+    const externalId = `fb:${mid}`;
+    const duplicateMessages = (updatedConv.messages || []).filter((m) => m.externalId === externalId);
+    assert.equal(
+      duplicateMessages.length,
+      1,
+      `externalId=${externalId} debe aparecer exactamente 1 vez, encontrado: ${duplicateMessages.length}`
+    );
+  });
+
+  test('dos webhooks con mid distintos del mismo remitente → 2 mensajes independientes', async () => {
+    const chatService = require('../src/services/chatService');
+    const ts = Date.now();
+    const senderId = 'fb-sender-idem-002';
+    const mid1 = `fb-idem-multi-1-${ts}`;
+    const mid2 = `fb-idem-multi-2-${ts + 1}`;
+
+    const result1 = await facebookService.processIncomingWebhook(buildIdemWebhookBody(senderId, 'Mensaje uno', mid1));
+    const result2 = await facebookService.processIncomingWebhook(buildIdemWebhookBody(senderId, 'Mensaje dos', mid2));
+
+    assert.ok(result1 !== null, 'primer webhook con mid1 debe ser aceptado');
+    assert.ok(result2 !== null, 'segundo webhook con mid2 debe ser aceptado');
+
+    const conv = await chatService.getConversationById(result1.conversation.id, result1.conversation.tenantId);
+    const newMessages = (conv.messages || []).filter(
+      (m) => m.externalId === `fb:${mid1}` || m.externalId === `fb:${mid2}`
+    );
+    assert.equal(newMessages.length, 2, 'deben existir exactamente 2 mensajes con externalIds distintos');
+  });
+});

@@ -19,9 +19,12 @@ const MAX_ACTIVE_WORKFLOWS_PER_TENANT = 20;
 const WORKFLOW_CACHE_TTL_MS = 60_000;
 
 // MT-09: In strict mode, every public function must receive a real tenantId.
+// Only rejects a MISSING tenantId — does NOT special-case 'default' anymore (AUDIT-MT-01):
+// resolveTenant is the single source of truth for whether 'default' is allowed through
+// in strict mode (active membership required there).
 // Read process.env at call time so tests can toggle the flag without restarts.
 const validateStrictTenantId = (tenantId, context) => {
-  if (process.env.MULTI_TENANT_STRICT === 'true' && (!tenantId || tenantId === DEFAULT_TENANT_ID)) {
+  if (process.env.MULTI_TENANT_STRICT === 'true' && !tenantId) {
     throw new Error(`[${context}] tenantId real requerido en modo strict. Recibido: ${tenantId}`);
   }
 };

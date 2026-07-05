@@ -189,7 +189,10 @@ exports.sendReply = async (request, reply) => {
       return sendError(reply, 'conversationId, chatId y content son requeridos', 400);
     }
 
-    const config = await telegramService.getFullConfig();
+    // AUDIT-MT-03: use the caller's own tenant config, not the 'default' fallback —
+    // otherwise every tenant's outbound Telegram message would be sent through
+    // whichever tenant happens to own the 'default' bot credentials.
+    const config = await telegramService.getFullConfig(request.tenantId);
     if (!config.isConnected || !config.botToken) {
       return sendError(reply, 'Canal de Telegram no configurado', 400);
     }

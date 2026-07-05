@@ -47,6 +47,7 @@ exports.search = async (request, reply) => {
       processingTimeMs: result.processingTimeMs,
     });
   } catch (error) {
+    request.log.error({ err: error }, 'Failed to execute search query');
     return sendError(reply, error.message, 500);
   }
 };

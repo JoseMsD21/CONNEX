@@ -37,17 +37,23 @@ const buildChannelEntry = (name, fullConfig, queueDepth) => ({
 });
 
 /**
- * Returns the current status of all configured channels.
+ * Returns the current status of all configured channels for the given tenant.
  * Falls back to in-memory config when SQL Server is not available.
  *
+ * AUDIT-MT-03: tenantId must be forwarded to each service — without it every
+ * caller falls back to the 'default' tenant's channel status regardless of
+ * which tenant they actually belong to.
+ *
+ * @param {string} [tenantId] - Tenant to scope the status lookup to. Defaults
+ *   to each service's own DEFAULT_TENANT_ID fallback when omitted (legacy callers).
  * @returns {Promise<{ channels: Array<object> }>}
  */
-const getChannelsStatus = async () => {
+const getChannelsStatus = async (tenantId) => {
   const [waConfig, tgConfig, igConfig, fbConfig, queueDepth] = await Promise.all([
-    whatsappService.getFullConfig(),
-    telegramService.getFullConfig(),
-    instagramService.getFullConfig(),
-    facebookService.getFullConfig(),
+    whatsappService.getFullConfig(tenantId),
+    telegramService.getFullConfig(tenantId),
+    instagramService.getFullConfig(tenantId),
+    facebookService.getFullConfig(tenantId),
     messageQueue.getQueueDepth(),
   ]);
 

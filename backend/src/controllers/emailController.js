@@ -10,6 +10,19 @@
 const emailService = require('../services/emailService');
 const { sendSuccess, sendError } = require('../utils/response');
 
+// Matches a bare CR or LF anywhere in the string.
+const CRLF_CHAR_PATTERN = /[\r\n]/;
+
+// AUDIT-ALTO-01: defense in depth against SMTP header injection. `to` and
+// `subject` end up as raw headers in nodemailer's sendMail() — a \r\n inside
+// them lets an attacker inject extra headers (e.g. "Bcc: attacker@evil.com").
+// The Fastify schema already blocks this with a regex pattern, but that
+// validation can be bypassed by odd payload shapes (arrays, objects coerced
+// to strings), so this is the last line of defense before the service call.
+// Intentionally NOT applied to `text`/`html` — line breaks there are legitimate.
+const containsCrlfInjection = (to, subject) =>
+  CRLF_CHAR_PATTERN.test(to) || CRLF_CHAR_PATTERN.test(subject);
+
 // ─── GET /api/channels/email/config ──────────────────────────────────────────
 
 exports.getConfig = async (request, reply) => {
@@ -47,6 +60,9 @@ exports.sendEmail = async (request, reply) => {
     if (!to)      return sendError(reply, 'El campo to es obligatorio', 400);
     if (!subject) return sendError(reply, 'El campo subject es obligatorio', 400);
     if (!text && !html) return sendError(reply, 'Se requiere text o html en el cuerpo', 400);
+    if (containsCrlfInjection(to, subject)) {
+      return sendError(reply, 'Caracteres no permitidos en el destinatario o asunto', 400);
+    }
 
     const result = await emailService.sendEmail(tenantId, { to, subject, text, html });
     sendSuccess(reply, { message: result }, 200);

@@ -48,9 +48,11 @@ module.exports = async (fastify) => {
   // Protected — only authenticated agents can read/write config and send replies.
   // MT-04: /send requires resolveTenant so request.tenantId is set before the handler runs.
   // BILLING-02: checkUsageLimits enforces per-tenant monthly message quotas.
-  // getConfig and saveConfig read the global channel config (not tenant-scoped yet — MT-09).
-  fastify.get('/config', { preHandler: auth }, getConfig);
-  fastify.put('/config', { preHandler: auth, schema: saveConfigSchema }, saveConfig);
+  // AUDIT-MT-03: getConfig/saveConfig are tenant-scoped (Map keyed by tenantId in
+  // telegramService.js) — resolveTenant is required so request.tenantId is set before
+  // the controller reads/writes the config for the caller's own tenant, not another's.
+  fastify.get('/config', { preHandler: [auth, resolveTenant] }, getConfig);
+  fastify.put('/config', { preHandler: [auth, resolveTenant], schema: saveConfigSchema }, saveConfig);
   fastify.post('/send', {
     preHandler: [auth, resolveTenant, checkUsageLimits('message')],
     schema: sendReplySchema,

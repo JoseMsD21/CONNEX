@@ -213,27 +213,29 @@ describe('retryWithBackoff', () => {
   });
 });
 
-// ─── QA-ALTO-01: Webhook signature validation ────────────────────────────────
+// ─── QA-ALTO-01 / AUDIT-ALTO-02: Webhook signature validation ────────────────
 //
 // WhatsApp uses HMAC-SHA256 (x-hub-signature-256 header).
 // Telegram uses a plain secret token (X-Telegram-Bot-Api-Secret-Token header).
 //
 // IMPORTANT — in-memory mode behaviour:
-//   WhatsApp:  appSecret defaults to '' (empty string, falsy). The controller
-//              skips HMAC verification when appSecret is not configured and logs
-//              a warning instead. This allows testing without a Meta App Secret.
-//              Signature rejection (403) only fires when appSecret IS configured.
+//   WhatsApp:  appSecret defaults to '' (empty string, falsy). AUDIT-ALTO-02 —
+//              the controller now REJECTS (401) any webhook when appSecret is
+//              not configured, instead of skipping HMAC verification. Without an
+//              appSecret there is no way to prove the request came from Meta, so
+//              silently accepting it would let anyone forge webhooks toward a
+//              tenant that hasn't finished configuring WhatsApp yet.
 //   Telegram:  secretToken defaults to '' (empty string). The controller ALWAYS
 //              rejects when secretToken is falsy — any incoming request returns
-//              403 until a valid secretToken is set. This is the secure default.
+//              403 until a valid secretToken is set. This is the secure default,
+//              and WhatsApp now follows the same principle (reject when unset).
 
 describe('Webhook signature validation (QA-ALTO-01)', () => {
   // ── WhatsApp ──────────────────────────────────────────────────────────────
 
-  test('POST /api/whatsapp/webhook — invalid HMAC signature returns 200 when appSecret not configured (skip mode)', async () => {
-    // In-memory mode: appSecret = '' → controller skips HMAC check and warns.
-    // Signature is intentionally wrong; the endpoint still processes the body.
-    // This documents the expected behaviour during development/ngrok testing.
+  test('POST /api/whatsapp/webhook — returns 401 when appSecret not configured (AUDIT-ALTO-02)', async () => {
+    // In-memory mode: appSecret = '' → controller must reject before even checking
+    // the signature, since there is no secret to verify it against.
     const rawBody = JSON.stringify({ object: 'whatsapp_business_account' });
     const res = await app.inject({
       method:  'POST',
@@ -244,8 +246,22 @@ describe('Webhook signature validation (QA-ALTO-01)', () => {
       },
       payload: rawBody,
     });
-    // 200 is expected: no appSecret configured → verification skipped
-    assert.equal(res.statusCode, 200, 'debe retornar 200 en modo testing sin appSecret configurado');
+    assert.equal(res.statusCode, 401, 'debe retornar 401 cuando appSecret no está configurado');
+    const body = JSON.parse(res.body);
+    assert.match(body.error, /appSecret/i, 'el mensaje de error debe mencionar appSecret');
+  });
+
+  test('POST /api/whatsapp/webhook — returns 401 when appSecret not configured, even with no signature header at all', async () => {
+    // Same rejection must apply when the caller sends no signature header whatsoever —
+    // the appSecret check must run before any signature comparison.
+    const rawBody = JSON.stringify({ object: 'whatsapp_business_account' });
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/whatsapp/webhook',
+      headers: { 'content-type': 'application/json' },
+      payload: rawBody,
+    });
+    assert.equal(res.statusCode, 401, 'debe retornar 401 sin importar si falta el header de firma');
   });
 
   test('POST /api/whatsapp/webhook — invalid HMAC signature returns 403 when appSecret is configured', async () => {

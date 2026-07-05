@@ -46,8 +46,9 @@ const handleAfterHoursReply = async (result, tenantId, server) => {
 
 exports.verifyWebhook = async (request, reply) => {
   const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } = request.query;
-  // Must use getFullConfig — verifyToken is a sensitive field filtered out by fetchChannelConfig
-  const config = await instagramService.getFullConfig();
+  // Must use getFullConfig — verifyToken is a sensitive field filtered out by fetchChannelConfig.
+  // Webhook has no JWT — use DEFAULT_TENANT_ID; multi-tenant routing by pageId is deferred (see whatsappService.getChannelByPhoneNumberId for the equivalent pattern).
+  const config = await instagramService.getFullConfig(DEFAULT_TENANT_ID);
 
   if (mode === 'subscribe' && token === config.verifyToken) {
     reply.status(200).send(challenge);
@@ -58,7 +59,8 @@ exports.verifyWebhook = async (request, reply) => {
 
 exports.receiveWebhook = async (request, reply) => {
   const signature = request.headers[INSTAGRAM_SIGNATURE_HEADER];
-  const config = await instagramService.getFullConfig();
+  // Webhook has no JWT — use DEFAULT_TENANT_ID; multi-tenant routing by pageId is deferred.
+  const config = await instagramService.getFullConfig(DEFAULT_TENANT_ID);
 
   // If appSecret is configured, enforce HMAC-SHA256 verification.
   // If appSecret is empty, skip verification and warn — allows testing without Meta App Secret.
@@ -106,7 +108,9 @@ exports.receiveWebhook = async (request, reply) => {
 
 exports.getConfig = async (request, reply) => {
   try {
-    const config = await instagramService.fetchChannelConfig();
+    // AUDIT-MT-03: request.tenantId is injected by resolveTenant middleware —
+    // config is now tenant-scoped instead of a single config shared by all tenants.
+    const config = await instagramService.fetchChannelConfig(request.tenantId);
     sendSuccess(reply, { config }, 200);
   } catch (error) {
     request.log.error({ err: error }, 'instagram getConfig error');
@@ -120,12 +124,13 @@ exports.saveConfig = async (request, reply) => {
     if (!pageId || !pageAccessToken || !verifyToken) {
       return sendError(reply, 'pageId, pageAccessToken y verifyToken son requeridos', 400);
     }
+    // AUDIT-MT-03: request.tenantId is injected by resolveTenant middleware.
     const saved = await instagramService.persistChannelConfig({
       pageId,
       pageAccessToken,
       appSecret: appSecret !== undefined ? appSecret : '',
       verifyToken,
-    });
+    }, request.tenantId);
     const { pageAccessToken: _omitToken, appSecret: _omitSecret, verifyToken: _omitVerify, ...safeConfig } = saved;
     sendSuccess(reply, { config: safeConfig }, 200);
   } catch (error) {
@@ -140,7 +145,10 @@ exports.sendReply = async (request, reply) => {
     if (!conversationId || !recipientId || !text) {
       return sendError(reply, 'conversationId, recipientId y text son requeridos', 400);
     }
-    const config = await instagramService.getFullConfig();
+    // AUDIT-MT-03: use the caller's own tenant config, not the 'default' fallback —
+    // otherwise every tenant's outbound Instagram message would be sent through
+    // whichever tenant happens to own the 'default' page credentials.
+    const config = await instagramService.getFullConfig(request.tenantId);
     if (!config.isConnected || !config.pageAccessToken) {
       return sendError(reply, 'Canal de Instagram no configurado', 400);
     }

@@ -56,8 +56,9 @@ exports.verifyWebhook = async (request, reply) => {
     'hub.verify_token': token,
     'hub.challenge': challenge,
   } = request.query;
-  // Must use getFullConfig — verifyToken is a sensitive field filtered out by fetchChannelConfig
-  const config = await facebookService.getFullConfig();
+  // Must use getFullConfig — verifyToken is a sensitive field filtered out by fetchChannelConfig.
+  // Webhook has no JWT — use DEFAULT_TENANT_ID; multi-tenant routing by pageId is deferred.
+  const config = await facebookService.getFullConfig(DEFAULT_TENANT_ID);
 
   const isValidToken = config.verifyToken && token && (() => {
     try {
@@ -75,7 +76,8 @@ exports.verifyWebhook = async (request, reply) => {
 
 exports.receiveWebhook = async (request, reply) => {
   const signature = request.headers[FACEBOOK_SIGNATURE_HEADER];
-  const config = await facebookService.getFullConfig();
+  // Webhook has no JWT — use DEFAULT_TENANT_ID; multi-tenant routing by pageId is deferred.
+  const config = await facebookService.getFullConfig(DEFAULT_TENANT_ID);
 
   // If appSecret is configured, enforce HMAC-SHA256 verification.
   // If appSecret is empty, skip verification and warn — allows testing without Meta App Secret.
@@ -126,7 +128,9 @@ exports.receiveWebhook = async (request, reply) => {
 
 exports.getConfig = async (request, reply) => {
   try {
-    const config = await facebookService.fetchChannelConfig();
+    // AUDIT-MT-03: request.tenantId is injected by resolveTenant middleware —
+    // config is now tenant-scoped instead of a single config shared by all tenants.
+    const config = await facebookService.fetchChannelConfig(request.tenantId);
     sendSuccess(reply, { config }, 200);
   } catch (error) {
     request.log.error({ err: error }, 'facebook getConfig error');
@@ -140,12 +144,13 @@ exports.saveConfig = async (request, reply) => {
     if (!pageId || !pageAccessToken || !verifyToken) {
       return sendError(reply, 'pageId, pageAccessToken y verifyToken son requeridos', 400);
     }
+    // AUDIT-MT-03: request.tenantId is injected by resolveTenant middleware.
     const saved = await facebookService.persistChannelConfig({
       pageId,
       pageAccessToken,
       appSecret: appSecret !== undefined ? appSecret : '',
       verifyToken,
-    });
+    }, request.tenantId);
     // Strip all sensitive fields before returning to the frontend
     const {
       pageAccessToken: _omitToken,
@@ -166,7 +171,10 @@ exports.sendReply = async (request, reply) => {
     if (!conversationId || !recipientId || !text) {
       return sendError(reply, 'conversationId, recipientId y text son requeridos', 400);
     }
-    const config = await facebookService.getFullConfig();
+    // AUDIT-MT-03: use the caller's own tenant config, not the 'default' fallback —
+    // otherwise every tenant's outbound Facebook message would be sent through
+    // whichever tenant happens to own the 'default' page credentials.
+    const config = await facebookService.getFullConfig(request.tenantId);
     if (!config.isConnected || !config.pageAccessToken) {
       return sendError(reply, 'Canal de Facebook Messenger no configurado', 400);
     }

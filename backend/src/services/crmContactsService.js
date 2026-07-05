@@ -364,27 +364,31 @@ async function buildFallbackContactStats(contactId, tenantId) {
 // ---------------------------------------------------------------------------
 
 /**
- * Soft-deletes a contact. Conversations are preserved.
+ * Soft-deletes a contact by stamping deletedAt (contacts.deletedAt already exists
+ * in the schema — see IX_Contacts_Tenant_Status_Created). AUDIT-ALTO-03: a hard
+ * DELETE here violates FK_ContactChannels_Contacts / FK_ContactPipeline_Contacts
+ * whenever the contact has linked channels or pipeline rows (no ON DELETE CASCADE
+ * on either), and when it doesn't, it silently orphans conversations.primaryContactId
+ * (that column has no FK constraint at all). Never physically removing the row
+ * avoids both failure modes and keeps the 360° history intact — reversible by design.
+ *
+ * This function assumes the caller already checked db.isConfigured — its only
+ * caller, contactsService.deleteContact, owns the SQL-vs-memory decision and the
+ * in-memory fallback (this module has no access to contactsService's in-memory
+ * contacts array).
  */
 async function softDeleteContact(contactId, tenantId) {
-  if (db.isConfigured) {
-    try {
-      const pool = await db.connect();
-      const res = await pool.request()
-        .input('id',        db.mssql.NVarChar(50), contactId)
-        .input('tenantId',  db.mssql.NVarChar(50), tenantId)
-        .input('deletedAt', db.mssql.DateTime2,    new Date())
-        .query(`
-          UPDATE dbo.contacts
-          SET deletedAt = @deletedAt, updatedAt = SYSUTCDATETIME()
-          WHERE id = @id AND tenantId = @tenantId AND deletedAt IS NULL
-        `);
-      return (res.rowsAffected[0] ?? 0) > 0;
-    } catch (err) {
-      console.warn('DB softDeleteContact failed, falling back to memory:', err.message);
-    }
-  }
-  return false;
+  const pool = await db.connect();
+  const res = await pool.request()
+    .input('id',        db.mssql.NVarChar(50), contactId)
+    .input('tenantId',  db.mssql.NVarChar(50), tenantId)
+    .input('deletedAt', db.mssql.DateTime2,    new Date())
+    .query(`
+      UPDATE dbo.contacts
+      SET deletedAt = @deletedAt, updatedAt = SYSUTCDATETIME()
+      WHERE id = @id AND tenantId = @tenantId AND deletedAt IS NULL
+    `);
+  return (res.rowsAffected[0] ?? 0) > 0;
 }
 
 // ---------------------------------------------------------------------------
