@@ -113,13 +113,11 @@ describe('POST /api/billing/webhook — Stripe HMAC signature validation', () =>
 
     const status = await fetchSubscriptionStatus();
     assert.equal(status.plan, 'pro', 'el webhook debe actualizar el plan del tenant a pro');
-    // NOTE: not asserting status.subscriptionId here — buildSubscriptionStatus()
-    // in stripeService.js reads row.stripeSubscriptionId (the DB column name),
-    // but the in-memory fallback stores the same value under the shorter key
-    // `subscriptionId`. That mismatch is a pre-existing bug in stripeService.js
-    // memory-mode reads, out of scope for AUDIT-CRIT-05 (touching stripeService.js
-    // is reserved for backend--dev--connex's parallel AUDIT-CRIT-03/04 work) —
-    // flagged separately instead of silently fixed here.
+    // AUDIT-COLATERAL-01 (fixed): buildSubscriptionStatus() now also reads the
+    // memory-mode field name `subscriptionId` (previously only read the DB
+    // column name `stripeSubscriptionId`, so this always came back null here).
+    assert.equal(status.subscriptionId, 'sub_test_valid_001', 'el webhook debe persistir el subscriptionId en memoria');
+    assert.equal(status.isActive, true);
   });
 
   test('sin Stripe-Signature header -> 400, no procesa el pago', async () => {

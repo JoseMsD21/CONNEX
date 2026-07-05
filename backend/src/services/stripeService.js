@@ -282,11 +282,15 @@ async function getSubscriptionStatus(tenantId) {
   return buildSubscriptionStatus(mem || {});
 }
 
+// Accepts both DB-shaped rows (stripeCustomerId/stripeSubscriptionId, from
+// fetchTenantStripeRowFromDb) and memory-shaped rows (customerId/subscriptionId,
+// from subscriptionMemory) — the two fallback paths persist under different
+// field names and this is the single place that reconciles them.
 const buildSubscriptionStatus = (row) => ({
   plan:           row.plan           || 'trial',
-  customerId:     row.stripeCustomerId     || null,
-  subscriptionId: row.stripeSubscriptionId || null,
-  isActive:       Boolean(row.stripeSubscriptionId),
+  customerId:     row.stripeCustomerId     || row.customerId     || null,
+  subscriptionId: row.stripeSubscriptionId || row.subscriptionId || null,
+  isActive:       Boolean(row.stripeSubscriptionId || row.subscriptionId),
 });
 
 /**
@@ -332,3 +336,9 @@ module.exports = {
   getSubscriptionStatus,
   cancelSubscription,
 };
+
+// Test-only: expose the internal memory-path writers so unit tests can drive
+// the in-memory fallback (subscriptionMemory) directly, without mocking the
+// Stripe SDK network calls that getOrCreateCustomer/handleWebhookEvent would
+// otherwise require. Not used by any production code path.
+module.exports._test = { persistCustomerId, handleCheckoutCompleted };
