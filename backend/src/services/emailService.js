@@ -4,6 +4,11 @@
  * Dual-mode: SQL Server when available, in-memory fallback otherwise.
  * Sensitive fields (smtpPass, imapPass) are never returned by the public API.
  *
+ * AUDIT-MEDIO (2026-07-04): smtpPass/imapPass are encrypted at rest with
+ * cryptoUtils AES-256-CBC (same helper used for BILLING-IA-08 BYOK keys) —
+ * both the SQL Server path and the in-memory fallback store ciphertext, and
+ * both are decrypted right before opening the real SMTP/IMAP connection.
+ *
  * Dependencies (must be installed):
  *   npm install nodemailer imapflow
  */
@@ -13,6 +18,7 @@ const db = require('../db/sqlServer');
 const chatService = require('./chatService');
 const { findOrCreateConversationByParticipant } = require('../utils/channelBase');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
+const { encryptApiKey, decryptApiKey, isEncryptedValue } = require('../utils/cryptoUtils');
 
 // Fields stripped from every public API response
 const SENSITIVE_FIELDS = ['smtpPass', 'imapPass'];
@@ -31,6 +37,30 @@ const buildSafeConfig = (config) => {
   const safe = { ...config };
   SENSITIVE_FIELDS.forEach((field) => delete safe[field]);
   return safe;
+};
+
+// Encrypts a plaintext secret before it is persisted (DB or memory). A value
+// that already looks like ciphertext (see isEncryptedValue) is left untouched
+// so repeated saves — or a save that doesn't change the secret — stay
+// idempotent and never double-encrypt it.
+const encryptSecretIfNeeded = (value) => {
+  if (!value || isEncryptedValue(value)) return value;
+  return encryptApiKey(value);
+};
+
+// Decrypts a secret read from storage right before it is used to open a real
+// SMTP/IMAP connection. Values coming from buildEnvConfig() (.env fallback,
+// never persisted through persistChannelConfig) are plaintext by design and
+// are returned as-is — only ciphertext produced by encryptSecretIfNeeded is
+// decrypted. Never logs the plaintext or the ciphertext on failure.
+const decryptSecretIfNeeded = (value) => {
+  if (!value || !isEncryptedValue(value)) return value;
+  try {
+    return decryptApiKey(value);
+  } catch (err) {
+    console.error('emailService: failed to decrypt stored secret:', err.message);
+    return value;
+  }
 };
 
 // Read env vars as the global fallback when no per-tenant config exists
@@ -76,9 +106,10 @@ const fetchChannelConfig = async (tenantId) => {
   return buildSafeConfig(config);
 };
 
-// Upsert config in DB using MERGE; fallback to in-memory Map
-const persistChannelConfig = async (tenantId, incoming) => {
-  const existing = await getFullConfig(tenantId);
+// Merges incoming fields over the existing config and encrypts smtpPass/
+// imapPass before the result is ever persisted (DB or memory) — kept as its
+// own helper so persistChannelConfig stays under the 30-line limit.
+const buildMergedConfig = (tenantId, incoming, existing) => {
   const merged = {
     id:        existing.id || uuidv4(),
     tenantId,
@@ -94,6 +125,17 @@ const persistChannelConfig = async (tenantId, incoming) => {
     fromEmail: incoming.fromEmail !== undefined ? incoming.fromEmail : existing.fromEmail,
     isActive:  incoming.isActive  !== undefined ? Boolean(incoming.isActive) : existing.isActive,
   };
+  merged.smtpPass = encryptSecretIfNeeded(merged.smtpPass);
+  merged.imapPass = encryptSecretIfNeeded(merged.imapPass);
+  return merged;
+};
+
+// Upsert config in DB using MERGE; fallback to in-memory Map.
+// smtpPass/imapPass are always encrypted before either path is reached — see
+// buildMergedConfig — so DB rows and in-memory records never hold plaintext.
+const persistChannelConfig = async (tenantId, incoming) => {
+  const existing = await getFullConfig(tenantId);
+  const merged = buildMergedConfig(tenantId, incoming, existing);
 
   if (db.isConfigured) {
     try {
@@ -145,7 +187,8 @@ const upsertConfigToDb = async (config) => {
 // SMTP — send outbound email
 // ---------------------------------------------------------------------------
 
-// Lazy-load nodemailer to avoid crash if not installed yet
+// Lazy-load nodemailer to avoid crash if not installed yet.
+// smtpConfig.smtpPass must already be the decrypted plaintext (see sendEmail).
 const createNodemailerTransport = (smtpConfig) => {
   // eslint-disable-next-line import/no-extraneous-dependencies
   const nodemailer = require('nodemailer');
@@ -175,7 +218,12 @@ const sendEmail = async (tenantId = DEFAULT_TENANT_ID, { to, subject, text, html
     return record;
   }
 
-  const transport = createNodemailerTransport(config);
+  // Decrypt right before opening the connection — config.smtpPass is
+  // ciphertext at rest, never the plaintext password.
+  const transport = createNodemailerTransport({
+    ...config,
+    smtpPass: decryptSecretIfNeeded(config.smtpPass),
+  });
   await transport.sendMail({
     from:    `"${config.fromName || 'CONNEX'}" <${config.fromEmail || config.smtpUser}>`,
     to,
@@ -244,11 +292,13 @@ const connectAndFetchUnseen = async (config, tenantId) => {
   // eslint-disable-next-line import/no-extraneous-dependencies
   const { ImapFlow } = require('imapflow');
 
+  // Decrypt right before opening the connection — config.imapPass is
+  // ciphertext at rest, never the plaintext password.
   const client = new ImapFlow({
     host:   config.imapHost,
     port:   config.imapPort || 993,
     secure: (config.imapPort || 993) === 993,
-    auth:   { user: config.imapUser, pass: config.imapPass },
+    auth:   { user: config.imapUser, pass: decryptSecretIfNeeded(config.imapPass) },
     logger: false,
   });
 
@@ -310,4 +360,8 @@ module.exports = {
   sendEmail,
   getOrCreateContact,
   pollInbox,
+  // Exposed for test inspection only (same pattern as authService.inMemoryUsers,
+  // tenantMembersService.inMemoryMembers) — lets tests assert the in-memory
+  // fallback never stores smtpPass/imapPass in plaintext.
+  configMemory,
 };

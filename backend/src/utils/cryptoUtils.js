@@ -83,4 +83,23 @@ function decryptApiKey(ciphertext) {
   }
 }
 
-module.exports = { encryptApiKey, decryptApiKey };
+// Matches the exact `iv_hex:ciphertext_hex` shape produced by encryptApiKey —
+// iv is always IV_BYTE_LENGTH * 2 hex chars, followed by a non-empty hex ciphertext.
+const ENCRYPTED_VALUE_PATTERN = new RegExp(
+  `^[0-9a-f]{${IV_BYTE_LENGTH * 2}}${CIPHERTEXT_SEPARATOR}[0-9a-f]+$`,
+  'i'
+);
+
+/**
+ * Returns true when `value` already matches the ciphertext format produced by
+ * encryptApiKey(). Lets callers make encryption/backfill idempotent — a value
+ * that already looks encrypted must never be re-encrypted.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isEncryptedValue(value) {
+  return typeof value === 'string' && ENCRYPTED_VALUE_PATTERN.test(value);
+}
+
+module.exports = { encryptApiKey, decryptApiKey, isEncryptedValue };

@@ -9,6 +9,11 @@
  * All tests use the in-memory fallback (db.isConfigured = false).
  * No SQL Server, no real SMTP server required — emailService falls back to an
  * in-memory sent-email record when smtpHost/smtpUser/smtpPass are not set.
+ *
+ * AUDIT-MEDIO (2026-07-04): persistChannelConfig now encrypts smtpPass/imapPass
+ * with cryptoUtils.encryptApiKey() before storing them (DB or memory), which
+ * requires ENCRYPTION_KEY. node:test runs each file in its own process, so
+ * setting it here does not leak into other test files.
  */
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,6 +23,8 @@ const {
   TEST_USER_PASSWORD,
   extractCookieValue,
 } = require('./helpers/buildApp');
+
+process.env.ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'TestEncryptionKey1234567890ABCDE';
 
 let app;
 let authToken;
