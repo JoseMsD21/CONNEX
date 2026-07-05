@@ -17,6 +17,7 @@ import CampaignForm from './campaigns/CampaignForm';
 import CampaignBlockRateAlert from './campaigns/CampaignBlockRateAlert';
 import OptOutsTable from './campaigns/OptOutsTable';
 import AntiSpamConfigPanel from './campaigns/AntiSpamConfigPanel';
+import ConfirmModal from './ConfirmModal';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -55,9 +56,8 @@ export function OptOutBadge() {
   );
 }
 
-function CampaignRow({ campaign, onSend, onDelete, onSelect }) {
+function CampaignRow({ campaign, onSend, onRequestDelete, isDeleting, onSelect }) {
   const [sending, setSending] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const { toast } = useToast();
 
   const handleSend = async (e) => {
@@ -74,17 +74,12 @@ function CampaignRow({ campaign, onSend, onDelete, onSelect }) {
     }
   };
 
-  const handleDelete = async (e) => {
+  // Only opens the confirmation modal — the actual deletion happens in the
+  // parent (CampaignListTab) after the user confirms, mirroring the pattern
+  // used by Workflows.jsx (ConfirmModal before any destructive service call).
+  const handleRequestDelete = (e) => {
     e.stopPropagation();
-    setDeleting(true);
-    try {
-      await campaignService.deleteCampaign(campaign.id);
-      onDelete(campaign.id);
-    } catch (err) {
-      toast.error(err.message || 'No se pudo eliminar la campaña');
-    } finally {
-      setDeleting(false);
-    }
+    onRequestDelete(campaign);
   };
 
   const isDraft = campaign.status === 'draft';
@@ -120,12 +115,12 @@ function CampaignRow({ campaign, onSend, onDelete, onSelect }) {
             </button>
           )}
           <button
-            onClick={handleDelete}
-            disabled={deleting}
+            onClick={handleRequestDelete}
+            disabled={isDeleting}
             aria-label="Eliminar campaña"
             className="p-1.5 rounded-md hover:bg-red-700/30 text-red-500 hover:text-red-400 transition disabled:opacity-50"
           >
-            {deleting ? <Loader size={14} className="animate-spin" /> : <Trash2 size={14} />}
+            {isDeleting ? <Loader size={14} className="animate-spin" /> : <Trash2 size={14} />}
           </button>
           <ChevronRight size={14} className="text-slate-600" />
         </div>
@@ -202,6 +197,9 @@ function CampaignListTab() {
   const [showForm, setShowForm] = useState(false);
   const [editingCampaign, setEditingCampaign] = useState(null);
   const [selectedCampaign, setSelectedCampaign] = useState(null);
+  // Delete confirmation modal state — mirrors the pattern in Workflows.jsx.
+  const [deleteConfirm, setDeleteConfirm] = useState({ show: false, campaign: null });
+  const [deletingCampaignId, setDeletingCampaignId] = useState(null);
   const { toast } = useToast();
 
   const loadCampaigns = useCallback(async () => {
@@ -245,10 +243,34 @@ function CampaignListTab() {
     );
   };
 
-  const handleDelete = (campaignId) => {
+  // Removes the campaign from local state once the backend confirms deletion.
+  const removeCampaignFromState = (campaignId) => {
     setCampaigns((prev) => prev.filter((c) => c.id !== campaignId));
     if (selectedCampaign?.id === campaignId) setSelectedCampaign(null);
-    toast.success('Campaña eliminada');
+  };
+
+  // Opens the confirmation modal instead of deleting immediately (AUDIT-MEDIO-01).
+  const handleRequestDeleteCampaign = (campaign) => {
+    setDeleteConfirm({ show: true, campaign });
+  };
+
+  const handleDeleteConfirmed = async () => {
+    const campaign = deleteConfirm.campaign;
+    setDeleteConfirm({ show: false, campaign: null });
+    setDeletingCampaignId(campaign.id);
+    try {
+      await campaignService.deleteCampaign(campaign.id);
+      removeCampaignFromState(campaign.id);
+      toast.success('Campaña eliminada');
+    } catch (err) {
+      toast.error(err.message || 'No se pudo eliminar la campaña');
+    } finally {
+      setDeletingCampaignId(null);
+    }
+  };
+
+  const handleDeleteCancelled = () => {
+    setDeleteConfirm({ show: false, campaign: null });
   };
 
   const handleOpenCreate = () => {
@@ -328,7 +350,8 @@ function CampaignListTab() {
                   key={campaign.id}
                   campaign={campaign}
                   onSend={handleSend}
-                  onDelete={handleDelete}
+                  onRequestDelete={handleRequestDeleteCampaign}
+                  isDeleting={deletingCampaignId === campaign.id}
                   onSelect={handleSelect}
                 />
               ))}
@@ -344,6 +367,21 @@ function CampaignListTab() {
           onClose={() => { setShowForm(false); setEditingCampaign(null); }}
         />
       )}
+
+      {/* Delete confirmation modal — AUDIT-MEDIO-01: never delete without confirmation */}
+      <ConfirmModal
+        isOpen={deleteConfirm.show}
+        title="Eliminar campaña"
+        message={
+          <>
+            ¿Estás seguro de eliminar{' '}
+            <span className="text-white font-medium">"{deleteConfirm.campaign?.name}"</span>?
+            Esta acción no se puede deshacer.
+          </>
+        }
+        onConfirm={handleDeleteConfirmed}
+        onCancel={handleDeleteCancelled}
+      />
     </div>
   );
 }

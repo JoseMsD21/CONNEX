@@ -3,6 +3,13 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, MessageCircle, Users, BarChart3, Zap, Globe, Lock, Check, Menu, X } from 'lucide-react';
 import { PLANS } from '../data/plans';
 
+// AUDIT-MEDIO-03(a) — scrolls smoothly to the Features section ("Ver Demo"
+// has no dedicated demo route yet, so it previews the product features
+// instead). Defined at module scope since it doesn't depend on component state.
+const scrollToFeaturesSection = () => {
+  document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
+};
+
 export default function Landing({ onEnter = () => {} }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -71,7 +78,10 @@ export default function Landing({ onEnter = () => {} }) {
               Iniciar Sesion
               <ArrowRight size={20} />
             </button>
-            <button className="w-full sm:w-auto px-6 sm:px-8 py-3 border border-slate-700 hover:border-slate-600 rounded-lg text-white font-semibold text-base sm:text-lg transition text-center">
+            <button
+              onClick={scrollToFeaturesSection}
+              className="w-full sm:w-auto px-6 sm:px-8 py-3 border border-slate-700 hover:border-slate-600 rounded-lg text-white font-semibold text-base sm:text-lg transition text-center"
+            >
               Ver Demo
             </button>
           </div>
@@ -258,15 +268,45 @@ export default function Landing({ onEnter = () => {} }) {
           <div>
             <h4 className="text-white font-semibold mb-4">Conecta</h4>
             <ul className="space-y-2 text-slate-400 text-sm">
-              {/* TODO: Replace with real social media links before launch */}
-              <li><a href="#" className="hover:text-white transition">Twitter</a></li>
-              <li><a href="#" className="hover:text-white transition">LinkedIn</a></li>
-              <li><a href="#" className="hover:text-white transition">GitHub</a></li>
+              {/* AUDIT-MEDIO-03(b) — Real company social URLs are not defined yet
+                  (see docs/PENDING.md § Cambios Temporales, mismo tipo de placeholder
+                  temporal que companyInfo.js). Los enlaces se muestran deshabilitados
+                  en vez de apuntar a un href ficticio hasta que existan cuentas reales. */}
+              <li>
+                <a
+                  href="#"
+                  aria-disabled="true"
+                  onClick={(e) => e.preventDefault()}
+                  className="opacity-50 cursor-not-allowed pointer-events-none"
+                >
+                  Twitter
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#"
+                  aria-disabled="true"
+                  onClick={(e) => e.preventDefault()}
+                  className="opacity-50 cursor-not-allowed pointer-events-none"
+                >
+                  LinkedIn
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#"
+                  aria-disabled="true"
+                  onClick={(e) => e.preventDefault()}
+                  className="opacity-50 cursor-not-allowed pointer-events-none"
+                >
+                  GitHub
+                </a>
+              </li>
             </ul>
           </div>
         </div>
         <div className="text-center text-slate-400 text-sm border-t border-slate-700 pt-8">
-          <p>&copy; 2025 CONNEX. Todos los derechos reservados. Conecta, Atiende, Crece.</p>
+          <p>&copy; {new Date().getFullYear()} CONNEX. Todos los derechos reservados. Conecta, Atiende, Crece.</p>
         </div>
       </footer>
     </div>

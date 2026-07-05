@@ -141,6 +141,24 @@ function DemoBanner({ onDismiss }) {
   );
 }
 
+// AUDIT-MEDIO-02 — Banner shown when the conversation list fails to load.
+// Unlike DemoBanner it never auto-dismisses on its own: it stays until the
+// retry succeeds, so the user always has a visible way out of the error.
+function ConversationsLoadErrorBanner({ message, onRetry }) {
+  return (
+    <div className="flex items-center gap-3 px-4 py-2.5 bg-red-950/40 border-b border-red-700/40 text-red-300 text-xs">
+      <AlertCircle size={14} className="shrink-0 text-red-400" />
+      <span className="flex-1">{message}</span>
+      <button
+        onClick={onRetry}
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-800/50 hover:bg-red-800/70 text-red-200 text-xs font-medium transition shrink-0"
+      >
+        Reintentar
+      </button>
+    </div>
+  );
+}
+
 function ResponseUrgencyBadge({ urgency }) {
   if (!urgency) return null;
   const isHigh = urgency === 'high';
@@ -398,6 +416,10 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   const [showDemoBanner, setShowDemoBanner] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  // AUDIT-MEDIO-02 — dedicated error state for the conversation list load,
+  // kept separate from `error` (which reports send/status-change failures
+  // inside the detail pane and is invisible when no conversation is selected).
+  const [loadError, setLoadError] = useState(null);
   const [agents, setAgents] = useState([]);
   const [assigningAgent, setAssigningAgent] = useState(false);
   const [assignError, setAssignError] = useState(null);
@@ -608,6 +630,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
 
   const loadConversations = async (filter, page = 0) => {
     setLoading(true);
+    setLoadError(null);
     try {
       const filterParam = filter === 'all' ? undefined : filter;
       const res = await chatService.getConversations({ filter: filterParam, page, pageSize: CONVERSATIONS_PAGE_SIZE });
@@ -625,13 +648,19 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
         setTotalConversations(total);
       }
     } catch (err) {
-      setError('No se pudieron cargar los datos.');
+      setLoadError('No se pudieron cargar las conversaciones. Verifica tu conexión e intenta de nuevo.');
       if (import.meta.env.DEV) {
         console.error('Failed to load conversations from API:', err?.message);
       }
     } finally {
       setLoading(false);
     }
+  };
+
+  // Re-runs the load for the currently active filter/page — used by the
+  // retry button in ConversationsLoadErrorBanner (AUDIT-MEDIO-02).
+  const retryLoadConversations = () => {
+    loadConversations(activeFilter, inboxPage);
   };
 
   // Fetches a specific page for the active filter and syncs the page state.
@@ -894,6 +923,10 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     <div className="flex flex-col h-full bg-slate-900">
       {isMockData && showDemoBanner && (
         <DemoBanner onDismiss={() => setShowDemoBanner(false)} />
+      )}
+
+      {loadError && (
+        <ConversationsLoadErrorBanner message={loadError} onRetry={retryLoadConversations} />
       )}
 
       <div className="flex flex-1 min-h-0 overflow-hidden">

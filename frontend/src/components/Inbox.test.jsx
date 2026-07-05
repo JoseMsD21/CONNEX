@@ -3,7 +3,7 @@
 // external modules are mocked to isolate the component under test.
 import React from 'react';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
 // ---------------------------------------------------------------------------
 // Module mocks — must be declared before the component import so Vitest can
@@ -188,5 +188,55 @@ describe('Inbox component', () => {
 
     // When mock data is displayed the DemoBanner is rendered
     expect(screen.getByText(/Vista de demostración/i)).toBeInTheDocument();
+  });
+
+  // AUDIT-MEDIO-02 — a failed load must never fail silently: the user needs a
+  // visible banner explaining what happened plus a way to retry, regardless
+  // of whether a conversation is selected.
+  test('shows an error banner with a retry button when loading conversations fails', async () => {
+    mockGetConversations.mockRejectedValueOnce(new Error('Network down'));
+
+    renderInbox();
+
+    await waitFor(() => {
+      expect(screen.queryByText('inbox.loading')).not.toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/No se pudieron cargar las conversaciones/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  });
+
+  test('clicking "Reintentar" re-fetches conversations and clears the error banner on success', async () => {
+    mockGetConversations.mockRejectedValueOnce(new Error('Network down'));
+
+    renderInbox();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+    });
+
+    const retriedConversation = {
+      id: 'conv-retry-1',
+      contactName: 'Cliente Retry',
+      lastMessage: 'Hola, necesito ayuda',
+      channel: 'whatsapp',
+      status: 'open',
+      messages: [],
+      unread: 0,
+    };
+    // mockResolvedValue (not "Once") because Inbox.jsx's mount effect and its
+    // activeFilter effect both call loadConversations once each on initial
+    // render — the retry click is the call that matters, and every call
+    // after it should keep resolving successfully.
+    mockGetConversations.mockResolvedValue({ items: [retriedConversation], total: 1 });
+    const callsBeforeRetry = mockGetConversations.mock.calls.length;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText(/No se pudieron cargar las conversaciones/i)).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Cliente Retry')).toBeInTheDocument();
+    expect(mockGetConversations.mock.calls.length).toBeGreaterThan(callsBeforeRetry);
   });
 });
