@@ -2,7 +2,90 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-07-05 (tarde) — Cierre de los 4 hallazgos BAJO restantes de la Auditoría Integral CONNEX 2026-07-03 (N+1 campañas, bulk insert KB, transacción `deleteDocument`, `getActiveAgent` eliminada) + evaluación de PQR (riesgo aceptado) y KB Entrenable (diferida). Anteriormente: cierre del CRÍTICO `AUDIT-SEC-01` y las 14 tareas MEDIO de la misma auditoría.
+> **Última actualización:** 2026-07-06 — `AUDIT-DEAD-01` cerrado: revisión caso por caso de las 8 funciones candidatas restantes a código muerto. Anteriormente: `AUDIT-MT-02` cerrado: ADR-013 agregado a `docs/ARCHITECTURE.md` (recomendación de endurecimiento de `tenantUtils.assertTenantScope()`). Anteriormente: `FE-02` cerrado: corrección de accesibilidad en `SettingsMobileNav` (`frontend/src/components/Settings.jsx`). Anteriormente: `DOC-04` cerrado: 4 ADRs formales agregados a `docs/ARCHITECTURE.md` (cacheManager, jobQueue, cryptoUtils, tenantUtils). Anteriormente: cierre de los 4 hallazgos BAJO restantes de la Auditoría Integral CONNEX 2026-07-03 (N+1 campañas, bulk insert KB, transacción `deleteDocument`, `getActiveAgent` eliminada) + evaluación de PQR (riesgo aceptado) y KB Entrenable (diferida). Anteriormente: cierre del CRÍTICO `AUDIT-SEC-01` y las 14 tareas MEDIO de la misma auditoría.
+
+---
+
+## AUDIT-DEAD-01 — Revisión caso por caso de código muerto restante (Resuelto 2026-07-06)
+
+**Origen:** `docs/PENDING.md` → "Plan de Trabajo Segmentado por Agente" → `code--reviewer--connex` → tarea 1, última tarea activa asignada a ese agente en la mesa de trabajo del 2026-07-03. De las 12 funciones candidatas originales ya se habían descartado `softDeleteContact`/`addRecipients` (features incompletas) y eliminado `getActiveAgent` (2026-07-05). Quedaban 8 candidatas por revisar individualmente con grep dirigido de callers reales (controllers, rutas, jobs, tests) antes de decidir.
+
+**Metodología:** para cada función se buscó con grep en todo `backend/src` y `backend/test` (y `frontend/src` cuando aplicaba) cualquier caller real. Ante cualquier función relacionada con lógica de negocio activa o incompleta (asignación automática, trial/billing, polling IMAP, búsqueda), se consultó a `product-owner--architect-superior--connex` antes de decidir, siguiendo el mismo criterio usado con `softDeleteContact`/`addRecipients`.
+
+### Cruft confirmado y eliminado
+
+- **`apiTokensService.js:181 findCandidateTokens`** — sin ningún caller (grep en `backend/src` y `backend/test`); `findAllActiveCandidates` (misma responsabilidad, sin scope por tenant) es la función que sí tiene el caller real (`backend/src/middleware/authApiToken.js:88`). Ya estaba eliminada como cambio sin commitear al momento de esta revisión (parte de trabajo previo de la sesión) — se verificó que la eliminación es correcta y no rompe nada.
+- **`wompiService.js:246 getTransactionStatus`** — sin ningún caller en todo el repositorio (controllers, rutas, jobs, tests, docs). Ya estaba eliminada como cambio sin commitear al momento de esta revisión — se verificó que la eliminación es correcta.
+- **`trialService.js:89 isTrialActive` y `:97 getTrialDaysRemaining`** — eliminadas en este cierre. Ambas eran wrappers delgados sobre `getTrialStatus(tenantId)` (`return (await getTrialStatus(tenantId)).active` / `.daysRemaining`), que ya devuelve ambos campos en un solo round-trip DB/memoria y que ya tiene el caller real (`billingController.getTrialStatus`). `product-owner--architect-superior--connex` confirmó: *"La lógica de negocio (estado de trial) ya está completamente implementada y consumida vía `getTrialStatus`; estos wrappers no representan una feature a medio construir, solo indirección redundante sin valor."* Se actualizó el comentario TODO de `trialService.js:81` (job futuro de expiración de trial) para que use `getTrialStatus(tenantId).daysRemaining` directamente en vez de los wrappers eliminados, y se corrigió la mención obsoleta de `isTrialActive` en `docs/BACKEND_GUIDE.md:130`.
+
+### Falsos positivos / no eran cruft — NO se tocó código
+
+- **`assignmentService.js:469 onConversationResolved` y `:535 recalculateAgentLoad`** — sin caller real hoy, pero `product-owner--architect-superior--connex` confirmó que es un **bug de negocio latente, no cruft**: `autoAssignConversation` incrementa `agent_capacity.activeConversations` al asignar, pero nada lo decrementa cuando una conversación pasa a `status='resolved'` — un agente que cierra conversaciones queda "lleno" indefinidamente y la cola `waiting` nunca se drena automáticamente. Falta cablear la llamada a `onConversationResolved(conversationId, tenantId, server)` desde el punto donde se persiste `status='resolved'`. Promovido a nueva deuda técnica activa en `docs/PENDING.md` (ver sección "Deuda Técnica").
+- **`emailService.js:227 pollInbox`** — sin scheduler en producción, pero tiene test dedicado (`backend/test/emailConfigEncryption.test.js`) que ejercita el descifrado real de `imapPass`. `product-owner--architect-superior--connex` confirmó: *"El cifrado de `imapPass` y el test dedicado indican que el canal de email se diseñó con soporte IMAP entrante, no solo saliente/webhook. Sin scheduler, el canal de email queda con capacidad de recepción muerta."* Falta un job en `backend/src/jobs/` (mismo patrón que `slaBreachChecker.js`/`campaignBlockRateChecker.js`) que itere tenants con IMAP configurado y llame `pollInbox(tenantId)` periódicamente. Promovido a nueva deuda técnica activa.
+- **`searchService.js:96 indexDocument`** — sin ningún caller; el lado de lectura (`search()`, vía `searchController.js`) y el bootstrap de índices (`initSearchIndexes()`, vía `initDb.js`) sí tienen callers reales, pero nada escribe documentos en el índice. `product-owner--architect-superior--connex` confirmó: *"el endpoint de búsqueda existe y responde 200, pero siempre vacío... falta llamar `indexDocument` desde el write-path de cada entidad buscable — alta en `crmContactsService`, `chatService` y `knowledgeBaseDocumentService`."* Promovido a nueva deuda técnica activa.
+
+### Resultado de tests (verificado 2026-07-06)
+
+- Backend `npm test` → **568 pass / 0 fail**, antes y después de eliminar `isTrialActive`/`getTrialDaysRemaining` (sin regresión; ningún test referenciaba esos 2 wrappers directamente, solo `getTrialStatus`).
+
+### Archivos modificados
+
+- `backend/src/services/trialService.js` — eliminadas `isTrialActive`/`getTrialDaysRemaining` (implementación + `module.exports`), TODO de `trialService.js:81` actualizado para referenciar `getTrialStatus(tenantId).daysRemaining` directamente.
+- `docs/BACKEND_GUIDE.md` — línea 130 corregida (ya no menciona `isTrialActive`).
+- `docs/PENDING.md` — tarea 1 de `code--reviewer--connex` marcada como ✅ resuelta; sección `AUDIT-DEAD-01` reemplazada por puntero breve; 3 nuevos hallazgos de deuda técnica agregados (asignación automática sin decremento, IMAP polling sin scheduler, búsqueda sin write-path).
+
+---
+
+## AUDIT-MT-02 — ADR-013: recomendación de endurecimiento de `assertTenantScope()` (Resuelto 2026-07-06)
+
+**Origen:** `docs/PENDING.md` → "Plan de Trabajo Segmentado por Agente" → `db--admin--connex` → tarea 1 ("ADR de `AUDIT-MT-02`"), asignada tras el cierre de `DOC-04` (ADR-012 documentó el comportamiento de `tenantUtils.js` pero remitió explícitamente esta decisión a una tarea separada). Es insumo bloqueante para `arquitecto--connex` (tarea "Veredicto AUDIT-MT-BLOCKER") y `seguridad--connex` (tarea 3, firma conjunta del veredicto de activación de `MULTI_TENANT_STRICT=true`).
+
+**Trabajo realizado:** lectura directa de `backend/src/utils/tenantUtils.js` completo (34 líneas) y `grep` dirigido de `assertTenantScope`/`tenantUtils` en todo `backend/src/` y `backend/test/` para confirmar callers reales antes de redactar cualquier recomendación.
+
+**Evidencia de código confirmada:**
+- `backend/src/utils/tenantUtils.js:11-23` — `assertTenantScope(tenantId, resourceTenantId)`: en modo no-strict (líneas 12-16, cuando `MULTI_TENANT_STRICT !== 'true'`) solo ejecuta `console.warn('[RLS] Cross-tenant access attempt: ...')` (línea 14) y hace `return` sin lanzar error (línea 16) — la request continúa. En modo strict (líneas 18-22) lanza `Error` con `statusCode = 403` (líneas 19-21), bloqueando el flujo.
+- **Hallazgo adicional no anticipado en la tarea original:** `assertTenantScope()` no tiene **ningún caller en código de producción**. `grep -r "assertTenantScope" backend/src/` solo devuelve la definición (`tenantUtils.js:11`) y el comentario JSDoc (`tenantUtils.js:3`). El único lugar que la invoca es su propio test unitario, `backend/test/tenantUtils.test.js:28` (`const { assertTenantScope, validateTenantId } = require('../src/utils/tenantUtils')`), que fuerza `MULTI_TENANT_STRICT='true'` en un `before()` (línea 18) para probar la rama 403 de forma aislada — nunca se ejercita en una request HTTP real.
+- Patrón distinto y ya existente en producción (confirmado por grep de `MULTI_TENANT_STRICT` en `backend/src/`): guards ad-hoc que solo verifican `tenantId` ausente bajo modo strict — `chatController.js:21`, `commentsController.js:15`, `pipelineController.js:14`, `quickRepliesController.js:11`, `conversationStatusesController.js:11`, `contactsService.js:15` y `:169`, `knowledgeBaseService.js:35`, `reportsService.js:105`, `workflowsService.js:27`, `tenantMembersService.js:112`, `aiPipeline.js:37`, `chatService.js:20`. Ninguno reemplaza el propósito específico de `assertTenantScope()` (verificar que un recurso ya cargado por ID pertenece al tenant del request).
+
+**ADR agregado:** ADR-013 en `docs/ARCHITECTURE.md` → sección 12 "Architecture Decision Records", inmediatamente después de ADR-012 (mismo formato Contexto/Opciones/Decisión/Razones/Consecuencias que ADR-009 a ADR-012).
+
+**Recomendación central del ADR-013:**
+1. El modo no-strict (solo `warning`) **no es aceptable como diseño permanente** una vez existan tenants reales distintos en producción — es razonable hoy solo porque el único tenant activo es `'default'` (sin tráfico cross-tenant real que proteger), pero deja de serlo cuando se complete la migración de los criterios G-03 a G-10 de `docs/MULTITENANT_ACTIVATION_CRITERIA.md`.
+2. **Prerrequisito más urgente, independiente de cualquier flag:** `assertTenantScope()` debe cablearse en los controllers/services que cargan un recurso por ID desde una fuente no confiable (parámetro de URL) — hoy nadie la invoca, así que activar `MULTI_TENANT_STRICT=true` en producción no aportaría ninguna protección adicional vía esta función específica. Esta tarea de cableado corresponde a `backend--dev--connex` (nueva tarea de seguimiento, no creada en `docs/PENDING.md` como parte de este cierre por estar fuera del alcance asignado a `db--admin--connex`).
+3. La activación de `MULTI_TENANT_STRICT=true` en sí sigue correctamente gobernada por `MULTITENANT_ACTIVATION_CRITERIA.md` — este ADR no la adelanta ni la reemplaza.
+
+**Archivos modificados:**
+- `docs/ARCHITECTURE.md` — ADR-013 agregado en sección 12 (después de ADR-012, antes de sección 13 "Technical Debt Register"); línea de "Last updated" actualizada.
+- `docs/PENDING.md` — tarea 1 de `db--admin--connex` marcada como ✅ resuelta con puntero breve; nota `DOC-04` (línea ~105) actualizada para reflejar el cierre de esta tarea derivada.
+
+**Sin cambios de código:** esta tarea es exclusivamente de documentación (ADR). No se modificó `backend/src/utils/tenantUtils.js` ni ningún controller/service — el cableado de `assertTenantScope()` recomendado en el punto 2 queda como tarea de seguimiento para `backend--dev--connex`, no ejecutada aquí. No se corrió ninguna suite de tests porque no hay código tocado; el comportamiento de `backend/test/tenantUtils.test.js` (2 describe blocks, 3 tests) no cambió.
+
+**No autoridad de decisión final:** este cierre entrega la recomendación técnica solicitada — la decisión de negocio de activar `MULTI_TENANT_STRICT=true` en producción sigue perteneciendo a `arquitecto--connex` con firma de `seguridad--connex`, no a `db--admin--connex`.
+
+---
+
+## FE-02 — `SettingsMobileNav` con `<select>` nativo (Resuelto 2026-07-06)
+
+**Nota de precisión histórica:** el ítem original en `docs/PENDING.md` describía la navegación móvil de Settings como "componentes personalizados en lugar de un `<select>` nativo". Al leer el código real de `frontend/src/components/Settings.jsx`, el `<select>` nativo ya existía (de un commit previo no reflejado en la descripción de la deuda técnica). El gap real era de accesibilidad: el `<select>` tenía `aria-label="Sección de configuración"` suelto en vez de un `<label>` asociado formalmente por `id`/`htmlFor`, lo cual es menos robusto para lectores de pantalla que un `<label>` real.
+
+**Cambio aplicado:** en `SettingsMobileNav` (dentro de `Settings.jsx`) se agregó `<label htmlFor="settings-mobile-nav-select" className="sr-only">Sección de configuración</label>` y se añadió `id="settings-mobile-nav-select"` al `<select>`, removiendo el `aria-label` redundante. No se modificó la lógica de navegación (`onChange` → `onNavigate`), ni los grupos visibles (`visibleGroups`), ni el layout de navegación de escritorio (`SettingsNav`).
+
+**Verificación:** `npx vitest run` en `frontend/` — 32/32 pass, sin regresiones.
+
+---
+
+## DOC-04 — 4 decisiones arquitectónicas sin ADR formal (Resuelto 2026-07-06)
+
+Deuda técnica de documentación: `cacheManager.js`, `jobQueue.js`, `cryptoUtils.js` y `tenantUtils.js` ya estaban implementados en código pero sin un Architecture Decision Record formal en `docs/ARCHITECTURE.md`. Se leyó cada archivo completo antes de redactar para verificar el comportamiento real (TTLs, algoritmo de cifrado, formato de IV, modo strict/no-strict) contra lo documentado en `docs/AGENTS_QUICK_REF.md`.
+
+| ADR | Archivo | Decisión documentada |
+|-----|---------|----------------------|
+| ADR-009 | `backend/src/utils/cacheManager.js` | Cache de dos capas: LRU in-process (siempre activo, `lru-cache@10`, max 500 entradas) + Redis opcional si `REDIS_URL` está definida. TTLs por dominio: `TTL_CHANNELS`(300s), `TTL_QUICK_REPLIES`(600s), `TTL_KNOWLEDGE_BASE`(900s), `TTL_METRICS`(120s), `TTL_USER_PROFILE`(60s) |
+| ADR-010 | `backend/src/queues/jobQueue.js` | Cola in-process (`Map` + `setImmediate`) por defecto + BullMQ opcional (cola `general-jobs`) si `REDIS_URL` está definida — mismo patrón que las colas hermanas `messageQueue.js` (`incoming-messages`) y `aiPipelineQueue.js` (`ai-pipeline`) |
+| ADR-011 | `backend/src/utils/cryptoUtils.js` | `crypto` nativo de Node.js con AES-256-CBC e IV aleatorio de 16 bytes por cifrado, en vez de librería externa o KMS externo — usado para BYOK (`BILLING-IA-08`) |
+| ADR-012 | `backend/src/utils/tenantUtils.js` | Helpers de aplicación (`assertTenantScope()`, `validateTenantId()`) como Row-Level Security a nivel de aplicación, en vez de RLS nativo de SQL Server (incompatible con el pool compartido y con el fallback in-memory). Documenta el comportamiento actual strict vs no-strict de `assertTenantScope()`, sin resolver la decisión pendiente de si endurecer el modo no-strict — esa decisión queda remitida a la tarea "ADR de `AUDIT-MT-02`" de `db--admin--connex` en `docs/PENDING.md` |
+
+**Archivo modificado:** `docs/ARCHITECTURE.md` → sección 12 "Architecture Decision Records" (ADR-009 a ADR-012 agregados después de ADR-008, mismo formato Contexto/Opciones/Decisión/Razones/Consecuencias).
 
 ---
 

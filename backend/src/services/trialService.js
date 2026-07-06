@@ -82,22 +82,10 @@ async function initTrial(tenantId) {
 //   transactionalEmailService.sendTrialExpiringEmail(tenantOwnerEmail, tenantName, daysLeft)
 // Use setImmediate + .catch(() => {}) — fire-and-forget, must not block the check loop.
 // Suggested threshold: notify when daysLeft is in [1, 3, 7].
-
-/**
- * Returns true if the tenant's trial period has not yet expired.
- */
-async function isTrialActive(tenantId) {
-  const status = await getTrialStatus(tenantId);
-  return status.active;
-}
-
-/**
- * Returns the number of days remaining in the trial (0 if expired or not on trial).
- */
-async function getTrialDaysRemaining(tenantId) {
-  const status = await getTrialStatus(tenantId);
-  return status.daysRemaining;
-}
+// Read daysLeft directly from getTrialStatus(tenantId).daysRemaining — do not
+// reintroduce isTrialActive/getTrialDaysRemaining wrappers, they were removed
+// as dead code (AUDIT-DEAD-01, 2026-07-06): getTrialStatus already returns
+// both active and daysRemaining in one DB/memory round trip.
 
 /**
  * Returns the full trial status object: { active, daysRemaining, expired, trialEndsAt }.
@@ -122,7 +110,5 @@ async function getTrialStatus(tenantId) {
 module.exports = {
   TRIAL_DAYS,
   initTrial,
-  isTrialActive,
-  getTrialDaysRemaining,
   getTrialStatus,
 };

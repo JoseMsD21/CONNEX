@@ -271,23 +271,8 @@ const handleTransactionApproved = async (transaction) => {
   }
 };
 
-/**
- * Queries the status of a Wompi transaction by its ID.
- * Returns the raw Wompi transaction object or { error } on failure.
- */
-async function getTransactionStatus(transactionId) {
-  if (!isWompiConfigured()) {
-    console.warn('wompiService: WOMPI_PRIVATE_KEY not configured — Wompi is disabled');
-    return buildNotConfiguredResponse();
-  }
-
-  const data = await wompiRequest(`/transactions/${transactionId}`, 'GET');
-  return data?.data || data;
-}
-
 module.exports = {
   createPaymentLink,
   verifyWebhookSignature,
   handleWebhookEvent,
-  getTransactionStatus,
 };

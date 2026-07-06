@@ -164,49 +164,6 @@ const revokeToken = async (tokenId, tenantId) => {
   return true;
 };
 
-// ─── findActiveTokenByHash ────────────────────────────────────────────────────
-
-/**
- * Finds an active, non-expired token record to compare against a raw token.
- * Returns the FULL record (including tokenHash) for bcrypt.compare — used
- * exclusively by authApiToken middleware. Never called from controllers.
- *
- * To avoid timing attacks we iterate ALL active tokens for the tenant rather
- * than filtering by hash (the hash is secret).  In practice the number of
- * active tokens per tenant is small (< 20).
- *
- * @param {string} tenantId
- * @returns {Array} list of candidate token records with tokenHash
- */
-const findCandidateTokens = async (tenantId) => {
-  const now = new Date();
-
-  if (db.isConfigured) {
-    try {
-      const pool = await db.connect();
-      const result = await pool.request()
-        .input('tenantId', db.mssql.NVarChar(50), tenantId)
-        .query(`
-          SELECT id, tenantId, name, tokenHash, permissions, createdBy,
-                 lastUsedAt, expiresAt, isActive, createdAt
-          FROM   dbo.api_tokens
-          WHERE  tenantId = @tenantId
-            AND  isActive = 1
-            AND  (expiresAt IS NULL OR expiresAt > SYSUTCDATETIME())
-        `);
-      return result.recordset;
-    } catch (err) {
-      console.warn('apiTokensService.findCandidateTokens DB failed, using memory fallback:', err.message);
-    }
-  }
-
-  return inMemoryTokens.filter(t =>
-    t.tenantId === tenantId &&
-    t.isActive &&
-    (!t.expiresAt || new Date(t.expiresAt) > now)
-  );
-};
-
 // ─── findAnyActiveToken (no tenantId — for authApiToken header lookup) ────────
 
 /**
@@ -271,7 +228,6 @@ module.exports = {
   createToken,
   listTokens,
   revokeToken,
-  findCandidateTokens,
   findAllActiveCandidates,
   updateLastUsedAt,
   inMemoryTokens,

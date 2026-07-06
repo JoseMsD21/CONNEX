@@ -2,8 +2,9 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-06 — Sprint **VISUAL-01** (Logo + Librerías + Tema Claro/Oscuro, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado por el orquestador — frontend **32/32 tests pass**. Siguiente sprint: VISUAL-02 (sin dependencias bloqueantes).
-> **Actualización anterior:** 2026-07-05 (tarde) — **Limpieza de este archivo:** todos los hallazgos MT-BLOCKER/CRÍTICOS/ALTO/MEDIO/BAJO de la Auditoría Integral 2026-07-03 ya resueltos se movieron de aquí a `docs/COMPLETED.md` (con detalle completo), dejando solo punteros breves. Solo quedan en este archivo: 1 hallazgo BAJO diferido (Knowledge Base Entrenable sin frontend, pendiente de decisión del usuario), `AUDIT-SEC-02`/nodemailer (ALTO, sigue abierto), y las tareas activas por agente en "Plan de Trabajo Segmentado". `npm test` backend → **566/566 pass**.
+> **Última actualización:** 2026-07-06 — `AUDIT-DEAD-01` cerrado (código muerto): 4 funciones cruft eliminadas (`findCandidateTokens`, `getTransactionStatus`, `isTrialActive`, `getTrialDaysRemaining`), 3 confirmadas como features incompletas y promovidas a `AUDIT-DEAD-02/03/04` (asignación automática sin decremento de carga, IMAP polling sin scheduler, búsqueda Meilisearch sin write-path). `npm test` backend → **568/568 pass**.
+> **Actualización anterior:** 2026-07-06 — Sprint **VISUAL-01** (Logo + Librerías + Tema Claro/Oscuro, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado por el orquestador — frontend **32/32 tests pass**. Siguiente sprint: VISUAL-02 (sin dependencias bloqueantes).
+> **Actualización anterior (2):** 2026-07-05 (tarde) — **Limpieza de este archivo:** todos los hallazgos MT-BLOCKER/CRÍTICOS/ALTO/MEDIO/BAJO de la Auditoría Integral 2026-07-03 ya resueltos se movieron de aquí a `docs/COMPLETED.md` (con detalle completo), dejando solo punteros breves. Solo quedan en este archivo: 1 hallazgo BAJO diferido (Knowledge Base Entrenable sin frontend, pendiente de decisión del usuario), `AUDIT-SEC-02`/nodemailer (ALTO, sigue abierto), y las tareas activas por agente en "Plan de Trabajo Segmentado". `npm test` backend → **566/566 pass**.
 > **Pendiente de aprobación humana:** ejecutar `backend/src/scripts/backfillEmailConfigEncryption.js` contra datos reales antes del deploy, y la migración completa de columna `subscriptionPlan`→`plan` en `dbo.tenants` — ver "Decisiones Pendientes de Aprobación Humana" abajo. `MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real (faltan criterios G-03 a G-10).
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 completados.
 
@@ -74,16 +75,30 @@ Necesarias antes de abrir el registro y los pagos al público general. Ninguna r
 
 - **[DIFERIDO — requiere decisión del usuario]** Conocimiento Base Entrenable (`GET/POST /api/kb/documents`, `/api/kb/agents`, Fase 6B) tiene backend completo pero **cero consumo desde el frontend** — feature huérfana, no es un bug pero sí trabajo incompleto de Fase 6B. No se implementó la UI en el cierre 2026-07-05 (alcance de feature completa: requiere `product-owner--architect-superior--connex` → `ux-ui--designer--connex` → `frontend--dev--connex`) — queda como pendiente activa hasta que el usuario decida priorizarla.
 
-### AUDIT-DEAD-01 — Código muerto detectado (⚠️ NO eliminar sin verificar caso por caso)
+> ✅ **AUDIT-DEAD-01 — Código muerto detectado** — resuelto y verificado 2026-07-06 (`npm test` backend 568/568). De las 8 candidatas restantes: `findCandidateTokens` y `getTransactionStatus` confirmadas sin caller y eliminadas; `isTrialActive`/`getTrialDaysRemaining` confirmadas cruft (wrappers redundantes de `getTrialStatus`) y eliminadas. `onConversationResolved`/`recalculateAgentLoad`, `pollInbox` e `indexDocument` NO se eliminaron — `product-owner--architect-superior--connex` confirmó que son features incompletas, promovidas abajo a `AUDIT-DEAD-02`, `AUDIT-DEAD-03` y `AUDIT-DEAD-04`. Detalle completo en `docs/COMPLETED.md` → "AUDIT-DEAD-01 — Revisión caso por caso de código muerto restante (2026-07-06)".
 
-> **Verificación cruzada del orquestador (2026-07-03):** de las 12 funciones reportadas como "sin ningún caller", se confirmó con grep dirigido que **al menos 2 no son cruft, son features a medio cablear** — recomendación de no borrar en bloque:
-> - `crmContactsService.js:369` `softDeleteContact` — sin caller hoy, pero es exactamente la función recomendada en **AUDIT-ALTO-03** (arriba) para reemplazar el hard-delete roto de `contactsService.deleteContact`. **No eliminar — cablear.**
-> - `campaignService.js:587` `addRecipients` — sin caller ni en el controller ni internamente en el propio service, pero tiene test dedicado (`campaigns.test.js:206`) que documenta explícitamente "No hay endpoint HTTP para addRecipients". Sugiere que crear una campaña hoy no tiene forma de agregarle destinatarios vía API — **posible feature incompleta de Fase 6D, no cruft.** Confirmar con `product-owner--architect-superior--connex` si el flujo de creación de campaña debería exponer este método antes de decidir.
->
-> Las 10 restantes no fueron re-verificadas por el orquestador — tratar como candidatas, no como confirmadas, hasta que `backend--dev--connex` revise cada una individualmente:
-> `aiAgentService.js:116` `getActiveAgent` · `apiTokensService.js:181` `findCandidateTokens` · `assignmentService.js:469` `onConversationResolved` · `assignmentService.js:535` `recalculateAgentLoad` · `emailService.js:227` `pollInbox` · `searchService.js:96` `indexDocument` · `wompiService.js:246` `getTransactionStatus` (verificado por el orquestador: sin caller confirmado — candidata real de las 12) · `trialService.js:89` `isTrialActive` · `trialService.js:97` `getTrialDaysRemaining`.
->
 > **INFO — impacto cosmético, no funcional:** hay una lista adicional de funciones exportadas pero usadas solo internamente en su propio archivo (`export` innecesario) en `authService.js`, `stripeService.js`, `wompiService.js`, `campaignService.js`, `facebookService.js`, `instagramService.js`, `pqrService.js`, `searchService.js`, `knowledgeBaseDocumentService.js`, `workflowsService.js`, `businessHoursHelper.js`, `cacheManager.js`, `channelBase.js`, `embeddingHelper.js`, `aiService.js`, `apiTokensService.js` — limpieza opcional de bajo impacto, no requiere acción previa a ningún deploy.
+
+### AUDIT-DEAD-02 — Asignación automática: contador de carga nunca se decrementa
+
+**Agente:** `backend--dev--connex`
+**Origen:** hallazgo derivado de `AUDIT-DEAD-01` (2026-07-06) — `assignmentService.js:469 onConversationResolved` y `:535 recalculateAgentLoad` no tienen ningún caller, pero `product-owner--architect-superior--connex` confirmó que es un bug de negocio, no cruft.
+**Descripción:** `autoAssignConversation` incrementa `agent_capacity.activeConversations` al asignar una conversación nueva, pero nada llama a `onConversationResolved` cuando la conversación pasa a `status='resolved'`. Consecuencia: el contador de un agente solo sube y nunca baja — eventualmente todo agente activo aparece "ocupado" (`currentStatus='busy'`) aunque ya haya cerrado sus conversaciones, y la cola `waiting` nunca se drena automáticamente vía `drainWaitingQueue`.
+**Acción:** cablear la llamada a `assignmentService.onConversationResolved(conversationId, tenantId, server)` desde el controller/service que persiste `status='resolved'` en `dbo.conversations` (ej. `chatController`). Considerar también invocar `recalculateAgentLoad(tenantId)` al arranque del servidor para corregir drift acumulado antes de este fix.
+
+### AUDIT-DEAD-03 — Canal Email: polling IMAP sin scheduler
+
+**Agente:** `backend--dev--connex`
+**Origen:** hallazgo derivado de `AUDIT-DEAD-01` (2026-07-06) — `emailService.js:227 pollInbox` no tiene ningún caller en producción (solo un test dedicado), pero `product-owner--architect-superior--connex` confirmó que el cifrado de `imapPass` y el test existente indican que el canal de email se diseñó con soporte IMAP entrante, no solo saliente/webhook.
+**Descripción:** hoy no existe ningún job en `backend/src/jobs/` que llame `pollInbox(tenantId)` periódicamente (sí existen para SLA y campañas: `slaBreachChecker.js`, `campaignBlockRateChecker.js`). La capacidad de recepción de email por IMAP está implementada pero inalcanzable.
+**Acción:** crear `backend/src/jobs/emailInboxPoller.js` con el mismo patrón `setInterval` que los jobs existentes, iterando tenants con `email_configs` de IMAP configurado y llamando `pollInbox(tenantId)`.
+
+### AUDIT-DEAD-04 — Búsqueda global (Meilisearch): falta el write-path
+
+**Agente:** `backend--dev--connex`
+**Origen:** hallazgo derivado de `AUDIT-DEAD-01` (2026-07-06) — `searchService.js:96 indexDocument` no tiene ningún caller, pero `product-owner--architect-superior--connex` confirmó que es la mitad faltante de una feature, no cruft.
+**Descripción:** `searchController.js` (endpoint `GET /api/search`) y `initDb.js` (bootstrap de índices) sí tienen callers reales, pero ningún service llama a `indexDocument` para poblar los índices de Meilisearch. Resultado: el endpoint de búsqueda responde 200 pero siempre vacío — riesgo de producto (el usuario cree que buscó y no encontró nada).
+**Acción:** llamar `searchService.indexDocument(index, id, document)` desde el write-path de cada entidad buscable — alta/actualización en `crmContactsService.js`, `chatService.js` (conversaciones) y `knowledgeBaseDocumentService.js`. Evaluar feature-flag para no exponer "búsqueda global" en el frontend hasta que esté cableada.
 
 ### Confirmado: sin TODOs/FIXMEs ocultos adicionales
 
@@ -102,30 +117,23 @@ Verificado de forma independiente por 3 agentes distintos (backend, calidad, con
 
 > ✅ **AUDIT-QA-01** (3 tests de `phase4_crm.test.js`) y **AUDIT-QA-02** (2 tests de `Inbox.test.jsx`, reclasificado como detección correcta del bug real `AUDIT-CRIT-01`) — ambos resueltos como efecto colateral de `AUDIT-ALTO-05` y `AUDIT-CRIT-01` respectivamente. Sin acción pendiente.
 
-### DOC-04 — 4 decisiones arquitectónicas sin ADR formal
+> ✅ **DOC-04** (4 decisiones arquitectónicas sin ADR formal) — resuelto 2026-07-06. ADR-009 a ADR-012 agregados en `docs/ARCHITECTURE.md` → sección 12 (cacheManager, jobQueue, cryptoUtils, tenantUtils), redactados a partir de lectura directa del código real. El ADR de `tenantUtils.js` documentaba el comportamiento actual de `assertTenantScope()` (strict vs no-strict) pero remitía la decisión de si endurecer el modo no-strict a la tarea de `db--admin--connex` — ✅ **resuelta 2026-07-06 con ADR-013, ver "ADR de `AUDIT-MT-02`" abajo (ya cerrada).**
 
-- **Agente:** `tech--writer--connex`
-- **Qué documentar:** cacheManager, jobQueue, cryptoUtils, tenantUtils — cada uno necesita un ADR en `docs/ARCHITECTURE.md` con motivación, alternativas descartadas y consecuencias.
-
-### FE-02 — `SettingsMobileNav` con `<select>` nativo
-
-- **Agente:** `frontend--dev--connex`
-- **Descripción:** La navegación de Settings en móvil usa componentes personalizados en lugar de un `<select>` nativo, lo que degrada la UX en dispositivos táctiles.
-- **Esfuerzo estimado:** 1 día.
+> ✅ **FE-02** (`SettingsMobileNav` con `<select>` nativo) — resuelto 2026-07-06. **Nota de precisión histórica:** al verificar el código real, el `<select>` nativo ya existía de un commit previo — la descripción original de este ítem (navegación con "componentes personalizados") estaba desactualizada. Lo que realmente faltaba y se corrigió fue accesibilidad: el `<select>` tenía `aria-label` suelto en vez de un `<label htmlFor>` correctamente asociado por `id`. Se agregó `<label htmlFor="settings-mobile-nav-select" className="sr-only">` enlazado al `id="settings-mobile-nav-select"` del `<select>` en `frontend/src/components/Settings.jsx`. No se tocó lógica de navegación ni el layout de escritorio. `npx vitest run` en `frontend/`: 32/32 pass.
 
 ---
 
 ## Plan de Trabajo Segmentado por Agente — Mesa de Trabajo 2026-07-03
 
-> Fase 3 de la auditoría integral. La gran mayoría de las tareas de este plan ya se cerraron (`frontend--dev--connex` 5/5, `backend--dev--connex` 8/8, `data--engineer--connex` 4/4, `qa--tester--connex` 4/4, y la mayor parte de `code--reviewer--connex`/`db--admin--connex`) — ver `docs/COMPLETED.md` para el detalle completo de cada cierre. Abajo solo quedan los agentes con ítems genuinamente activos.
+> Fase 3 de la auditoría integral. La gran mayoría de las tareas de este plan ya se cerraron (`frontend--dev--connex` 5/5, `backend--dev--connex` 8/8, `data--engineer--connex` 4/4, `qa--tester--connex` 4/4, `code--reviewer--connex` 1/1, y la mayor parte de `db--admin--connex`) — ver `docs/COMPLETED.md` para el detalle completo de cada cierre. Abajo solo quedan los agentes con ítems genuinamente activos.
 
 ### `code--reviewer--connex`
 
-1. **AUDIT-DEAD-01** — revisar caso por caso (no en bloque) las funciones candidatas restantes tras descartar `softDeleteContact`/`addRecipients` (features incompletas, no cruft) y eliminar `getActiveAgent` (✅ 2026-07-05, sin caller). Confirmar con `product-owner--architect-superior--connex` antes de borrar cualquiera relacionada a negocio.
+> ✅ **AUDIT-DEAD-01** — completada 2026-07-06. Revisadas caso por caso las 8 funciones candidatas restantes tras descartar `softDeleteContact`/`addRecipients` (features incompletas, no cruft) y eliminar `getActiveAgent` (✅ 2026-07-05, sin caller). 4 confirmadas cruft y eliminadas, 3 confirmadas como features incompletas (promovidas a `AUDIT-DEAD-02/03/04` arriba, asignadas a `backend--dev--connex`). Detalle en `docs/COMPLETED.md`.
 
 ### `db--admin--connex`
 
-1. **ADR de `AUDIT-MT-02`** — documentar formalmente que `tenantUtils.assertTenantScope()` en modo no-strict es una protección opcional (solo `warning`), y decidir si eso es aceptable como diseño permanente o si debe endurecerse antes de considerar el aislamiento multi-tenant "completo". Este ADR es insumo directo para la decisión de `arquitecto--connex`.
+> ✅ **ADR de `AUDIT-MT-02`** — resuelto 2026-07-06. ADR-013 agregado en `docs/ARCHITECTURE.md` → sección 12. Recomendación: el modo no-strict (solo `warning`) NO es aceptable como diseño permanente una vez existan tenants reales distintos en producción, pero además se encontró que `assertTenantScope()` **no tiene ningún caller en código de producción hoy** (solo se ejercita en su propio test unitario) — cablearla en los controllers/services que cargan recursos por ID es un prerrequisito, independiente de flags, que corresponde a `backend--dev--connex`. Detalle completo en `docs/COMPLETED.md`. Insumo entregado a `arquitecto--connex` (tarea "Veredicto AUDIT-MT-BLOCKER") y `seguridad--connex` (tarea 3).
 
 ### `devops--connex`
 
@@ -157,8 +165,7 @@ Verificado de forma independiente por 3 agentes distintos (backend, calidad, con
 
 ### `tech--writer--connex`
 
-1. **DOC-04** — redactar los 4 ADRs pendientes (cacheManager, jobQueue, cryptoUtils, tenantUtils) en `docs/ARCHITECTURE.md`.
-2. Cuando `devops--connex` y el propietario del negocio resuelvan la decisión de infraestructura de deploy, consolidar `DEPLOYMENT.md`, `DEPLOY_CHECKLIST.md` y la sección "Revisión Humana Pendiente" de este archivo en una sola fuente de verdad, marcando lo obsoleto explícitamente — tal como pide el checklist de esa sección.
+1. Cuando `devops--connex` y el propietario del negocio resuelvan la decisión de infraestructura de deploy, consolidar `DEPLOYMENT.md`, `DEPLOY_CHECKLIST.md` y la sección "Revisión Humana Pendiente" de este archivo en una sola fuente de verdad, marcando lo obsoleto explícitamente — tal como pide el checklist de esa sección.
 
 ---
 
@@ -229,8 +236,7 @@ El código ya está listo y verificado (16/16 tests en modo estricto, ver `AUDIT
 
 #### Horizonte 2 — Antes del lanzamiento público (~1-2 semanas de código)
 
-1. **FE-02** — `SettingsMobileNav` con `<select>` nativo (1 día)
-2. **DOC-04** — Documentar 4 ADRs: cacheManager, jobQueue, cryptoUtils, tenantUtils
+> Ambos ítems de este horizonte (FE-02, DOC-04) ya se cerraron — ver "Deuda Técnica" arriba y `docs/COMPLETED.md`.
 
 ---
 

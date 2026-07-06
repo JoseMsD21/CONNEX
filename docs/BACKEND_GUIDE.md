@@ -127,7 +127,7 @@ backend/
 │   │   ├── pipelineService.js            — CRUD stages + moveContact + getKanbanBoard (Fase 4)
 │   │   ├── commentsService.js            — notas internas por conversación (Fase 6C)
 │   │   ├── campaignService.js            — CRUD + sendCampaign + getCampaignStats (Fase 6D)
-│   │   ├── trialService.js               — initTrial, isTrialActive, getTrialStatus (Fase 6E)
+│   │   ├── trialService.js               — initTrial, getTrialStatus (Fase 6E)
 │   │   ├── stripeService.js              — createCheckoutSession, handleWebhookEvent, cancelSubscription (Fase 6E)
 │   │   ├── wompiService.js               — createPaymentLink, handleWebhookEvent (Fase 6E)
 │   │   ├── plansService.js               — getPlansWithCurrentPlan (Fase 6E)
