@@ -3380,19 +3380,30 @@ Devuelve la configuración SMTP/IMAP del tenant con credenciales omitidas.
   "success": true,
   "data": {
     "config": {
+      "id": "3f1c2a9e-...-uuid",
+      "tenantId": "tenant-uuid",
       "smtpHost": "smtp.gmail.com",
       "smtpPort": 587,
       "smtpUser": "noreply@empresa.com",
       "imapHost": "imap.gmail.com",
       "imapPort": 993,
       "imapUser": "soporte@empresa.com",
-      "isConnected": true
+      "fromName": "CONNEX",
+      "fromEmail": "noreply@empresa.com",
+      "isActive": true
     }
   }
 }
 ```
 
-Campos omitidos: `smtpPass`, `imapPass`.
+- `fromName` (string): nombre remitente usado en los emails salientes. Default `"CONNEX"` cuando no hay config guardada (fallback a `EMAIL_FROM_NAME`).
+- `fromEmail` (string): email remitente usado en los emails salientes. Default `""` (fallback a `EMAIL_FROM_EMAIL`) cuando no hay config guardada.
+- `isActive` (boolean): si el canal de email está activo para el tenant. Default `true` en el fallback de `.env`.
+- `id` / `tenantId`: solo presentes cuando existe una fila persistida en `dbo.email_configs` (DB o memoria). Si el tenant nunca guardó configuración, el servicio devuelve el fallback de variables de entorno (`EMAIL_SMTP_*`, `EMAIL_IMAP_*`) sin estas dos claves.
+
+Campos omitidos siempre: `smtpPass`, `imapPass` (nunca se devuelven, ni siquiera cifrados).
+
+> Fuente: `emailController.getConfig` → `emailService.fetchChannelConfig(tenantId)` → `getFullConfig` + `buildSafeConfig` (`backend/src/services/emailService.js`). `buildSafeConfig` elimina `SENSITIVE_FIELDS = ['smtpPass', 'imapPass']` del objeto antes de responder.
 
 ---
 
@@ -3709,11 +3720,21 @@ Busca en el índice especificado. Soporta tolerancia a errores tipográficos y r
     "results": [
       { "id": "uuid", "title": "Artículo relevante", "content": "..." }
     ],
-    "total": 5,
-    "query": "configuracion"
+    "query": "configuracion",
+    "index": "kb_articles",
+    "processingTimeMs": 2
   }
 }
 ```
+
+- `results` (array): `hits` devueltos por Meilisearch para la query (`result.hits || []`).
+- `query` (string): término de búsqueda ya normalizado (`q.trim()`), eco de lo recibido.
+- `index` (string): índice de Meilisearch efectivamente consultado (`kb_articles`, `contacts` o `conversations` — el mismo valor recibido en el query param, ya validado contra el allowlist).
+- `processingTimeMs` (number): tiempo que Meilisearch reportó haber tardado en resolver la búsqueda (campo nativo de la respuesta de Meilisearch, reenviado tal cual).
+
+> No existe un campo `total` en la respuesta real.
+
+**Sin `MEILISEARCH_URL` configurada:** `searchService.search` es no-op y no llega a golpear Meilisearch — devuelve `{ hits: [], query, error: 'Search not configured' }`. El controller igual responde **200** con `results: []`, `query` e `index` ecoados, pero **sin la clave `processingTimeMs`** (queda `undefined` y Fastify la omite del JSON serializado). El mismo no-op de `processingTimeMs` ausente ocurre si Meilisearch responde con error HTTP (`result.error` se ignora en el controller — nunca se propaga como error 5xx al cliente).
 
 ```bash
 curl -b "connex_access=<token>" \
@@ -3834,7 +3855,7 @@ Crea una sesión de pago Stripe y devuelve la URL de la página de pago.
 
 ### GET /api/billing/subscription
 
-Estado actual de la suscripción Stripe del tenant.
+Estado actual de la suscripción Stripe del tenant. **Sin consumidor desde el frontend hoy** — expuesto solo por API.
 
 **Auth:** JWT + resolveTenant  
 **Response 200:**
@@ -3842,13 +3863,22 @@ Estado actual de la suscripción Stripe del tenant.
 {
   "success": true,
   "data": {
-    "status": "active",
     "plan": "pro",
-    "currentPeriodEnd": "2026-07-27T00:00:00.000Z",
-    "cancelAtPeriodEnd": false
+    "customerId": "cus_abc123",
+    "subscriptionId": "sub_xyz789",
+    "isActive": true
   }
 }
 ```
+
+- `plan` (string): `tenants.plan` en DB, o `"trial"` si es `null`/no hay fila.
+- `customerId` (string|null): ID del customer de Stripe (`tenants.stripeCustomerId`), o `null` si el tenant nunca inició checkout.
+- `subscriptionId` (string|null): ID de la suscripción activa de Stripe (`tenants.stripeSubscriptionId`), o `null` si no hay suscripción.
+- `isActive` (boolean): `true` únicamente si `subscriptionId` no es `null`.
+
+**Response 503:** `{ "success": false, "message": "Stripe not configured" }` cuando `STRIPE_SECRET_KEY` no está definida en el entorno.
+
+> Fuente: `billingController.getSubscriptionStatus` → `stripeService.getSubscriptionStatus(tenantId)` → `buildSubscriptionStatus(row)` (`backend/src/services/stripeService.js`). `buildSubscriptionStatus` normaliza tanto filas de DB (`stripeCustomerId`/`stripeSubscriptionId`) como el fallback en memoria (`customerId`/`subscriptionId`) al mismo shape de salida.
 
 ---
 

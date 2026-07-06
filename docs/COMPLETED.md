@@ -2,7 +2,33 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-07-05 — Cierre del CRÍTICO `AUDIT-SEC-01` y las 14 tareas MEDIO de la Auditoría Integral CONNEX 2026-07-03.
+> **Última actualización:** 2026-07-05 (tarde) — Cierre de los 4 hallazgos BAJO restantes de la Auditoría Integral CONNEX 2026-07-03 (N+1 campañas, bulk insert KB, transacción `deleteDocument`, `getActiveAgent` eliminada) + evaluación de PQR (riesgo aceptado) y KB Entrenable (diferida). Anteriormente: cierre del CRÍTICO `AUDIT-SEC-01` y las 14 tareas MEDIO de la misma auditoría.
+
+---
+
+## Migración `subscriptionPlan→plan` + activación del primer tenant real + 3 bugs de schema descubiertos (2026-07-05)
+
+Trabajo de arquitectura pendiente de aprobación humana (ver `docs/PENDING.md` → decisiones cerradas): migración de datos `subscriptionPlan`→`plan` y creación del primer tenant real, ambos ejecutados y verificados contra el entorno de desarrollo (`connex_dev`, SQL Server 2022 Express).
+
+### Bugs reales descubiertos y corregidos en `backend/src/db/initDb.js`
+
+Al ejecutar `npm run db:init` se descubrió que **nunca había completado exitosamente en este entorno** — 3 bugs de schema que afectarían a cualquier instalación real de CONNEX contra SQL Server, no solo a este entorno de desarrollo:
+
+1. **`dbo.conversations` sin columna `status`:** existía en el `CREATE TABLE` para instalaciones nuevas pero sin `ALTER TABLE ADD` de respaldo para tablas creadas antes de que `status` se agregara al schema base — rompía `IX_Conversations_Tenant` con "Column name 'status' does not exist". Fix: `ALTER TABLE dbo.conversations ADD status NVARCHAR(20) NOT NULL DEFAULT 'open'` agregado a `migrateConversationsAudit()`.
+2. **`PLAN` es palabra reservada en SQL Server 2022** (confirmado con `CREATE TABLE` aislado sin relación al proyecto). Toda referencia a la columna `plan` sin corchetes fallaba con "Incorrect syntax near the keyword 'plan'". Corregido con `[plan]` en `initDb.js`, `stripeService.js`, `wompiService.js`, `trialService.js`, `plansService.js`, `authApiToken.js`, `tenantMembersController.js`, y en las migraciones `006_backfill_tenants_plan.sql` / `manual/migrate_default_tenant.sql`.
+3. **10 tablas con `tenantId NVARCHAR(36)`** en vez de `NVARCHAR(50)` (el tipo real de `tenants.id`): `ai_agents`, `kb_documents`, `document_chunks`, `quick_replies`, `conversation_statuses`, `pipeline_stages`, `contact_pipeline` (también `contactId`), `email_configs`, `conversation_comments`, `push_subscriptions`, `campaigns` — rompía los FK con "Could not create constraint or index" en las tablas que sí declaraban `FOREIGN KEY ... REFERENCES dbo.tenants(id)`.
+
+**Por qué nunca se detectó:** ningún entorno había llegado a ejecutar `db:init` completo contra una base de datos real y funcional — los tests pasaban igual porque el fallback en memoria absorbía silenciosamente cualquier fallo de conexión/query.
+
+### Migración 006 — backfill `subscriptionPlan→plan`
+
+`backend/src/db/migrations/006_backfill_tenants_plan.sql`: `UPDATE dbo.tenants SET [plan] = COALESCE(subscriptionPlan, 'free') WHERE [plan] IS NULL`. Aplicada vía `migrationRunner.js` como parte de `db:init`. ADR (mantener ambas columnas por ahora, no eliminar `subscriptionPlan` todavía) en `docs/ARCHITECTURE.md` sección 12, ADR-008.
+
+### Primer tenant real: CONNEX
+
+`backend/src/db/migrations/manual/migrate_default_tenant.sql` ejecutado con `@nuevoTenantId='ecb1ce3e-0715-41c0-837a-1fdf8d3ade56'`, `@empresaNombre='CONNEX'`, `@empresaSlug='connex'`, `@planInicial='professional'`. Decisión de negocio: CONNEX operará como plataforma multi-cliente real (Opción B de la sección 3.5 de `docs/MULTITENANT_ACTIVATION_CRITERIA.md`) — `DEFAULT_TENANT_ID` permanece `'default'` como fallback de webhooks. 9 usuarios migrados como miembros del tenant real (2 owners, 7 agents), 0 huérfanos sin membresía activa. El entorno de desarrollo no tenía datos de negocio (conversations/contacts vacías) — el mismo script debe re-ejecutarse en producción cuando haya datos reales que migrar.
+
+**Verificado:** `npm test` → 564/564 pass. `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` → 16/16 pass. Ambos corriendo contra la BD real ya inicializada correctamente (primera vez que estos tests se ejecutan contra SQL Server real y no solo contra el fallback en memoria).
 
 ---
 
@@ -120,12 +146,91 @@ Se creó el spec de diseño `docs/UX_SPEC_PUBLIC_RESPONSIVE.md` (breakpoints Tai
 - **Tests**: `backend/test/stripe_service.test.js` (nuevo, 4 tests: memoria con datos, memoria vacía, DB con suscripción activa, DB sin suscripción activa) + desbloqueo de la aserción `subscriptionId`/`isActive` en `backend/test/billing_webhooks.test.js`, comentada anteriormente por este mismo bug.
 - **Resultado**: suite completa de backend `npm test` → **510/510 pass** (verificado de forma independiente por `code--reviewer--connex` y por `qa--tester--connex`, incluyendo el flujo HTTP end-to-end vía `GET /api/billing/subscription`).
 
+### Los 8 hallazgos 🟠 ALTO de la Auditoría Integral 2026-07-03 — cerrados 2026-07-04
+
+- **AUDIT-ALTO-01 (rutas sin schema):** `apiTokensRoutes.js` (`POST /api/tokens`) y `emailRoutes.js` (`/config`, `/send`) sin ningún schema Fastify. Agregado schema (`maxLength`, `additionalProperties: false`) a los 4 endpoints, más defensa contra CRLF/header injection en `to`/`subject` (relacionado con `AUDIT-SEC-02`/nodemailer, que sigue abierto por separado). Tests: `backend/test/email_channel.test.js` (13 casos), `backend/test/api_tokens.test.js`.
+- **AUDIT-ALTO-02 (HMAC opcional):** `whatsappController.js` aceptaba webhooks sin validar origen cuando el tenant no configuraba `appSecret` (solo `warn`, nunca rechazaba). Ahora rechaza el webhook si `appSecret` no está configurado.
+- **AUDIT-ALTO-03 (hard-delete roto):** `contactsService.deleteContact` no limpiaba `contact_channels`/`contact_pipeline` ni desvinculaba `conversations.primaryContactId`, dejando huérfanos o fallando silenciosamente al fallback en memoria. Se eligió soft-delete (existían FK reales sin `ON DELETE CASCADE`): `deleteContact` delega a `crmContactsService.softDeleteContact` (SQL) o a la nueva `softDeleteInMemoryContact` (memoria); las lecturas filtran `deletedAt IS NULL`. Test: `backend/test/contacts_soft_delete.test.js`.
+- **AUDIT-ALTO-04 (contrato API roto):** `billingService.getPlanDetails()` (frontend) llamaba a `/billing/plan` (la ruta real es `/billing/plans`) y esperaba un campo `plan` que el backend nunca envía (envía `currentPlan`) — `useBillingPlan()` fallaba silenciosamente y la sección BYOK quedaba oculta. Corregido en `billingService.js`.
+- **AUDIT-ALTO-05 (convención `sendSuccess` inconsistente):** 9 de 177 llamadas envolvían la respuesta en `{ data: X }` de forma distinta al resto (`campaignAntiSpamController.js`, `crmContactsController.js`) — causa raíz de los 3 tests fallando de `phase4_crm.test.js`. Unificada la convención; además se agregó `request.log.error` antes de `sendError` en 22 bloques `catch` que no logueaban (`billingController`, `apiTokensController`, `campaignAntiSpamController`, `notificationsController`, `pushController`, `searchController`) — antes esos 500 eran invisibles en logs de producción.
+- **AUDIT-ALTO-06 (cobertura de tests):** `aiAgentService.js` y `knowledgeBaseDocumentService.js` (Fase 6) no tenían test dedicado. Agregados `backend/test/aiAgentService.test.js` y `backend/test/knowledgeBaseDocumentService.test.js`; se igualó cobertura de casos HMAC inválido/idempotencia entre Facebook/Instagram y WhatsApp/Telegram.
+- **AUDIT-ALTO-07 (frontend sin rol/paginación real):** `Sidebar.jsx` no filtraba ítems por rol (a diferencia de `Settings.jsx`); `Contacts.jsx`/`Inbox.jsx` no usaban la paginación real que el backend ya soporta (`?page&pageSize`). Corregido replicando el patrón de `Settings.jsx` (test `Sidebar.test.jsx`) y conectando paginación real en ambas vistas.
+- **AUDIT-ALTO-08 (accesibilidad):** ningún modal (`ConfirmModal`, `CampaignForm`, `WorkflowBuilder`) tenía focus trap ni cierre con `Escape`. Hook `useFocusTrap` (`frontend/src/hooks/useFocusTrap.js`) aplicado a los 3, aislando diálogos anidados vía `closest('[role="dialog"]')`. Se agregaron 3 `aria-label` faltantes en `Inbox.jsx` (botón "Enviar", 2 botones "X"). Contraste WCAG AA corregido en footer y canales deshabilitados del sidebar (`text-slate-600` → `text-slate-400`). Corrección de backlog: el conteo real de componentes con `aria-*`/`role=` es 22 de 53, no 8 como estimaba `UX-APP-10` — cifra corregida en `docs/PENDING.md`.
+- **Confirmado sin TODOs/FIXMEs ocultos adicionales:** verificado de forma independiente por 3 agentes (backend, calidad, contrato API↔frontend) — solo existen los 2 ya documentados (`backend/src/jobs/slaBreachChecker.js:55`, `backend/src/services/trialService.js:81`).
+
+### Discrepancias de documentación en `API_REFERENCE.md` corregidas (hallazgo BAJO, Auditoría Integral 2026-07-03)
+
+- **Severidad**: Baja
+- **Fecha**: 2026-07-05
+- **Hallazgos y fix**:
+  - `GET /api/billing/subscription` — la doc mostraba `{ status, plan, currentPeriodEnd, cancelAtPeriodEnd }` (nunca existió ese shape). El código real (`billingController.getSubscriptionStatus` → `stripeService.getSubscriptionStatus` → `buildSubscriptionStatus(row)`) devuelve `{ plan, customerId, subscriptionId, isActive }`, más `503 { error: "Stripe not configured" }` cuando `STRIPE_SECRET_KEY` no está definida. Doc corregida con el shape real y el caso 503. Se aclaró que este endpoint sigue sin consumidor frontend.
+  - `GET /api/channels/email/config` — faltaban `fromName`, `fromEmail`, `isActive` en la doc, y sobraba un campo `isConnected` inventado que no existe en `emailService.js` (ese campo sí existe en whatsapp/telegram/facebook pero email nunca lo implementó). Doc corregida con los campos reales devueltos por `buildSafeConfig` (spread de la fila menos `smtpPass`/`imapPass`), incluyendo la nota de que `id`/`tenantId` solo aparecen si hay fila persistida (ausentes en el fallback de `.env`).
+  - `GET /api/search` — la doc mencionaba un campo `total` que no existe y omitía `index` y `processingTimeMs`, que sí devuelve `searchController.search`. Doc corregida con el shape real, incluyendo el caso sin `MEILISEARCH_URL` configurada (no-op: 200 con `results: []` pero sin la clave `processingTimeMs`, que queda `undefined` y se omite del JSON).
+- **Archivos modificados**: `docs/API_REFERENCE.md` (las 3 secciones), `docs/PENDING.md` (hallazgo BAJO y tarea de `tech--writer--connex` marcados como resueltos).
+- **Nota**: fix puramente documental — ningún archivo de código (`backend/src/**`) cambió como parte de esta corrección.
+
 ### Pendiente de decisión humana (no ejecutado en este cierre)
 
 - **Migración completa `subscriptionPlan` → `plan` en `dbo.tenants`.**
 - **Activación de `MULTI_TENANT_STRICT=true`** en cualquier entorno real (código listo y verificado, criterios G-03 a G-10 aún pendientes).
 
 Ambas quedan detalladas en `docs/PENDING.md` → "Decisiones Pendientes de Aprobación Humana".
+
+---
+
+## Auditoría Integral CONNEX — Cierre de los 4 hallazgos BAJO restantes + evaluación de riesgo aceptado/diferido (2026-07-05, tarde)
+
+Cierre del resto de los hallazgos 🟢 BAJO de la Auditoría Integral 2026-07-03 que quedaban abiertos tras el cierre de discrepancias de documentación (sección anterior). Detalle original en el histórico de `docs/PENDING.md` → "Hallazgos BAJO".
+
+### N+1 en `campaignService.js` (`sendAllRecipients`)
+
+`getOptOutPhoneSet(tenantId, poolRef)` precarga todos los opt-outs del tenant en 1 sola query (dual DB/memoria) antes del loop de batches. `sendAllRecipients` reemplaza el `await isOptedOut(...)` por destinatario (10k contactos = 10k queries) por `optOutSet.has(recipient.phone)` — O(1), sin queries.
+
+**Trade-off aceptado** (documentado explícitamente para que no se reabra como bug en una futura auditoría): el Set se congela al inicio del envío — un opt-out que ocurre a mitad de una campaña larga ya no se detecta hasta el siguiente envío de esa misma campaña (antes sí, porque `isOptedOut()` consultaba la DB en vivo por cada destinatario). Es el costo esperado de eliminar el N+1.
+
+Test: `backend/test/campaigns.test.js` — mock de pool que cuenta invocaciones de la query de opt-outs (verifica 1 sola query para 25 destinatarios) + test de `getOptOutPhoneSet` en modo memoria.
+
+### N+1 en `knowledgeBaseDocumentService.js` (`insertChunksInDb`)
+
+Loop de 1 INSERT por chunk reemplazado por bulk insert en lotes de `CHUNK_BULK_INSERT_BATCH_SIZE = 400` filas (límite de ~2100 parámetros de SQL Server / 5 columnas por chunk = 420 máximo, con margen de seguridad), mismo patrón que `campaignService.js`. Test: documento de 10,000 caracteres (23 chunks reales) genera 1 sola query en vez de 23 (`backend/test/knowledgeBaseDocumentService.test.js`).
+
+### `deleteDocument` de KB sin transacción
+
+`deleteDocumentAndChunksInDb(pool, tenantId, documentId)` envuelve el DELETE de `document_chunks` y el DELETE de `kb_documents` en `pool.transaction()` — un fallo en el segundo ya no deja chunks huérfanos con el documento padre todavía presente. Mismo patrón que `insertDocumentWithChunksInDb`. Test de rollback (falla el 2do DELETE) + happy path en `backend/test/audit_medio_integrity.test.js`.
+
+### Código muerto `getActiveAgent` eliminado
+
+`backend/src/services/aiAgentService.js`: función eliminada por completo (implementación, export en `module.exports`, mención en el comentario de cabecera del archivo). Verificado con grep en `backend/src`, `backend/test` y `frontend/src` que el único caller era su propio test dedicado — sin ningún caller de producción. Su test dedicado (`describe('aiAgentService.getActiveAgent', ...)`) también eliminado. Sin shims de compatibilidad ni comentarios "// removed".
+
+### Radicado de PQR enumerable — riesgo aceptado, sin cambio de código
+
+Evaluado por `seguridad--connex`: el endpoint público `GET /api/pqr/:radicado` solo expone `status`/`type`/`subject`/fechas de SLA — sin PII estructurada, credenciales ni acción de escritura posible. El rate limit existente (20 req/min/IP) ya multiplica ~5000x el costo de un ataque de IP única (de segundos a ~83 horas continuas para cubrir el espacio de 100k secuenciales posibles por tenant/año).
+
+**Decisión:** aceptar como riesgo documentado de severidad baja. Rediseñar el radicado (agregar componente aleatorio) rompería la convención esperada de radicados correlativos auditables por año/entidad, sin beneficio proporcional dado el bajo valor del dato expuesto. Mejora opcional futura si se observa abuso real en producción: fingerprinting/backoff anti-bot distribuido (no implementado, no bloqueante).
+
+### Conocimiento Base Entrenable — feature huérfana, diferida (no implementada en este cierre)
+
+`GET/POST /api/kb/documents`, `/api/kb/agents` (Fase 6B) tienen backend completo pero **cero consumo desde el frontend**. Es trabajo incompleto de Fase 6B, no reflejado hasta ahora en el estado documentado como "COMPLETA" (`docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md` corregidos para reflejar la salvedad).
+
+**Decisión:** no se construyó la UI en este cierre — es alcance de feature completa (requiere `product-owner--architect-superior--connex` → `ux-ui--designer--connex` → `frontend--dev--connex`) y una decisión de producto explícita, no un fix de auditoría. Queda documentada como pendiente activa en `docs/PENDING.md` hasta que el usuario decida priorizarla.
+
+### Lección operativa — agentes en paralelo sobre el mismo archivo sin worktree
+
+Durante este cierre, 2 subagentes (bulk insert de chunks y transacción de `deleteDocument`) trabajaron en paralelo sobre `knowledgeBaseDocumentService.js` sin aislamiento de git worktree. Un `git stash`/`stash pop` ejecutado por un tercer agente (eliminación de `getActiveAgent`) para aislar su propio diff revirtió silenciosamente el fix de la transacción ya aplicado — se detectó solo porque `code--reviewer--connex`, en la revisión final, cruzó el diff contra `docs/PENDING.md` y notó que ese hallazgo no estaba realmente resuelto en el archivo, y lo reimplementó él mismo (con sus propios tests de rollback/happy-path).
+
+**Recomendación para futuras auditorías con agentes paralelos:** usar `isolation: "worktree"` al despachar agentes que puedan tocar el mismo archivo, y que el cierre final siempre re-verifique cada hallazgo contra el código real (no solo contra el reporte de "hecho" de cada subagente).
+
+### Resultado de tests (verificado 2026-07-05)
+
+- Backend `npm test` → **566 pass / 0 fail** (línea base antes de este cierre: 563).
+- Code review de los 3 diffs de backend (`campaignService.js`, `knowledgeBaseDocumentService.js`, `aiAgentService.js`): **APROBADO** (con el fix de transacción de `deleteDocument` reincorporado por el propio reviewer tras detectar que se había perdido).
+
+### Archivos modificados
+
+- `backend/src/services/campaignService.js`, `backend/test/campaigns.test.js`
+- `backend/src/services/knowledgeBaseDocumentService.js`, `backend/test/knowledgeBaseDocumentService.test.js`, `backend/test/audit_medio_integrity.test.js`
+- `backend/src/services/aiAgentService.js`, `backend/test/aiAgentService.test.js`
+- `docs/PENDING.md`, `docs/AGENTS_QUICK_REF.md`
 
 ---
 
