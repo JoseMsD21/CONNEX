@@ -2,7 +2,8 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-05 (tarde) — **Limpieza de este archivo:** todos los hallazgos MT-BLOCKER/CRÍTICOS/ALTO/MEDIO/BAJO de la Auditoría Integral 2026-07-03 ya resueltos se movieron de aquí a `docs/COMPLETED.md` (con detalle completo), dejando solo punteros breves. Solo quedan en este archivo: 1 hallazgo BAJO diferido (Knowledge Base Entrenable sin frontend, pendiente de decisión del usuario), `AUDIT-SEC-02`/nodemailer (ALTO, sigue abierto), y las tareas activas por agente en "Plan de Trabajo Segmentado". `npm test` backend → **566/566 pass**.
+> **Última actualización:** 2026-07-06 — Sprint **VISUAL-01** (Logo + Librerías + Tema Claro/Oscuro, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado por el orquestador — frontend **32/32 tests pass**. Siguiente sprint: VISUAL-02 (sin dependencias bloqueantes).
+> **Actualización anterior:** 2026-07-05 (tarde) — **Limpieza de este archivo:** todos los hallazgos MT-BLOCKER/CRÍTICOS/ALTO/MEDIO/BAJO de la Auditoría Integral 2026-07-03 ya resueltos se movieron de aquí a `docs/COMPLETED.md` (con detalle completo), dejando solo punteros breves. Solo quedan en este archivo: 1 hallazgo BAJO diferido (Knowledge Base Entrenable sin frontend, pendiente de decisión del usuario), `AUDIT-SEC-02`/nodemailer (ALTO, sigue abierto), y las tareas activas por agente en "Plan de Trabajo Segmentado". `npm test` backend → **566/566 pass**.
 > **Pendiente de aprobación humana:** ejecutar `backend/src/scripts/backfillEmailConfigEncryption.js` contra datos reales antes del deploy, y la migración completa de columna `subscriptionPlan`→`plan` en `dbo.tenants` — ver "Decisiones Pendientes de Aprobación Humana" abajo. `MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real (faltan criterios G-03 a G-10).
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 completados.
 
@@ -240,25 +241,22 @@ El código ya está listo y verificado (16/16 tests en modo estricto, ver `AUDIT
 > **Decisión de sesión (2026-07-01):** Diseño completo aprobado. Implementar en 6 sprints independientes, cada uno es un PR separado.  
 > **Agente responsable:** `frontend--dev--connex` + `ux-ui--designer--connex`
 
-### VISUAL-01 — Base: Logo + Librerías + Tema Claro/Oscuro
+### VISUAL-01 — Base: Logo + Librerías + Tema Claro/Oscuro — ✅ COMPLETO (2026-07-06)
 
-**Agente:** `frontend--dev--connex`  
-**Esfuerzo estimado:** 1-2 días  
-**Dependencias:** Ninguna — es el punto de partida  
+**Agente:** `frontend--dev--connex`
+**Verificado por el orquestador (no solo reportado por el agente):** `cd frontend && npm test` → **32/32 tests pasando, 5 archivos de test, 0 fallos** (ejecución directa). El criterio de aceptación original de este sprint decía "19/19 tests frontend deben seguir pasando" — ese número quedó desactualizado por trabajo de otros sprints no relacionado a VISUAL-01; el número base real verificado hoy es 32.
 
-**Tareas:**
-- Instalar `framer-motion ^11`, `@formkit/auto-animate ^0.8`, `tailwindcss-animate ^1` en `frontend/`
-- Configurar `tailwind.config.js`: `darkMode: 'class'` + plugin `tailwindcss-animate`
-- Crear `frontend/src/context/ThemeContext.jsx` — provee `{ theme, toggleTheme }`, persiste en `localStorage('connex_theme')`, default light para Landing y dark para app post-login
-- Crear `frontend/src/hooks/useTheme.js` — hook que consume ThemeContext
-- Crear `frontend/src/components/ui/ThemeToggle.jsx` — botón `Moon`/`Sun` (lucide-react), 36×36px, `rounded-lg`
-- Crear `frontend/src/components/ui/ConnexLogo.jsx` — SVG propio con 4 nodos conectados en gama indigo. Props: `variant` ('full'|'symbol'|'favicon'), `size` (px), `animated` (boolean). Ver spec sección 2.
-- Reemplazar `MessageCircle` por `ConnexLogo` en: `Sidebar.jsx`, `Landing.jsx`, `Login.jsx`, `Header.jsx`
-- Crear `public/favicon.svg` — símbolo de nodos en cuadrado `rounded-[14px]` indigo
-- Agregar `ThemeContext.Provider` en `frontend/src/index.jsx`
-- Agregar `ThemeToggle` en nav de `Landing.jsx` (entre links y CTA, no flotante)
-- Agregar `ThemeToggle` en `Header.jsx` del dashboard
-- Verificar `npm test` — 19/19 tests frontend deben seguir pasando
+**Entregado:**
+- Nuevos: `frontend/src/context/ThemeContext.jsx` (exporta `ThemeContext` + `ThemeProvider`, provee `{ theme, toggleTheme }`, persiste en `localStorage('connex_theme')`; cuando no hay preferencia guardada usa la heurística `!!localStorage.getItem('connex_user')` para adivinar dashboard-dark vs landing/login-light, documentada en el propio archivo porque el Provider vive fuera del Router), `frontend/src/hooks/useTheme.js`, `frontend/src/components/ui/ThemeToggle.jsx` (36×36px, `rounded-lg`, iconos `Moon`/`Sun` de lucide-react), `frontend/src/components/ui/ConnexLogo.jsx` (SVG propio de nodos conectados en gama indigo; props `variant` 'full'|'symbol'|'favicon', `size`, `animated` con Framer Motion `whileHover`, `className`), `frontend/public/favicon.svg`
+- Dependencias nuevas en `frontend/package.json`: `framer-motion ^11.18.2`, `@formkit/auto-animate ^0.8.4` (dependencies), `tailwindcss-animate ^1.0.7` (devDependency)
+- `frontend/tailwind.config.js`: `darkMode: 'class'` + `plugins: [require('tailwindcss-animate')]`
+- `frontend/index.html`: `<link rel="icon" href="/favicon.svg">`
+- `frontend/src/index.jsx`: `<App />` envuelto en `<ThemeProvider>`
+- Logo `MessageCircle` reemplazado por `<ConnexLogo />` en `Sidebar.jsx` (variant full), `Landing.jsx` (variant full + `<ThemeToggle />` en el nav, entre links y CTA), `Login.jsx` (panel de marca con variant symbol animado + logo compacto móvil con variant full), `Header.jsx` (variant full solo mobile, junto al botón hamburguesa + `<ThemeToggle />` junto a `NotificationsBell`)
+- `Landing.test.jsx` actualizado para envolver el render en `<ThemeProvider>` (requerido porque `Landing.jsx` ahora consume `useTheme()` vía `ThemeToggle`); ninguna aserción de test se modificó
+- El ícono `MessageCircle` de navegación (Sidebar ítem "inbox", `Inbox.jsx`, `Reports.jsx`, `Analytics.jsx`, páginas públicas, etc. — ícono funcional, no logo de marca) queda sin tocar, correctamente fuera de alcance de este sprint
+
+**Siguiente sprint:** VISUAL-02 — Landing Page Rediseño Completo. Sin dependencias bloqueantes (VISUAL-01 ya cerrado).
 
 ### VISUAL-02 — Landing Page Rediseño Completo
 

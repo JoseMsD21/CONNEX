@@ -3,9 +3,13 @@ import { Search, Menu, Circle } from 'lucide-react';
 import UserMenu from './ui/UserMenu';
 import TenantSwitcher from './TenantSwitcher';
 import NotificationsBell from './ui/NotificationsBell';
+import ConnexLogo from './ui/ConnexLogo';
+import ThemeToggle from './ui/ThemeToggle';
 import authService from '../services/authService';
 import agentStatusService from '../services/agentStatusService';
 import { socketService } from '../services/socketService';
+
+const HEADER_LOGO_SIZE = 24;
 
 const VIEW_TITLES = {
   inbox: 'Bandeja de Entrada',
@@ -143,10 +147,13 @@ export default function Header({
           >
             <Menu size={20} className="text-slate-300" />
           </button>
+          {/* Brand mark — mobile only; the desktop Sidebar rail already shows it permanently */}
+          <ConnexLogo variant="full" size={HEADER_LOGO_SIZE} className="md:hidden" />
           <h1 className="text-2xl font-bold">{title}</h1>
         </div>
         <div className="flex items-center gap-2">
           <AgentStatusDropdown />
+          <ThemeToggle />
           <NotificationsBell />
           {user?.tenantId && <TenantSwitcher />}
           <UserMenu onLogout={onLogout} onSettings={onSettings} />

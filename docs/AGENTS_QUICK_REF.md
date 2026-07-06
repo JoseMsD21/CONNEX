@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-07-04 — **Cierre del bloqueador Multi-Tenant + 5 CRÍTICOS + los 8 hallazgos ALTOS de la Auditoría Integral 2026-07-03.** El blocker `MULTI_TENANT_STRICT` (3 puntos), los 5 hallazgos CRÍTICOS de producto/datos (incluido el `ReferenceError` de `Inbox.jsx`) y los 8 hallazgos `AUDIT-ALTO-01` a `08` (schemas Fastify, HMAC WhatsApp obligatorio, soft-delete de contactos, contrato de billing, convención `sendSuccess`, cobertura de tests, paginación/roles frontend, accesibilidad) están **resueltos y verificados con tests**: backend **506/506 pass** en modo normal, **16/16 pass** en `MULTI_TENANT_STRICT=true`, frontend **24/24 pass**. Ver `docs/COMPLETED.md` para el detalle completo del cierre. **`MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real** — código listo, pendientes los criterios G-03 a G-10 (migración de datos del tenant `'default'`, ver `docs/MULTITENANT_ACTIVATION_CRITERIA.md`). ⚠️ Aún activo: 1 bug CRÍTICO de seguridad (Telegram `secretToken` filtrado — `AUDIT-SEC-01`) + hallazgos MEDIOS/BAJOS restantes (`AUDIT-COLATERAL-01` cerrado 2026-07-04 — ver `docs/COMPLETED.md`). **Ver `docs/PENDING.md` → sección "Deuda Técnica" y `docs/SECURITY.md` → Security Debt para el detalle completo con archivo:línea antes de asumir que el proyecto está "sin bugs activos".** Deploy planeado: Fly.io (backend) + Vercel (frontend), fallback en memoria sin SQL Server. Ver `docs/PENDING.md` → sección "Cambios Temporales" para detalle de la fase de pruebas con testers (activa desde 2026-07-01).
+> **Última actualización:** 2026-07-04 — **Cierre del bloqueador Multi-Tenant + 5 CRÍTICOS + los 8 hallazgos ALTOS de la Auditoría Integral 2026-07-03.** El blocker `MULTI_TENANT_STRICT` (3 puntos), los 5 hallazgos CRÍTICOS de producto/datos (incluido el `ReferenceError` de `Inbox.jsx`) y los 8 hallazgos `AUDIT-ALTO-01` a `08` (schemas Fastify, HMAC WhatsApp obligatorio, soft-delete de contactos, contrato de billing, convención `sendSuccess`, cobertura de tests, paginación/roles frontend, accesibilidad) están **resueltos y verificados con tests**: backend **506/506 pass** en modo normal, **16/16 pass** en `MULTI_TENANT_STRICT=true`. Ver `docs/COMPLETED.md` para el detalle completo del cierre. **Actualización 2026-07-06 (VISUAL-01):** frontend **32/32 tests pass** (5 archivos de test) tras completar el sprint VISUAL-01 de identidad visual — ver `docs/PENDING.md` → "Sprints de Identidad Visual y Experiencia de Usuario". **`MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real** — código listo, pendientes los criterios G-03 a G-10 (migración de datos del tenant `'default'`, ver `docs/MULTITENANT_ACTIVATION_CRITERIA.md`). ⚠️ Aún activo: 1 bug CRÍTICO de seguridad (Telegram `secretToken` filtrado — `AUDIT-SEC-01`) + hallazgos MEDIOS/BAJOS restantes (`AUDIT-COLATERAL-01` cerrado 2026-07-04 — ver `docs/COMPLETED.md`). **Ver `docs/PENDING.md` → sección "Deuda Técnica" y `docs/SECURITY.md` → Security Debt para el detalle completo con archivo:línea antes de asumir que el proyecto está "sin bugs activos".** Deploy planeado: Fly.io (backend) + Vercel (frontend), fallback en memoria sin SQL Server. Ver `docs/PENDING.md` → sección "Cambios Temporales" para detalle de la fase de pruebas con testers (activa desde 2026-07-01).
 
 ---
 
@@ -36,6 +36,9 @@ Plataforma omnichannel de atención al cliente. Los agentes humanos responden co
 | HTTP client | axios | 1.4 |
 | Icons | lucide-react | 0.575 |
 | Icons (logos marcas) | react-icons/si (Simple Icons) | 5.x |
+| Animaciones | framer-motion | 11.18.2 (VISUAL-01) |
+| Animaciones (listas/reorder) | @formkit/auto-animate | 0.8.4 (VISUAL-01) |
+| Animaciones (utilidades Tailwind) | tailwindcss-animate | 1.0.7 — devDependency (VISUAL-01) |
 
 **Variable de entorno para Telegram webhook:** `APP_URL` — URL pública del backend (ej. `https://tu-ngrok-url.io`). Se usa para registrar el webhook automáticamente al guardar el botToken. En desarrollo, si no está definida, `index.js` la auto-detecta desde ngrok al arrancar (`detectNgrokUrl()`) y registra el webhook con Telegram sin acción manual (`autoRegisterTelegramWebhook()`). En producción debe definirse explícitamente en `.env`.
 
@@ -208,7 +211,9 @@ CONNEX/
 │   │   ├── Sidebar.jsx + Header.jsx — items: BookOpen (KB), Zap (Automatizaciones), FileText (PQR); Header con AgentStatusDropdown
 │   │   ├── EmptyStateWithCTA.jsx componente reutilizable de estado vacío
 │   │   ├── ui/
-│   │   │   └── AiUsagePanel.jsx      badge plan, barra de tokens IA, CTA upgrade — Fase 6E
+│   │   │   ├── AiUsagePanel.jsx      badge plan, barra de tokens IA, CTA upgrade — Fase 6E
+│   │   │   ├── ConnexLogo.jsx        SVG propio de nodos conectados en gama indigo; variant 'full'|'symbol'|'favicon', props size/animated/className — VISUAL-01
+│   │   │   └── ThemeToggle.jsx       botón 36×36px Moon/Sun (lucide-react) que llama a useTheme().toggleTheme — VISUAL-01
 │   │   ├── channels/             ← catálogo visual de canales (Fase 2.5)
 │   │   │   ├── ChannelCatalogPage.jsx  orquestador principal (reemplaza bloque integrations en Settings.jsx)
 │   │   │   ├── ChannelCard.jsx         tarjeta individual de canal con estado conectado/no conectado
@@ -221,7 +226,8 @@ CONNEX/
 │   ├── hooks/
 │   │   ├── useReportsStats.js    llama a /api/reports/stats
 │   │   ├── useAiConfig.js        carga y guarda config IA + usage — Fase 3
-│   │   └── useToast.jsx
+│   │   ├── useToast.jsx
+│   │   └── useTheme.js           useContext(ThemeContext) — lanza error si se usa fuera de ThemeProvider — VISUAL-01
 │   ├── services/
 │   │   ├── api.js                axios + withCredentials + interceptor refresh silencioso (TOKEN_EXPIRED)
 │   │   ├── authService.js        login(), register(), changePassword()
@@ -256,7 +262,8 @@ CONNEX/
 │   │   ├── timezones.js
 │   │   └── channelCatalog.js     definición estática CHANNEL_CATALOG + CHANNEL_CATEGORIES (Fase 2.5)
 │   └── context/
-│       └── SettingsContext.jsx
+│       ├── SettingsContext.jsx
+│       └── ThemeContext.jsx      ThemeProvider — { theme, toggleTheme }, persiste en localStorage('connex_theme'); default light/dark heurístico basado en localStorage('connex_user') — VISUAL-01
 │
 └── docs/                     ← Documentación (empieza aquí)
     ├── AGENTS_QUICK_REF.md          ← ESTE archivo — estado actual del proyecto

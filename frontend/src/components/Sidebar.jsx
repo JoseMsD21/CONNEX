@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { MessageCircle, Users, Settings, BarChart3, TrendingUp, LineChart, LogOut, Plus, AlertTriangle, X, BookOpen, Zap, FileText, Megaphone } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 import authService from '../services/authService';
+import ConnexLogo from './ui/ConnexLogo';
+
+const SIDEBAR_LOGO_SIZE = 28;
 
 // Roles allowed to see items marked adminOnly (per docs/ROLES_AND_PERMISSIONS.md §4:
 // "Configurar IA y workflows" — owner/admin únicamente).
@@ -59,13 +62,8 @@ export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen,
       <aside className={`fixed inset-y-0 left-0 z-30 w-72 bg-gradient-to-b from-slate-900 to-slate-800 shadow-lg flex flex-col border-r border-slate-700 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 md:z-auto md:flex-shrink-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
 
         {/* Logo row — includes close button for mobile */}
-        <div className="p-6 font-bold text-2xl border-b border-slate-700 flex items-center gap-3">
-          <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-lg flex items-center justify-center shrink-0">
-            <MessageCircle size={24} className="text-white" />
-          </div>
-          <span className="flex-1 bg-gradient-to-r from-indigo-400 to-indigo-600 bg-clip-text text-transparent">
-            CONNEX
-          </span>
+        <div className="p-6 border-b border-slate-700 flex items-center gap-3">
+          <ConnexLogo variant="full" size={SIDEBAR_LOGO_SIZE} className="flex-1" />
           {/* Close button only visible on mobile */}
           <button
             onClick={onClose}

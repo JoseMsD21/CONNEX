@@ -2,6 +2,10 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, MessageCircle, Users, BarChart3, Zap, Globe, Lock, Check, Menu, X } from 'lucide-react';
 import { PLANS } from '../data/plans';
+import ConnexLogo from './ui/ConnexLogo';
+import ThemeToggle from './ui/ThemeToggle';
+
+const NAV_LOGO_SIZE = 26;
 
 // AUDIT-MEDIO-03(a) — scrolls smoothly to the Features section ("Ver Demo"
 // has no dedicated demo route yet, so it previews the product features
@@ -20,17 +24,13 @@ export default function Landing({ onEnter = () => {} }) {
       {/* Navigation */}
       <nav className="fixed w-full bg-slate-900/95 backdrop-blur border-b border-slate-700 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-lg flex items-center justify-center shrink-0">
-              <MessageCircle size={22} className="text-white" />
-            </div>
-            <span className="text-lg sm:text-2xl font-bold bg-gradient-to-r from-indigo-400 to-indigo-600 bg-clip-text text-transparent">CONNEX</span>
-          </div>
+          <ConnexLogo variant="full" size={NAV_LOGO_SIZE} />
           <div className="flex items-center gap-3 sm:gap-6">
             <div className="hidden md:flex items-center gap-6">
               <Link to="/caracteristicas" className="text-slate-300 hover:text-white transition">Características</Link>
               <Link to="/precios" className="text-slate-300 hover:text-white transition">Precios</Link>
             </div>
+            <ThemeToggle />
             <button
               onClick={onEnter}
               className="px-3 py-1.5 text-xs sm:px-4 sm:py-2 sm:text-sm md:px-6 md:py-2 md:text-base bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold transition whitespace-nowrap"

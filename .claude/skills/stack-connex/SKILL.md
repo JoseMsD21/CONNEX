@@ -41,10 +41,13 @@ Para comandos de inicio y scripts disponibles, también está en `docs/DEVELOPME
 - react-icons/si: último (Simple Icons — logos de marcas: WhatsApp, Telegram, etc.)
 - recharts: último (gráficas en Analytics.jsx)
 - axios: 1.x
+- framer-motion: ^11.18.2 (animaciones — VISUAL-01)
+- @formkit/auto-animate: ^0.8.4 (animación automática de listas/reorder — VISUAL-01)
+- tailwindcss-animate: ^1.0.7, devDependency (plugin Tailwind, requiere `darkMode: 'class'` en `tailwind.config.js` — VISUAL-01)
 
 **Testing:**
 - backend: jest + supertest (353/353 tests pasando)
-- frontend: vitest + @testing-library/react (19/19 tests pasando)
+- frontend: vitest + @testing-library/react — **32/32 tests pasando** (actualizado 2026-07-06 tras sprint VISUAL-01, ver `docs/PENDING.md`)
 - socket.io-client: 4.8.3 (devDependency para tests de sockets)
 
 **MCPs disponibles en el workspace:**

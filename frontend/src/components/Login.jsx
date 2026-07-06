@@ -1,7 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { MessageCircle, Mail, Lock, Eye, EyeOff, ArrowLeft, AlertTriangle, Clock, CheckCircle2 } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowLeft, AlertTriangle, Clock, CheckCircle2 } from 'lucide-react';
 import authService from '../services/authService';
 import { useToast } from '../hooks/useToast';
+import ConnexLogo from './ui/ConnexLogo';
+
+const BRANDING_LOGO_SIZE = 48;
+const MOBILE_LOGO_SIZE = 34;
 
 const MAX_LOGIN_ATTEMPTS = 5;
 const RATE_LIMIT_WINDOW_MINUTES = 15;
@@ -31,7 +35,7 @@ function BrandingPanel() {
       {/* Logo area */}
       <div className="relative z-10 flex flex-col items-center mb-10">
         <div className="w-16 h-16 bg-white/15 rounded-2xl flex items-center justify-center mb-5">
-          <MessageCircle size={36} className="text-white" />
+          <ConnexLogo variant="symbol" size={BRANDING_LOGO_SIZE} animated />
         </div>
         <span className="text-4xl font-bold text-white tracking-tight">CONNEX</span>
         <span className="mt-2 text-indigo-200 text-sm font-medium tracking-wide">Plataforma omnichannel</span>
@@ -190,11 +194,8 @@ export default function Login({ setIsAuthenticated, onBack }) {
             )}
 
             {/* Mobile-only logo (hidden on sm+ because BrandingPanel covers it) */}
-            <div className="flex sm:hidden items-center justify-center gap-3 mb-8">
-              <div className="w-10 h-10 bg-indigo-600 rounded-lg flex items-center justify-center">
-                <MessageCircle size={22} className="text-white" />
-              </div>
-              <span className="text-2xl font-bold text-white">CONNEX</span>
+            <div className="flex sm:hidden items-center justify-center mb-8">
+              <ConnexLogo variant="full" size={MOBILE_LOGO_SIZE} />
             </div>
 
             {/* Form header */}
