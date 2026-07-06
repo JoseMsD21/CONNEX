@@ -12,7 +12,6 @@
  *   3. updateAgent — partial update of systemPrompt, activate/deactivate
  *   4. updateAgent — returns null for unknown id or cross-tenant id
  *   5. deleteAgent — removes the agent; returns false when already gone
- *   6. getActiveAgent — returns first active agent or null
  */
 
 const { test, describe } = require('node:test');
@@ -120,27 +119,6 @@ describe('aiAgentService.updateAgent — activar/desactivar', () => {
 
     const reactivated = await aiAgentService.updateAgent(tenantId, created.id, { isActive: true });
     assert.equal(reactivated.isActive, true);
-  });
-});
-
-describe('aiAgentService.getActiveAgent', () => {
-  test('retorna el primer agente activo del tenant', async () => {
-    const tenantId = buildTenantId('active');
-    const first = await aiAgentService.createAgent(tenantId, { name: 'Primero', systemPrompt: 'P1' });
-    await aiAgentService.createAgent(tenantId, { name: 'Segundo', systemPrompt: 'P2' });
-
-    const active = await aiAgentService.getActiveAgent(tenantId);
-    assert.ok(active, 'debe existir un agente activo');
-    assert.equal(active.id, first.id, 'debe retornar el primero creado (orden por createdAt ASC)');
-  });
-
-  test('retorna null cuando ningún agente del tenant está activo', async () => {
-    const tenantId = buildTenantId('no-active');
-    const created = await aiAgentService.createAgent(tenantId, { name: 'Solo Uno', systemPrompt: 'P' });
-    await aiAgentService.updateAgent(tenantId, created.id, { isActive: false });
-
-    const active = await aiAgentService.getActiveAgent(tenantId);
-    assert.equal(active, null);
   });
 });
 

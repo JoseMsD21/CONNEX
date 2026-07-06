@@ -119,7 +119,7 @@ exports.getTenantUsage = async (request, reply) => {
       .query(`
         SELECT maxMessagesPerMonth, maxKnowledgeBaseItems,
                currentMonthMessages, billingCycleResetAt,
-               COALESCE(plan, subscriptionPlan, 'free') AS plan
+               COALESCE([plan], subscriptionPlan, 'free') AS [plan]
         FROM dbo.tenants
         WHERE id = @tenantId
       `);

@@ -2,8 +2,6 @@
  * aiAgentService.js — CRUD for AI agent personas per tenant (Phase 6B).
  *
  * Each tenant can define named AI personas with custom system prompts.
- * getActiveAgent() returns the first isActive=1 agent for the tenant
- * (caller decides how to surface it — no constraint enforced at DB level).
  *
  * Dual-mode: SQL Server when db.isConfigured, in-memory Map otherwise.
  */
@@ -104,40 +102,6 @@ const getAgents = async (tenantId) => {
     .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
 };
 
-// ─── getActiveAgent ───────────────────────────────────────────────────────────
-
-/**
- * Returns the first active agent for a tenant.
- * Returns null when no active agent exists.
- *
- * @param {string} tenantId
- * @returns {Promise<object|null>}
- */
-const getActiveAgent = async (tenantId) => {
-  if (db.isConfigured) {
-    try {
-      const pool = await db.connect();
-      const result = await pool.request()
-        .input('tenantId', db.mssql.NVarChar(36), tenantId)
-        .query(`
-          SELECT TOP 1 id, tenantId, name, systemPrompt, isActive, createdAt
-          FROM dbo.ai_agents
-          WHERE tenantId = @tenantId AND isActive = 1
-          ORDER BY createdAt ASC
-        `);
-      if (result.recordset.length === 0) return null;
-      return serializeAgent(result.recordset[0]);
-    } catch (err) {
-      console.warn('aiAgentService.getActiveAgent DB error, using memory:', err.message);
-    }
-  }
-
-  const found = Array.from(agentsMemory.values()).find(
-    (a) => a.tenantId === tenantId && a.isActive
-  );
-  return found || null;
-};
-
 // ─── updateAgent ──────────────────────────────────────────────────────────────
 
 /**
@@ -235,7 +199,6 @@ const mergeAgentUpdates = (existing, updates) => ({
 module.exports = {
   createAgent,
   getAgents,
-  getActiveAgent,
   updateAgent,
   deleteAgent,
 };

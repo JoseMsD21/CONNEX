@@ -61,7 +61,7 @@ const planMemory = new Map();
 const fetchCurrentPlanFromDb = async (pool, tenantId) => {
   const result = await pool.request()
     .input('tenantId', db.mssql.NVarChar(50), tenantId)
-    .query(`SELECT plan FROM dbo.tenants WHERE id = @tenantId`);
+    .query(`SELECT [plan] FROM dbo.tenants WHERE id = @tenantId`);
   return result.recordset[0]?.plan || null;
 };
 

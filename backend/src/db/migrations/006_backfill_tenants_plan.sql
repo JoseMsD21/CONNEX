@@ -1,0 +1,49 @@
+-- =============================================================================
+-- 006_backfill_tenants_plan.sql
+-- AUDIT-CRIT-04: Backfill dbo.tenants.plan for rows created before that column existed.
+-- Generated: 2026-07-04
+--
+-- Background:
+--   backend/src/db/initDb.js -> migrateTenantTrialColumns() (line ~1133) added
+--   the column with:
+--     ALTER TABLE dbo.tenants ADD plan NVARCHAR(50) DEFAULT 'trial'
+--   SQL Server does NOT apply a column DEFAULT retroactively to pre-existing rows
+--   unless the ALTER statement includes WITH VALUES. Tenants created before this
+--   migration ran therefore have plan = NULL, even though the column looks like
+--   it has a default for anyone reading the CREATE/ALTER statement in isolation.
+--
+--   Mitigation already applied and verified (kept as-is, this migration does not
+--   replace it): backend/src/middleware/authApiToken.js and
+--   backend/src/controllers/tenantMembersController.js (getTenantUsage) read
+--   COALESCE(plan, subscriptionPlan, 'free') AS plan instead of the raw column.
+--   That defensive read stays in place regardless of this backfill — it protects
+--   against any future row that reaches plan IS NULL again (e.g. a bulk import
+--   that bypasses application code).
+--
+-- What this migration does:
+--   UPDATE dbo.tenants SET plan = COALESCE(subscriptionPlan, 'free') WHERE plan IS NULL
+--   subscriptionPlan is the legacy column (NOT NULL DEFAULT 'free' since Phase 1,
+--   see initDb.js line 42) that every tenant row has always had a real value in.
+--   The 'free' literal fallback only fires if subscriptionPlan itself were ever
+--   NULL, which should not happen given its NOT NULL constraint — it exists purely
+--   as defense in depth, matching the same COALESCE fallback chain already used
+--   in authApiToken.js/tenantMembersController.js.
+--
+-- Idempotency:
+--   Safe to run multiple times. The WHERE plan IS NULL guard means the second
+--   run (and every run after the first) affects 0 rows. schema_migrations also
+--   prevents migrationRunner.js from re-executing this file once it is recorded
+--   as applied, but the SQL itself does not depend on that tracking for safety.
+--
+-- Explicitly OUT OF SCOPE for this migration (see docs/PENDING.md ->
+-- "Decisiones Pendientes de Aprobación Humana" and the ADR in docs/adr/ for the
+-- full reasoning):
+--   - Dropping the legacy dbo.tenants.subscriptionPlan column is NOT done here.
+--     That is a separate, higher-risk decision pending explicit approval from
+--     the business owner — this migration only backfills data, it does not
+--     remove anything.
+-- =============================================================================
+
+UPDATE dbo.tenants
+SET [plan] = COALESCE(subscriptionPlan, 'free')
+WHERE [plan] IS NULL;

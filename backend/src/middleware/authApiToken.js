@@ -62,7 +62,7 @@ const fetchSubscriptionPlan = async (tenantId) => {
       const result = await pool.request()
         .input('id', db.mssql.NVarChar(50), tenantId)
         .query(`
-          SELECT COALESCE(plan, subscriptionPlan, 'free') AS plan
+          SELECT COALESCE([plan], subscriptionPlan, 'free') AS [plan]
           FROM   dbo.tenants
           WHERE  id = @id AND isActive = 1
         `);

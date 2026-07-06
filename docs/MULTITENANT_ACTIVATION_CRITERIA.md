@@ -12,7 +12,7 @@ Este documento especifica las condiciones exactas que deben cumplirse antes de c
 
 ## 1. Estado actual de MT-01 a MT-10
 
-> ✅ **ACTUALIZACIÓN 2026-07-04 (cierre del bloqueador):** los 3 puntos de la corrección 2026-07-03 (AUDIT-MT-01, AUDIT-MT-02, AUDIT-MT-03) fueron resueltos y verificados. `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` → **16/16 pass** (antes: 7 pass/5 fail). El criterio G-01 ya se cumple. Detalle completo del fix en `docs/COMPLETED.md` → "Auditoría Integral CONNEX — Cierre de bloqueador Multi-Tenant y 5 hallazgos CRÍTICOS (2026-07-04)". **`MULTI_TENANT_STRICT=true` sigue sin activarse en ningún entorno real** — faltan los criterios G-03 a G-10 (migración de datos del tenant `'default'` a un tenant real, ver sección 3 de este documento) antes de poder activarlo en producción.
+> ✅ **ACTUALIZACIÓN 2026-07-04 (cierre del bloqueador):** los 3 puntos de la corrección 2026-07-03 (AUDIT-MT-01, AUDIT-MT-02, AUDIT-MT-03) fueron resueltos y verificados. `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` → **16/16 pass** (antes: 7 pass/5 fail). El criterio G-01 ya se cumple. Detalle completo del fix en `docs/COMPLETED.md` → "Auditoría Integral CONNEX — Cierre de bloqueador Multi-Tenant y 5 hallazgos CRÍTICOS (2026-07-04)". **`MULTI_TENANT_STRICT=true` sigue sin activarse en ningún entorno real** — faltan los criterios G-03 a G-08 (migración de datos del tenant `'default'` a un tenant real, ver sección 3 de este documento) antes de poder activarlo en producción. G-09 y G-10 ya se verificaron cumplidos el 2026-07-04 (ver sección 2).
 
 MT-01 a MT-10 están completados y verificados. La siguiente tabla refleja el estado verificado en codigo fuente al 2026-06-24 (MT-08 corregido y re-verificado 2026-07-04).
 
@@ -35,7 +35,7 @@ MT-01 a MT-10 están completados y verificados. La siguiente tabla refleja el es
 1. **AUDIT-MT-02 (BD):** `tenantUtils.assertTenantScope()` en modo `MULTI_TENANT_STRICT=false` (el modo actual, default) sigue registrando solo un `warning` y dejando pasar el acceso cross-tenant. Esto quedó documentado como comportamiento **inherente y aceptado** del modo NO estricto — es exactamente lo que el modo estricto existe para endurecer, no requiere fix de código.
 2. **AUDIT-MT-03 (rutas):** Los endpoints `GET`/`PUT /api/whatsapp/config`, `/api/telegram/config`, `/api/instagram/config`, `/api/facebook/config` ahora tienen `resolveTenant` en su preHandler. Instagram y Facebook requirieron además refactor de `instagramService.js`/`facebookService.js` (variable escalar única → `Map` en memoria por `tenantId`). Se corrigieron 2 gaps colaterales descubiertos en la verificación: los 4 handlers `sendReply` y `campaignService.sendCampaign` usaban credenciales del tenant `'default'` sin importar el tenant autenticado; `channelStatusService`/`channelsController` no propagaban tenantId. 4 tests nuevos de aislamiento cross-tenant en `multitenant.test.js`.
 
-**Veredicto actualizado 2026-07-04:** los 3 puntos que bloqueaban la activación están resueltos y verificados con tests. **`MULTI_TENANT_STRICT=true` sigue sin activarse en ningún entorno real** — activar en producción todavía requiere completar los criterios G-03 a G-10 de la sección 2 (migración de datos del tenant `'default'` a un tenant real, sección 3 de este documento). Ver `docs/PENDING.md` → "Decisiones Pendientes de Aprobación Humana" y `docs/COMPLETED.md` para el detalle completo del fix.
+**Veredicto actualizado 2026-07-04:** los 3 puntos que bloqueaban la activación están resueltos y verificados con tests. **`MULTI_TENANT_STRICT=true` sigue sin activarse en ningún entorno real** — activar en producción todavía requiere completar los criterios G-03 a G-08 de la sección 2 (migración de datos del tenant `'default'` a un tenant real, sección 3 de este documento; el script parametrizado listo para usar está en `backend/src/db/migrations/manual/migrate_default_tenant.sql`). G-09 y G-10 ya se verificaron cumplidos el 2026-07-04. Ver `docs/PENDING.md` → "Decisiones Pendientes de Aprobación Humana" y `docs/COMPLETED.md` para el detalle completo del fix.
 
 ---
 
@@ -43,7 +43,7 @@ MT-01 a MT-10 están completados y verificados. La siguiente tabla refleja el es
 
 ### Go — todas las condiciones deben ser verdaderas
 
-> ✅ G-01 y G-02 se cumplen, verificado 2026-07-04. G-03 a G-10 siguen pendientes (requieren migración de datos y pasos manuales en un entorno real).
+> ✅ G-01, G-02, G-09 y G-10 se cumplen, verificado 2026-07-04. G-03 a G-08 siguen pendientes (requieren migración de datos y pasos manuales en un entorno real).
 
 | # | Criterio | Como verificar | Estado (2026-07-04) |
 |---|---------|---------------|------|
@@ -55,8 +55,8 @@ MT-01 a MT-10 están completados y verificados. La siguiente tabla refleja el es
 | G-06 | La migracion de datos del tenant `'default'` fue ejecutada y verificada (ver seccion 3) | Query de conteo: `SELECT COUNT(*) FROM dbo.conversations WHERE tenantId = '<tenant-real-id>'` |
 | G-07 | `GET /api/channels/status` muestra el estado correcto con el nuevo tenantId (si los canales estan configurados) | Llamada autenticada con JWT del nuevo tenant |
 | G-08 | Los tests de regresion de toda la suite pasan con `MULTI_TENANT_STRICT=true` en staging | `npm test` completo en entorno staging con la variable activada |
-| G-09 | El acceso por `Bearer` token solo esta activo en dev/test (AUDIT-BAJO-03) — o hay decision explicita de mantenerlo | Revisar `backend/src/middleware/auth.js:19-20` |
-| G-10 | `AUDIT-MEDIO-06` resuelto: `assignmentController` usa `request.tenantId` (del middleware) y no `request.params.tenantId` (de la URL) | Leer `backend/src/controllers/assignmentController.js` |
+| G-09 | El acceso por `Bearer` token solo esta activo en dev/test (AUDIT-BAJO-03) — o hay decision explicita de mantenerlo | Revisar `backend/src/middleware/auth.js:19-20` | ✅ Cumple — verificado 2026-07-04. `auth.js:21-22`: `const isProduction = process.env.NODE_ENV === 'production'; const tokenFromHeader = isProduction ? null : extractBearerToken(request);`. En producción solo se acepta la cookie HttpOnly `connex_access`; el header `Authorization: Bearer` queda deshabilitado. |
+| G-10 | `AUDIT-MEDIO-06` resuelto: `assignmentController` usa `request.tenantId` (del middleware) y no `request.params.tenantId` (de la URL) | Leer `backend/src/controllers/assignmentController.js` | ✅ Cumple — verificado 2026-07-04. Los 5 handlers (`getAssignmentConfig`, `updateAssignmentConfig`, `getTeamLoadSnapshot`, `getAgentStatus`, `setAgentStatus`) usan `const tenantId = request.tenantId;` con comentario explícito en cada uno: "Use request.tenantId from resolveTenant middleware — NEVER trust request.params.tenantId." Ninguno lee `request.params.tenantId`. |
 
 ### No-Go — si alguna de estas condiciones es verdadera, no activar
 
@@ -311,6 +311,8 @@ Y agregar en `.env` de produccion: `DEFAULT_TENANT_ID=xxxxxxxx-xxxx-4xxx-yxxx-xx
 
 **Opcion B (para instancias multi-cliente reales):** Dejar `DEFAULT_TENANT_ID = 'default'` y asegurarse de que el tenant `'default'` siga existiendo en `dbo.tenants` como tenant especial de fallback (solo para webhooks sin contexto de tenant). En este caso, los datos de negocio reales deben estar todos en tenants con UUID, y `'default'` permanece vacio. Esta opcion requiere la implementacion de multi-webhook (un webhook URL por tenant), que es parte de Fase 6.
 
+> ✅ **DECISIÓN TOMADA (2026-07-05):** Opción B. El dueño del producto confirmó que CONNEX operará como plataforma multi-cliente real (no una instancia de un solo cliente), por lo tanto se mantiene `DEFAULT_TENANT_ID = 'default'` sin cambios en `constants.js`/`.env`. Se ejecutó `migrate_default_tenant.sql` contra el entorno de desarrollo (`connex_dev`) creando el primer tenant real **`CONNEX`** (`ecb1ce3e-0715-41c0-837a-1fdf8d3ade56`, slug `connex`, plan `professional`) con sus 9 usuarios existentes migrados como miembros (2 owners, 7 agents) — 0 usuarios sin membresía activa. El tenant `'default'` permanece como fallback vacío de webhooks hasta que se implemente multi-webhook por tenant (Fase 6, ver fila `DT-MT-09-WH` en la sección 7). **Nota:** en este entorno de desarrollo no había datos de negocio reales que migrar (conversations/messages/contacts estaban vacías), por lo que la Sección 3 del script no tuvo filas que mover — el mismo script debe re-ejecutarse en el entorno de producción real cuando haya datos que migrar.
+
 ### 3.6 Activar MULTI_TENANT_STRICT=true
 
 Una vez que la migracion de datos y los criterios Go/No-Go esten satisfechos:
@@ -367,8 +369,8 @@ Ejecutar este checklist en orden. No marcar un item como OK sin verificarlo.
 [ ] G-06: Verificacion de conteo post-migracion: todas las tablas muestran 0 registros con tenantId='default'
 [ ] G-07: GET /api/channels/status con JWT del tenant real devuelve estado correcto
 [ ] G-08: npm test completo verde en STAGING con MULTI_TENANT_STRICT=true activado
-[ ] G-09: Revision de auth.js:19-20 — decision sobre Bearer token en produccion documentada
-[ ] G-10: assignmentController usa request.tenantId, no request.params.tenantId (AUDIT-MEDIO-06 resuelto)
+[x] G-09: Revision de auth.js:19-20 — decision sobre Bearer token en produccion documentada — ✅ Cumple (verificado 2026-07-04): auth.js:21-22 deshabilita el Bearer token en produccion (isProduction ? null : extractBearerToken(request))
+[x] G-10: assignmentController usa request.tenantId, no request.params.tenantId (AUDIT-MEDIO-06 resuelto) — ✅ Cumple (verificado 2026-07-04): los 5 handlers de assignmentController.js usan request.tenantId con comentario explicito "NEVER trust request.params.tenantId"
 [ ] DEFAULT_TENANT_ID actualizado en constants.js o en .env de produccion (paso 3.5)
 [ ] Ventana de mantenimiento coordinada con el equipo
 [ ] Backup de la base de datos realizado antes de ejecutar el paso 3.3

@@ -40,7 +40,7 @@ const buildTrialStatus = (trialEndsAt, plan) => {
 const fetchTrialRowFromDb = async (pool, tenantId) => {
   const result = await pool.request()
     .input('tenantId', db.mssql.NVarChar(50), tenantId)
-    .query('SELECT trialEndsAt, plan FROM dbo.tenants WHERE id = @tenantId');
+    .query('SELECT trialEndsAt, [plan] FROM dbo.tenants WHERE id = @tenantId');
   return result.recordset[0] || null;
 };
 
@@ -51,7 +51,7 @@ const persistTrialToDb = async (pool, tenantId, trialEndsAt) => {
     .input('plan',        db.mssql.NVarChar(50),    'trial')
     .query(`
       UPDATE dbo.tenants
-      SET trialEndsAt = @trialEndsAt, plan = @plan
+      SET trialEndsAt = @trialEndsAt, [plan] = @plan
       WHERE id = @tenantId
     `);
 };

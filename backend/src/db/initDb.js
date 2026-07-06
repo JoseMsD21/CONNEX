@@ -194,6 +194,13 @@ async function migrateConversationsCore(pool) {
 }
 
 async function migrateConversationsAudit(pool) {
+  // Backfill for conversations tables created before 'status' was part of the base
+  // CREATE TABLE definition — without this, IX_Conversations_Tenant below fails with
+  // "Column name 'status' does not exist" on any environment old enough to predate it.
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'status')
+      ALTER TABLE dbo.conversations ADD status NVARCHAR(20) NOT NULL DEFAULT 'open'
+  `);
   await pool.request().query(`
     IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.conversations') AND name = 'priority')
       ALTER TABLE dbo.conversations ADD priority NVARCHAR(20) DEFAULT 'normal'
@@ -678,7 +685,7 @@ async function createAiAgentsTable(pool) {
     BEGIN
       CREATE TABLE [dbo].[ai_agents] (
         id           NVARCHAR(36)   NOT NULL PRIMARY KEY,
-        tenantId     NVARCHAR(36)   NOT NULL,
+        tenantId     NVARCHAR(50)   NOT NULL,
         name         NVARCHAR(200)  NOT NULL,
         systemPrompt NVARCHAR(MAX)  NOT NULL,
         isActive     BIT            NOT NULL DEFAULT 1,
@@ -700,7 +707,7 @@ async function createKbDocumentsTable(pool) {
     BEGIN
       CREATE TABLE [dbo].[kb_documents] (
         id         NVARCHAR(36)   NOT NULL PRIMARY KEY,
-        tenantId   NVARCHAR(36)   NOT NULL,
+        tenantId   NVARCHAR(50)   NOT NULL,
         title      NVARCHAR(500)  NOT NULL,
         sourceType NVARCHAR(50)   NOT NULL,
         sourceUrl  NVARCHAR(MAX)  NULL,
@@ -724,7 +731,7 @@ async function createDocumentChunksTable(pool) {
       CREATE TABLE [dbo].[document_chunks] (
         id           NVARCHAR(36)   NOT NULL PRIMARY KEY,
         documentId   NVARCHAR(36)   NOT NULL,
-        tenantId     NVARCHAR(36)   NOT NULL,
+        tenantId     NVARCHAR(50)   NOT NULL,
         chunkIndex   INT            NOT NULL,
         content      NVARCHAR(4000) NOT NULL,
         createdAt    DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME()
@@ -1131,7 +1138,7 @@ async function migrateTenantTrialColumns(pool) {
   `);
   await pool.request().query(`
     IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='tenants' AND COLUMN_NAME='plan')
-      ALTER TABLE dbo.tenants ADD plan NVARCHAR(50) DEFAULT 'trial'
+      ALTER TABLE dbo.tenants ADD [plan] NVARCHAR(50) DEFAULT 'trial'
   `);
 }
 
@@ -1205,7 +1212,7 @@ async function createQuickRepliesTable(pool) {
     BEGIN
       CREATE TABLE [dbo].[quick_replies] (
         id        NVARCHAR(36)   NOT NULL PRIMARY KEY DEFAULT NEWID(),
-        tenantId  NVARCHAR(36)   NOT NULL,
+        tenantId  NVARCHAR(50)   NOT NULL,
         shortcut  NVARCHAR(50)   NOT NULL,
         title     NVARCHAR(200)  NULL,
         content   NVARCHAR(MAX)  NOT NULL,
@@ -1303,7 +1310,7 @@ async function createConversationStatusesTable(pool) {
     BEGIN
       CREATE TABLE [dbo].[conversation_statuses] (
         id        NVARCHAR(36)  NOT NULL PRIMARY KEY DEFAULT NEWID(),
-        tenantId  NVARCHAR(36)  NOT NULL,
+        tenantId  NVARCHAR(50)  NOT NULL,
         name      NVARCHAR(100) NOT NULL,
         color     NVARCHAR(7)   NOT NULL,
         isDefault BIT           NOT NULL DEFAULT 0,
@@ -1370,7 +1377,7 @@ async function createPipelineStagesTable(pool) {
     BEGIN
       CREATE TABLE [dbo].[pipeline_stages] (
         id          NVARCHAR(36)   NOT NULL PRIMARY KEY DEFAULT NEWID(),
-        tenantId    NVARCHAR(36)   NOT NULL,
+        tenantId    NVARCHAR(50)   NOT NULL,
         name        NVARCHAR(100)  NOT NULL,
         description NVARCHAR(500)  NULL,
         color       NVARCHAR(7)    NOT NULL DEFAULT '#6B7280',
@@ -1425,8 +1432,8 @@ async function createContactPipelineTable(pool) {
     BEGIN
       CREATE TABLE [dbo].[contact_pipeline] (
         id         NVARCHAR(36)  NOT NULL PRIMARY KEY,
-        tenantId   NVARCHAR(36)  NOT NULL,
-        contactId  NVARCHAR(36)  NOT NULL,
+        tenantId   NVARCHAR(50)  NOT NULL,
+        contactId  NVARCHAR(50)  NOT NULL,
         stageId    NVARCHAR(36)  NOT NULL,
         notes      NVARCHAR(MAX) NULL,
         movedAt    DATETIME2     NOT NULL DEFAULT SYSUTCDATETIME(),
@@ -1466,7 +1473,7 @@ async function createEmailConfigsTable(pool) {
     BEGIN
       CREATE TABLE [dbo].[email_configs] (
         id         NVARCHAR(36)  NOT NULL PRIMARY KEY,
-        tenantId   NVARCHAR(36)  NOT NULL UNIQUE,
+        tenantId   NVARCHAR(50)  NOT NULL UNIQUE,
         smtpHost   NVARCHAR(200) NULL,
         smtpPort   INT           NOT NULL DEFAULT 587,
         smtpUser   NVARCHAR(200) NULL,
@@ -1495,7 +1502,7 @@ async function createConversationCommentsTable(pool) {
     BEGIN
       CREATE TABLE [dbo].[conversation_comments] (
         id             NVARCHAR(36)  NOT NULL PRIMARY KEY,
-        tenantId       NVARCHAR(36)  NOT NULL,
+        tenantId       NVARCHAR(50)  NOT NULL,
         conversationId NVARCHAR(36)  NOT NULL,
         authorId       NVARCHAR(36)  NOT NULL,
         content        NVARCHAR(MAX) NOT NULL,
@@ -1524,7 +1531,7 @@ async function createPushSubscriptionsTable(pool) {
     BEGIN
       CREATE TABLE [dbo].[push_subscriptions] (
         id        NVARCHAR(36)  NOT NULL PRIMARY KEY,
-        tenantId  NVARCHAR(36)  NOT NULL,
+        tenantId  NVARCHAR(50)  NOT NULL,
         userId    NVARCHAR(36)  NOT NULL,
         endpoint  NVARCHAR(MAX) NOT NULL,
         p256dhKey NVARCHAR(MAX) NOT NULL,
@@ -1823,7 +1830,7 @@ async function createCampaignsTable(pool) {
     BEGIN
       CREATE TABLE [dbo].[campaigns] (
         id             NVARCHAR(36)  NOT NULL PRIMARY KEY,
-        tenantId       NVARCHAR(36)  NOT NULL,
+        tenantId       NVARCHAR(50)  NOT NULL,
         name           NVARCHAR(300) NOT NULL,
         message        NVARCHAR(MAX) NOT NULL,
         channel        NVARCHAR(50)  NOT NULL DEFAULT 'whatsapp',

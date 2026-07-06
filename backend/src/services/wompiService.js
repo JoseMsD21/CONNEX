@@ -75,7 +75,7 @@ const persistWompiDataToDb = async (pool, tenantId, fields) => {
     request.input('wompiTransactionId', db.mssql.NVarChar(200), fields.wompiTransactionId);
   }
   if (fields.plan !== undefined) {
-    setClauses.push('plan = @plan');
+    setClauses.push('[plan] = @plan');
     request.input('plan', db.mssql.NVarChar(50), fields.plan);
   }
 
@@ -92,7 +92,7 @@ const fetchTenantByWompiReference = async (pool, reference) => {
   const result = await pool.request()
     .input('reference', db.mssql.NVarChar(200), reference)
     .query(`
-      SELECT id, plan, wompiReference, wompiTransactionId
+      SELECT id, [plan], wompiReference, wompiTransactionId
       FROM dbo.tenants
       WHERE wompiReference = @reference
     `);

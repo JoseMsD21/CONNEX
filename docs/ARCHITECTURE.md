@@ -985,6 +985,39 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}`
 
 ---
 
+### ADR-008: Mantener `dbo.tenants.subscriptionPlan` junto a `plan` (por ahora) tras el backfill de datos
+
+**Estado:** ACEPTADO — decisión de `db--admin--connex`, 2026-07-04.
+**Contexto:** `AUDIT-CRIT-04` detectó que `dbo.tenants.plan` (agregada como `ALTER TABLE ... ADD plan NVARCHAR(50) DEFAULT 'trial'` en `initDb.js` línea ~1133) nunca recibió el DEFAULT en filas preexistentes porque SQL Server no lo aplica retroactivamente sin `WITH VALUES`. El fix defensivo (`COALESCE(plan, subscriptionPlan, 'free')`) ya está aplicado en `authApiToken.js` y `tenantMembersController.js`. La migración `006_backfill_tenants_plan.sql` (`backend/src/db/migrations/`) resuelve el backfill de datos (`UPDATE ... SET plan = COALESCE(subscriptionPlan, 'free') WHERE plan IS NULL`). Queda pendiente la pregunta separada: ¿se elimina la columna legado `subscriptionPlan` ahora que `plan` está respaldada, o se mantienen ambas?
+
+**Verificación de código antes de decidir (2026-07-04):**
+- `subscriptionPlan` es `NOT NULL DEFAULT 'free'` desde Fase 1 (`initDb.js:42`). Ningún código de la aplicación la escribe después del INSERT inicial de un tenant (`authService.js:319` la deja en su default al crear un tenant nuevo) — es decir, hoy es un valor congelado, nunca actualizado tras la creación.
+- `plan` sí se actualiza activamente en cada pago aprobado (`stripeService.js`, `wompiService.js`) y es la única columna que refleja el plan real vigente de un tenant.
+- Grep de todo el repositorio confirma que `subscriptionPlan` solo aparece en 3 archivos de código (`initDb.js`, `authApiToken.js`, `tenantMembersController.js`, los dos últimos ya con el fallback `COALESCE`) y en documentación — ningún componente de frontend ni ningún test depende de ella directamente.
+- Ningún entorno de producción real ha ejecutado todavía ninguna migración de este proyecto — `006_backfill_tenants_plan.sql` sería la primera vez que se corre una migración SQL contra una base de datos real.
+
+**Opciones consideradas:**
+- **(a) Eliminar `subscriptionPlan` ahora**, en la misma ventana en que se aplica el backfill de `006`, y simplificar el `COALESCE` a solo `plan`.
+- **(b) Mantener ambas columnas indefinidamente** como red de seguridad permanente.
+- **(c, decisión tomada) Diferir la eliminación a una migración futura separada**, condicionada a que se cumplan checkpoints operativos concretos — no es "nunca borrar" ni "borrar ya", es secuenciar el riesgo.
+
+**Decisión:** Opción (c). Se ejecuta `006_backfill_tenants_plan.sql` ahora (solo backfill de datos, sin DDL destructivo). La eliminación de `subscriptionPlan` se pospone a una migración `00N_drop_tenants_subscription_plan.sql` futura, que solo debe escribirse cuando **ambas** condiciones se cumplan:
+1. Al menos un ciclo completo de deploy a producción real ha corrido con `006` aplicada y verificada (es decir, ya existe al menos una migración real ejecutada con éxito en este proyecto — hoy no existe ninguna, este sería el primer precedente).
+2. `MULTI_TENANT_STRICT=true` está activo en producción (criterios G-03 a G-10 de `MULTITENANT_ACTIVATION_CRITERIA.md` cumplidos), momento en el que de todas formas hay que tocar `dbo.tenants` con la migración del tenant `'default'` — es más eficiente agrupar el DROP COLUMN con esa ventana de mantenimiento ya planeada que abrir una ventana adicional solo para esto.
+
+**Razones:**
+- Regla del proyecto: "ante duda entre conveniencia y seguridad, elige seguridad" — un `DROP COLUMN` es irreversible sin restore desde backup; un backfill (`UPDATE`) no lo es. No tiene sentido combinar la primera operación DDL destructiva del proyecto con la primera migración de datos real que se ejecuta contra un entorno real.
+- El costo de mantener la columna es objetivamente bajo: `NVARCHAR(50)` en una tabla `tenants` (cardinalidad de decenas/cientos de filas en esta fase, no una tabla de alto volumen como `messages`). No hay presión de storage ni de performance que justifique apurar el DROP.
+- `subscriptionPlan` hoy es inerte (sin escritura activa, solo lectura de respaldo) — no representa un riesgo de inconsistencia mientras nadie vuelva a escribirle. El riesgo real no es "dejarla", es "que alguien la reactive por error"; ese riesgo se mitiga con este ADR + el comentario ya presente en `006_backfill_tenants_plan.sql`, no con un DROP apurado.
+- Agrupar el DROP con la migración del tenant `'default'` (que de todas formas requiere ventana de mantenimiento, backup previo y `BEGIN TRANSACTION` sobre `dbo.tenants` y tablas relacionadas, ver sección 3 de `MULTITENANT_ACTIVATION_CRITERIA.md`) evita una ventana de mantenimiento extra solo para una columna que ya no aporta valor pero tampoco genera daño activo.
+
+**Consecuencias:**
+- `dbo.tenants` conserva una columna muerta (`subscriptionPlan`) por un período indeterminado, hasta que se cumplan los dos checkpoints. Debe quedar documentado en `docs/DATABASE.md` como "legacy — no escribir, solo lectura de fallback" para que nadie la reintroduzca en código nuevo.
+- El `COALESCE(plan, subscriptionPlan, 'free')` en `authApiToken.js`/`tenantMembersController.js` se mantiene sin cambios hasta que se elimine la columna — en ese momento ambos sitios deben simplificarse a leer solo `plan` en el mismo commit que el DROP.
+- Esta decisión no bloquea ni depende de la activación de `MULTI_TENANT_STRICT` — son dos migraciones independientes que conviene ejecutar en la misma ventana de mantenimiento cuando ambas estén listas, no que una espere a la otra.
+
+---
+
 ## 13. Technical Debt Register
 
 | ID | Severidad | Área | Descripción | Impacto | Plan |

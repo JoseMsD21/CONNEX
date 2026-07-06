@@ -58,7 +58,7 @@ const fetchTenantStripeRowFromDb = async (pool, tenantId) => {
   const result = await pool.request()
     .input('tenantId', db.mssql.NVarChar(50), tenantId)
     .query(`
-      SELECT plan, stripeCustomerId, stripeSubscriptionId
+      SELECT [plan], stripeCustomerId, stripeSubscriptionId
       FROM dbo.tenants
       WHERE id = @tenantId
     `);
@@ -90,7 +90,7 @@ const persistStripeDataToDb = async (pool, tenantId, fields) => {
     request.input('subscriptionId', db.mssql.NVarChar(200), fields.subscriptionId);
   }
   if (fields.plan !== undefined) {
-    setClauses.push('plan = @plan');
+    setClauses.push('[plan] = @plan');
     request.input('plan', db.mssql.NVarChar(50), fields.plan);
   }
 
