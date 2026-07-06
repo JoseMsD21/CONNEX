@@ -378,3 +378,105 @@ describe('GET /api/campaigns/:id/stats — shape de respuesta', () => {
     assert.equal(res.statusCode, 404, `debe devolver 404, recibió ${res.statusCode}`);
   });
 });
+
+// ─── sendAllRecipients — fix N+1 de opt-outs (AUDIT-BAJO 2026-07-03) ─────────
+// Antes del fix, isOptedOut(tenantId, phone) se llamaba una vez POR destinatario
+// (N queries para N destinatarios). Ahora getOptOutPhoneSet(tenantId) precarga
+// todos los opt-outs del tenant en UNA sola query antes del loop de batches.
+//
+// Este test usa un mockPool (mismo patrón que audit_medio_integrity.test.js) que
+// cuenta cuántas veces se ejecuta la query SELECT phone FROM campaign_optouts.
+// Todos los destinatarios se configuran como opted-out para que el loop nunca
+// llegue a sendOneRecipient/sendWhatsAppMessage — así el test no depende de red.
+
+describe('sendAllRecipients — la query de opt-outs se ejecuta 1 sola vez, no N', () => {
+  const RECIPIENT_COUNT = 25; // > BATCH_SIZE (10) para cubrir múltiples batches
+
+  const buildOptedOutRecipients = () =>
+    Array.from({ length: RECIPIENT_COUNT }, (_, i) => ({
+      id:         `recipient-n1-${i}`,
+      campaignId: 'campaign-n1-test',
+      contactId:  `contact-n1-${i}`,
+      phone:      `+57300000${String(i).padStart(4, '0')}`,
+      status:     'pending',
+    }));
+
+  // Builds a mock pool that answers every query sendAllRecipients can issue
+  // (opt-outs, hourly rate count, cancelRequested) and counts opt-out queries.
+  const buildMockPoolCountingOptOutQueries = (optedOutPhones) => {
+    let optOutQueryCount = 0;
+    const pool = {
+      request: () => {
+        const req = {
+          input() { return req; },
+          query: async (sql) => {
+            if (sql.includes('campaign_optouts')) {
+              optOutQueryCount++;
+              return { recordset: optedOutPhones.map((phone) => ({ phone })) };
+            }
+            if (sql.includes('sentAt >')) {
+              return { recordset: [{ cnt: 0 }] }; // hourly rate never trips
+            }
+            if (sql.includes('cancelRequested')) {
+              return { recordset: [{ cancelRequested: false }] };
+            }
+            return { recordset: [] };
+          },
+        };
+        return req;
+      },
+      getOptOutQueryCount: () => optOutQueryCount,
+    };
+    return pool;
+  };
+
+  test(`${RECIPIENT_COUNT} destinatarios opted-out → 1 sola query de opt-outs (no ${RECIPIENT_COUNT})`, async () => {
+    const campaignService = require('../src/services/campaignService');
+    const db = require('../src/db/sqlServer');
+    const originalIsConfigured = db.isConfigured;
+    const originalConnect      = db.connect;
+
+    const recipients = buildOptedOutRecipients();
+    const mockPool   = buildMockPoolCountingOptOutQueries(recipients.map((r) => r.phone));
+
+    db.isConfigured = true;
+    db.connect      = async () => mockPool;
+
+    try {
+      const result = await campaignService.sendAllRecipients(
+        recipients, 'Mensaje de prueba N+1', {}, mockPool,
+        'campaign-n1-test', 'tenant-n1-test', 1000, null
+      );
+
+      assert.equal(result.totalSent, 0, 'ningún destinatario opted-out debe marcarse como enviado');
+      assert.equal(result.totalFailed, 0, 'ningún destinatario opted-out debe marcarse como fallido');
+      assert.equal(
+        mockPool.getOptOutQueryCount(), 1,
+        `la query de opt-outs debe ejecutarse 1 vez sin importar ${RECIPIENT_COUNT} destinatarios, se ejecutó ${mockPool.getOptOutQueryCount()} veces`
+      );
+    } finally {
+      db.isConfigured = originalIsConfigured;
+      db.connect      = originalConnect;
+    }
+  });
+
+  test('getOptOutPhoneSet en memoria devuelve un Set con los teléfonos del tenant', async () => {
+    const campaignService = require('../src/services/campaignService');
+    const db = require('../src/db/sqlServer');
+    const originalIsConfigured = db.isConfigured;
+    db.isConfigured = false;
+
+    const tenantId = 'tenant-optoutset-memory-test';
+    await campaignService.addOptOut(tenantId, '+573001111111', 'test');
+    await campaignService.addOptOut(tenantId, '+573002222222', 'test');
+
+    const optOutSet = await campaignService.getOptOutPhoneSet(tenantId);
+
+    db.isConfigured = originalIsConfigured;
+
+    assert.ok(optOutSet instanceof Set, 'debe devolver un Set');
+    assert.ok(optOutSet.has('+573001111111'), 'debe incluir el primer teléfono opted-out');
+    assert.ok(optOutSet.has('+573002222222'), 'debe incluir el segundo teléfono opted-out');
+    assert.equal(optOutSet.has('+573009999999'), false, 'no debe incluir un teléfono que no hizo opt-out');
+  });
+});

@@ -24,6 +24,18 @@
  * test forces a failure on the second chunk INSERT and confirms nothing was
  * committed to the mocked DB (all-or-nothing) — the document only reaches the
  * caller via the in-memory fallback, as with any other DB failure.
+ * AUDIT-BAJO (2026-07-03) updated this mock's chunk INSERT handler: chunks
+ * are now sent as a single bulk INSERT with indexed parameters
+ * (id0, chunkIndex0, id1, chunkIndex1, ...) instead of one INSERT per chunk.
+ *
+ * AUDIT-BAJO (2026-07-03) also added coverage for
+ * knowledgeBaseDocumentService.deleteDocument: the document_chunks DELETE and
+ * the kb_documents DELETE used to run as two independent statements outside
+ * any transaction — a failure on the second left the first committed,
+ * orphaning chunk rows with no parent document. Now both run inside a single
+ * transaction, same pattern as Hallazgo 2/3 above. This test forces the
+ * kb_documents DELETE to fail and confirms the mocked "committed" DB state
+ * still has both the document and its chunks (all-or-nothing rollback).
  */
 
 const { test, before, after, describe } = require('node:test');
@@ -228,10 +240,22 @@ function createMockKbTransactionalPool({ failOnChunkIndex } = {}) {
                 return {};
               }
               if (/INSERT INTO dbo\.document_chunks/.test(sql)) {
-                if (failOnChunkIndex !== undefined && inputs.chunkIndex === failOnChunkIndex) {
-                  throw new Error('Simulated failure inserting chunk');
+                // Bulk insert: one query carries every row of the batch as
+                // indexed params (chunkIndex0, chunkIndex1, ...). Reconstruct
+                // the row list from those indices instead of a single input set.
+                const rowSuffixes = Object.keys(inputs)
+                  .filter((key) => key.startsWith('chunkIndex'))
+                  .map((key) => key.slice('chunkIndex'.length));
+
+                const shouldFailBatch = failOnChunkIndex !== undefined &&
+                  rowSuffixes.some((suffix) => inputs[`chunkIndex${suffix}`] === failOnChunkIndex);
+                if (shouldFailBatch) {
+                  throw new Error('Simulated failure inserting chunk batch');
                 }
-                pendingChunks.push({ id: inputs.id, chunkIndex: inputs.chunkIndex });
+
+                rowSuffixes.forEach((suffix) => {
+                  pendingChunks.push({ id: inputs[`id${suffix}`], chunkIndex: inputs[`chunkIndex${suffix}`] });
+                });
                 return {};
               }
               throw new Error(`Unexpected query in mock: ${sql}`);
@@ -248,6 +272,103 @@ function createMockKbTransactionalPool({ failOnChunkIndex } = {}) {
     getCommittedState: () => ({ docs: committedDocs, chunks: committedChunks }),
   };
 }
+
+// ---------------------------------------------------------------------------
+// AUDIT-BAJO (2026-07-03) — knowledgeBaseDocumentService.deleteDocument (transaccion)
+// ---------------------------------------------------------------------------
+// The document_chunks DELETE and the kb_documents DELETE used to run as two
+// independent statements. If the second failed, the first stayed applied —
+// orphaning chunk rows with no parent document. Now both run inside a single
+// transaction (same pattern as tagsService.deleteTag above).
+
+function createMockKbDeleteTransactionalPool(initialState) {
+  let committedDocs   = [...initialState.docs];
+  let committedChunks = [...initialState.chunks];
+
+  return {
+    transaction() {
+      let pendingDocs   = [...committedDocs];
+      let pendingChunks = [...committedChunks];
+      return {
+        async begin() {},
+        request() {
+          const inputs = {};
+          return {
+            input(name, _type, value) { inputs[name] = value; return this; },
+            async query(sql) {
+              if (/DELETE FROM dbo\.document_chunks/.test(sql)) {
+                const before = pendingChunks.length;
+                pendingChunks = pendingChunks.filter((c) => c.documentId !== inputs.documentId);
+                return { rowsAffected: [before - pendingChunks.length] };
+              }
+              if (/DELETE FROM dbo\.kb_documents/.test(sql)) {
+                if (initialState.failDocumentDelete) {
+                  throw new Error('Simulated failure on kb_documents DELETE');
+                }
+                const before = pendingDocs.length;
+                pendingDocs = pendingDocs.filter((d) => d.id !== inputs.id);
+                return { rowsAffected: [before - pendingDocs.length] };
+              }
+              throw new Error(`Unexpected query in mock: ${sql}`);
+            },
+          };
+        },
+        async commit() {
+          committedDocs   = pendingDocs;
+          committedChunks = pendingChunks;
+        },
+        async rollback() { /* pending state discarded, committed untouched */ },
+      };
+    },
+    getCommittedState: () => ({ docs: committedDocs, chunks: committedChunks }),
+  };
+}
+
+describe('knowledgeBaseDocumentService.deleteDocument — AUDIT-BAJO: atomicidad chunks+documento', () => {
+  test('si falla el DELETE de kb_documents, el DELETE de document_chunks tambien revierte', async () => {
+    const documentId = 'doc-delete-rollback-test';
+    const tenantId   = 'tenant-delete-rollback-test';
+    const mockPool = createMockKbDeleteTransactionalPool({
+      docs: [{ id: documentId, tenantId }],
+      chunks: [{ id: 'chunk-1', documentId }, { id: 'chunk-2', documentId }],
+      failDocumentDelete: true,
+    });
+
+    db.isConfigured = true;
+    db.connect = async () => mockPool;
+
+    const kbDocumentService = require('../src/services/knowledgeBaseDocumentService');
+    const result = await kbDocumentService.deleteDocument(tenantId, documentId);
+
+    // Falls back to memory since the DB transaction failed — memory never had this document.
+    assert.equal(result, false, 'debe caer al fallback en memoria, que no conoce este documento');
+
+    const committed = mockPool.getCommittedState();
+    assert.equal(committed.docs.length, 1, 'el DELETE de kb_documents NO debe haber quedado aplicado (rollback)');
+    assert.equal(committed.chunks.length, 2, 'el DELETE de document_chunks NO debe haber quedado aplicado (rollback)');
+  });
+
+  test('happy path DB: documento y chunks se eliminan juntos', async () => {
+    const documentId = 'doc-delete-happy-test';
+    const tenantId   = 'tenant-delete-happy-test';
+    const mockPool = createMockKbDeleteTransactionalPool({
+      docs: [{ id: documentId, tenantId }],
+      chunks: [{ id: 'chunk-1', documentId }, { id: 'chunk-2', documentId }],
+      failDocumentDelete: false,
+    });
+
+    db.isConfigured = true;
+    db.connect = async () => mockPool;
+
+    const kbDocumentService = require('../src/services/knowledgeBaseDocumentService');
+    const result = await kbDocumentService.deleteDocument(tenantId, documentId);
+
+    assert.equal(result, true, 'debe reportar exito cuando ambas DELETE aplican');
+    const committed = mockPool.getCommittedState();
+    assert.equal(committed.docs.length, 0, 'el documento debe quedar eliminado');
+    assert.equal(committed.chunks.length, 0, 'los chunks deben quedar eliminados');
+  });
+});
 
 describe('knowledgeBaseDocumentService.addDocument — Hallazgo 3: atomicidad documento+chunks', () => {
   test('si falla el INSERT de un chunk intermedio, el documento tampoco queda insertado (rollback)', async () => {

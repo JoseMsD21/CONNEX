@@ -20,6 +20,9 @@
  *   4. deleteDocument — removes document and its chunks; false when already gone
  *   5. searchRelevantChunks — case-insensitive match, empty query → []
  *   6. buildKnowledgeContext — formatted string with title, empty when no match
+ *   7. addDocument (DB mock, AUDIT-BAJO 2026-07-03) — a document with many
+ *      chunks inserts them via a single bulk INSERT roundtrip, not one
+ *      INSERT per chunk (insertChunksInDb was doing an N-roundtrip loop).
  */
 
 const { test, describe } = require('node:test');
@@ -28,6 +31,7 @@ const assert = require('node:assert/strict');
 // Force in-memory fallback before requiring the service (BACKEND_GUIDE.md pattern)
 const db = require('../src/db/sqlServer');
 db.isConfigured = false;
+const originalDbConnect = db.connect;
 
 const kbDocumentService = require('../src/services/knowledgeBaseDocumentService');
 
@@ -92,6 +96,68 @@ describe('knowledgeBaseDocumentService.addDocument — chunking multiple (RAG)',
     });
 
     assert.equal(doc.chunkCount, 3, '1000 chars con CHUNK_SIZE=500/OVERLAP=50 debe producir 3 chunks');
+  });
+});
+
+describe('knowledgeBaseDocumentService.addDocument — AUDIT-BAJO: bulk insert de chunks', () => {
+  // Minimal transactional pool mock — counts how many query() calls hit
+  // document_chunks so we can assert the fix collapses N chunk INSERTs
+  // into a single bulk statement instead of one roundtrip per chunk.
+  const buildCountingMockPool = () => {
+    let chunkInsertQueryCount = 0;
+    let insertedChunkRows = 0;
+
+    const pool = {
+      transaction: () => ({
+        begin: async () => {},
+        commit: async () => {},
+        rollback: async () => {},
+        request: () => {
+          const inputs = {};
+          return {
+            input(name, _type, value) { inputs[name] = value; return this; },
+            query: async (sql) => {
+              if (/INSERT INTO dbo\.kb_documents/.test(sql)) return {};
+              if (/INSERT INTO dbo\.document_chunks/.test(sql)) {
+                chunkInsertQueryCount += 1;
+                insertedChunkRows += Object.keys(inputs).filter((k) => k.startsWith('chunkIndex')).length;
+                return {};
+              }
+              throw new Error(`Unexpected query in mock: ${sql}`);
+            },
+          };
+        },
+      }),
+    };
+
+    return { pool, getStats: () => ({ chunkInsertQueryCount, insertedChunkRows }) };
+  };
+
+  test('documento de ~10000 caracteres (23 chunks) inserta todos los chunks en 1 sola query, no 23', async () => {
+    const { pool, getStats } = buildCountingMockPool();
+    db.isConfigured = true;
+    db.connect = async () => pool;
+
+    try {
+      const tenantId = buildTenantId('bulk-insert');
+      // CHUNK_SIZE=500 / CHUNK_OVERLAP=50 over 10000 chars produces 23 overlapping
+      // chunks — well under CHUNK_BULK_INSERT_BATCH_SIZE (400), so it must fit in 1 batch.
+      const doc = await kbDocumentService.addDocument(tenantId, {
+        title: 'Documento largo para RAG',
+        sourceType: 'text',
+        content: 'z'.repeat(10000),
+      });
+
+      assert.equal(doc.chunkCount, 23, '10000 chars debe producir 23 chunks solapados');
+
+      const stats = getStats();
+      assert.equal(stats.chunkInsertQueryCount, 1, 'debe usar 1 sola query bulk para todos los chunks, no 1 por chunk');
+      assert.equal(stats.insertedChunkRows, 23, 'la query bulk debe llevar los 23 chunks como filas parametrizadas');
+    } finally {
+      // Restore in-memory fallback so the rest of this file's tests keep exercising it.
+      db.isConfigured = false;
+      db.connect = originalDbConnect;
+    }
   });
 });
 

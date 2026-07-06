@@ -315,6 +315,10 @@ const sendAllRecipients = async (recipients, messageText, waConfig, pool, campai
   let totalFailed = 0;
   const totalRecipients = recipients.length;
 
+  // AUDIT-BAJO (2026-07-03): load the opt-out list ONCE before the loop instead of
+  // querying per recipient — this was an N+1 bottleneck (10k recipients = 10k queries).
+  const optOutSet = await getOptOutPhoneSet(tenantId, pool);
+
   for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
     // Rate limiting: count messages sent in the last hour before each batch
     const sentThisHour = await getHourlySentCount(tenantId, campaignId, pool);
@@ -325,9 +329,8 @@ const sendAllRecipients = async (recipients, messageText, waConfig, pool, campai
 
     const batch = recipients.slice(i, i + BATCH_SIZE);
     for (const recipient of batch) {
-      // Skip recipients who have opted out since this campaign was loaded
-      const optedOut = await isOptedOut(tenantId, recipient.phone);
-      if (optedOut) continue;
+      // Skip recipients who have opted out — O(1) lookup against the pre-loaded Set
+      if (optOutSet.has(recipient.phone)) continue;
 
       const outcome = await sendOneRecipient(recipient, messageText, waConfig, pool, tenantId);
       if (outcome === 'sent') {
@@ -500,6 +503,32 @@ async function getOptOuts(tenantId) {
   return [...optOutsMemory.values()]
     .filter((entry) => entry.tenantId === tenantId)
     .sort((a, b) => new Date(b.optedOutAt) - new Date(a.optedOutAt));
+}
+
+/**
+ * Returns a Set with every opted-out phone for the tenant, in ONE query.
+ *
+ * AUDIT-BAJO (Auditoria Integral 2026-07-03): sendAllRecipients used to call
+ * isOptedOut() once per recipient (N queries for N recipients). This function
+ * is loaded once before the send loop so the check becomes an O(1) Set lookup.
+ * Accepts an optional poolRef to reuse a connection the caller already opened.
+ */
+async function getOptOutPhoneSet(tenantId, poolRef) {
+  if (db.isConfigured) {
+    try {
+      const pool   = poolRef || await db.connect();
+      const result = await pool.request()
+        .input('tenantId', db.mssql.NVarChar(36), tenantId)
+        .query(`SELECT phone FROM dbo.campaign_optouts WHERE tenantId = @tenantId`);
+      return new Set(result.recordset.map((row) => row.phone));
+    } catch (err) {
+      console.warn('campaignService.getOptOutPhoneSet: DB failed, using memory:', err.message);
+    }
+  }
+  const phones = [...optOutsMemory.values()]
+    .filter((entry) => entry.tenantId === tenantId)
+    .map((entry) => entry.phone);
+  return new Set(phones);
 }
 
 /**
@@ -790,7 +819,11 @@ module.exports = {
   isOptedOut,
   addOptOut,
   getOptOuts,
+  getOptOutPhoneSet,
   deleteOptOut,
+  // Exported for direct unit testing of the N+1 fix (AUDIT-BAJO 2026-07-03) —
+  // verifies the opt-out query runs once regardless of recipient count.
+  sendAllRecipients,
   // SEC-NEW-03: exported so callers (controller, tests) can reference the same
   // limit instead of hardcoding 1024 in multiple places.
   WHATSAPP_MAX_MESSAGE_LENGTH,

@@ -15,6 +15,13 @@ const CHUNK_OVERLAP = 50;
 const MAX_SEARCH_RESULTS = 5;
 const CHUNK_CONTENT_MAX = 4000;
 
+// AUDIT-BAJO (2026-07-03): document_chunks has 5 columns per row (id, documentId,
+// tenantId, chunkIndex, content). SQL Server caps a single query at ~2100
+// parameters, which is the binding limit here (2100 / 5 = 420) — well before
+// its separate 1000-row INSERT...VALUES limit. 400 keeps a safety margin under
+// both, mirroring the same bulk-insert pattern used in campaignService.js.
+const CHUNK_BULK_INSERT_BATCH_SIZE = 400;
+
 // ─── In-memory fallback stores ────────────────────────────────────────────────
 
 // Map<docId, documentObject>
@@ -79,18 +86,35 @@ const insertDocumentInDb = async (pool, doc) => {
     `);
 };
 
+// Builds a parameterized bulk INSERT statement for one batch of chunk rows.
+const buildBulkInsertChunksQuery = (rows) => {
+  const valuePlaceholders = rows.map((_, i) =>
+    `(@id${i}, @documentId${i}, @tenantId${i}, @chunkIndex${i}, @content${i})`
+  ).join(',\n        ');
+  return `INSERT INTO dbo.document_chunks (id, documentId, tenantId, chunkIndex, content)
+    VALUES ${valuePlaceholders}`;
+};
+
+// Executes a single bulk INSERT for one batch (max CHUNK_BULK_INSERT_BATCH_SIZE rows).
+const insertChunkBatchToDb = async (pool, rows) => {
+  const req = pool.request();
+  rows.forEach((chunk, i) => {
+    req.input(`id${i}`,         db.mssql.NVarChar(36),   chunk.id);
+    req.input(`documentId${i}`, db.mssql.NVarChar(36),   chunk.documentId);
+    req.input(`tenantId${i}`,   db.mssql.NVarChar(36),   chunk.tenantId);
+    req.input(`chunkIndex${i}`, db.mssql.Int,            chunk.chunkIndex);
+    req.input(`content${i}`,    db.mssql.NVarChar(4000), chunk.content);
+  });
+  await req.query(buildBulkInsertChunksQuery(rows));
+};
+
+// Inserts all chunk rows in batches of CHUNK_BULK_INSERT_BATCH_SIZE — a document
+// with a normal chunk count fits in a single batch (single roundtrip), and only
+// unusually large documents need more than one.
 const insertChunksInDb = async (pool, chunks) => {
-  for (const chunk of chunks) {
-    await pool.request()
-      .input('id',         db.mssql.NVarChar(36),   chunk.id)
-      .input('documentId', db.mssql.NVarChar(36),   chunk.documentId)
-      .input('tenantId',   db.mssql.NVarChar(36),   chunk.tenantId)
-      .input('chunkIndex', db.mssql.Int,             chunk.chunkIndex)
-      .input('content',    db.mssql.NVarChar(4000),  chunk.content)
-      .query(`
-        INSERT INTO dbo.document_chunks (id, documentId, tenantId, chunkIndex, content)
-        VALUES (@id, @documentId, @tenantId, @chunkIndex, @content)
-      `);
+  for (let i = 0; i < chunks.length; i += CHUNK_BULK_INSERT_BATCH_SIZE) {
+    const batch = chunks.slice(i, i + CHUNK_BULK_INSERT_BATCH_SIZE);
+    await insertChunkBatchToDb(pool, batch);
   }
 };
 
@@ -181,6 +205,31 @@ const getDocuments = async (tenantId) => {
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 };
 
+// AUDIT-BAJO (2026-07-03): the chunks DELETE and the document DELETE used to run
+// as two independent statements — a failure on the second (kb_documents) left the
+// first (document_chunks) committed, orphaning chunk rows with no parent document.
+// Wrapping both in a transaction makes the delete all-or-nothing, mirroring
+// insertDocumentWithChunksInDb above.
+const deleteDocumentAndChunksInDb = async (pool, tenantId, documentId) => {
+  const tx = pool.transaction();
+  await tx.begin();
+  try {
+    await tx.request()
+      .input('documentId', db.mssql.NVarChar(36), documentId)
+      .input('tenantId',   db.mssql.NVarChar(36), tenantId)
+      .query(`DELETE FROM dbo.document_chunks WHERE documentId = @documentId AND tenantId = @tenantId`);
+    const result = await tx.request()
+      .input('id',       db.mssql.NVarChar(36), documentId)
+      .input('tenantId', db.mssql.NVarChar(36), tenantId)
+      .query(`DELETE FROM dbo.kb_documents WHERE id = @id AND tenantId = @tenantId`);
+    await tx.commit();
+    return result.rowsAffected[0] > 0;
+  } catch (txErr) {
+    try { await tx.rollback(); } catch (_) { /* already rolled back */ }
+    throw txErr;
+  }
+};
+
 // ─── deleteDocument ───────────────────────────────────────────────────────────
 
 /**
@@ -194,15 +243,7 @@ const deleteDocument = async (tenantId, documentId) => {
   if (db.isConfigured) {
     try {
       const pool = await db.connect();
-      await pool.request()
-        .input('documentId', db.mssql.NVarChar(36), documentId)
-        .input('tenantId',   db.mssql.NVarChar(36), tenantId)
-        .query(`DELETE FROM dbo.document_chunks WHERE documentId = @documentId AND tenantId = @tenantId`);
-      const result = await pool.request()
-        .input('id',       db.mssql.NVarChar(36), documentId)
-        .input('tenantId', db.mssql.NVarChar(36), tenantId)
-        .query(`DELETE FROM dbo.kb_documents WHERE id = @id AND tenantId = @tenantId`);
-      return result.rowsAffected[0] > 0;
+      return await deleteDocumentAndChunksInDb(pool, tenantId, documentId);
     } catch (err) {
       console.warn('knowledgeBaseDocumentService.deleteDocument DB error, using memory:', err.message);
     }
