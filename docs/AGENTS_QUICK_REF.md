@@ -1,7 +1,8 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-07-07 — **Cierre de `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito, BAJO)**, verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `nodemailer` actualizado a `9.0.3` (0 breaking changes aplicables a CONNEX); HSTS explícito agregado en `backend/src/middleware/securityHeaders.js` (`maxAge` 1 año + `includeSubDomains`, `preload: false` a propósito — dominio de producción aún no decidido). Backend **589/589 tests pass**. Ver `docs/COMPLETED.md` para el detalle completo del cierre.  
+> **Última actualización:** 2026-07-07 — **Conocimiento Base Entrenable (Fase 6B) ahora tiene UI de frontend** — nueva pestaña "Base de Conocimiento IA" en Settings (`frontend/src/components/settings/`), control de acceso endurecido (`SEC-KB-01`: lectura abierta a todo rol del tenant, escritura solo owner/admin) y defensa adicional de aislamiento multi-tenant en `deleteDocument` (test `QA-KB-01`). Backend **596/596 tests pass**, frontend **54/54 tests pass**.
+> **Actualización anterior:** 2026-07-07 — **Cierre de `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito, BAJO)**, verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `nodemailer` actualizado a `9.0.3` (0 breaking changes aplicables a CONNEX); HSTS explícito agregado en `backend/src/middleware/securityHeaders.js` (`maxAge` 1 año + `includeSubDomains`, `preload: false` a propósito — dominio de producción aún no decidido). Backend **589/589 tests pass**. Ver `docs/COMPLETED.md` para el detalle completo del cierre.  
 > **Actualización anterior (2026-07-04):** **Cierre del bloqueador Multi-Tenant + 5 CRÍTICOS + los 8 hallazgos ALTOS de la Auditoría Integral 2026-07-03.** El blocker `MULTI_TENANT_STRICT` (3 puntos), los 5 hallazgos CRÍTICOS de producto/datos (incluido el `ReferenceError` de `Inbox.jsx`) y los 8 hallazgos `AUDIT-ALTO-01` a `08` (schemas Fastify, HMAC WhatsApp obligatorio, soft-delete de contactos, contrato de billing, convención `sendSuccess`, cobertura de tests, paginación/roles frontend, accesibilidad) están **resueltos y verificados con tests**: backend **506/506 pass** en modo normal, **16/16 pass** en `MULTI_TENANT_STRICT=true`. Ver `docs/COMPLETED.md` para el detalle completo del cierre. **Actualización 2026-07-06 (VISUAL-01):** frontend **32/32 tests pass** (5 archivos de test) tras completar el sprint VISUAL-01 de identidad visual — ver `docs/PENDING.md` → "Sprints de Identidad Visual y Experiencia de Usuario". **Actualización 2026-07-07 (VISUAL-02):** sprint de rediseño completo de la Landing Page cerrado y verificado — `frontend--dev--connex` implementó, `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. Frontend **32/32 tests pass**, misma línea base que VISUAL-01, sin regresión. Ver `docs/PENDING.md` → "Sprints de Identidad Visual y Experiencia de Usuario" → VISUAL-02 para el detalle completo de lo entregado. **`MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real** — código listo, pendientes los criterios G-03 a G-10 (migración de datos del tenant `'default'`, ver `docs/MULTITENANT_ACTIVATION_CRITERIA.md`). ⚠️ Aún activo: 1 bug CRÍTICO de seguridad (Telegram `secretToken` filtrado — `AUDIT-SEC-01`) + hallazgos MEDIOS/BAJOS restantes (`AUDIT-COLATERAL-01` cerrado 2026-07-04 — ver `docs/COMPLETED.md`). **Ver `docs/PENDING.md` → sección "Deuda Técnica" y `docs/SECURITY.md` → Security Debt para el detalle completo con archivo:línea antes de asumir que el proyecto está "sin bugs activos".** Deploy planeado: Fly.io (backend) + Vercel (frontend), fallback en memoria sin SQL Server. Ver `docs/PENDING.md` → sección "Cambios Temporales" para detalle de la fase de pruebas con testers (activa desde 2026-07-01).
 
 ---
@@ -238,12 +239,21 @@ CONNEX/
 │   │   │   ├── CtaBanner.jsx           banner gradiente indigo diagonal con malla de puntos CSS, CTA "Comenzar gratis"
 │   │   │   ├── LandingNav.jsx          nav sticky con backdrop-blur-md, borde condicional al scroll; subcomponentes internos DesktopNavLinks/MobileNavDrawer/NavActions; CTA "Iniciar Sesión"
 │   │   │   └── LandingFooter.jsx       4 columnas (marca, Producto, Empresa, Legal) + redes sociales deshabilitadas + copyright dinámico
+│   │   ├── settings/               ← subcomponentes de Settings (Knowledge Base Entrenable, Fase 6B)
+│   │   │   ├── KnowledgeBaseTraining.jsx   orquestador de la pestaña "Base de Conocimiento IA" (admin/owner only), tabs Documentos/Agentes
+│   │   │   ├── KbDocumentsTab.jsx          lista + acciones de documentos KB, abre AddDocumentModal
+│   │   │   ├── KbAgentsTab.jsx             lista + acciones de agentes IA entrenados, abre AgentFormModal
+│   │   │   ├── AddDocumentModal.jsx        formulario de alta de documento KB
+│   │   │   ├── AgentFormModal.jsx          formulario de alta/edición de agente IA
+│   │   │   └── kbTrainingHelpers.jsx       helpers compartidos entre las tabs (formato, validación)
 │   │   └── pages/                páginas públicas del landing
 │   ├── hooks/
 │   │   ├── useReportsStats.js    llama a /api/reports/stats
 │   │   ├── useAiConfig.js        carga y guarda config IA + usage — Fase 3
 │   │   ├── useToast.jsx
-│   │   └── useTheme.js           useContext(ThemeContext) — lanza error si se usa fuera de ThemeProvider — VISUAL-01
+│   │   ├── useTheme.js           useContext(ThemeContext) — lanza error si se usa fuera de ThemeProvider — VISUAL-01
+│   │   ├── useKbDocuments.js     CRUD de documentos KB contra /api/kb/documents
+│   │   └── useKbAgents.js        CRUD de agentes IA contra /api/kb/agents
 │   ├── services/
 │   │   ├── api.js                axios + withCredentials + interceptor refresh silencioso (TOKEN_EXPIRED)
 │   │   ├── authService.js        login(), register(), changePassword()
@@ -263,6 +273,7 @@ CONNEX/
 │   │   ├── aiService.js          getAiConfig(), updateAiConfig(), getAiUsage() — Fase 3
 │   │   ├── aiSuggestionsService.js getSuggestions(conversationId, currentDraft) → POST /api/ai/suggest-reply — Sprint 5
 │   │   ├── knowledgeBaseService.js CRUD + search artículos — Fase 3
+│   │   ├── knowledgeBaseTrainingService.js CRUD de documentos/agentes KB entrenable → /api/kb/documents, /api/kb/agents — Fase 6B
 │   │   ├── workflowsService.js   CRUD + toggle workflows — Fase 3
 │   │   ├── tagsService.js        getTags(), getConversationTags(), addTag(), removeTag() — FE-01
 │   │   ├── agentStatusService.js updateStatus(status), getStoredStatus() — FE-02

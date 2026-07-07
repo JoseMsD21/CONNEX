@@ -566,3 +566,145 @@ describe('Cross-tenant channel config isolation (AUDIT-MT-03)', () => {
       'el botToken de cada tenant debe mantenerse independiente en el Map por tenantId');
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// QA-KB-01: Cross-tenant isolation for the trainable KB (/api/kb/documents,
+// /api/kb/agents — Phase 6B).
+//
+// knowledgeBaseDocumentService.test.js and aiAgentService.test.js already prove
+// tenant filtering at the service layer (calling the service directly with
+// hardcoded tenantIds). What was still unverified end-to-end is that a real
+// HTTP request — JWT → resolveTenant → controller → service — never leaks a
+// document/agent created by one tenant into another tenant's GET response.
+// tenantB uses the 'agent' role deliberately: SEC-KB-01 keeps GET open to every
+// role, so this also confirms isolation holds even for the least-privileged
+// role that can reach these endpoints.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('Cross-tenant KB isolation (QA-KB-01)', () => {
+  let app;
+  let authCookiesTenantA;
+  let tokenTenantB;
+
+  const TENANT_B_ID = 'tenant-b-kb-isolation';
+
+  before(async () => {
+    app = await buildApp();
+
+    const loginRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
+    });
+    authCookiesTenantA = loginRes.headers['set-cookie'];
+
+    if (!JWT_SECRET) return;
+
+    const tenantMembersService = require('../src/services/tenantMembersService');
+    await tenantMembersService.addMember(TENANT_B_ID, 'user-kb-b-001', 'agent');
+
+    tokenTenantB = jwt.sign(
+      { sub: 'user-kb-b-001', email: 'kbb@tenantb.com', role: 'user', tenantId: TENANT_B_ID, tenantRole: 'agent' },
+      JWT_SECRET,
+      { expiresIn: '15m' }
+    );
+  });
+
+  after(async () => { await app.close(); });
+
+  test('Documentos KB: tenantB no ve los documentos de tenantA en el listado', async () => {
+    if (!JWT_SECRET) return;
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/kb/documents',
+      headers: { cookie: authCookiesTenantA },
+      payload: { title: 'Doc privado tenantA QA-KB-01', sourceType: 'text', content: 'contenido confidencial de tenantA' },
+    });
+    assert.equal(createRes.statusCode, 201, 'tenantA debe poder crear su documento KB');
+    const tenantADocId = createRes.json().document.id;
+
+    const listRes = await app.inject({
+      method: 'GET',
+      url: '/api/kb/documents',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+    });
+    assert.equal(listRes.statusCode, 200, 'tenantB (rol agent) debe poder leer su propio listado');
+    const body = listRes.json();
+    assert.ok(Array.isArray(body.documents), 'la respuesta debe tener array documents');
+    const hasLeakedDoc = body.documents.some((d) => d.id === tenantADocId);
+    assert.equal(hasLeakedDoc, false, 'el documento de tenantA no debe aparecer en el listado de tenantB');
+  });
+
+  test('Agentes IA: tenantB no ve los agentes IA de tenantA en el listado', async () => {
+    if (!JWT_SECRET) return;
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/kb/agents',
+      headers: { cookie: authCookiesTenantA },
+      payload: { name: 'Agente privado tenantA QA-KB-01', systemPrompt: 'Instrucciones confidenciales de tenantA' },
+    });
+    assert.equal(createRes.statusCode, 201, 'tenantA debe poder crear su agente IA');
+    const tenantAAgentId = createRes.json().agent.id;
+
+    const listRes = await app.inject({
+      method: 'GET',
+      url: '/api/kb/agents',
+      headers: { cookie: `connex_access=${tokenTenantB}` },
+    });
+    assert.equal(listRes.statusCode, 200, 'tenantB (rol agent) debe poder leer su propio listado');
+    const body = listRes.json();
+    assert.ok(Array.isArray(body.agents), 'la respuesta debe tener array agents');
+    const hasLeakedAgent = body.agents.some((a) => a.id === tenantAAgentId);
+    assert.equal(hasLeakedAgent, false, 'el agente IA de tenantA no debe aparecer en el listado de tenantB');
+  });
+
+  test('Agentes IA: tenantB no puede actualizar ni eliminar un agente de tenantA por id (404, no cross-tenant leak)', async () => {
+    if (!JWT_SECRET) return;
+
+    const createRes = await app.inject({
+      method: 'POST',
+      url: '/api/kb/agents',
+      headers: { cookie: authCookiesTenantA },
+      payload: { name: 'Agente protegido tenantA QA-KB-01', systemPrompt: 'Prompt protegido de tenantA' },
+    });
+    assert.equal(createRes.statusCode, 201);
+    const tenantAAgentId = createRes.json().agent.id;
+
+    // tenantB is only 'agent' role there, which already gets 403 via requireRole —
+    // this specifically checks that even if a write role existed, the tenantId
+    // filter in aiAgentService would still return 404, not tenantA's agent.
+    const tenantMembersService = require('../src/services/tenantMembersService');
+    await tenantMembersService.addMember(TENANT_B_ID, 'user-kb-b-owner-001', 'owner');
+    const tokenTenantBOwner = jwt.sign(
+      { sub: 'user-kb-b-owner-001', email: 'kbb-owner@tenantb.com', role: 'user', tenantId: TENANT_B_ID, tenantRole: 'owner' },
+      JWT_SECRET,
+      { expiresIn: '15m' }
+    );
+
+    const updateRes = await app.inject({
+      method: 'PUT',
+      url: `/api/kb/agents/${tenantAAgentId}`,
+      headers: { cookie: `connex_access=${tokenTenantBOwner}` },
+      payload: { name: 'Hackeado' },
+    });
+    assert.equal(updateRes.statusCode, 404, 'tenantB owner no debe poder actualizar el agente de tenantA por id');
+
+    const deleteRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/kb/agents/${tenantAAgentId}`,
+      headers: { cookie: `connex_access=${tokenTenantBOwner}` },
+    });
+    assert.equal(deleteRes.statusCode, 404, 'tenantB owner no debe poder eliminar el agente de tenantA por id');
+
+    // tenantA's agent must still be intact
+    const getA = await app.inject({
+      method: 'GET',
+      url: '/api/kb/agents',
+      headers: { cookie: authCookiesTenantA },
+    });
+    const stillThere = getA.json().agents.some((a) => a.id === tenantAAgentId);
+    assert.ok(stillThere, 'el agente de tenantA debe seguir existiendo tras los intentos cross-tenant');
+  });
+});

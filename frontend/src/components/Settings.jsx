@@ -3,7 +3,7 @@ import {
   Save, User, Lock, Bell, Zap,
   CheckCircle, XCircle, Circle, Loader, Eye, EyeOff,
   AlertTriangle, Brain, Users, UserPlus, Trash2, ShieldOff, Key, Copy, Check,
-  MessageSquare, Activity, Plus, X, Clock, Building2, GitBranch, BarChart2,
+  MessageSquare, Activity, Plus, X, Clock, Building2, GitBranch, BarChart2, Library,
 } from 'lucide-react';
 import authService from '../services/authService';
 import notificationsService from '../services/notificationsService';
@@ -21,6 +21,7 @@ import { useAiConfig } from '../hooks/useAiConfig';
 import { FeedbackAlert } from './channels/panelHelpers';
 import ChannelCatalogPage from './channels/ChannelCatalogPage';
 import ConfirmModal from './ConfirmModal';
+import KnowledgeBaseTraining from './settings/KnowledgeBaseTraining';
 
 // Notification fields that are persisted in the backend
 const NOTIF_FIELDS = [
@@ -73,7 +74,7 @@ const getCurrentTenantRole = () => authService.getUser()?.tenantRole || 'viewer'
 // Groups with adminOnly:true are hidden entirely for agent/viewer roles.
 // ---------------------------------------------------------------------------
 
-const NAV_GROUPS = [
+export const NAV_GROUPS = [
   {
     id: 'cuenta',
     label: 'Cuenta',
@@ -100,6 +101,7 @@ const NAV_GROUPS = [
     adminOnly: false,
     items: [
       { id: 'ai',            icon: Brain,         label: 'Asistente IA',      adminOnly: true },
+      { id: 'kb-training',   icon: Library,       label: 'Base de Conocimiento IA', adminOnly: true },
       { id: 'quick-replies', icon: MessageSquare, label: 'Respuestas Rápidas', adminOnly: false },
       { id: 'conv-statuses', icon: Activity,      label: 'Estados Conv.',      adminOnly: false },
     ],
@@ -120,7 +122,7 @@ const NAV_GROUPS = [
  * Items with adminOnly:true are removed within visible groups.
  * Empty groups (after item filtering) are also removed.
  */
-const buildVisibleGroups = (isAdminOrOwner) =>
+export const buildVisibleGroups = (isAdminOrOwner) =>
   NAV_GROUPS
     .filter((group) => !group.adminOnly || isAdminOrOwner)
     .map((group) => ({
@@ -1798,11 +1800,15 @@ function SettingsNav({ activeItem, onNavigate, visibleGroups }) {
 function SettingsMobileNav({ activeItem, onNavigate, visibleGroups }) {
   return (
     <div className="md:hidden px-4 py-3 border-b border-slate-700 bg-slate-800">
+      {/* Visually hidden but accessible label — the select itself is self-explanatory visually */}
+      <label htmlFor="settings-mobile-nav-select" className="sr-only">
+        Sección de configuración
+      </label>
       <select
+        id="settings-mobile-nav-select"
         value={activeItem}
         onChange={(e) => onNavigate(e.target.value)}
         className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-        aria-label="Sección de configuración"
       >
         {visibleGroups.map((group) => (
           <optgroup key={group.id} label={group.label}>
@@ -2106,6 +2112,11 @@ export default function Settings() {
               error={aiError}
               onSave={saveAiConfig}
             />
+          )}
+
+          {/* BASE DE CONOCIMIENTO IA — admin/owner only */}
+          {activeSection === 'kb-training' && isAdminOrOwner && (
+            <KnowledgeBaseTraining />
           )}
 
           {/* RESPUESTAS RAPIDAS */}

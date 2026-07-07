@@ -17,7 +17,8 @@
  *   1. addDocument — happy path, short content generates exactly 1 chunk
  *   2. addDocument — long content generates multiple overlapping chunks (RAG)
  *   3. getDocuments — lists only the tenant's own documents (tenant isolation)
- *   4. deleteDocument — removes document and its chunks; false when already gone
+ *   4. deleteDocument — removes document and its chunks; false when already gone;
+ *      false + no-op when the document belongs to another tenant (cross-tenant delete)
  *   5. searchRelevantChunks — case-insensitive match, empty query → []
  *   6. buildKnowledgeContext — formatted string with title, empty when no match
  *   7. addDocument (DB mock, AUDIT-BAJO 2026-07-03) — a document with many
@@ -208,6 +209,25 @@ describe('knowledgeBaseDocumentService.deleteDocument', () => {
     await kbDocumentService.deleteDocument(tenantId, doc.id);
     const secondDelete = await kbDocumentService.deleteDocument(tenantId, doc.id);
     assert.equal(secondDelete, false);
+  });
+
+  test('retorna false cuando se intenta borrar el documento de otro tenant, y el documento original permanece intacto', async () => {
+    const tenantOwner = buildTenantId('delete-owner');
+    const tenantIntruder = buildTenantId('delete-intruder');
+    const doc = await kbDocumentService.addDocument(tenantOwner, {
+      title: 'Documento protegido',
+      sourceType: 'text',
+      content: 'contenido-protegido-cross-tenant-4471',
+    });
+
+    const result = await kbDocumentService.deleteDocument(tenantIntruder, doc.id);
+    assert.equal(result, false, 'un tenant no debe poder borrar el documento de otro tenant');
+
+    const stillThere = await kbDocumentService.getDocuments(tenantOwner);
+    assert.ok(stillThere.some((d) => d.id === doc.id), 'el documento del owner debe seguir existiendo');
+
+    const chunksStillSearchable = await kbDocumentService.searchRelevantChunks(tenantOwner, 'contenido-protegido-cross-tenant-4471');
+    assert.ok(chunksStillSearchable.length > 0, 'los chunks del documento no deben haberse borrado');
   });
 });
 

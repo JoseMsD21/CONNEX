@@ -249,7 +249,8 @@ const deleteDocument = async (tenantId, documentId) => {
     }
   }
 
-  if (!documentsMemory.has(documentId)) return false;
+  const existing = documentsMemory.get(documentId);
+  if (!existing || existing.tenantId !== tenantId) return false;
   documentsMemory.delete(documentId);
   for (const [id, c] of chunksMemory.entries()) {
     if (c.documentId === documentId) chunksMemory.delete(id);

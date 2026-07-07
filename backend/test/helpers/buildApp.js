@@ -71,6 +71,7 @@ function registerRoutes(app) {
   const reportsRoutes              = require('../../src/routes/reportsRoutes');
   const onboardingRoutes           = require('../../src/routes/onboardingRoutes');
   const billingRoutes              = require('../../src/routes/billingRoutes');
+  const kbRoutes                   = require('../../src/routes/kbRoutes');
 
   app.register(authRoutes,             { prefix: '/api/auth' });
   app.register(chatRoutes,             { prefix: '/api/chat' });
@@ -98,6 +99,7 @@ function registerRoutes(app) {
   app.register(reportsRoutes,              { prefix: '/api/reports' });
   app.register(onboardingRoutes,           { prefix: '/api/onboarding' });
   app.register(billingRoutes,              { prefix: '/api/billing' });
+  app.register(kbRoutes,                   { prefix: '/api/kb' });
 
   app.get('/api/health', async () => ({
     status: 'OK',

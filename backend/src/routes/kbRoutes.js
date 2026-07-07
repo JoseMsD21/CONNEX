@@ -7,9 +7,16 @@
 
 const auth          = require('../middleware/auth');
 const resolveTenant = require('../middleware/resolveTenant');
+const requireRole   = require('../middleware/requireRole');
 const kbController  = require('../controllers/knowledgeBaseDocumentController');
 
-const preHandler = [auth, resolveTenant];
+// SEC-KB-01: reads stay open to every tenant member (same convention as
+// GET /api/knowledge-base and GET /api/workflows — docs/ROLES_AND_PERMISSIONS.md §3.8).
+// Writes (create/update/delete documents and AI agents) are configuration of the
+// AI/KB system, not day-to-day conversation data, so they require owner/admin —
+// same convention as POST/PUT/DELETE on /api/knowledge-base and /api/workflows.
+const preHandler   = [auth, resolveTenant];
+const adminHandler = [auth, resolveTenant, requireRole(['owner', 'admin'])];
 
 // Maximum field lengths — prevents oversized input from reaching the controller (SEC-NEW-01).
 const MAX_TITLE_LENGTH         = 200;
@@ -61,14 +68,14 @@ const updateAgentSchema = {
 };
 
 module.exports = async (fastify) => {
-  // Documents
-  fastify.get('/documents',        { preHandler }, kbController.listDocuments);
-  fastify.post('/documents',       { preHandler, schema: addDocumentSchema }, kbController.addDocument);
-  fastify.delete('/documents/:id', { preHandler }, kbController.deleteDocument);
+  // Documents — read: any tenant member. Write: owner/admin only (SEC-KB-01).
+  fastify.get('/documents',        { preHandler },                                    kbController.listDocuments);
+  fastify.post('/documents',       { preHandler: adminHandler, schema: addDocumentSchema }, kbController.addDocument);
+  fastify.delete('/documents/:id', { preHandler: adminHandler },                       kbController.deleteDocument);
 
-  // AI Agents
-  fastify.get('/agents',        { preHandler }, kbController.listAgents);
-  fastify.post('/agents',       { preHandler, schema: createAgentSchema }, kbController.createAgent);
-  fastify.put('/agents/:id',    { preHandler, schema: updateAgentSchema }, kbController.updateAgent);
-  fastify.delete('/agents/:id', { preHandler }, kbController.deleteAgent);
+  // AI Agents — read: any tenant member. Write: owner/admin only (SEC-KB-01).
+  fastify.get('/agents',        { preHandler },                                       kbController.listAgents);
+  fastify.post('/agents',       { preHandler: adminHandler, schema: createAgentSchema }, kbController.createAgent);
+  fastify.put('/agents/:id',    { preHandler: adminHandler, schema: updateAgentSchema }, kbController.updateAgent);
+  fastify.delete('/agents/:id', { preHandler: adminHandler },                          kbController.deleteAgent);
 };
