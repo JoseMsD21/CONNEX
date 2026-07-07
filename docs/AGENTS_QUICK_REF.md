@@ -1,7 +1,7 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-07-04 — **Cierre del bloqueador Multi-Tenant + 5 CRÍTICOS + los 8 hallazgos ALTOS de la Auditoría Integral 2026-07-03.** El blocker `MULTI_TENANT_STRICT` (3 puntos), los 5 hallazgos CRÍTICOS de producto/datos (incluido el `ReferenceError` de `Inbox.jsx`) y los 8 hallazgos `AUDIT-ALTO-01` a `08` (schemas Fastify, HMAC WhatsApp obligatorio, soft-delete de contactos, contrato de billing, convención `sendSuccess`, cobertura de tests, paginación/roles frontend, accesibilidad) están **resueltos y verificados con tests**: backend **506/506 pass** en modo normal, **16/16 pass** en `MULTI_TENANT_STRICT=true`. Ver `docs/COMPLETED.md` para el detalle completo del cierre. **Actualización 2026-07-06 (VISUAL-01):** frontend **32/32 tests pass** (5 archivos de test) tras completar el sprint VISUAL-01 de identidad visual — ver `docs/PENDING.md` → "Sprints de Identidad Visual y Experiencia de Usuario". **`MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real** — código listo, pendientes los criterios G-03 a G-10 (migración de datos del tenant `'default'`, ver `docs/MULTITENANT_ACTIVATION_CRITERIA.md`). ⚠️ Aún activo: 1 bug CRÍTICO de seguridad (Telegram `secretToken` filtrado — `AUDIT-SEC-01`) + hallazgos MEDIOS/BAJOS restantes (`AUDIT-COLATERAL-01` cerrado 2026-07-04 — ver `docs/COMPLETED.md`). **Ver `docs/PENDING.md` → sección "Deuda Técnica" y `docs/SECURITY.md` → Security Debt para el detalle completo con archivo:línea antes de asumir que el proyecto está "sin bugs activos".** Deploy planeado: Fly.io (backend) + Vercel (frontend), fallback en memoria sin SQL Server. Ver `docs/PENDING.md` → sección "Cambios Temporales" para detalle de la fase de pruebas con testers (activa desde 2026-07-01).
+> **Última actualización:** 2026-07-04 — **Cierre del bloqueador Multi-Tenant + 5 CRÍTICOS + los 8 hallazgos ALTOS de la Auditoría Integral 2026-07-03.** El blocker `MULTI_TENANT_STRICT` (3 puntos), los 5 hallazgos CRÍTICOS de producto/datos (incluido el `ReferenceError` de `Inbox.jsx`) y los 8 hallazgos `AUDIT-ALTO-01` a `08` (schemas Fastify, HMAC WhatsApp obligatorio, soft-delete de contactos, contrato de billing, convención `sendSuccess`, cobertura de tests, paginación/roles frontend, accesibilidad) están **resueltos y verificados con tests**: backend **506/506 pass** en modo normal, **16/16 pass** en `MULTI_TENANT_STRICT=true`. Ver `docs/COMPLETED.md` para el detalle completo del cierre. **Actualización 2026-07-06 (VISUAL-01):** frontend **32/32 tests pass** (5 archivos de test) tras completar el sprint VISUAL-01 de identidad visual — ver `docs/PENDING.md` → "Sprints de Identidad Visual y Experiencia de Usuario". **Actualización 2026-07-07 (VISUAL-02):** sprint de rediseño completo de la Landing Page cerrado y verificado — `frontend--dev--connex` implementó, `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. Frontend **32/32 tests pass**, misma línea base que VISUAL-01, sin regresión. Ver `docs/PENDING.md` → "Sprints de Identidad Visual y Experiencia de Usuario" → VISUAL-02 para el detalle completo de lo entregado. **`MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real** — código listo, pendientes los criterios G-03 a G-10 (migración de datos del tenant `'default'`, ver `docs/MULTITENANT_ACTIVATION_CRITERIA.md`). ⚠️ Aún activo: 1 bug CRÍTICO de seguridad (Telegram `secretToken` filtrado — `AUDIT-SEC-01`) + hallazgos MEDIOS/BAJOS restantes (`AUDIT-COLATERAL-01` cerrado 2026-07-04 — ver `docs/COMPLETED.md`). **Ver `docs/PENDING.md` → sección "Deuda Técnica" y `docs/SECURITY.md` → Security Debt para el detalle completo con archivo:línea antes de asumir que el proyecto está "sin bugs activos".** Deploy planeado: Fly.io (backend) + Vercel (frontend), fallback en memoria sin SQL Server. Ver `docs/PENDING.md` → sección "Cambios Temporales" para detalle de la fase de pruebas con testers (activa desde 2026-07-01).
 
 ---
 
@@ -195,7 +195,7 @@ CONNEX/
 ├── frontend/src/
 │   ├── App.jsx               ← router, isAuthenticated (lee connex_user de localStorage), showLanding resuelto
 │   ├── components/
-│   │   ├── Landing.jsx           página pública principal
+│   │   ├── Landing.jsx           página pública principal — orquestador delgado que compone los 10 subcomponentes de `landing/` (VISUAL-02)
 │   │   ├── Login.jsx             formulario auth → cookies HttpOnly (backend) + connex_user en localStorage
 │   │   ├── Dashboard.jsx         contenedor autenticado — rutas: /inbox, /knowledge-base, /automations, /analytics, /pqr
 │   │   ├── Inbox.jsx             conversaciones + chat real-time + badge IA + banner conversationEscalated + AiSuggestionsPanel (debounce 1500ms, Sprint 5)
@@ -222,6 +222,21 @@ CONNEX/
 │   │   │   ├── WhatsAppPanel.jsx       formulario de config WhatsApp (extraído de Settings.jsx)
 │   │   │   ├── TelegramPanel.jsx       formulario de config Telegram (extraído de Settings.jsx)
 │   │   │   └── panelHelpers.jsx        StatusBanner + FeedbackAlert compartidos
+│   │   ├── landing/               ← subcomponentes de la Landing Page (VISUAL-02, light-mode default con soporte dark:)
+│   │   │   ├── HeroSection.jsx         orquesta HeroCopy + HeroCtas + HeroMockup + ChannelPills, split layout 55%/45%
+│   │   │   ├── HeroCopy.jsx            badge, H1 problema→solución, subtítulo
+│   │   │   ├── HeroCtas.jsx            2 CTAs ("Comenzar gratis" + "Ver demo en vivo") + nota de trial
+│   │   │   ├── HeroMockup.jsx          mini-mockup estático del dashboard con badge "IA sugiriendo…"
+│   │   │   ├── ChannelPills.jsx        pills de los 5 canales (WhatsApp, Telegram, Instagram, Facebook, Email)
+│   │   │   ├── ClientLogosBar.jsx      barra de social proof, carrusel CSS puro (`logo-marquee-scroll` en index.css), 6 empresas placeholder ficticias
+│   │   │   ├── StatsSection.jsx        4 métricas (50+ empresas, 100K+ conversaciones/mes, <2s respuesta IA, 99.9% disponibilidad)
+│   │   │   ├── FeaturesSection.jsx     grid 3×2 de 6 cards, `id="features"` (target del scroll de "Ver demo en vivo")
+│   │   │   ├── HowItWorksSection.jsx   3 pasos numerados
+│   │   │   ├── IntegrationsSection.jsx 10 logos react-icons/si (WhatsApp, Telegram, Instagram, Facebook, Shopify, HubSpot, Salesforce, Gmail, Zapier, Stripe)
+│   │   │   ├── FaqSection.jsx          acordeón de 6 preguntas, apertura única con useState (sin animación de altura — VISUAL-03)
+│   │   │   ├── CtaBanner.jsx           banner gradiente indigo diagonal con malla de puntos CSS, CTA "Comenzar gratis"
+│   │   │   ├── LandingNav.jsx          nav sticky con backdrop-blur-md, borde condicional al scroll; subcomponentes internos DesktopNavLinks/MobileNavDrawer/NavActions; CTA "Iniciar Sesión"
+│   │   │   └── LandingFooter.jsx       4 columnas (marca, Producto, Empresa, Legal) + redes sociales deshabilitadas + copyright dinámico
 │   │   └── pages/                páginas públicas del landing
 │   ├── hooks/
 │   │   ├── useReportsStats.js    llama a /api/reports/stats

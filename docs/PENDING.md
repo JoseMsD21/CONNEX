@@ -2,9 +2,10 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-06 — `AUDIT-DEAD-01` cerrado (código muerto): 4 funciones cruft eliminadas (`findCandidateTokens`, `getTransactionStatus`, `isTrialActive`, `getTrialDaysRemaining`), 3 confirmadas como features incompletas y promovidas a `AUDIT-DEAD-02/03/04` (asignación automática sin decremento de carga, IMAP polling sin scheduler, búsqueda Meilisearch sin write-path). `npm test` backend → **568/568 pass**.
-> **Actualización anterior:** 2026-07-06 — Sprint **VISUAL-01** (Logo + Librerías + Tema Claro/Oscuro, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado por el orquestador — frontend **32/32 tests pass**. Siguiente sprint: VISUAL-02 (sin dependencias bloqueantes).
-> **Actualización anterior (2):** 2026-07-05 (tarde) — **Limpieza de este archivo:** todos los hallazgos MT-BLOCKER/CRÍTICOS/ALTO/MEDIO/BAJO de la Auditoría Integral 2026-07-03 ya resueltos se movieron de aquí a `docs/COMPLETED.md` (con detalle completo), dejando solo punteros breves. Solo quedan en este archivo: 1 hallazgo BAJO diferido (Knowledge Base Entrenable sin frontend, pendiente de decisión del usuario), `AUDIT-SEC-02`/nodemailer (ALTO, sigue abierto), y las tareas activas por agente en "Plan de Trabajo Segmentado". `npm test` backend → **566/566 pass**.
+> **Última actualización:** 2026-07-07 — Sprint **VISUAL-02** (Landing Page Rediseño Completo, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado: `frontend--dev--connex` implementó, `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. `npx vitest run` en `frontend/` → **32/32 tests pass**, misma línea base que VISUAL-01, sin regresión (verificado 4 veces de forma independiente). Siguiente sprint: VISUAL-03 (sin dependencias bloqueantes).
+> **Actualización anterior:** 2026-07-06 — `AUDIT-DEAD-01` cerrado (código muerto): 4 funciones cruft eliminadas (`findCandidateTokens`, `getTransactionStatus`, `isTrialActive`, `getTrialDaysRemaining`), 3 confirmadas como features incompletas y promovidas a `AUDIT-DEAD-02/03/04` (asignación automática sin decremento de carga, IMAP polling sin scheduler, búsqueda Meilisearch sin write-path). `npm test` backend → **568/568 pass**.
+> **Actualización anterior (2):** 2026-07-06 — Sprint **VISUAL-01** (Logo + Librerías + Tema Claro/Oscuro, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado por el orquestador — frontend **32/32 tests pass**. Siguiente sprint: VISUAL-02 (sin dependencias bloqueantes).
+> **Actualización anterior (3):** 2026-07-05 (tarde) — **Limpieza de este archivo:** todos los hallazgos MT-BLOCKER/CRÍTICOS/ALTO/MEDIO/BAJO de la Auditoría Integral 2026-07-03 ya resueltos se movieron de aquí a `docs/COMPLETED.md` (con detalle completo), dejando solo punteros breves. Solo quedan en este archivo: 1 hallazgo BAJO diferido (Knowledge Base Entrenable sin frontend, pendiente de decisión del usuario), `AUDIT-SEC-02`/nodemailer (ALTO, sigue abierto), y las tareas activas por agente en "Plan de Trabajo Segmentado". `npm test` backend → **566/566 pass**.
 > **Pendiente de aprobación humana:** ejecutar `backend/src/scripts/backfillEmailConfigEncryption.js` contra datos reales antes del deploy, y la migración completa de columna `subscriptionPlan`→`plan` en `dbo.tenants` — ver "Decisiones Pendientes de Aprobación Humana" abajo. `MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real (faltan criterios G-03 a G-10).
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 completados.
 
@@ -38,7 +39,8 @@
 | `frontend/src/data/companyInfo.js` | NIT `'900.123.456-7'`, teléfono `'+57 300 000 0000'`, dirección `'Calle 123 #45-67, Bogotá D.C.'` — valores demo ficticios | Reemplazar con NIT, teléfono y dirección reales (requisito Ley 1581 Colombia) |
 | `frontend/src/components/pages/PreciosPage.jsx` | `PURCHASES_ENABLED = false` — botones de compra muestran "Disponible próximamente" | Cambiar constante a `true` (requiere Stripe + Wompi configurados en `.env`) |
 | `frontend/src/components/Login.jsx` | `PUBLIC_REGISTRATION_ENABLED = false` — registro público bloqueado con aviso al usuario | Cambiar constante a `true` cuando el registro esté abierto al público |
-| `frontend/src/components/Landing.jsx` | CTAs del hero y footer cambiados a "Iniciar Sesión" en lugar de "Comenzar Gratis" / "Obtén 14 Días Gratis" | Restaurar textos originales y rutas a `/register` cuando el registro esté activo |
+| `frontend/src/components/landing/LandingNav.jsx` | CTA del nav sigue diciendo "Iniciar Sesión" (decisión de VISUAL-02, no reversión pendiente — spec §4.3) | Ninguna acción de código: es el copy definitivo del nav, no un cambio temporal |
+| `frontend/src/components/landing/HeroCtas.jsx` + `CtaBanner.jsx` | Con VISUAL-02 el copy ya es "Comenzar gratis →" (decisión del spec de identidad visual, no reversión del cambio temporal), pero el botón sigue funcionalmente llevando a `/login` vía `onEnter` → `handleEnterLogin` mientras `PUBLIC_REGISTRATION_ENABLED = false` en `Login.jsx:15` | Cuando `PUBLIC_REGISTRATION_ENABLED` pase a `true`, redirigir estos CTAs a `/register` en vez de `/login` |
 
 ### Acciones Manuales (no son código)
 
@@ -264,25 +266,31 @@ El código ya está listo y verificado (16/16 tests en modo estricto, ver `AUDIT
 
 **Siguiente sprint:** VISUAL-02 — Landing Page Rediseño Completo. Sin dependencias bloqueantes (VISUAL-01 ya cerrado).
 
-### VISUAL-02 — Landing Page Rediseño Completo
+### VISUAL-02 — Landing Page Rediseño Completo — ✅ COMPLETO (2026-07-07)
 
-**Agente:** `frontend--dev--connex`  
-**Esfuerzo estimado:** 3-4 días  
-**Dependencias:** VISUAL-01 completado  
+**Agente:** `frontend--dev--connex`
+**Verificado:** `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. `npx vitest run` en `frontend/` → **32/32 tests pasando, sin regresión** respecto a la línea base de VISUAL-01 (ejecutado 3 veces de forma independiente por el orquestador y una vez más por QA).
 
-**Decisión de diseño:** La Landing usa light mode como default (igual que todos los competidores B2B). El toggle permite cambiarlo. El dashboard sigue siendo dark por default.
+**Entregado:**
+- Nuevos en `frontend/src/components/landing/` (14 archivos): `HeroSection.jsx`, `HeroCopy.jsx`, `HeroCtas.jsx`, `HeroMockup.jsx`, `ChannelPills.jsx` — Hero split layout (55%/45%), badge, H1 problema→solución, 2 CTAs, nota de trial, pills de 5 canales, mini-mockup estático del dashboard con badge "IA sugiriendo…"
+- `ClientLogosBar.jsx` — barra de social proof con carrusel CSS puro (`@keyframes logo-marquee-scroll` en `frontend/src/index.css`), 6 empresas placeholder ficticias (Nortex, Vela Labs, Aurora Retail, Kompas, Riko, Zentra — no hay logos de clientes reales todavía)
+- `StatsSection.jsx` — 4 métricas (50+ empresas, 100K+ conversaciones/mes, <2s respuesta IA, 99.9% disponibilidad)
+- `FeaturesSection.jsx` — grid 3×2 de 6 cards, con `id="features"` (target del scroll del botón "Ver demo en vivo" del Hero)
+- `HowItWorksSection.jsx` — 3 pasos numerados
+- `IntegrationsSection.jsx` — 10 logos `react-icons/si` (WhatsApp, Telegram, Instagram, Facebook, Shopify, HubSpot, Salesforce, Gmail, Zapier, Stripe)
+- `FaqSection.jsx` — acordeón de 6 preguntas con `useState` (apertura única, sin animación de altura — eso es VISUAL-03)
+- `CtaBanner.jsx` — banner gradiente indigo diagonal con malla de puntos CSS
+- `LandingNav.jsx` — nav sticky con `backdrop-blur-md`, borde inferior condicional al hacer scroll (hook interno `useScrolledPastThreshold`), subcomponentes internos `DesktopNavLinks`/`MobileNavDrawer`/`NavActions`
+- `LandingFooter.jsx` — 4 columnas (marca+descripción, Producto, Empresa, Legal) + redes sociales (enlaces deshabilitados con patrón `aria-disabled`, no hay cuentas reales todavía) + copyright dinámico "© {año} CONNEX · Hecho en Colombia 🇨🇴"
+- `Landing.jsx` reescrito como orquestador delgado (~15 líneas en su función principal) que compone los 10 subcomponentes de arriba en el orden exacto de `docs/UX_SPEC_VISUAL_IDENTITY.md` §4.2
+- `Landing.test.jsx` — el test del botón de demo se actualizó de buscar `'Ver Demo'` a `/Ver demo en vivo/i` (nuevo copy), la aserción de `scrollIntoView({ behavior: 'smooth' })` no se tocó
+- `frontend/src/index.css` — nuevo `@keyframes logo-marquee-scroll` + clase `.animate-logo-marquee`
+- **Cambio de diseño de fondo (no cosmético):** la Landing migró de ser 100% dark-only a **light-mode por defecto** con soporte `dark:` completo vía `ThemeContext`/`useTheme` (ya existente de VISUAL-01) — decisión explícita de `docs/UX_SPEC_VISUAL_IDENTITY.md` §0 y §3.2 (5/5 competidores analizados usan landing en modo claro)
+- **Sección de Pricing removida de la Landing** (existía en la versión anterior, ya no aparece inline): el orden de secciones de la spec §4.2 no la incluye — ahora solo se accede a precios vía nav/footer (`/precios`), que ya existe como página pública independiente
+- **No se creó** `TestimonialsSection.jsx` ni `AnnouncementBar.jsx` — son alcance de VISUAL-06, deliberadamente fuera de este sprint
+- **Nomenclatura del CTA del nav:** el botón del nav sigue diciendo "Iniciar Sesión" (solo restilizado a light-default), mientras que Hero y CtaBanner usan el nuevo copy "Comenzar gratis →" — así lo muestra el diagrama ASCII de la spec §4.3 (nav) vs §4.4/§4.12 (Hero/CTA final). Ambos siguen llamando al mismo handler `onEnter` sin cambio de lógica de destino (ver corrección de la tabla "Cambios Temporales" arriba)
 
-**Crear subcomponentes en `frontend/src/components/landing/`:**
-- `HeroSection.jsx` — split layout (55% texto / 45% mockup). Headline orientado al problema del cliente: *"¿Tus clientes escriben por WhatsApp, llaman y confirman por email? Nosotros lo unificamos."* Badge animado, 2 CTAs, pills de canales con colores reales, mockup del dashboard con badge "IA sugeriendo…"
-- `ClientLogosBar.jsx` — barra de logos de clientes con carrusel CSS auto-scroll infinito (`@keyframes scroll`), logos en grayscale con hover a color
-- `StatsSection.jsx` — 4 métricas en grid: 50+ empresas, 100K+ conversaciones/mes, <2s respuesta IA, 99.9% uptime. Iconos + número grande en gradiente indigo
-- `FeaturesSection.jsx` — grid 3×2: Inbox Unificado, IA Tiempo Real, Reportes, Automatizaciones, Multi-agente, Seguridad. Icono 44px + título + descripción + badge
-- `HowItWorksSection.jsx` — 3 pasos numerados con línea conectora visual
-- `IntegrationsSection.jsx` — grid de logos con `react-icons/si`: WhatsApp, Telegram, Instagram, Facebook, Shopify, HubSpot, Salesforce, Gmail, Zapier, Stripe. Grayscale + hover a color
-- `FaqSection.jsx` — 6 preguntas en acordeón con Framer Motion `AnimateHeight`
-- `CtaBanner.jsx` — banner gradiente indigo diagonal, H2 + subtítulo + 2 botones + malla de puntos sutil
-- Reescribir `Landing.jsx` para importar y componer todos estos subcomponentes
-- Footer actualizado: 4 columnas (logo+desc, Producto, Empresa, Legal) + redes sociales + copyright 🇨🇴
+**Siguiente sprint:** VISUAL-03 — Animaciones de la Landing. Sin dependencias bloqueantes (VISUAL-02 ya cerrado).
 
 ### VISUAL-03 — Animaciones de la Landing
 

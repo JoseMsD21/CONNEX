@@ -57,3 +57,21 @@ input[type="password"]::-ms-reveal,
 input[type="password"]::-ms-clear {
   display: none;
 }
+
+/* Client logos carousel (ClientLogosBar.jsx) — infinite auto-scroll, CSS
+   only. This marquee never gets JS/Framer Motion, not even in VISUAL-03
+   (see docs/UX_SPEC_VISUAL_IDENTITY.md §4.5). The logo list is duplicated
+   in the component so -50% lands exactly on the seam between the two
+   copies, producing a seamless loop. */
+@keyframes logo-marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-logo-marquee {
+  animation: logo-marquee-scroll 30s linear infinite;
+}

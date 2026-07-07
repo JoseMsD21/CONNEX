@@ -33,7 +33,7 @@ describe('Landing', () => {
     expect(screen.getByText(new RegExp(`© ${currentYear} CONNEX`))).toBeInTheDocument();
   });
 
-  test('"Ver Demo" button scrolls the Features section into view on click', () => {
+  test('"Ver demo en vivo" button scrolls the Features section into view on click', () => {
     renderLanding();
 
     // jsdom does not implement scrollIntoView — stub it on the target element
@@ -41,7 +41,7 @@ describe('Landing', () => {
     const scrollIntoViewMock = vi.fn();
     featuresSection.scrollIntoView = scrollIntoViewMock;
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ver Demo' }));
+    fireEvent.click(screen.getByRole('button', { name: /Ver demo en vivo/i }));
 
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth' });
   });
