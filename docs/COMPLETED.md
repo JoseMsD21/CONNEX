@@ -2,7 +2,60 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-07-06 — `AUDIT-DEAD-01` cerrado: revisión caso por caso de las 8 funciones candidatas restantes a código muerto. Anteriormente: `AUDIT-MT-02` cerrado: ADR-013 agregado a `docs/ARCHITECTURE.md` (recomendación de endurecimiento de `tenantUtils.assertTenantScope()`). Anteriormente: `FE-02` cerrado: corrección de accesibilidad en `SettingsMobileNav` (`frontend/src/components/Settings.jsx`). Anteriormente: `DOC-04` cerrado: 4 ADRs formales agregados a `docs/ARCHITECTURE.md` (cacheManager, jobQueue, cryptoUtils, tenantUtils). Anteriormente: cierre de los 4 hallazgos BAJO restantes de la Auditoría Integral CONNEX 2026-07-03 (N+1 campañas, bulk insert KB, transacción `deleteDocument`, `getActiveAgent` eliminada) + evaluación de PQR (riesgo aceptado) y KB Entrenable (diferida). Anteriormente: cierre del CRÍTICO `AUDIT-SEC-01` y las 14 tareas MEDIO de la misma auditoría.
+> **Última actualización:** 2026-07-07 — `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito) cerrados y verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `npm test` backend → **589/589 pass**. Anteriormente: `AUDIT-DEAD-01` cerrado: revisión caso por caso de las 8 funciones candidatas restantes a código muerto. Anteriormente: `AUDIT-MT-02` cerrado: ADR-013 agregado a `docs/ARCHITECTURE.md` (recomendación de endurecimiento de `tenantUtils.assertTenantScope()`). Anteriormente: `FE-02` cerrado: corrección de accesibilidad en `SettingsMobileNav` (`frontend/src/components/Settings.jsx`). Anteriormente: `DOC-04` cerrado: 4 ADRs formales agregados a `docs/ARCHITECTURE.md` (cacheManager, jobQueue, cryptoUtils, tenantUtils). Anteriormente: cierre de los 4 hallazgos BAJO restantes de la Auditoría Integral CONNEX 2026-07-03 (N+1 campañas, bulk insert KB, transacción `deleteDocument`, `getActiveAgent` eliminada) + evaluación de PQR (riesgo aceptado) y KB Entrenable (diferida). Anteriormente: cierre del CRÍTICO `AUDIT-SEC-01` y las 14 tareas MEDIO de la misma auditoría.
+
+---
+
+## AUDIT-SEC-02 (nodemailer) y SEC-AUDIT-04 (HSTS) — cerrados 2026-07-07
+
+**Origen:** `docs/PENDING.md` → "Deuda Técnica" (`AUDIT-SEC-02`, ALTO) y "Plan de Trabajo Segmentado por Agente" → `devops--connex` ítems 3 y 4, ambos de la Auditoría Integral 2026-07-03. Verificados en cadena por 3 agentes especializados coordinados por el orquestador: `backend--dev--connex` (upgrade + confirmación de compatibilidad) → `devops--connex` (rollout + HSTS) → `seguridad--connex` (verificación independiente final).
+
+### AUDIT-SEC-02 — nodemailer con CVEs de SSRF/CRLF injection (ALTO)
+
+- **Cambio:** `backend/package.json` — `nodemailer` actualizado de `^6.9.0` (instalado 6.10.1) a `^9.0.3` en la dependencia directa (línea 32) y en `overrides` (línea 48). `npm ls nodemailer` confirma `9.0.3` exacto tanto en la dependencia directa como en la transitiva de `imapflow@1.4.3`.
+- **Compatibilidad:** `backend--dev--connex` confirmó **0 breaking changes aplicables a CONNEX** entre 6.x y 9.0.3. Los 3 breaking changes reales del changelog de nodemailer (eliminación del SES SDK, renombrado del código de error `NoAuth`→`ENOAUTH`, validación TLS en fetch remoto de adjuntos/OAuth2/proxy) no aplican porque `emailService.js`/`transactionalEmailService.js` usan SMTP genérico sin SES, sin OAuth2 y sin proxy, y no inspeccionan `err.code` en ninguna parte del código.
+- **Sanitización CRLF — ya existía, no fue necesario código nuevo:** el criterio de aceptación original pedía sanear `\r`/`\n` en `to`/`subject`, pero esa defensa ya existía en 2 capas independientes antes de este trabajo:
+  - Schema Fastify en `backend/src/routes/emailRoutes.js:36` — constante `NO_CRLF_PATTERN = '^[^\\r\\n]*$'` aplicada a `to` y `subject` en `sendEmailSchema` (líneas 69-70).
+  - Defensa explícita en el controller, `backend/src/controllers/emailController.js:14` (`CRLF_CHAR_PATTERN = /[\r\n]/`) y `:23-24` (`containsCrlfInjection`), documentada como última línea de defensa por si el schema se puede bypassear con formas de payload raras.
+  - Ambas capas rechazan `\r` o `\n` sueltos, no solo el par CRLF completo.
+- **Tests:** 2 tests nuevos en `backend/test/email_channel.test.js` cubren esto explícitamente: `400 si subject contiene solo \n (LF sin CR)` y `400 si to contiene solo \r (CR sin LF)`.
+- **Verificación independiente de `seguridad--connex`** (no confió en los reportes de los agentes anteriores): leyó `node_modules/nodemailer/CHANGELOG.md` línea por línea y confirmó que los 4 GHSA citados originalmente en el hallazgo están todos resueltos en 9.0.3:
+  - `GHSA-vvjj-xcjg-gr5g` — fijado en 8.0.5
+  - Familia `GHSA-268h-hp4c-crq3` — fijada en 8.0.9
+  - `GHSA-p6gq-j5cr-w38f` — fijado en 9.0.1
+  - `GHSA-c7w3-x93f-qmm8` — fijado en 8.0.4
+  - Corrió directamente `node --test test/email_channel.test.js test/security_headers.test.js` → **19/19 pass**.
+- **Limitación documentada por `seguridad--connex`:** no pudo ejecutar `npm audit --production` contra el registro real por falta de conectividad en su sandbox (`ENOTFOUND registry.npmjs.org`). Verificó vía el `CHANGELOG.md` embebido en el paquete instalado en su lugar (fuente confiable pero no 100% equivalente). **Recomendación viva (no bloqueante):** correr `npm audit --production` una vez desde un entorno con red (ej. CI) antes del próximo deploy, como confirmación adicional.
+- **Reconciliación de ID (hallazgo de documentación descubierto por `seguridad--connex` durante la verificación):** este mismo hallazgo aparecía con 2 IDs distintos en el proyecto — `AUDIT-SEC-02` en `docs/PENDING.md` (3 citas) y `docs/COMPLETED.md` (2 citas), y `SEC-AUDIT-03` en `docs/SECURITY.md` (tabla Security Debt línea 491 + mención en el encabezado del documento). Se decidió por `AUDIT-SEC-02` como ID vigente porque: (1) es el más citado de los dos fuera de `SECURITY.md` (5 citas vs. 2), y (2) `SEC-AUDIT-03` ya estaba en uso real en el código (`backend/src/utils/channelConfigBase.js:243`, `backend/src/services/whatsappService.js:272`, `instagramService.js:273`, `facebookService.js:271`, `backend/src/controllers/whatsappController.js:181`, `backend/test/channels.test.js:695,704,739,767`) para un hallazgo completamente distinto y ya resuelto (omisión de `verifyToken`/`accessToken` en las respuestas de configuración de canal) — reutilizar `SEC-AUDIT-03` para nodemailer habría perpetuado una colisión de IDs real, no solo cosmética. `docs/SECURITY.md` se corrigió para eliminar toda referencia a `SEC-AUDIT-03` como nodemailer; el ID no queda "fantasma abierto" en ningún documento.
+
+### SEC-AUDIT-04 — Falta HSTS explícito en @fastify/helmet (Bajo)
+
+- **Nuevo archivo:** `backend/src/middleware/securityHeaders.js` — extrae el registro de `@fastify/helmet` (antes inline en `index.js`) a un módulo reutilizable. Motivo del refactor: `backend/test/helpers/buildApp.js` no registraba helmet en absoluto, haciendo imposible testear el header antes de este cambio.
+- **HSTS agregado:** `hsts: { maxAge: HSTS_MAX_AGE_SECONDS, includeSubDomains: true, preload: false }`, donde `HSTS_MAX_AGE_SECONDS = 60 * 60 * 24 * 365` (1 año). Antes no existía la opción `hsts` en absoluto y se dependía del default implícito de la librería.
+- **Sin condicionar a `NODE_ENV`:** se registra siempre (a diferencia de CSP, que sigue gated a `production`) — decisión documentada en el propio código: HSTS es un no-op inocuo sobre HTTP plano en dev, el navegador solo lo honra sobre una conexión que ya cree HTTPS.
+- **`preload: false` — decisión deliberada:** el dominio de producción de CONNEX no está decidido aún (Fly.io/Vercel vs VPS sigue bloqueado por decisión humana, ver `docs/PENDING.md` → "Revisión Humana Pendiente") y el preload list de HSTS es casi irreversible una vez enviado (la remoción tarda meses en propagarse a los navegadores).
+- **`backend/src/index.js:75-80`** ahora llama a `registerSecurityHeaders(fastify)` en vez del bloque inline anterior — comportamiento observable idéntico salvo el HSTS nuevo.
+- **`backend/test/helpers/buildApp.js`** también registra `registerSecurityHeaders(app)`, para que los tests de integración ejerzan los headers reales en vez de asumir que existen.
+- **Test nuevo:** `backend/test/security_headers.test.js` (4 tests) — `Permissions-Policy` presente, `Strict-Transport-Security` con `max-age=31536000` + `includeSubDomains`, confirma que NO incluye `preload`, `X-Frame-Options: DENY` intacto.
+- **`backend/package.json`:** el test nuevo se agregó al script `"test"`.
+- **Verificación independiente de `seguridad--connex`:** leyó el middleware completo, corrió los 4 tests (4/4 pass), y **coincidió explícitamente con la decisión de `preload: false`** dado que el dominio de producción no está fijado. Dejó una recomendación formal para cuándo revisar `preload: true` en el futuro — 3 condiciones simultáneas: (1) dominio de producción fijado y estable (no en evaluación entre proveedores), (2) todo subdominio existente y previsible (`api.`, `app.`, `www.`) sirviendo HTTPS de forma permanente sin plan de downgrade, (3) el header `Strict-Transport-Security` corriendo en producción sin incidentes durante al menos un ciclo completo (recomendado: unas semanas). Esta nota queda ligada a la decisión de hosting en `docs/PENDING.md` → "Revisión Humana Pendiente — Infraestructura de Deploy", no como tarea suelta de seguridad.
+
+### Resultado de tests (verificado 2026-07-07)
+
+- `npm test` backend → **589/589 pass, 106 suites** (subió de 568 por trabajo no relacionado de otro agente en paralelo sobre Knowledge Base — sin conflicto con este cierre).
+- `node --test test/email_channel.test.js test/security_headers.test.js` (corrida aislada de `seguridad--connex`) → **19/19 pass**.
+
+### Archivos modificados
+
+- `backend/package.json` — `nodemailer` `^6.9.0` → `^9.0.3` (dependencia directa + `overrides`); nuevo test `security_headers.test.js` agregado al script `"test"`.
+- `backend/src/middleware/securityHeaders.js` — **nuevo**, extrae y centraliza el registro de `@fastify/helmet` + HSTS explícito + `Permissions-Policy`.
+- `backend/src/index.js` — llama a `registerSecurityHeaders(fastify)` en vez del bloque inline de helmet.
+- `backend/test/helpers/buildApp.js` — registra `registerSecurityHeaders(app)` para los tests de integración.
+- `backend/test/email_channel.test.js` — 2 tests nuevos (LF sin CR, CR sin LF).
+- `backend/test/security_headers.test.js` — **nuevo**, 4 tests.
+- `docs/PENDING.md` — `AUDIT-SEC-02` movido a puntero breve; ítems 3 y 4 de `devops--connex` cerrados; ítem 1 de `seguridad--connex` cerrado; nota de las 3 condiciones para `preload: true` agregada a "Revisión Humana Pendiente".
+- `docs/SECURITY.md` — fila `SEC-AUDIT-04` y fila de nodemailer (etiquetada `SEC-AUDIT-03`) movidas de la tabla de deuda abierta a "Resueltos"; nueva sección de headers de seguridad documentando `securityHeaders.js`; encabezado del documento actualizado.
+- `docs/AGENTS_QUICK_REF.md` — "Última actualización" con el cierre y el conteo de tests 589/589.
 
 ---
 

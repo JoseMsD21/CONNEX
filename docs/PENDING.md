@@ -3,9 +3,9 @@
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
 > **Última actualización:** 2026-07-07 — Sprint **VISUAL-02** (Landing Page Rediseño Completo, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado: `frontend--dev--connex` implementó, `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. `npx vitest run` en `frontend/` → **32/32 tests pass**, misma línea base que VISUAL-01, sin regresión (verificado 4 veces de forma independiente). Siguiente sprint: VISUAL-03 (sin dependencias bloqueantes).
-> **Actualización anterior:** 2026-07-06 — `AUDIT-DEAD-01` cerrado (código muerto): 4 funciones cruft eliminadas (`findCandidateTokens`, `getTransactionStatus`, `isTrialActive`, `getTrialDaysRemaining`), 3 confirmadas como features incompletas y promovidas a `AUDIT-DEAD-02/03/04` (asignación automática sin decremento de carga, IMAP polling sin scheduler, búsqueda Meilisearch sin write-path). `npm test` backend → **568/568 pass**.
-> **Actualización anterior (2):** 2026-07-06 — Sprint **VISUAL-01** (Logo + Librerías + Tema Claro/Oscuro, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado por el orquestador — frontend **32/32 tests pass**. Siguiente sprint: VISUAL-02 (sin dependencias bloqueantes).
-> **Actualización anterior (3):** 2026-07-05 (tarde) — **Limpieza de este archivo:** todos los hallazgos MT-BLOCKER/CRÍTICOS/ALTO/MEDIO/BAJO de la Auditoría Integral 2026-07-03 ya resueltos se movieron de aquí a `docs/COMPLETED.md` (con detalle completo), dejando solo punteros breves. Solo quedan en este archivo: 1 hallazgo BAJO diferido (Knowledge Base Entrenable sin frontend, pendiente de decisión del usuario), `AUDIT-SEC-02`/nodemailer (ALTO, sigue abierto), y las tareas activas por agente en "Plan de Trabajo Segmentado". `npm test` backend → **566/566 pass**.
+> **Actualización anterior:** 2026-07-07 — `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito) cerrados y verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `nodemailer` actualizado a `9.0.3`, 0 breaking changes; HSTS explícito agregado en `backend/src/middleware/securityHeaders.js`. `npm test` backend → **589/589 pass**. Detalle completo en `docs/COMPLETED.md`.
+> **Actualización anterior (2):** 2026-07-06 — `AUDIT-DEAD-01` cerrado (código muerto): 4 funciones cruft eliminadas (`findCandidateTokens`, `getTransactionStatus`, `isTrialActive`, `getTrialDaysRemaining`), 3 confirmadas como features incompletas y promovidas a `AUDIT-DEAD-02/03/04` (asignación automática sin decremento de carga, IMAP polling sin scheduler, búsqueda Meilisearch sin write-path). `npm test` backend → **568/568 pass**.
+> **Actualización anterior (3):** 2026-07-06 — Sprint **VISUAL-01** (Logo + Librerías + Tema Claro/Oscuro, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado por el orquestador — frontend **32/32 tests pass**. Siguiente sprint: VISUAL-02 (sin dependencias bloqueantes).
 > **Pendiente de aprobación humana:** ejecutar `backend/src/scripts/backfillEmailConfigEncryption.js` contra datos reales antes del deploy, y la migración completa de columna `subscriptionPlan`→`plan` en `dbo.tenants` — ver "Decisiones Pendientes de Aprobación Humana" abajo. `MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real (faltan criterios G-03 a G-10).
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 completados.
 
@@ -110,12 +110,7 @@ Verificado de forma independiente por 3 agentes distintos (backend, calidad, con
 
 > ✅ **AUDIT-SEC-01 (CRÍTICO, Telegram filtraba `secretToken`) y AUDIT-SEC-03 (MEDIO, WhatsApp no omitía `verifyToken`)** — resueltos y verificados 2026-07-05. Detalle en `docs/COMPLETED.md` → "Auditoría Integral CONNEX — Cierre de CRÍTICO `AUDIT-SEC-01` y 14 hallazgos MEDIO (2026-07-05)".
 
-### 🟠 AUDIT-SEC-02 — nodemailer con CVEs de SSRF/CRLF injection (ALTO)
-
-- **Agente:** `backend--dev--connex` + `seguridad--connex`
-- **Archivo:línea:** `backend/package.json:32` (`nodemailer@^6.9.0`, instalado 6.10.1) + `backend/src/services/emailService.js:168-188` + `backend/src/services/transactionalEmailService.js:48-51`
-- **Descripción:** `npm audit --production` en `backend/` reporta 8 advisories sobre `nodemailer <=9.0.0`: SSRF/lectura de archivos (GHSA-p6gq-j5cr-w38f), SMTP command injection (GHSA-c7w3-x93f-qmm8), CRLF injection (GHSA-vvjj-xcjg-gr5g, GHSA-268h-hp4c-crq3). `POST /api/channels/email/send` pasa `to`/`subject`/`html` del body sin sanitizar a `transport.sendMail()`. `imapflow@1.4.3` arrastra `nodemailer@9.0.1` transitivo con el mismo problema.
-- **Acción:** actualizar a `nodemailer@^7.0.9` o `>=9.0.3` (breaking change — probar en staging) + sanear `\r`/`\n` en `to`/`subject` en `emailController.js:42-57` como defensa adicional.
+> ✅ **AUDIT-SEC-02 — nodemailer con CVEs de SSRF/CRLF injection (ALTO)** — resuelto y verificado 2026-07-07. `nodemailer` actualizado a `9.0.3` (dependencia directa `backend/package.json:32` + `overrides:48`), 0 breaking changes aplicables a CONNEX (SMTP genérico, sin SES/OAuth2/proxy). La sanitización de `\r`/`\n` en `to`/`subject` ya existía en 2 capas independientes (`emailRoutes.js` schema + `emailController.js` defensa explícita) — no fue necesario código nuevo, solo el upgrade de versión. **Nota de reconciliación de ID:** este mismo hallazgo aparecía en `docs/SECURITY.md` (tabla Security Debt + encabezado) como `SEC-AUDIT-03` — ese ID ya estaba en uso en el código real (`whatsappService.js`, `instagramService.js`, `facebookService.js`, `channelConfigBase.js`, `channels.test.js`) para un hallazgo distinto y ya resuelto (omisión de `verifyToken` en respuestas de canal). `AUDIT-SEC-02` es el ID que queda vigente para nodemailer; `SEC-AUDIT-03` ya no aparece en ningún documento referido a este hallazgo. Detalle completo en `docs/COMPLETED.md` → "AUDIT-SEC-02 (nodemailer) y SEC-AUDIT-04 (HSTS) — cerrados 2026-07-07". **Nota viva (no bloqueante):** `seguridad--connex` no pudo correr `npm audit --production` contra el registro real por falta de conectividad en su sandbox — verificó vía el `CHANGELOG.md` del paquete instalado en su lugar. Recomienda correr `npm audit --production` una vez desde un entorno con red (ej. CI) antes del próximo deploy, como confirmación adicional.
 
 > ✅ **AUDIT-QA-01** (3 tests de `phase4_crm.test.js`) y **AUDIT-QA-02** (2 tests de `Inbox.test.jsx`, reclasificado como detección correcta del bug real `AUDIT-CRIT-01`) — ambos resueltos como efecto colateral de `AUDIT-ALTO-05` y `AUDIT-CRIT-01` respectivamente. Sin acción pendiente.
 
@@ -142,10 +137,8 @@ Verificado de forma independiente por 3 agentes distintos (backend, calidad, con
 1. **No ejecutar el plan de deploy Fly.io+Vercel** de este mismo archivo (sección "Revisión Humana Pendiente") hasta que el propietario del negocio resuelva el checklist de decisión de persistencia de datos. Este es el único ítem de este agente que está formalmente bloqueado por decisión humana, no técnica.
 2. **Corregir `deploy-staging.yml`** — hoy despliega por SSH a un VPS con `docker compose`, contradice tanto `DEPLOY-04` (que asumía que ya estaba listo para Fly.io/Vercel) como `DEPLOYMENT.md`. Reescribirlo para el destino que finalmente se decida (Fly.io+Vercel, o VPS si esa es la decisión), y marcar explícitamente cuál de los 4 documentos de deploy es la fuente de verdad.
    - Dependencias: bloqueado por la misma decisión humana del punto 1.
-3. **Rollout de `nodemailer` (AUDIT-SEC-02)** — actualizar a `>=7.0.9` o `>=9.0.3` en un entorno de staging primero (es breaking change), correr la suite completa de tests de email antes de promover a producción.
-   - Dependencias: espera a que `backend--dev--connex` confirme que `emailService.js`/`transactionalEmailService.js` no usan APIs removidas en la nueva major version.
-4. Declarar HSTS explícito (`SEC-AUDIT-04`) en la config de `@fastify/helmet` en `backend/src/index.js:80-84`.
-   - Criterio de aceptación: header `Strict-Transport-Security` presente y con `maxAge`/`includeSubDomains` explícitos en la respuesta, no solo el default implícito de la librería.
+
+> ✅ **Ítems 3 (rollout de `nodemailer`, `AUDIT-SEC-02`) y 4 (HSTS explícito, `SEC-AUDIT-04`)** — cerrados y verificados 2026-07-07. De los 4 ítems originales de este agente, solo 1 y 2 siguen activos, ambos bloqueados por la misma decisión humana de infraestructura de deploy (Fly.io/Vercel/VPS). Detalle completo en `docs/COMPLETED.md`.
 
 ### `product-owner--architect-superior--connex`
 
@@ -155,9 +148,10 @@ Verificado de forma independiente por 3 agentes distintos (backend, calidad, con
 
 ### `seguridad--connex`
 
-1. **Verificación final de `AUDIT-SEC-02`** (nodemailer) una vez `devops--connex` complete el upgrade — `AUDIT-SEC-01`/`SEC-03` ya verificados 2026-07-05.
-2. **SEC-AUDIT-05 (bajo, cosmético pero real)** — alinear el checklist visual de `Login.jsx:110` (hoy exige 6+ caracteres) con la política real del backend (8+ con mayúscula+dígito+especial) para que el usuario no reciba un error tardío inconsistente con lo que el frontend le mostró como válido.
-3. Firmar el veredicto final de activación de `MULTI_TENANT_STRICT=true` junto con `arquitecto--connex`, una vez que `db--admin--connex` entregue el ADR de MT-02.
+> ✅ **Verificación final de `AUDIT-SEC-02`** (nodemailer) — completada 2026-07-07, de forma independiente (no confió en los reportes previos): leyó `node_modules/nodemailer/CHANGELOG.md` línea por línea y corrió directamente `node --test test/email_channel.test.js test/security_headers.test.js` → 19/19 pass. `AUDIT-SEC-01`/`SEC-03` ya verificados 2026-07-05.
+
+1. **SEC-AUDIT-05 (bajo, cosmético pero real)** — alinear el checklist visual de `Login.jsx:110` (hoy exige 6+ caracteres) con la política real del backend (8+ con mayúscula+dígito+especial) para que el usuario no reciba un error tardío inconsistente con lo que el frontend le mostró como válido.
+2. Firmar el veredicto final de activación de `MULTI_TENANT_STRICT=true` junto con `arquitecto--connex`, una vez que `db--admin--connex` entregue el ADR de MT-02.
 
 ### `arquitecto--connex`
 
@@ -1248,6 +1242,7 @@ El plan Fly.io+Vercel usa fallback en memoria: los datos (cuentas, conversacione
 - [ ] Decidir si la fase de pruebas necesita persistencia real (Azure SQL) o si alcanza con fallback en memoria para sesiones cortas.
 - [ ] Decidir si Supabase/Postgres se evalúa a futuro como cambio de arquitectura para producción (cuando haya presupuesto/clientes), no como parte de esta fase.
 - [ ] Una vez decidido, consolidar `DEPLOYMENT.md`, `DEPLOY_CHECKLIST.md`, `deploy-staging.yml` y esta sección de `PENDING.md` en una sola fuente de verdad, marcando lo obsoleto explícitamente.
+- [ ] **HSTS `preload` (nota viva ligada a esta decisión, agregada 2026-07-07 al cerrar `SEC-AUDIT-04`):** `backend/src/middleware/securityHeaders.js` ya declara HSTS explícito (`maxAge` 1 año + `includeSubDomains`) pero con `preload: false` a propósito. `seguridad--connex` fijó 3 condiciones simultáneas para revisar `preload: true` en el futuro: (1) dominio de producción fijado y estable (no en evaluación entre proveedores), (2) todo subdominio existente y previsible (`api.`, `app.`, `www.`) sirviendo HTTPS de forma permanente sin plan de downgrade, (3) el header `Strict-Transport-Security` corriendo en producción sin incidentes durante al menos un ciclo completo (recomendado: unas semanas). No evaluar `preload: true` hasta que la decisión de infraestructura de arriba esté resuelta. Detalle completo en `docs/COMPLETED.md`.
 
 ### Plan de deploy Fly.io + Vercel (movido aquí desde "Deploy Pre-Producción", en pausa)
 

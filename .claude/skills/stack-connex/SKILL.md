@@ -46,7 +46,7 @@ Para comandos de inicio y scripts disponibles, también está en `docs/DEVELOPME
 - tailwindcss-animate: ^1.0.7, devDependency (plugin Tailwind, requiere `darkMode: 'class'` en `tailwind.config.js` — VISUAL-01)
 
 **Testing:**
-- backend: jest + supertest (353/353 tests pasando)
+- backend: Node.js test runner nativo (`node --test`) — ver conteo actualizado en `docs/AGENTS_QUICK_REF.md`, no en esta skill, para evitar desincronización
 - frontend: vitest + @testing-library/react — **32/32 tests pasando** (actualizado 2026-07-06 tras sprint VISUAL-01, ver `docs/PENDING.md`)
 - socket.io-client: 4.8.3 (devDependency para tests de sockets)
 

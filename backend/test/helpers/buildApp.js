@@ -122,6 +122,12 @@ async function buildApp() {
   // Cookie plugin must be registered before routes so auth middleware can read cookies
   await app.register(require('@fastify/cookie'));
 
+  // SEC-AUDIT-04: same helmet/hsts/Permissions-Policy config as index.js, reused
+  // via middleware/securityHeaders.js so tests exercise real response headers
+  // instead of assuming they exist.
+  const { registerSecurityHeaders } = require('../../src/middleware/securityHeaders');
+  registerSecurityHeaders(app);
+
   // Schemas must be registered before the routes that reference them via $ref
   registerApiSchemas(app);
   registerRoutes(app);

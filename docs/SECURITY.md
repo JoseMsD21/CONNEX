@@ -1,7 +1,7 @@
 # CONNEX — Security Model
 
-> **Version:** 2.4  
-> **Last updated:** 2026-07-05 — SEC-AUDIT-01 (CRÍTICO — Telegram `secretToken` filtrado en `saveConfig`) y SEC-AUDIT-02 (MEDIO — WhatsApp `verifyToken` no omitido en `saveConfig`) **RESUELTOS Y VERIFICADOS** (los 4 controllers de canal migraron a `omitFields(saved, SENSITIVE_FIELDS)` compartido; tests en `backend/test/channels.test.js`). También se cerró SEC-AUDIT (MEDIO) de `email_configs.smtpPass`/`imapPass` en texto plano — ahora cifrados con AES-256-CBC vía `cryptoUtils.js` (ver sección `email_configs` en `docs/DATABASE.md`); el script de backfill para filas existentes está escrito y testeado pero **no ejecutado**, requiere aprobación humana antes del deploy. **Sigue abierto:** SEC-AUDIT-03 (ALTO — nodemailer con CVEs de SSRF/CRLF injection, asignado a `devops--connex` para upgrade en staging) y SEC-AUDIT-04/05 (BAJO). Ver `docs/PENDING.md` → Deuda Técnica para el detalle.  
+> **Version:** 2.5  
+> **Last updated:** 2026-07-07 — `AUDIT-SEC-02` (ALTO — nodemailer con CVEs de SSRF/CRLF injection) y `SEC-AUDIT-04` (BAJO — falta HSTS explícito) **RESUELTOS Y VERIFICADOS** en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `nodemailer` actualizado a `9.0.3`; HSTS explícito (`maxAge` 1 año + `includeSubDomains`, `preload: false` a propósito) agregado en `backend/src/middleware/securityHeaders.js` — ver nueva sección [Security Headers (Helmet)](#security-headers-helmet). **Nota de reconciliación de ID:** este hallazgo de nodemailer se documentaba en este archivo como `SEC-AUDIT-03`, pero ese ID ya estaba en uso en el código real para un hallazgo distinto (omisión de `verifyToken` en canales) — el ID vigente es `AUDIT-SEC-02` (ver `docs/COMPLETED.md` para el detalle completo de la reconciliación). Anteriormente: SEC-AUDIT-01 (CRÍTICO — Telegram `secretToken` filtrado en `saveConfig`) y SEC-AUDIT-02 (MEDIO — WhatsApp `verifyToken` no omitido en `saveConfig`) **RESUELTOS Y VERIFICADOS** (los 4 controllers de canal migraron a `omitFields(saved, SENSITIVE_FIELDS)` compartido; tests en `backend/test/channels.test.js`). También se cerró SEC-AUDIT (MEDIO) de `email_configs.smtpPass`/`imapPass` en texto plano — ahora cifrados con AES-256-CBC vía `cryptoUtils.js` (ver sección `email_configs` en `docs/DATABASE.md`); el script de backfill para filas existentes está escrito y testeado pero **no ejecutado**, requiere aprobación humana antes del deploy. **Sigue abierto:** SEC-AUDIT-05 (BAJO). Ver `docs/PENDING.md` → Deuda Técnica para el detalle.  
 > **Owner:** seguridad--connex  
 > **Ante cualquier duda entre conveniencia y seguridad: elige seguridad.**
 
@@ -15,6 +15,7 @@
 - [Protected vs Public Endpoints](#protected-vs-public-endpoints)
 - [Rate Limiting](#rate-limiting)
 - [CORS Configuration](#cors-configuration)
+- [Security Headers (Helmet)](#security-headers-helmet)
 - [Input Validation](#input-validation)
 - [Sensitive Fields Policy](#sensitive-fields-policy)
 - [Logging Security](#logging-security)
@@ -247,6 +248,47 @@ fastify.register(require('@fastify/cors'), {
 | Producción | Solo `process.env.CORS_ORIGIN` — lista CSV separada por comas, **nunca `'*'`** |
 
 **Para producción:** Definir `CORS_ORIGIN=https://app.miempresa.com` en variables de entorno del servidor. Para múltiples dominios: `CORS_ORIGIN=https://app.miempresa.com,https://admin.miempresa.com`.
+
+---
+
+## Security Headers (Helmet)
+
+> Módulo: `backend/src/middleware/securityHeaders.js` (agregado 2026-07-07 al cerrar `SEC-AUDIT-04`). Registrado desde `backend/src/index.js` y también desde `backend/test/helpers/buildApp.js`, para que la misma configuración se ejerza en producción y en los tests de integración — antes de este cambio, `buildApp.js` no registraba helmet en absoluto y era imposible testear estos headers.
+
+```js
+// backend/src/middleware/securityHeaders.js
+const HSTS_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 1 año
+
+app.register(require('@fastify/helmet'), {
+  contentSecurityPolicy: process.env.NODE_ENV === 'production',
+  frameguard: { action: 'deny' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  hsts: {
+    maxAge: HSTS_MAX_AGE_SECONDS,
+    includeSubDomains: true,
+    preload: false,
+  },
+});
+
+// Permissions-Policy inyectado vía onSend hook — @fastify/helmet v13 no reenvía
+// permissionsPolicy al paquete helmet subyacente.
+app.addHook('onSend', (_req, reply, _payload, done) => {
+  reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  done();
+});
+```
+
+| Header | Valor | Notas |
+|--------|-------|-------|
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | Declarado explícito (`SEC-AUDIT-04`, cerrado 2026-07-07) en vez de depender del default implícito de la librería. Registrado sin condicionar a `NODE_ENV` — es un no-op inocuo sobre HTTP plano en dev. |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Inyectado vía `onSend` hook, no vía la opción `permissionsPolicy` de helmet (no soportada en v13). |
+| `X-Frame-Options` | `DENY` | `frameguard: { action: 'deny' }`, protección anti-clickjacking. |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Evita filtrar la URL completa a orígenes cruzados. |
+| `Content-Security-Policy` | Default de helmet, solo en producción | Desactivado en `development` para no romper HMR de Vite ni exigir whitelisting de nonces. |
+
+**`preload: false` — decisión deliberada, no pendiente técnica:** el dominio de producción de CONNEX no está fijado aún (ver `docs/PENDING.md` → "Revisión Humana Pendiente — Infraestructura de Deploy") y el registro en la preload list de HSTS es casi irreversible (la remoción tarda meses en propagarse a los navegadores). `seguridad--connex` fijó 3 condiciones simultáneas antes de activar `preload: true` — ver el detalle completo en `docs/PENDING.md` → "Revisión Humana Pendiente" y `docs/COMPLETED.md`.
+
+**Tests:** `backend/test/security_headers.test.js` (4 tests) — `Permissions-Policy` presente, `Strict-Transport-Security` con `max-age`/`includeSubDomains`, ausencia de `preload`, `X-Frame-Options: DENY`.
 
 ---
 
@@ -488,13 +530,13 @@ Deuda de seguridad conocida, ordenada por impacto. Solo incluye ítems abiertos.
 | ID | Severidad | Descripción | Impacto | Acción requerida |
 |----|-----------|-------------|---------|-----------------|
 | SEC-11 | Bajo | No hay HTTPS enforced en el backend | Tráfico HTTP en texto plano posible | Configurar en reverse proxy (nginx/caddy) |
-| SEC-AUDIT-03 | Alto | `nodemailer@6.10.1` (`backend/package.json:32`) tiene 8 advisories de `npm audit`, incluyendo SSRF/lectura de archivos (GHSA-p6gq-j5cr-w38f), SMTP command injection (GHSA-c7w3-x93f-qmm8) y CRLF injection (GHSA-vvjj-xcjg-gr5g, GHSA-268h-hp4c-crq3). `POST /api/channels/email/send` pasa `to`/`subject`/`html` del body sin sanitizar a `transport.sendMail()` (`emailService.js:168-188`). `imapflow@1.4.3` arrastra `nodemailer@9.0.1` transitivo con el mismo problema. | Un tenant malicioso podría inyectar cabeceras SMTP o forzar SSRF a través del endpoint de envío de email saliente. | Actualizar a `nodemailer@^7.0.9` o `>=9.0.3` (breaking change — probar en staging) + sanear `\r`/`\n` en `to`/`subject` como defensa adicional en `emailController.js:42-57` antes de pasar a `sendMail()`. |
-| SEC-AUDIT-04 | Bajo | Falta declarar HSTS explícito en la configuración de `@fastify/helmet` (`backend/src/index.js:80-84`) | Probablemente activo por default de helmet, pero no está declarado ni controlado explícitamente — riesgo de que un futuro cambio de versión de helmet lo desactive silenciosamente | Declarar `hsts: { maxAge: ..., includeSubDomains: true }` explícito en la config de helmet |
 | SEC-AUDIT-05 | Bajo | `frontend/src/components/Login.jsx:110` exige contraseña de 6+ caracteres en el frontend; el backend (`authService.js:376-390`) exige 8+ con mayúscula+dígito+especial. No explotable — el backend rechaza correctamente el input débil — pero es inconsistencia de UX que confunde al usuario con un error tardío. | UX pobre, no vulnerabilidad real | Alinear el checklist visual de `Login.jsx` con la política real del backend |
 
 **Resueltos (referencia histórica):**
 | ID | Descripción | Fecha / Commit |
 |----|-------------|----------------|
+| ~~AUDIT-SEC-02~~ | `nodemailer@6.10.1` con 8 advisories de `npm audit` (SSRF, SMTP command injection, CRLF injection). | **RESUELTO 2026-07-07** — actualizado a `nodemailer@9.0.3` (dependencia directa + `overrides`), 0 breaking changes aplicables a CONNEX. Sanitización CRLF en `to`/`subject` ya existía en 2 capas (`emailRoutes.js` schema + `emailController.js`). Este hallazgo se documentaba erróneamente en este archivo como `SEC-AUDIT-03` — ID ya en uso para un hallazgo distinto; reconciliado a `AUDIT-SEC-02`, ver `docs/COMPLETED.md`. |
+| ~~SEC-AUDIT-04~~ | Falta declarar HSTS explícito en la configuración de `@fastify/helmet` | **RESUELTO 2026-07-07** — `hsts: { maxAge: 31536000, includeSubDomains: true, preload: false }` declarado explícito en `backend/src/middleware/securityHeaders.js`, ver [Security Headers (Helmet)](#security-headers-helmet). |
 | ~~SEC-15~~ | Rate limiting solo en endpoints de auth | **RESUELTO 2026-06-27** — `global: true` con 100 req/IP/min para API autenticada; webhooks en 1000/min; health exento. Auth endpoints mantienen 5 req/IP/15min. |
 | ~~SEC-17-refresh~~ | `refreshTokenStore` en memoria no sobrevive reinicios ni escala horizontalmente | **RESUELTO 2026-06-17** — refresh token store migrado a jerarquía Redis → DB → Map. `tryInitRedis()` en startup. Activa con `REDIS_URL` en `.env`. |
 | ~~SEC-18~~ | `devConfigStore` podía persistir tokens reales en disco en producción; riesgo de exposición si `backend/data/` no estaba en `.gitignore` | **RESUELTO 2026-06-03** — `IS_PRODUCTION` guard en `loadDevConfig`/`saveDevConfig`. `backend/data/` confirmado en `.gitignore` línea 16. |
@@ -545,7 +587,7 @@ Antes de hacer cualquier deploy a producción, verificar:
 
 ### Red
 - [ ] HTTPS configurado en el servidor o reverse proxy
-- [ ] Headers de seguridad configurados (@fastify/helmet o manualmente)
+- [ ] Headers de seguridad configurados vía `backend/src/middleware/securityHeaders.js` (helmet + HSTS explícito + Permissions-Policy) — ver [Security Headers (Helmet)](#security-headers-helmet)
 - [ ] Firewall: solo puertos 80/443 expuestos públicamente
 - [ ] SQL Server no accesible desde internet (solo desde el backend)
 

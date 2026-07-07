@@ -73,23 +73,11 @@ fastify.register(require('@fastify/cors'), {
 fastify.register(require('@fastify/cookie'));
 
 // Security headers — registered after cookie plugin and before routes.
-// CSP is disabled in development so Vite HMR and inline scripts work without
-// having to whitelist every nonce. In production the default helmet CSP is used.
-// SEC-RLS-HELMET: explicit frameguard (DENY) and referrerPolicy added to harden
-// against clickjacking and referrer leakage.
-fastify.register(require('@fastify/helmet'), {
-  contentSecurityPolicy: process.env.NODE_ENV === 'production',
-  frameguard: { action: 'deny' },
-  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
-});
-
-// SEC-RLS-HELMET: @fastify/helmet v13 does not forward permissionsPolicy to the
-// underlying helmet package. Inject the header via an onSend hook so it is applied
-// to every response without relying on helmet's internal option pass-through.
-fastify.addHook('onSend', (_req, reply, _payload, done) => {
-  reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  done();
-});
+// SEC-AUDIT-04: config lives in middleware/securityHeaders.js (helmet + hsts +
+// Permissions-Policy) so the exact same setup can be registered in the
+// integration-test app builder (test/helpers/buildApp.js) without duplicating it.
+const { registerSecurityHeaders } = require('./middleware/securityHeaders');
+registerSecurityHeaders(fastify);
 
 // Rate limiting — global: true applies a moderate limit to ALL routes by default.
 // Individual routes can override via config: { rateLimit: { max: N } } or

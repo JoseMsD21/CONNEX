@@ -110,6 +110,34 @@ describe('POST /api/channels/email/send — AUDIT-ALTO-01', () => {
     assert.equal(res.statusCode, 400);
   });
 
+  test('400 si subject contiene solo \\n (LF sin CR)', async () => {
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/channels/email/send',
+      headers: { authorization: `Bearer ${authToken}` },
+      payload: {
+        to:      'cliente@example.com',
+        subject: 'Hola\nBcc: atacante@evil.com',
+        text:    'cuerpo',
+      },
+    });
+    assert.equal(res.statusCode, 400);
+  });
+
+  test('400 si to contiene solo \\r (CR sin LF)', async () => {
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/channels/email/send',
+      headers: { authorization: `Bearer ${authToken}` },
+      payload: {
+        to:      'cliente@example.com\rBcc: atacante@evil.com',
+        subject: 'Hola',
+        text:    'cuerpo',
+      },
+    });
+    assert.equal(res.statusCode, 400);
+  });
+
   test('200 con multiples saltos de linea legitimos en text/html (no deben bloquearse)', async () => {
     const res = await app.inject({
       method:  'POST',
