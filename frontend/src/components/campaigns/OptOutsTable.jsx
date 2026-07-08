@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { RefreshCw, Trash2, Phone } from 'lucide-react';
 import campaignAntiSpamService from '../../services/campaignAntiSpamService';
+import Spinner from '../ui/Spinner';
 
 // Formats an ISO date string to a short, readable locale format.
 const formatDate = (isoString) => {
@@ -74,7 +75,8 @@ export default function OptOutsTable() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-10 text-slate-400 text-sm">
+      <div className="flex items-center justify-center gap-2 py-10 text-slate-400 text-sm">
+        <Spinner size="sm" variant="dots" />
         Cargando lista de exclusión...
       </div>
     );

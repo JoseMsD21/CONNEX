@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Save, ShieldAlert } from 'lucide-react';
 import campaignAntiSpamService from '../../services/campaignAntiSpamService';
+import Spinner from '../ui/Spinner';
 
 const MIN_HOURLY_RATE = 1;
 const MAX_HOURLY_RATE = 5000;
@@ -67,6 +68,7 @@ export default function AntiSpamConfigPanel() {
   if (loading) {
     return (
       <div className="flex items-center gap-2 text-slate-400 text-sm py-4">
+        <Spinner size="sm" variant="dots" />
         Cargando configuración...
       </div>
     );

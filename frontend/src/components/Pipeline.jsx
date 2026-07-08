@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Loader, AlertCircle, TrendingUp, RefreshCw } from 'lucide-react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { AlertCircle, TrendingUp, RefreshCw } from 'lucide-react';
 import pipelineService from '../services/pipelineService';
 import chatService from '../services/chatService';
+import Spinner from './ui/Spinner';
 
 // Channel color dots — avoids importing external icon libraries.
 // Colors match each platform's brand identity.
@@ -88,6 +90,9 @@ function KanbanColumn({ stage, conversations, draggingId, onDragStart, onDragOve
   const stageColor    = stage.color || '#6366F1';
   const stageLabel    = stage.name || 'Sin nombre';
   const cardCount     = conversations.length;
+  // VISUAL-04 — one ref per KanbanColumn instance so cards animate in/out
+  // (drag-and-drop moves, real-time reassignments) independently per column.
+  const [cardsContainerRef] = useAutoAnimate();
 
   return (
     <div
@@ -110,7 +115,7 @@ function KanbanColumn({ stage, conversations, draggingId, onDragStart, onDragOve
       </div>
 
       {/* Cards */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-2 min-h-24">
+      <div ref={cardsContainerRef} className="flex-1 overflow-y-auto p-2 space-y-2 min-h-24">
         {conversations.map((conv) => (
           <ConversationCard
             key={conv.id}
@@ -229,7 +234,7 @@ export default function Pipeline() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-400">
-        <Loader size={32} className="animate-spin" />
+        <Spinner size="md" variant="dots" />
         <span className="text-sm">Cargando pipeline...</span>
       </div>
     );

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown, Sparkles, ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import ContactContextPanel from './ContactContextPanel';
 import { socketService } from '../services/socketService';
@@ -13,6 +14,7 @@ import aiSuggestionsService from '../services/aiSuggestionsService';
 import { useSettings } from '../context/SettingsContext';
 import authService from '../services/authService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
+import SkeletonRow, { SKELETON_AVATAR_SIZE_MD } from './ui/SkeletonRow';
 import { MOCK_CONVERSATIONS } from '../data/mockConversations';
 import { getStatusConfig, CONVERSATION_STATUS_CONFIG } from '../data/conversationStatuses';
 
@@ -56,6 +58,10 @@ const AI_SUGGESTION_DEBOUNCE_MS = 1500;
 
 // Number of conversations fetched per page — mirrors GET /api/chat/conversations pageSize
 const CONVERSATIONS_PAGE_SIZE = 20;
+
+// Number of placeholder rows shown while the conversation list is loading —
+// picked to fill a typical viewport without overshooting on short screens.
+const INBOX_SKELETON_ROW_COUNT = 5;
 
 // Filter tab definitions
 const FILTER_TABS = [
@@ -457,6 +463,9 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   const [activeTagFilter, setActiveTagFilter] = useState(null);
 
   const messagesEndRef = useRef(null);
+  // VISUAL-04 — animates conversation rows entering/leaving the list
+  // (e.g. after a delete or a new real-time message reorders the list).
+  const [conversationListRef] = useAutoAnimate();
 
   // Load quick replies and conversation statuses once on mount
   useEffect(() => {
@@ -913,8 +922,14 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-slate-400">{t('inbox.loading')}</p>
+      <div data-testid="inbox-skeleton" className="flex flex-col h-full bg-slate-900">
+        {Array.from({ length: INBOX_SKELETON_ROW_COUNT }).map((_, rowIndex) => (
+          <SkeletonRow
+            key={rowIndex}
+            avatarSize={SKELETON_AVATAR_SIZE_MD}
+            lineWidths={['w-1/3', 'w-2/3']}
+          />
+        ))}
       </div>
     );
   }
@@ -952,7 +967,7 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
             </div>
           )}
 
-          <div className="flex-1 overflow-y-auto">
+          <div ref={conversationListRef} className="flex-1 overflow-y-auto">
             {filteredConversations.length === 0 ? (
               <EmptyStateWithCTA
                 icon={MessageCircle}

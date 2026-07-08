@@ -3,6 +3,7 @@ import { BarChart3, TrendingUp, MessageCircle, Clock, AlertCircle, Loader, Downl
 import useReportsStats from '../hooks/useReportsStats';
 import { useToast } from '../hooks/useToast';
 import reportsService from '../services/reportsService';
+import SkeletonBlock from './ui/SkeletonBlock';
 
 const KPI_CONFIGS = [
   { key: 'conversations', label: 'Conversaciones Totales', icon: MessageCircle, color: 'text-indigo-400' },
@@ -21,17 +22,33 @@ const CHANNEL_COLORS = {
 
 const DEFAULT_GRADIENT = 'from-indigo-500 to-indigo-400';
 
-function SkeletonBar() {
-  return <div className="h-8 bg-slate-700 rounded animate-pulse" />;
-}
+// Bar heights (as CSS percentages) used to draw a placeholder bar chart while
+// "Actividad por Período" is still loading — a fixed, visually varied shape
+// rather than a spinner, so the layout doesn't jump once real data arrives.
+const ACTIVITY_SKELETON_BAR_HEIGHTS = ['35%', '60%', '85%', '50%', '70%', '40%', '90%'];
 
 function LoadingKPIs() {
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
       {KPI_CONFIGS.map((kpi) => (
         <div key={kpi.key} className="bg-slate-800 rounded-lg p-6 border border-slate-700">
-          <SkeletonBar />
+          <SkeletonBlock className="h-8 w-full" />
         </div>
+      ))}
+    </div>
+  );
+}
+
+function ActivityChartSkeleton() {
+  return (
+    <div className="flex items-end justify-between h-48 gap-2">
+      {ACTIVITY_SKELETON_BAR_HEIGHTS.map((heightPct, barIndex) => (
+        <SkeletonBlock
+          key={barIndex}
+          className="w-full"
+          rounded="rounded-t-lg"
+          style={{ height: heightPct }}
+        />
       ))}
     </div>
   );
@@ -176,7 +193,7 @@ export default function Reports() {
           </h2>
           {loading ? (
             <div className="space-y-4">
-              {[1, 2, 3].map((i) => <SkeletonBar key={i} />)}
+              {[1, 2, 3].map((i) => <SkeletonBlock key={i} className="h-8 w-full" />)}
             </div>
           ) : (
             <ChannelBars byChannel={stats?.byChannel || []} />
@@ -189,9 +206,7 @@ export default function Reports() {
             Actividad por Período
           </h2>
           {loading ? (
-            <div className="h-48 flex items-center justify-center">
-              <Loader size={24} className="text-slate-500 animate-spin" />
-            </div>
+            <ActivityChartSkeleton />
           ) : (
             <ActivityChart byDay={stats?.byDay || []} />
           )}

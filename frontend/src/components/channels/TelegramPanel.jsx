@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Save, Loader, Unlink } from 'lucide-react';
 import { StatusBanner, FeedbackAlert } from './panelHelpers';
+import Spinner from '../ui/Spinner';
 import telegramService from '../../services/telegramService';
 
 export default function TelegramPanel() {
@@ -66,7 +67,7 @@ export default function TelegramPanel() {
   };
 
   if (loading) {
-    return <div className="flex items-center gap-2 text-slate-400 py-4"><Loader size={16} className="animate-spin" />Cargando...</div>;
+    return <div className="flex items-center gap-2 text-slate-400 py-4"><Spinner size="sm" variant="ring" />Cargando...</div>;
   }
 
   return (

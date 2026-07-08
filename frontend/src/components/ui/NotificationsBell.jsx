@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Bell } from 'lucide-react';
 import notificationsItemService from '../../services/notificationsItemService';
 import { socketService } from '../../services/socketService';
+import Spinner from './Spinner';
 
 // Returns a human-readable relative time string (e.g. "hace 5 minutos")
 function formatRelativeTime(isoTimestamp) {
@@ -60,7 +61,7 @@ function NotificationsList({ notifications, loading, onMarkRead }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-8 text-slate-500 text-sm">
-        Cargando...
+        <Spinner size="sm" variant="dots" />
       </div>
     );
   }

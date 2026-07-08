@@ -4,9 +4,10 @@ import {
   PieChart, Pie, Cell, Legend,
 } from 'recharts';
 import {
-  MessageCircle, Clock, Users, TrendingUp, AlertCircle, Loader,
+  MessageCircle, Clock, Users, TrendingUp, AlertCircle,
 } from 'lucide-react';
 import useAnalytics from '../hooks/useAnalytics';
+import SkeletonBlock from './ui/SkeletonBlock';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -41,10 +42,6 @@ function SectionTitle({ icon: Icon, label, color }) {
       {label}
     </h2>
   );
-}
-
-function SkeletonRect({ h = 'h-8' }) {
-  return <div className={`${h} bg-slate-700 rounded animate-pulse`} />;
 }
 
 function ErrorBanner({ message }) {
@@ -116,7 +113,7 @@ function KpiRow({ data, loading }) {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {[0, 1, 2, 3].map((i) => (
-          <Card key={i}><SkeletonRect h="h-16" /></Card>
+          <Card key={i}><SkeletonBlock className="h-16 w-full" /></Card>
         ))}
       </div>
     );
@@ -149,7 +146,7 @@ function VolumeChart({ volume, loading }) {
     <Card>
       <SectionTitle icon={BarChart} label="Volumen de Conversaciones por Día" color="text-indigo-400" />
       {loading ? (
-        <SkeletonRect h="h-56" />
+        <SkeletonBlock className="h-56 w-full" />
       ) : !byDay.length ? (
         <ChartEmptyState label="Sin conversaciones en el período seleccionado" />
       ) : (
@@ -210,9 +207,7 @@ function ChannelPieChart({ volume, loading }) {
     <Card>
       <SectionTitle icon={PieChart} label="Distribución por Canal" color="text-purple-400" />
       {loading ? (
-        <div className="flex items-center justify-center h-56">
-          <Loader size={28} className="text-slate-500 animate-spin" />
-        </div>
+        <SkeletonBlock className="h-56 w-full" />
       ) : !pieData.length ? (
         <ChartEmptyState label="Sin datos de canales en el período seleccionado" />
       ) : (
@@ -263,7 +258,7 @@ function MessageMetricsChart({ messageMetrics, loading }) {
     <Card>
       <SectionTitle icon={MessageCircle} label="Mensajes Enviados vs Recibidos" color="text-green-400" />
       {loading ? (
-        <SkeletonRect h="h-56" />
+        <SkeletonBlock className="h-56 w-full" />
       ) : (
         <ResponsiveContainer width="100%" height={220}>
           <BarChart data={chartData} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
@@ -305,7 +300,7 @@ function AgentPerfTable({ agentPerf, loading }) {
       <SectionTitle icon={Users} label="Rendimiento por Agente" color="text-orange-400" />
       {loading ? (
         <div className="space-y-3">
-          {[0, 1, 2].map((i) => <SkeletonRect key={i} h="h-10" />)}
+          {[0, 1, 2].map((i) => <SkeletonBlock key={i} className="h-10 w-full" />)}
         </div>
       ) : agents.length === 0 ? (
         <p className="text-slate-400 text-sm text-center py-8">
@@ -362,7 +357,7 @@ function ResponseTimeChart({ responseTime, loading }) {
     <Card>
       <SectionTitle icon={Clock} label="Tiempo Promedio de Primera Respuesta (min)" color="text-indigo-400" />
       {loading ? (
-        <SkeletonRect h="h-56" />
+        <SkeletonBlock className="h-56 w-full" />
       ) : chartData.length === 0 ? (
         <p className="text-slate-400 text-sm text-center py-8">
           Sin datos de tiempos de respuesta en el período seleccionado.

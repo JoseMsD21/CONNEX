@@ -18,6 +18,7 @@ import {
   deleteArticle,
   searchArticles,
 } from '../services/knowledgeBaseService';
+import Spinner from './ui/Spinner';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
 import { useToast } from '../hooks/useToast';
 import ConfirmModal from './ConfirmModal';
@@ -340,7 +341,7 @@ export default function KnowledgeBase() {
       {/* Content */}
       {loading ? (
         <div className="flex items-center gap-2 text-slate-400 py-10 justify-center">
-          <Loader size={18} className="animate-spin" />
+          <Spinner size="sm" variant="dots" />
           Cargando artículos...
         </div>
       ) : articles.length === 0 ? (

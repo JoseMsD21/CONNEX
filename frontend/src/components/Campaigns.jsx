@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { motion } from 'framer-motion';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
 import {
   Megaphone,
   Plus,
@@ -13,6 +15,7 @@ import {
 import campaignService from '../services/campaignService';
 import { socketService } from '../services/socketService';
 import { useToast } from '../hooks/useToast';
+import Spinner from './ui/Spinner';
 import CampaignForm from './campaigns/CampaignForm';
 import CampaignBlockRateAlert from './campaigns/CampaignBlockRateAlert';
 import OptOutsTable from './campaigns/OptOutsTable';
@@ -105,14 +108,15 @@ function CampaignRow({ campaign, onSend, onRequestDelete, isDeleting, onSelect }
       <td className="px-4 py-3">
         <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
           {isDraft && (
-            <button
+            <motion.button
               onClick={handleSend}
               disabled={sending}
+              whileTap={{ scale: 0.97 }}
               aria-label="Enviar campaña"
               className="p-1.5 rounded-md hover:bg-indigo-700/40 text-indigo-400 hover:text-indigo-300 transition disabled:opacity-50"
             >
               {sending ? <Loader size={14} className="animate-spin" /> : <Play size={14} />}
-            </button>
+            </motion.button>
           )}
           <button
             onClick={handleRequestDelete}
@@ -162,7 +166,11 @@ function CampaignStatsPanel({ campaign, onClose }) {
         </button>
       </div>
 
-      {loading && <p className="text-sm text-slate-400">Cargando estadisticas...</p>}
+      {loading && (
+        <p className="flex items-center gap-2 text-sm text-slate-400">
+          <Spinner size="sm" variant="dots" />Cargando estadisticas...
+        </p>
+      )}
       {error && <p className="text-sm text-red-400">{error}</p>}
 
       {stats && (
@@ -201,6 +209,9 @@ function CampaignListTab() {
   const [deleteConfirm, setDeleteConfirm] = useState({ show: false, campaign: null });
   const [deletingCampaignId, setDeletingCampaignId] = useState(null);
   const { toast } = useToast();
+  // VISUAL-04 — animates campaign rows entering/leaving the table
+  // (e.g. after creating or deleting a campaign).
+  const [campaignsTableRef] = useAutoAnimate();
 
   const loadCampaigns = useCallback(async () => {
     setLoading(true);
@@ -284,8 +295,8 @@ function CampaignListTab() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-40 text-slate-400 text-sm">
-        Cargando campanas...
+      <div className="flex items-center justify-center gap-2 h-40 text-slate-400 text-sm">
+        <Spinner size="sm" variant="dots" />Cargando campanas...
       </div>
     );
   }
@@ -304,13 +315,14 @@ function CampaignListTab() {
         <p className="text-sm text-slate-400">
           {campaigns.length} campaña{campaigns.length !== 1 ? 's' : ''}
         </p>
-        <button
+        <motion.button
           onClick={handleOpenCreate}
+          whileTap={{ scale: 0.97 }}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition"
         >
           <Plus size={16} aria-hidden="true" />
           Nueva campaña
-        </button>
+        </motion.button>
       </div>
 
       {selectedCampaign && (
@@ -324,13 +336,14 @@ function CampaignListTab() {
         <div className="flex flex-col items-center gap-3 py-16 text-slate-500">
           <Megaphone size={40} aria-hidden="true" />
           <p className="text-sm">No hay campanas aun. Crea la primera.</p>
-          <button
+          <motion.button
             onClick={handleOpenCreate}
+            whileTap={{ scale: 0.97 }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition"
           >
             <Plus size={16} />
             Nueva campaña
-          </button>
+          </motion.button>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-700">
@@ -344,7 +357,7 @@ function CampaignListTab() {
                 <th className="text-right px-4 py-3 text-slate-400 font-medium">Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-700/50">
+            <tbody ref={campaignsTableRef} className="divide-y divide-slate-700/50">
               {campaigns.map((campaign) => (
                 <CampaignRow
                   key={campaign.id}

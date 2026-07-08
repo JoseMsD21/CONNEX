@@ -1,13 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Mail, Phone, Users, Loader, XCircle, Pencil, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { Plus, Mail, Phone, Users, XCircle, Pencil, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { contactsService } from '../services/contactsService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
+import SkeletonRow, { SKELETON_AVATAR_SIZE_LG } from './ui/SkeletonRow';
 import { MOCK_CONTACTS } from '../data/mockConversations';
 
 const EMPTY_FORM = { name: '', email: '', phone: '', company: '', notes: '' };
 
 // Number of contacts fetched per page — mirrors the backend default pageSize
 const CONTACTS_PAGE_SIZE = 20;
+
+// Number of placeholder rows shown while the contact list is loading —
+// mirrors CONTACTS_PAGE_SIZE's typical first-page fill without overshooting.
+const CONTACTS_SKELETON_ROW_COUNT = 8;
 
 // Debounce delay before querying the server when searchTerm changes,
 // consistent with the pattern used in KnowledgeBase.jsx
@@ -207,6 +214,9 @@ function ContactForm({ title, initialValues, submitLabel, onCancel, onSubmit }) 
 }
 
 export default function Contacts({ searchTerm = '' }) {
+  // VISUAL-04 — animates contact rows entering/leaving the list
+  // (e.g. after creating or deleting a contact).
+  const [contactListRef] = useAutoAnimate();
   const [contacts, setContacts]               = useState([]);
   const [selectedContact, setSelectedContact] = useState(null);
   const [showNewForm, setShowNewForm]         = useState(false);
@@ -319,8 +329,14 @@ export default function Contacts({ searchTerm = '' }) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-full text-slate-400 gap-3">
-        <Loader size={20} className="animate-spin" /><span>Cargando contactos...</span>
+      <div data-testid="contacts-skeleton" className="flex flex-col h-full bg-slate-900">
+        {Array.from({ length: CONTACTS_SKELETON_ROW_COUNT }).map((_, rowIndex) => (
+          <SkeletonRow
+            key={rowIndex}
+            avatarSize={SKELETON_AVATAR_SIZE_LG}
+            lineWidths={['w-1/2', 'w-1/3']}
+          />
+        ))}
       </div>
     );
   }
@@ -387,17 +403,20 @@ export default function Contacts({ searchTerm = '' }) {
     <div className="flex h-full bg-slate-900">
       <div className="w-96 border-r border-slate-700 flex flex-col">
         <div className="p-4 border-b border-slate-700">
-          <button onClick={openNewContactForm}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold transition">
+          <motion.button
+            onClick={openNewContactForm}
+            whileTap={{ scale: 0.97 }}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 rounded-lg text-white font-semibold transition"
+          >
             <Plus size={18} />Nuevo Contacto
-          </button>
+          </motion.button>
         </div>
         {isMockData && (
           <p className="text-xs text-indigo-400/70 px-4 py-2 border-b border-slate-800">
             Contactos de demostración
           </p>
         )}
-        <div className="flex-1 overflow-y-auto">
+        <div ref={contactListRef} className="flex-1 overflow-y-auto">
           {filtered.length === 0 ? (
             <EmptyStateWithCTA
               icon={Users}

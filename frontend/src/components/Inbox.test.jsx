@@ -154,17 +154,18 @@ describe('Inbox component', () => {
 
     renderInbox();
 
-    // The loading text key as returned by our stub t() function
-    expect(screen.getByText('inbox.loading')).toBeInTheDocument();
+    // While loading, Inbox renders the row skeleton instead of the old
+    // plain-text indicator (VISUAL-05 — Loading States Expresivos).
+    expect(screen.getByTestId('inbox-skeleton')).toBeInTheDocument();
   });
 
   test('shows the filter tabs after conversations load', async () => {
     // Default mock already resolves with empty items
     renderInbox();
 
-    // Wait for async loading to complete (loading indicator disappears)
+    // Wait for async loading to complete (skeleton disappears)
     await waitFor(() => {
-      expect(screen.queryByText('inbox.loading')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('inbox-skeleton')).not.toBeInTheDocument();
     });
 
     // Filter tab labels are hard-coded component constants.
@@ -183,7 +184,7 @@ describe('Inbox component', () => {
     renderInbox();
 
     await waitFor(() => {
-      expect(screen.queryByText('inbox.loading')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('inbox-skeleton')).not.toBeInTheDocument();
     });
 
     // When mock data is displayed the DemoBanner is rendered
@@ -199,7 +200,7 @@ describe('Inbox component', () => {
     renderInbox();
 
     await waitFor(() => {
-      expect(screen.queryByText('inbox.loading')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('inbox-skeleton')).not.toBeInTheDocument();
     });
 
     expect(screen.getByText(/No se pudieron cargar las conversaciones/i)).toBeInTheDocument();

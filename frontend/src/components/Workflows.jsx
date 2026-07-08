@@ -9,7 +9,8 @@
  *   - Empty state with explanation and CTA
  */
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Zap, Edit2, Trash2, Loader, ArrowRight } from 'lucide-react';
+import { Plus, Zap, Edit2, Trash2, ArrowRight } from 'lucide-react';
+import Spinner from './ui/Spinner';
 import {
   getWorkflows,
   deleteWorkflow,
@@ -219,7 +220,7 @@ export default function Workflows() {
       {/* Content */}
       {loading ? (
         <div className="flex items-center gap-2 text-slate-400 py-10 justify-center">
-          <Loader size={18} className="animate-spin" />
+          <Spinner size="sm" variant="dots" />
           Cargando automatizaciones...
         </div>
       ) : workflows.length === 0 ? (

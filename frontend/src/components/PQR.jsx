@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { FileText, Plus, AlertCircle, Clock, CheckCircle, XCircle, ChevronLeft, Loader, MessageSquare } from 'lucide-react';
 import pqrService from '../services/pqrService';
+import Spinner from './ui/Spinner';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -111,20 +113,21 @@ function TicketList({ onSelect, onNew }) {
             Todos
           </button>
         </div>
-        <button
+        <motion.button
           onClick={onNew}
+          whileTap={{ scale: 0.97 }}
           className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-semibold transition"
         >
           <Plus size={16} />
           Nuevo ticket
-        </button>
+        </motion.button>
       </div>
 
       {/* Content */}
       <div className="flex-1 overflow-auto p-4">
         {loading && (
           <div className="flex justify-center items-center py-16 text-slate-400">
-            <Loader size={24} className="animate-spin mr-2" />
+            <Spinner size="sm" variant="dots" className="mr-2" />
             Cargando tickets...
           </div>
         )}
@@ -351,7 +354,7 @@ function NotesPanel({ ticketId }) {
       <div className="space-y-4">
         {notesLoading && (
           <div className="flex items-center gap-2 text-slate-500 text-sm py-2">
-            <Loader size={14} className="animate-spin" />
+            <Spinner size="sm" variant="dots" />
             Cargando notas...
           </div>
         )}

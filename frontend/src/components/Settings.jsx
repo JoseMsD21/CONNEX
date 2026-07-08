@@ -22,6 +22,7 @@ import { FeedbackAlert } from './channels/panelHelpers';
 import ChannelCatalogPage from './channels/ChannelCatalogPage';
 import ConfirmModal from './ConfirmModal';
 import KnowledgeBaseTraining from './settings/KnowledgeBaseTraining';
+import Spinner from './ui/Spinner';
 
 // Notification fields that are persisted in the backend
 const NOTIF_FIELDS = [
@@ -514,7 +515,7 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
   };
 
   if (loading || !form || planLoading) {
-    return <div className="flex items-center gap-2 text-slate-400 py-8"><Loader size={16} className="animate-spin" />Cargando configuración de IA...</div>;
+    return <div className="flex items-center gap-2 text-slate-400 py-8"><Spinner size="sm" variant="ring" />Cargando configuración de IA...</div>;
   }
 
   const usagePct = Math.min(100, Math.round((usage.tokensUsed / usage.limit) * 100)) || 0;
@@ -767,7 +768,7 @@ function BusinessHoursTab() {
   if (loading) {
     return (
       <div className="flex items-center gap-2 text-slate-400 py-8">
-        <Loader size={16} className="animate-spin" /> Cargando horario comercial...
+        <Spinner size="sm" variant="ring" /> Cargando horario comercial...
       </div>
     );
   }
@@ -1135,7 +1136,7 @@ function TeamTab() {
         <h2 className="text-xl font-bold text-white mb-5 flex items-center gap-2">
           <Users size={20} className="text-indigo-400" /> Miembros activos
         </h2>
-        {loading && <div className="flex items-center gap-2 text-slate-400 py-4"><Loader size={16} className="animate-spin" /> Cargando...</div>}
+        {loading && <div className="flex items-center gap-2 text-slate-400 py-4"><Spinner size="sm" variant="dots" /> Cargando...</div>}
         {listError && <FeedbackAlert feedback={{ type: 'error', text: listError }} />}
         {!loading && !listError && members.length === 0 && (
           <p className="text-slate-500 text-sm py-4">No hay miembros registrados en este tenant.</p>
@@ -1338,7 +1339,7 @@ function ApiTokensPanel() {
       <div className="bg-slate-800 rounded-xl p-6 border border-slate-700">
         {loading ? (
           <div className="flex items-center gap-2 text-slate-400 py-4">
-            <Loader size={16} className="animate-spin" /> Cargando...
+            <Spinner size="sm" variant="ring" /> Cargando...
           </div>
         ) : tokens.length === 0 ? (
           <p className="text-slate-400 text-sm text-center py-8">{t('api.empty')}</p>
@@ -1509,7 +1510,7 @@ function QuickRepliesPanel() {
 
         {loading ? (
           <div className="flex items-center gap-2 text-slate-400 py-4">
-            <Loader size={16} className="animate-spin" /> Cargando...
+            <Spinner size="sm" variant="ring" /> Cargando...
           </div>
         ) : items.length === 0 ? (
           <p className="text-slate-400 text-sm py-4 text-center">
@@ -1680,7 +1681,7 @@ function ConversationStatusesPanel() {
 
         {loading ? (
           <div className="flex items-center gap-2 text-slate-400 py-4">
-            <Loader size={16} className="animate-spin" /> Cargando...
+            <Spinner size="sm" variant="ring" /> Cargando...
           </div>
         ) : items.length === 0 ? (
           <p className="text-slate-400 text-sm py-4 text-center">

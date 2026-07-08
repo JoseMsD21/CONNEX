@@ -1,10 +1,53 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { MessageCircle, Users, Settings, BarChart3, TrendingUp, LineChart, LogOut, Plus, AlertTriangle, X, BookOpen, Zap, FileText, Megaphone } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 import authService from '../services/authService';
 import ConnexLogo from './ui/ConnexLogo';
 
 const SIDEBAR_LOGO_SIZE = 28;
+
+// VISUAL-04 — mobile drawer motion tuning.
+// SIDEBAR_DRAWER_WIDTH_PX mirrors Tailwind's `w-72` (72 * 4px base unit),
+// so the drawer starts fully off-screen to the left before sliding in.
+const SIDEBAR_DRAWER_WIDTH_PX = 288;
+// The backdrop's className carries no alpha (plain `bg-black`) — framer-motion
+// owns 100% of the opacity via this constant. CSS composes `opacity` on top of
+// a color's own alpha channel multiplicatively, so pairing this animated
+// opacity with a `bg-black/60` class would have rendered at 0.6 * 0.6 = 0.36,
+// a silent regression from the original 60% backdrop (code review finding).
+const SIDEBAR_BACKDROP_OPACITY = 0.6;
+const SIDEBAR_NAV_HOVER_SHIFT_PX = 3;
+const SIDEBAR_NAV_HOVER_SPRING = { type: 'spring', stiffness: 400 };
+const SIDEBAR_DRAWER_SPRING = { type: 'spring', stiffness: 400, damping: 40 };
+
+// Tailwind's `md` breakpoint (768px) — the point at which the sidebar switches
+// from a slide-in mobile drawer to a permanent desktop rail.
+const DESKTOP_BREAKPOINT_QUERY = '(min-width: 768px)';
+
+// framer-motion writes the drawer's x-offset as an inline `transform` style,
+// which always wins over Tailwind's `md:translate-x-0` class (inline styles
+// beat class-based CSS regardless of breakpoint). Tracking the viewport here
+// lets the component force x:0 at md+ so the permanent desktop rail is
+// unaffected by the mobile `isOpen` state, preserving prior behavior.
+function useIsDesktopViewport() {
+  // The MediaQueryList is created once (lazy initializer) and reused for both
+  // the initial value and the change listener, instead of calling
+  // window.matchMedia() a second time inside the effect.
+  const [mediaQueryList] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia(DESKTOP_BREAKPOINT_QUERY) : null
+  );
+  const [isDesktop, setIsDesktop] = useState(() => mediaQueryList?.matches ?? false);
+
+  useEffect(() => {
+    if (!mediaQueryList) return;
+    const handleChange = (event) => setIsDesktop(event.matches);
+    mediaQueryList.addEventListener('change', handleChange);
+    return () => mediaQueryList.removeEventListener('change', handleChange);
+  }, [mediaQueryList]);
+
+  return isDesktop;
+}
 
 // Roles allowed to see items marked adminOnly (per docs/ROLES_AND_PERMISSIONS.md §4:
 // "Configurar IA y workflows" — owner/admin únicamente).
@@ -38,9 +81,14 @@ const MENU_ITEMS = [
 export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen, onClose }) {
   const { t, settings } = useSettings();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const isDesktopViewport = useIsDesktopViewport();
 
   const isAdminOrOwner = ADMIN_ROLES.has(getCurrentTenantRole());
   const menuItems = MENU_ITEMS.filter((item) => !item.adminOnly || isAdminOrOwner);
+
+  // Below md: slides with isOpen. At md+: always 0 — permanent rail, same as
+  // the previous `md:translate-x-0` class-based override.
+  const drawerOffsetX = isDesktopViewport ? 0 : (isOpen ? 0 : -SIDEBAR_DRAWER_WIDTH_PX);
 
   // Navigate and close the mobile drawer in a single action
   const handleNavigate = (viewId) => {
@@ -50,16 +98,27 @@ export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen,
 
   return (
     <>
-      {/* Mobile overlay backdrop — visible only when drawer is open on small screens */}
-      {isOpen && (
-        <div
-          className="fixed inset-0 bg-black/60 z-20 md:hidden"
-          onClick={onClose}
-          aria-hidden="true"
-        />
-      )}
+      {/* Mobile overlay backdrop — visible only when drawer is open on small screens.
+          AnimatePresence lets the fade-out play before unmount instead of disappearing instantly. */}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            className="fixed inset-0 bg-black z-20 md:hidden"
+            onClick={onClose}
+            aria-hidden="true"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: SIDEBAR_BACKDROP_OPACITY }}
+            exit={{ opacity: 0 }}
+          />
+        )}
+      </AnimatePresence>
 
-      <aside className={`fixed inset-y-0 left-0 z-30 w-72 bg-gradient-to-b from-slate-900 to-slate-800 shadow-lg flex flex-col border-r border-slate-700 transform transition-transform duration-300 ease-in-out md:relative md:translate-x-0 md:z-auto md:flex-shrink-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <motion.aside
+        className="fixed inset-y-0 left-0 z-30 w-72 bg-gradient-to-b from-slate-900 to-slate-800 shadow-lg flex flex-col border-r border-slate-700 md:relative md:z-auto md:flex-shrink-0"
+        initial={false}
+        animate={{ x: drawerOffsetX }}
+        transition={SIDEBAR_DRAWER_SPRING}
+      >
 
         {/* Logo row — includes close button for mobile */}
         <div className="p-6 border-b border-slate-700 flex items-center gap-3">
@@ -79,9 +138,11 @@ export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen,
           {menuItems.map(({ id, icon: Icon, labelKey }) => {
             const isActive = currentView === id;
             return (
-              <button
+              <motion.button
                 key={id}
                 onClick={() => handleNavigate(id)}
+                whileHover={{ x: SIDEBAR_NAV_HOVER_SHIFT_PX }}
+                transition={SIDEBAR_NAV_HOVER_SPRING}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition ${
                   isActive
                     ? 'bg-indigo-600 text-white shadow-lg'
@@ -90,7 +151,7 @@ export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen,
               >
                 <Icon size={20} />
                 <span className="font-semibold">{t(labelKey)}</span>
-              </button>
+              </motion.button>
             );
           })}
 
@@ -198,7 +259,7 @@ export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen,
             </button>
           )}
         </div>
-      </aside>
+      </motion.aside>
     </>
   );
 }
