@@ -2,11 +2,12 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-07 — **Conocimiento Base Entrenable: UI de frontend agregada** (ver "Hallazgos BAJO" → feature ya no huérfana). Nueva pestaña "Base de Conocimiento IA" en Settings, endurecimiento de control de acceso (`SEC-KB-01`: lectura abierta, escritura owner/admin) y defensa adicional de aislamiento multi-tenant en `deleteDocument` (test `QA-KB-01`). Backend **596/596 pass**, frontend **54/54 pass**.
-> **Actualización anterior:** 2026-07-07 — Sprint **VISUAL-02** (Landing Page Rediseño Completo, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado: `frontend--dev--connex` implementó, `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. `npx vitest run` en `frontend/` → **32/32 tests pass**, misma línea base que VISUAL-01, sin regresión (verificado 4 veces de forma independiente). Siguiente sprint: VISUAL-03 (sin dependencias bloqueantes).
-> **Actualización anterior (2):** 2026-07-07 — `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito) cerrados y verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `nodemailer` actualizado a `9.0.3`, 0 breaking changes; HSTS explícito agregado en `backend/src/middleware/securityHeaders.js`. `npm test` backend → **589/589 pass**. Detalle completo en `docs/COMPLETED.md`.
-> **Actualización anterior (3):** 2026-07-06 — `AUDIT-DEAD-01` cerrado (código muerto): 4 funciones cruft eliminadas (`findCandidateTokens`, `getTransactionStatus`, `isTrialActive`, `getTrialDaysRemaining`), 3 confirmadas como features incompletas y promovidas a `AUDIT-DEAD-02/03/04` (asignación automática sin decremento de carga, IMAP polling sin scheduler, búsqueda Meilisearch sin write-path). `npm test` backend → **568/568 pass**.
-> **Actualización anterior (4):** 2026-07-06 — Sprint **VISUAL-01** (Logo + Librerías + Tema Claro/Oscuro, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado por el orquestador — frontend **32/32 tests pass**. Siguiente sprint: VISUAL-02 (sin dependencias bloqueantes).
+> **Última actualización:** 2026-07-07 — Sprint **VISUAL-03** (Animaciones de la Landing, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado: coreografía de entrada del Hero con Framer Motion (badge/H1/subtítulo/CTAs/pills/mockup con delays escalonados), `whileHover` en el mockup, `whileInView` con stagger en Stats/Features/Integrations, animación de altura en el acordeón FAQ, orbes decorativos de fondo (CSS puro, respeta `prefers-reduced-motion`). `ClientLogosBar.jsx` no se tocó (su carrusel ya era CSS puro desde VISUAL-02). `npx vitest run` en `frontend/` → **54/54 tests pass**, sin regresión (verificado de forma independiente por el orquestador). Siguiente sprint: VISUAL-04 (sin dependencias bloqueantes).
+> **Actualización anterior:** 2026-07-07 — **Conocimiento Base Entrenable: UI de frontend agregada** (ver "Hallazgos BAJO" → feature ya no huérfana). Nueva pestaña "Base de Conocimiento IA" en Settings, endurecimiento de control de acceso (`SEC-KB-01`: lectura abierta, escritura owner/admin) y defensa adicional de aislamiento multi-tenant en `deleteDocument` (test `QA-KB-01`). Backend **596/596 pass**, frontend **54/54 pass**.
+> **Actualización anterior (2):** 2026-07-07 — Sprint **VISUAL-02** (Landing Page Rediseño Completo, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado: `frontend--dev--connex` implementó, `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. `npx vitest run` en `frontend/` → **32/32 tests pass**, misma línea base que VISUAL-01, sin regresión (verificado 4 veces de forma independiente). Siguiente sprint: VISUAL-03 (sin dependencias bloqueantes).
+> **Actualización anterior (3):** 2026-07-07 — `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito) cerrados y verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `nodemailer` actualizado a `9.0.3`, 0 breaking changes; HSTS explícito agregado en `backend/src/middleware/securityHeaders.js`. `npm test` backend → **589/589 pass**. Detalle completo en `docs/COMPLETED.md`.
+> **Actualización anterior (4):** 2026-07-06 — `AUDIT-DEAD-01` cerrado (código muerto): 4 funciones cruft eliminadas (`findCandidateTokens`, `getTransactionStatus`, `isTrialActive`, `getTrialDaysRemaining`), 3 confirmadas como features incompletas y promovidas a `AUDIT-DEAD-02/03/04` (asignación automática sin decremento de carga, IMAP polling sin scheduler, búsqueda Meilisearch sin write-path). `npm test` backend → **568/568 pass**.
+> **Actualización anterior (5):** 2026-07-06 — Sprint **VISUAL-01** (Logo + Librerías + Tema Claro/Oscuro, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado por el orquestador — frontend **32/32 tests pass**. Siguiente sprint: VISUAL-02 (sin dependencias bloqueantes).
 > **Pendiente de aprobación humana:** ejecutar `backend/src/scripts/backfillEmailConfigEncryption.js` contra datos reales antes del deploy, y la migración completa de columna `subscriptionPlan`→`plan` en `dbo.tenants` — ver "Decisiones Pendientes de Aprobación Humana" abajo. `MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real (faltan criterios G-03 a G-10).
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 completados.
 
@@ -286,23 +287,28 @@ El código ya está listo y verificado (16/16 tests en modo estricto, ver `AUDIT
 
 **Siguiente sprint:** VISUAL-03 — Animaciones de la Landing. Sin dependencias bloqueantes (VISUAL-02 ya cerrado).
 
-### VISUAL-03 — Animaciones de la Landing
+### VISUAL-03 — Animaciones de la Landing — ✅ COMPLETO (2026-07-07)
 
-**Agente:** `frontend--dev--connex`  
-**Esfuerzo estimado:** 1-2 días  
-**Dependencias:** VISUAL-02 completado  
+**Agente:** `frontend--dev--connex`
+**Verificado:** el orquestador corrió `npx vitest run` en `frontend/` de forma independiente → **54/54 tests pasando, sin regresión**.
 
-**Tareas:**
-- Hero: secuencia de entrada con `motion.div` — badge 100ms, H1 250ms, subtítulo 400ms, CTAs 550ms, pills 650ms, mockup 800ms (scale 0.93→1 + fadeUp)
-- Mockup del hero: `whileHover={{ y: -4 }}` sutil con spring
-- Stats: `whileInView` con stagger 150ms por métrica, `once: true`
-- Feature cards: `whileInView` stagger 120ms por card
-- Logo carrusel: animación CSS pura (`@keyframes scroll`) — no JS
-- Integrations grid: `whileInView` stagger 60ms por logo
-- FAQ: `AnimatePresence` + height animation al abrir/cerrar cada item
-- Badge del hero: punto verde con `animate-pulse` (tailwindcss-animate)
-- Fondo hero: orbes con `filter: blur(60px)`, animación `orbFloat` CSS (translateY + scale)
-- Todos los `whileInView` con `viewport={{ once: true, margin: "-50px" }}`
+**Entregado (11 archivos modificados, cero archivos nuevos):**
+- `HeroSection.jsx` — orbes decorativos de fondo (`HeroBackgroundOrbs`), `relative overflow-hidden` + `z-10` en el grid de contenido
+- `HeroCopy.jsx` — subcomponentes `HeroBadge`/`HeroHeadline`/`HeroSubtitle` con entrada coreografiada (delays 100/250/400ms) + punto verde `animate-pulse`
+- `HeroCtas.jsx` — fadeUp delay 550ms
+- `ChannelPills.jsx` — fadeUp delay 650ms
+- `HeroMockup.jsx` — entrada scaleUp(0.93→1)+fadeUp delay 800ms + `whileHover={{ y: -4 }}` con spring
+- `StatsSection.jsx` — `whileInView` stagger 150ms, `viewport={{ once: true, margin: '-50px' }}`
+- `FeaturesSection.jsx` — `whileInView` stagger 120ms, mismo viewport
+- `IntegrationsSection.jsx` — `whileInView` stagger 60ms, mismo viewport
+- `FaqSection.jsx` — acordeón con `AnimatePresence` + `height: 'auto'` nativo (funcionó sin necesitar el patrón de fallback con `ref`/`scrollHeight`)
+- `frontend/src/index.css` — keyframes `orbFloat` + `.animate-orb-float` con `@media (prefers-reduced-motion: reduce)`
+- `frontend/src/test/setup.js` — stub de `IntersectionObserver` (no-op), requerido porque `whileInView` lo necesita y jsdom no lo implementa
+- `ClientLogosBar.jsx` **no se tocó** — su carrusel ya era CSS puro (`@keyframes logo-marquee-scroll`) desde VISUAL-02, tal como pedía el alcance
+
+**Decisiones de diseño:** constantes de delay descentralizadas (cada archivo define las suyas, ej. `HERO_BADGE_DELAY_MS`) en vez de centralizarlas y pasarlas por props; H1 con spring `stiffness: 120, damping: 18`; stagger de Features en 120ms (no 150ms como la tabla larga del spec §4.7, siguiendo la instrucción operativa del sprint); orbes `w-72 h-72 blur-3xl` en esquinas opuestas del hero, `-z-10 aria-hidden pointer-events-none`.
+
+**Siguiente sprint:** VISUAL-04 — Dashboard: Transiciones y Micro-interacciones. Sin dependencias bloqueantes (VISUAL-01/02/03 ya cerrados).
 
 ### VISUAL-04 — Dashboard: Transiciones y Micro-interacciones
 
