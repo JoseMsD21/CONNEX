@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+
+const FAQ_ANSWER_DURATION_S = 0.3;
+const FAQ_ANSWER_EASE = [0.22, 1, 0.36, 1];
 
 // Answers reflect what CONNEX actually supports today — never promise an
 // integration (Salesforce, HubSpot) that only exists visually in
@@ -37,8 +41,10 @@ const FAQS = [
 
 // Single question row. Only one FAQ stays open at a time — clicking an open
 // question closes it, clicking a closed one opens it and closes any other.
-// No height animation yet (AnimateHeight lands in VISUAL-03) — the icon swap
-// (Down/Up) alone communicates open/closed state.
+// The answer's height/opacity is animated with AnimatePresence + Framer
+// Motion's native `height: 'auto'` interpolation (no manual ref/scrollHeight
+// measuring needed) — overflow-hidden on the motion wrapper keeps the answer
+// text clipped cleanly while it animates in/out.
 function FaqItem({ question, answer, isOpen, onToggle }) {
   const ChevronIcon = isOpen ? ChevronUp : ChevronDown;
   return (
@@ -51,7 +57,20 @@ function FaqItem({ question, answer, isOpen, onToggle }) {
         <span className="font-semibold text-slate-900 dark:text-white">{question}</span>
         <ChevronIcon size={18} className="shrink-0 text-slate-400" />
       </button>
-      {isOpen && <p className="pb-5 text-sm text-slate-500 dark:text-slate-400">{answer}</p>}
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            key="answer"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: FAQ_ANSWER_DURATION_S, ease: FAQ_ANSWER_EASE }}
+            className="overflow-hidden"
+          >
+            <p className="pb-5 text-sm text-slate-500 dark:text-slate-400">{answer}</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

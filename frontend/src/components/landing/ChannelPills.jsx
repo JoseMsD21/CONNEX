@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 
 // Brand hex values reused from frontend/src/data/channelCatalog.js so the
 // dots match the exact colors already used in the channel catalog UI.
@@ -10,12 +11,28 @@ const CHANNELS = [
   { name: 'Email', dotColor: '#64748B' },
 ];
 
+const MS_PER_SECOND = 1000;
+const HERO_EASE = [0.22, 1, 0.36, 1];
+const HERO_ENTRANCE_DURATION_S = 0.5;
+const CHANNEL_PILLS_DELAY_MS = 650;
+
+const fadeUpVariants = {
+  hidden: { opacity: 0, y: 12 },
+  visible: { opacity: 1, y: 0 },
+};
+
 // Small pill row below the hero CTAs, showing which channels CONNEX
 // unifies. Each pill carries a subtle brand-colored dot so visitors
 // recognize their own channels at a glance.
 export default function ChannelPills() {
   return (
-    <div className="flex flex-wrap items-center gap-2 mt-6">
+    <motion.div
+      variants={fadeUpVariants}
+      initial="hidden"
+      animate="visible"
+      transition={{ delay: CHANNEL_PILLS_DELAY_MS / MS_PER_SECOND, duration: HERO_ENTRANCE_DURATION_S, ease: HERO_EASE }}
+      className="flex flex-wrap items-center gap-2 mt-6"
+    >
       {CHANNELS.map((channel) => (
         <span
           key={channel.name}
@@ -25,6 +42,6 @@ export default function ChannelPills() {
           {channel.name}
         </span>
       ))}
-    </div>
+    </motion.div>
   );
 }

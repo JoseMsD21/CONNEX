@@ -1,7 +1,18 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import { MessageCircle, Bot, BarChart3, Zap, Users, Lock } from 'lucide-react';
 
 const FEATURE_ICON_SIZE = 22;
+const MS_PER_SECOND = 1000;
+const FEATURES_STAGGER_MS = 120;
+const FEATURES_ENTRANCE_DURATION_S = 0.5;
+const FEATURES_EASE = [0.22, 1, 0.36, 1];
+const SCROLL_VIEWPORT = { once: true, margin: '-50px' };
+
+const fadeUpVariants = {
+  hidden: { opacity: 0, y: 16 },
+  visible: { opacity: 1, y: 0 },
+};
 
 const FEATURES = [
   {
@@ -54,13 +65,26 @@ function FeatureCardHeader({ Icon, badge }) {
   );
 }
 
-function FeatureCard({ icon: Icon, title, description, badge }) {
+// Enters on scroll, staggered by index (FEATURES_STAGGER_MS apart) —
+// deliberately faster stagger than StatsSection to feel distinct.
+function FeatureCard({ icon: Icon, title, description, badge, index }) {
   return (
-    <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500 transition-colors">
+    <motion.div
+      className="p-6 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500 transition-colors"
+      variants={fadeUpVariants}
+      initial="hidden"
+      whileInView="visible"
+      viewport={SCROLL_VIEWPORT}
+      transition={{
+        delay: (index * FEATURES_STAGGER_MS) / MS_PER_SECOND,
+        duration: FEATURES_ENTRANCE_DURATION_S,
+        ease: FEATURES_EASE,
+      }}
+    >
       <FeatureCardHeader Icon={Icon} badge={badge} />
       <h3 className="mt-4 font-bold text-slate-900 dark:text-white">{title}</h3>
       <p className="mt-2 text-sm text-slate-500 dark:text-slate-400 leading-relaxed">{description}</p>
-    </div>
+    </motion.div>
   );
 }
 
@@ -76,8 +100,8 @@ export default function FeaturesSection() {
           Una plataforma completa para atender, automatizar y medir
         </p>
         <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
-          {FEATURES.map((feature) => (
-            <FeatureCard key={feature.title} {...feature} />
+          {FEATURES.map((feature, index) => (
+            <FeatureCard key={feature.title} {...feature} index={index} />
           ))}
         </div>
       </div>

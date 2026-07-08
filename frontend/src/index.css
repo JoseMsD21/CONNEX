@@ -75,3 +75,26 @@ input[type="password"]::-ms-clear {
 .animate-logo-marquee {
   animation: logo-marquee-scroll 30s linear infinite;
 }
+
+/* Hero background orbs (HeroSection.jsx) — slow ambient float+scale behind
+   the hero content. Purely decorative (aria-hidden, pointer-events-none in
+   the component), so it is safe to disable entirely for users who prefer
+   reduced motion instead of trying to tone it down. */
+@keyframes orbFloat {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    transform: translateY(-24px) scale(1.08);
+  }
+}
+
+.animate-orb-float {
+  animation: orbFloat 10s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-orb-float {
+    animation: none;
+  }
+}

@@ -1,5 +1,18 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import { ArrowRight, Play } from 'lucide-react';
+
+const MS_PER_SECOND = 1000;
+const HERO_EASE = [0.22, 1, 0.36, 1];
+const HERO_ENTRANCE_DURATION_S = 0.5;
+const HERO_CTAS_DELAY_MS = 550;
+
+// Shared fadeUp shape — same shape used across the other hero elements in
+// HeroCopy.jsx, kept local here since this is the only motion node in this file.
+const fadeUpVariants = {
+  hidden: { opacity: 0, y: 12 },
+  visible: { opacity: 1, y: 0 },
+};
 
 // Primary and secondary calls to action for the hero. Split out from
 // HeroCopy so that function's body stays short.
@@ -11,7 +24,13 @@ import { ArrowRight, Play } from 'lucide-react';
 // registration is enabled (see docs/UX_SPEC_VISUAL_IDENTITY.md §10.7).
 export default function HeroCtas({ onEnter, onScrollToFeatures }) {
   return (
-    <div className="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+    <motion.div
+      variants={fadeUpVariants}
+      initial="hidden"
+      animate="visible"
+      transition={{ delay: HERO_CTAS_DELAY_MS / MS_PER_SECOND, duration: HERO_ENTRANCE_DURATION_S, ease: HERO_EASE }}
+      className="mt-8 flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
+    >
       <button
         onClick={onEnter}
         className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition-colors"
@@ -26,6 +45,6 @@ export default function HeroCtas({ onEnter, onScrollToFeatures }) {
         Ver demo en vivo
         <Play size={16} />
       </button>
-    </div>
+    </motion.div>
   );
 }

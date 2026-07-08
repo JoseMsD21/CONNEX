@@ -1,4 +1,13 @@
 import React from 'react';
+import { motion } from 'framer-motion';
+
+const MS_PER_SECOND = 1000;
+const HERO_EASE = [0.22, 1, 0.36, 1];
+const HERO_MOCKUP_DELAY_MS = 800;
+const HERO_MOCKUP_ENTRANCE_DURATION_S = 0.6;
+const HERO_MOCKUP_INITIAL_SCALE = 0.93;
+const HERO_MOCKUP_HOVER_Y = -4;
+const HERO_MOCKUP_HOVER_STIFFNESS = 300;
 
 // Illustrative-only data for the static dashboard preview below — no
 // service calls, no state, nothing here talks to the real Inbox.
@@ -71,10 +80,22 @@ function MockupAiBadge() {
 }
 
 // Static, non-interactive preview of the CONNEX dashboard for the hero's
-// right column.
+// right column. Entrance (scaleUp+fadeUp, delayed last in the hero sequence)
+// and hover (subtle lift) both live on this single motion node — see
+// docs/UX_SPEC_VISUAL_IDENTITY.md §4.4.
 export default function HeroMockup() {
   return (
-    <div className="relative mt-12 md:mt-0">
+    <motion.div
+      className="relative mt-12 md:mt-0"
+      initial={{ opacity: 0, y: 12, scale: HERO_MOCKUP_INITIAL_SCALE }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{
+        delay: HERO_MOCKUP_DELAY_MS / MS_PER_SECOND,
+        duration: HERO_MOCKUP_ENTRANCE_DURATION_S,
+        ease: HERO_EASE,
+      }}
+      whileHover={{ y: HERO_MOCKUP_HOVER_Y, transition: { type: 'spring', stiffness: HERO_MOCKUP_HOVER_STIFFNESS } }}
+    >
       <div className="flex rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 drop-shadow-2xl overflow-hidden">
         <MockupSidebarRail />
         <div className="flex-1 grid grid-cols-1 sm:grid-cols-5">
@@ -91,6 +112,6 @@ export default function HeroMockup() {
         </div>
       </div>
       <MockupAiBadge />
-    </div>
+    </motion.div>
   );
 }
