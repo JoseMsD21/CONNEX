@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, Lock, Eye, EyeOff, ArrowLeft, AlertTriangle, Clock, CheckCircle2 } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowLeft, AlertTriangle, Clock, CheckCircle2, Circle } from 'lucide-react';
 import authService from '../services/authService';
 import { useToast } from '../hooks/useToast';
 import ConnexLogo from './ui/ConnexLogo';
+import { checkPasswordRequirements, PASSWORD_REQUIREMENT_ITEMS, getFirstPasswordPolicyError } from '../utils/passwordPolicy';
 
 const BRANDING_LOGO_SIZE = 48;
 const MOBILE_LOGO_SIZE = 34;
@@ -50,6 +51,32 @@ function BrandingPanel() {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+// Visual checklist shown below the signup password field while the user types.
+// Mirrors the PasswordRequirements pattern used in Settings.jsx (change-password flow)
+// so both entry points to account creation communicate the same real backend policy.
+function PasswordRequirements({ password }) {
+  const req = checkPasswordRequirements(password);
+
+  return (
+    <div className="mt-2 p-3 bg-slate-700/50 rounded-lg border border-slate-600 space-y-1.5">
+      {PASSWORD_REQUIREMENT_ITEMS.map(({ key, label }) => {
+        const met = req[key];
+        return (
+          <div key={key} className="flex items-center gap-2">
+            {met
+              ? <CheckCircle2 size={14} className="text-green-400 shrink-0" />
+              : <Circle size={14} className="text-slate-500 shrink-0" />
+            }
+            <span className={`text-xs transition-colors duration-150 ${met ? 'text-green-400' : 'text-slate-400'}`}>
+              {label}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -111,9 +138,18 @@ export default function Login({ setIsAuthenticated, onBack }) {
       setError('Por favor ingresa un email válido');
       return false;
     }
-    if (password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres');
-      return false;
+    // AUDIT-SEC-06: the length-only check here used to say "6 caracteres" while the
+    // backend actually requires 8+ chars, 1 digit, 1 uppercase and 1 special char
+    // (see backend/src/services/authService.js validatePasswordPolicy). That check
+    // only applies to account creation — login passwords are validated by bcrypt.compare
+    // against whatever policy was in effect when the account was created, so we must
+    // not reject a valid existing login here just because it predates the current policy.
+    if (isSignup) {
+      const passwordError = getFirstPasswordPolicyError(password);
+      if (passwordError) {
+        setError(passwordError);
+        return false;
+      }
     }
     if (isSignup && !companyName.trim()) {
       setError('El nombre de la empresa es obligatorio');
@@ -302,6 +338,7 @@ export default function Login({ setIsAuthenticated, onBack }) {
                     {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </div>
+                {isSignup && <PasswordRequirements password={password} />}
               </div>
 
               {!isSignup && (

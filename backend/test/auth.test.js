@@ -141,6 +141,39 @@ test('POST /api/auth/register → 400 si faltan campos', async () => {
   assert.equal(res.statusCode, 400);
 });
 
+// ─── AUDIT-SEC-06: register() debe aplicar la misma política de contraseña
+// que changePassword (8+ caracteres, mayúscula, dígito, carácter especial) ───
+
+test('POST /api/auth/register → 400 con contraseña débil (1 solo carácter)', async () => {
+  const res = await app.inject({
+    method:  'POST',
+    url:     '/api/auth/register',
+    payload: { email: `debil${RUN_ID}@connex.test`, password: 'a' },
+  });
+  assert.equal(res.statusCode, 400);
+  assert.match(JSON.parse(res.body).error, /contraseña/i);
+});
+
+test('POST /api/auth/register → 400 con contraseña sin mayúscula, número o carácter especial', async () => {
+  const res = await app.inject({
+    method:  'POST',
+    url:     '/api/auth/register',
+    payload: { email: `debil2${RUN_ID}@connex.test`, password: 'todaminuscula' },
+  });
+  assert.equal(res.statusCode, 400);
+});
+
+test('POST /api/auth/register → 201 con contraseña que cumple la política completa', async () => {
+  const res = await app.inject({
+    method:  'POST',
+    url:     '/api/auth/register',
+    payload: { email: `fuerte${RUN_ID}@connex.test`, password: 'FuertePass123!', name: 'Password Fuerte' },
+  });
+  assert.equal(res.statusCode, 201);
+  const body = JSON.parse(res.body);
+  assert.ok(body.user?.email, 'debe retornar datos del usuario con contraseña válida');
+});
+
 // ─── Login ──────────────────────────────────────────────────────────────────
 
 test('POST /api/auth/login → 200 setea cookies y devuelve usuario (sin token en body)', async () => {

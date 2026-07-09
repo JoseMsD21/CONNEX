@@ -234,6 +234,11 @@ exports.register = async (request, reply) => {
   try {
     const { email, password, name, plan } = request.body || {};
     if (!email || !password) return sendError(reply, 'email y password requeridos', 400);
+    // AUDIT-SEC-06: register() must enforce the same password policy as
+    // changePassword — otherwise accounts can be created with trivially weak
+    // passwords (e.g. a single character) since bcrypt.hash() accepts any input.
+    const policyCheck = validatePasswordPolicy(password);
+    if (!policyCheck.valid) return sendError(reply, policyCheck.message, 400);
     if (db.isConfigured) {
       try {
         const pool    = await db.connect();

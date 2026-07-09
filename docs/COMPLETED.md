@@ -2,7 +2,65 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-07-07 — `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito) cerrados y verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `npm test` backend → **589/589 pass**. Anteriormente: `AUDIT-DEAD-01` cerrado: revisión caso por caso de las 8 funciones candidatas restantes a código muerto. Anteriormente: `AUDIT-MT-02` cerrado: ADR-013 agregado a `docs/ARCHITECTURE.md` (recomendación de endurecimiento de `tenantUtils.assertTenantScope()`). Anteriormente: `FE-02` cerrado: corrección de accesibilidad en `SettingsMobileNav` (`frontend/src/components/Settings.jsx`). Anteriormente: `DOC-04` cerrado: 4 ADRs formales agregados a `docs/ARCHITECTURE.md` (cacheManager, jobQueue, cryptoUtils, tenantUtils). Anteriormente: cierre de los 4 hallazgos BAJO restantes de la Auditoría Integral CONNEX 2026-07-03 (N+1 campañas, bulk insert KB, transacción `deleteDocument`, `getActiveAgent` eliminada) + evaluación de PQR (riesgo aceptado) y KB Entrenable (diferida). Anteriormente: cierre del CRÍTICO `AUDIT-SEC-01` y las 14 tareas MEDIO de la misma auditoría.
+> **Última actualización:** 2026-07-08 — **`SEC-AUDIT-05` y `AUDIT-SEC-06` cerrados** (checklist visual de password en `Login.jsx` + `POST /api/auth/register` sin validar la política de contraseña), **veredicto formal conjunto de `AUDIT-MT-BLOCKER`** (código de `MULTI_TENANT_STRICT=true` confirmado listo por `seguridad--connex` + `arquitecto--connex`; activación real sigue bloqueada) y **regla `omitFields()` formalizada** como obligatoria en `.claude/rules/reglas-backend-connex.instructions.md`. `npm test` backend → **606/606 pass**. Anteriormente (2026-07-07): Conocimiento Base Entrenable (Fase 6B) cerrada formalmente: UI de frontend completa, `SEC-KB-01` (rutas de escritura sin control de rol) resuelto, fix de aislamiento cross-tenant en `deleteDocument`, gap de `buildApp.js` corregido. Verificado en directo (no de segunda mano): `npm test` backend → **593/593 pass**, `npm test` frontend → **54/54 pass**, `npm audit --production` → **0 vulnerabilidades**. Anteriormente: `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito) cerrados y verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. Anteriormente: `AUDIT-DEAD-01` cerrado: revisión caso por caso de las 8 funciones candidatas restantes a código muerto. Anteriormente: `AUDIT-MT-02` cerrado: ADR-013 agregado a `docs/ARCHITECTURE.md` (recomendación de endurecimiento de `tenantUtils.assertTenantScope()`). Anteriormente: `FE-02` cerrado: corrección de accesibilidad en `SettingsMobileNav` (`frontend/src/components/Settings.jsx`). Anteriormente: `DOC-04` cerrado: 4 ADRs formales agregados a `docs/ARCHITECTURE.md` (cacheManager, jobQueue, cryptoUtils, tenantUtils). Anteriormente: cierre de los 4 hallazgos BAJO restantes de la Auditoría Integral CONNEX 2026-07-03 (N+1 campañas, bulk insert KB, transacción `deleteDocument`, `getActiveAgent` eliminada) + evaluación de PQR (riesgo aceptado) y KB Entrenable (diferida). Anteriormente: cierre del CRÍTICO `AUDIT-SEC-01` y las 14 tareas MEDIO de la misma auditoría.
+
+---
+
+## Veredicto formal AUDIT-MT-BLOCKER, cierre de SEC-AUDIT-05/AUDIT-SEC-06 y regla omitFields() formalizada (2026-07-08)
+
+**Origen:** mesa de trabajo de 3 agentes coordinados por el orquestador: `seguridad--connex`, `arquitecto--connex` y `tech--writer--connex`. `docs/PENDING.md` → "Plan de Trabajo Segmentado por Agente" tenía 2 ítems activos de `seguridad--connex` y 2 de `arquitecto--connex`; los 4 se cierran en esta tarea.
+
+### SEC-AUDIT-05 — Checklist visual de password desalineado con la política real (cosmético)
+
+- **Problema:** `frontend/src/components/Login.jsx` mostraba un checklist de requisitos de contraseña que decía "mínimo 6 caracteres", mientras la política real aplicada por el backend (`authService.validatePasswordPolicy`) exige 8+ caracteres, 1 mayúscula, 1 dígito y 1 carácter especial. Un usuario podía escribir una contraseña que el frontend marcaba como "válida" y que el backend rechazaba, generando un error tardío e inconsistente.
+- **Fix:** nuevo util `frontend/src/utils/passwordPolicy.js` — espejo explícito de la política real del backend, exporta `PASSWORD_MIN_LENGTH` (8), `checkPasswordRequirements(password)`, `PASSWORD_REQUIREMENT_ITEMS` (lista ordenada para cualquier checklist visual) y `getFirstPasswordPolicyError(password)`.
+- **UI:** nuevo componente `PasswordRequirements` definido dentro de `frontend/src/components/Login.jsx` (no es un archivo separado), renderizado solo cuando `isSignup === true` (línea ~341) — el checklist no aparece en el flujo de login normal, solo en signup. Consume `checkPasswordRequirements` + `PASSWORD_REQUIREMENT_ITEMS` del util nuevo.
+- **`Settings.jsx` deliberadamente NO tocado:** tiene su propia implementación local de `checkPasswordRequirements` (flujo de cambio de contraseña), ya alineada con la política real — es una duplicación de código conocida (no introducida por este fix) y quedó fuera de alcance porque el archivo tiene cambios sin commitear de otro trabajo en curso (Base de Conocimiento Entrenable).
+
+### AUDIT-SEC-06 (nuevo, MEDIO) — `POST /api/auth/register` no validaba la política de contraseña
+
+- **Descubierto durante esta misma tarea**, mientras se verificaba el fix cosmético de arriba: `backend/src/controllers/authController.js` → `register()` nunca invocaba `validatePasswordPolicy()` antes de crear la cuenta (a diferencia de `changePassword()`, que sí la invoca desde antes). Consecuencia: `bcrypt.hash()` acepta cualquier input, así que se podían crear cuentas nuevas con contraseñas de 1 solo carácter, sin ningún error.
+- **Fix:** `backend/src/controllers/authController.js:240` — se agregó `const policyCheck = validatePasswordPolicy(password); if (!policyCheck.valid) return sendError(reply, policyCheck.message, 400);` justo después de la validación de `email`/`password` requeridos y antes de tocar DB/memoria (`db.isConfigured` branch), mismo patrón ya usado por `changePassword` (línea 344). `validatePasswordPolicy` ya existía en `backend/src/services/authService.js:376` y ya estaba exportada — no fue necesario crear función nueva.
+- **Tests nuevos:** 3 en `backend/test/auth.test.js` (bloque `AUDIT-SEC-06`, líneas ~147-175): rechazo 400 con password de 1 carácter, rechazo 400 con password sin mayúscula/dígito/especial, éxito 201 con password que cumple la política completa (`FuertePass123!`).
+- **Contrato del endpoint cambia:** `POST /api/auth/register` ahora puede devolver 400 con los mismos 4 mensajes de error que `changePassword` cuando la contraseña no cumple la política — actualizado en `docs/API_REFERENCE.md` (ver "Archivos modificados" abajo).
+
+### Verificación independiente de `qa--tester--connex` (no solo el autoreporte de `seguridad--connex`)
+
+- `node --test test/auth.test.js` → **20/20 pass**.
+- `npm test` backend completo → **606/606 pass, 113 suites**.
+- Prueba manual con `app.inject` de Fastify: 400 en caso inválido (confirmado que NO se crea la cuenta) y 201 + login inmediato exitoso en el happy path.
+- Fallback en memoria confirmado explícitamente, forzando `db.isConfigured = false`.
+- `Login.jsx` sin regresión en el flujo de login normal — la validación de política solo se activa en `isSignup`.
+- `Settings.jsx` **no fue tocado** — confirmado que su implementación local de `checkPasswordRequirements` ya está alineada con la política real (ver nota de SEC-AUDIT-05 arriba).
+- **Discrepancia de documentación detectada:** `docs/AGENTS_QUICK_REF.md`/`.claude/rules/roadmap-features-connex.instructions.md` mencionan "353/353 tests backend" como línea base histórica de Fases 1-5 (correcto como cifra histórica de esa fase, no se tocó). El conteo REAL actual de `npm test` es **606/606** (crecimiento acumulado de sprints posteriores, sin relación con este fix) — corregido en `docs/AGENTS_QUICK_REF.md` donde se citaba como estado actual.
+
+### Veredicto formal conjunto de AUDIT-MT-BLOCKER — código confirmado listo (activación real sigue bloqueada)
+
+- `seguridad--connex` verificó por sí mismo las 3 dependencias pendientes (MT-01, MT-03 ya resueltos; ADR-013/`assertTenantScope()` ya entregado por `db--admin--connex`) y corrió:
+  - `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` → **19/19 pass** (creció de 16 a 19 por tests de aislamiento KB agregados en otro sprint, `QA-KB-01`).
+  - Suite completa en modo estricto → **518 pass / 88 fail**. Causa raíz confirmada: los 88 fallos son el comportamiento fail-fast **intencional** contra el tenant legacy `'default'` — exactamente lo que el criterio G-08 de `docs/MULTITENANT_ACTIVATION_CRITERIA.md` ya anticipa como pendiente de resolver en la migración de datos, **no es una regresión**.
+- `arquitecto--connex` emitió el **veredicto formal**: SÍ, el código de `MULTI_TENANT_STRICT=true` está arquitectónicamente listo para producción, con **1 condición no bloqueante recomendada**: agregar `.statusCode = 400` a los 6 throws fail-fast de `MULTI_TENANT_STRICT` (`contactsService.js:170` y equivalentes en `chatService.js`, `knowledgeBaseService.js`, `reportsService.js`, `workflowsService.js`, `tenantMembersService.js`) antes del soak de staging de G-08, para que el error handler no los reenvíe como 500 genérico a `errorTracker`/GlitchTip y contamine la señal de monitoreo durante la ventana de transición.
+- **Aclaración obligatoria:** este veredicto conjunto es solo sobre "el código está listo". La **ACTIVACIÓN real** de `MULTI_TENANT_STRICT=true` en cualquier entorno sigue bloqueada, sin cambios, por los criterios G-03 a G-10 de `docs/MULTITENANT_ACTIVATION_CRITERIA.md` (migración de datos del tenant `'default'` a un tenant real, verificación en staging) — responsabilidad de negocio/ops. **Nada se activó en ningún entorno como parte de esta tarea.**
+
+### Regla `omitFields()` formalizada como obligatoria
+
+- `arquitecto--connex` verificó el patrón real ya en uso en los 4 controllers de canal (`whatsappController.js:184`, `telegramController.js:130,181`, `instagramController.js:135`, `facebookController.js:156`) y decidió formalizarlo como regla obligatoria para cualquier controller (de canal o no) que exponga configuración con secretos.
+- La regla ya fue editada directamente por `arquitecto--connex` en `.claude/rules/reglas-backend-connex.instructions.md` (párrafo nuevo agregado después de la regla existente sobre credenciales hardcodeadas) — no requirió cambios de código adicionales.
+
+### Hallazgo nuevo, fuera de alcance — posible regresión JSX en `Sidebar.jsx` (no confirmado)
+
+`qa--tester--connex` detectó, de forma incidental durante la verificación de `AUDIT-SEC-06`, que `frontend/src/components/Sidebar.jsx` tenía (según su reporte) `<motion.aside>` (línea ~107) cerrado incorrectamente como `</aside>` en vez de `</motion.aside>` (cerca de la línea 252), lo que rompería la transformación de Vite y haría fallar TODO `Sidebar.test.jsx`. El archivo está modificado sin commitear como parte de otro trabajo en curso, no relacionado con esta tarea. **Verificación de `tech--writer--connex` al momento de documentar (2026-07-08):** el archivo actual tiene `<motion.aside` (línea 107) correctamente cerrado con `</motion.aside>` (línea 253), y `npx vitest run src/components/Sidebar.test.jsx` → 5/5 pass — el bug **no se reproduce** en el estado verificado. Registrado como `DEUDA-FRONT-SIDEBAR-01` en `docs/PENDING.md` para que el orquestador confirme con QA si su hallazgo ya fue superado por otra sesión concurrente, sin asumir en ningún sentido.
+
+### Archivos modificados
+
+- `backend/src/controllers/authController.js` — `register()` invoca `validatePasswordPolicy()` antes de crear la cuenta (línea ~240).
+- `backend/test/auth.test.js` — 3 tests nuevos (`AUDIT-SEC-06`).
+- `frontend/src/utils/passwordPolicy.js` — **nuevo**, espejo de la política real del backend.
+- `frontend/src/components/Login.jsx` — nuevo componente interno `PasswordRequirements`, renderizado solo en `isSignup`.
+- `.claude/rules/reglas-backend-connex.instructions.md` — nuevo párrafo formalizando `omitFields()` como regla obligatoria (editado directamente por `arquitecto--connex`).
+- `docs/API_REFERENCE.md` — `POST /api/auth/register`: tabla de errores con los 4 mensajes de política de contraseña, ejemplo curl corregido a una contraseña que cumple la política.
+- `docs/PENDING.md` — ítems 1-2 de `seguridad--connex` y 1-2 de `arquitecto--connex` cerrados; ítem 3 de `arquitecto--connex` e ítem 1 de `tech--writer--connex` confirmados sin cambios (bloqueados por decisión humana); nuevo hallazgo `DEUDA-FRONT-SIDEBAR-01`.
+- `docs/AGENTS_QUICK_REF.md` — banner actualizado, conteo de tests corregido a 606/606 donde se citaba como estado actual.
 
 ---
 
@@ -56,6 +114,73 @@
 - `docs/PENDING.md` — `AUDIT-SEC-02` movido a puntero breve; ítems 3 y 4 de `devops--connex` cerrados; ítem 1 de `seguridad--connex` cerrado; nota de las 3 condiciones para `preload: true` agregada a "Revisión Humana Pendiente".
 - `docs/SECURITY.md` — fila `SEC-AUDIT-04` y fila de nodemailer (etiquetada `SEC-AUDIT-03`) movidas de la tabla de deuda abierta a "Resueltos"; nueva sección de headers de seguridad documentando `securityHeaders.js`; encabezado del documento actualizado.
 - `docs/AGENTS_QUICK_REF.md` — "Última actualización" con el cierre y el conteo de tests 589/589.
+
+---
+
+## Conocimiento Base Entrenable (Fase 6B) — UI de frontend + endurecimiento de control de acceso (Resuelto 2026-07-07)
+
+**Origen:** `docs/PENDING.md` → "Hallazgos BAJO" tenía este ítem marcado `[DIFERIDO]` desde el 2026-07-05 (ver "Conocimiento Base Entrenable — feature huérfana, diferida" más abajo en este mismo archivo, sección superada por este cierre). El backend de `/api/kb/documents` y `/api/kb/agents` existía desde la Fase 6B pero no tenía ningún consumo desde el frontend. Otra sesión de trabajo implementó la UI en paralelo; `product-owner--architect-superior--connex` ratificó el alcance (ver `docs/PENDING.md` → "Plan de Trabajo Segmentado por Agente" → `product-owner--architect-superior--connex` ítem 2) y dejó 3 tareas de verificación pendientes: code review, QA end-to-end y actualización de documentación. Las 3 se completaron en este cierre.
+
+### SEC-KB-01 — Rutas de escritura sin `requireRole` (hallazgo de seguridad resuelto en el mismo cierre)
+
+`backend/src/routes/kbRoutes.js` no tenía ningún control de rol — cualquier miembro autenticado del tenant, incluido `viewer`, podía crear/eliminar documentos KB y crear/editar/eliminar agentes IA. Fix: `requireRole(['owner', 'admin'])` agregado como `preHandler` en las 5 rutas de escritura (`POST/DELETE /documents`, `POST/PUT/DELETE /agents`); los 2 `GET` quedan abiertos a cualquier rol del tenant, mismo patrón que `/api/knowledge-base` y `/api/workflows` (ver `docs/ROLES_AND_PERMISSIONS.md` §3.8). 17 tests nuevos en `backend/test/kbRoutes.test.js` cubren los 4 roles × las rutas relevantes.
+
+### Bug de seguridad multi-tenant encontrado y corregido durante QA
+
+`backend/src/services/knowledgeBaseDocumentService.js` → `deleteDocument`: el fallback en memoria borraba por `documentId` sin verificar `tenantId`, permitiendo que un tenant borrara un documento KB de otro tenant cuando SQL Server no está disponible. Fix aplicado (línea 253): `if (!existing || existing.tenantId !== tenantId) return false;` antes de borrar — mismo patrón defensivo que `aiAgentService.deleteAgent`. Test de regresión agregado en `backend/test/knowledgeBaseDocumentService.test.js`.
+
+### Gap de infraestructura de test encontrado y corregido
+
+`backend/test/helpers/buildApp.js` no registraba `kbRoutes` en su `registerRoutes()`, aunque `backend/src/index.js` sí lo hace en producción (`fastify.register(kbRoutes, { prefix: '/api/kb' })`) — esto causaba ~20 fallas de test (404 en vez de 200/403 esperado). Fix: `app.register(kbRoutes, { prefix: '/api/kb' })` agregado al test app builder, con el `require` correspondiente.
+
+### 3 tests nuevos de aislamiento multi-tenant end-to-end
+
+Bloque `QA-KB-01` en `backend/test/multitenant.test.js`: documento y agente creados por el tenant A no son visibles para el tenant B (`GET` no los lista), y un intento del tenant B de modificar/eliminar por id un recurso del tenant A devuelve 404 (no hay leak de existencia cross-tenant).
+
+### Frontend nuevo completo
+
+- `frontend/src/components/settings/KnowledgeBaseTraining.jsx` — orquestador de la pestaña, con banner de vista previa obligatorio y no cerrable para "Agentes IA" (ver regla de negocio abajo)
+- `frontend/src/components/settings/KbDocumentsTab.jsx` + `KbAgentsTab.jsx` — listas y acciones por tab
+- `frontend/src/components/settings/AddDocumentModal.jsx` + `AgentFormModal.jsx` — modales de alta/edición
+- `frontend/src/components/settings/kbTrainingHelpers.jsx` — helpers compartidos (formato, validación)
+- `frontend/src/hooks/useKbDocuments.js` + `useKbAgents.js` — CRUD contra `/api/kb/documents` y `/api/kb/agents`
+- `frontend/src/services/knowledgeBaseTrainingService.js` — capa de llamadas HTTP
+- Ítem nuevo `{ id: 'kb-training', icon: Library, label: 'Base de Conocimiento IA', adminOnly: true }` en `NAV_GROUPS` de `Settings.jsx` (grupo Automatización, junto a "Asistente IA"), oculto en runtime para roles `agent`/`viewer`
+
+### Regla de negocio clave — no confundir "Agentes IA" con ejecución real
+
+Los "Agentes IA" (`ai_agents` / `aiAgentService.js`) **no están conectados a ningún motor de ejecución de IA real** — ni `aiService.js` ni `aiPipeline.js` los consultan todavía. La UI muestra un banner de vista previa obligatorio y no cerrable explicando esto, para que nadie asuma que "Agentes IA" ya funciona en producción. En cambio, los documentos KB (`kb_documents` / `document_chunks`) **sí tienen efecto inmediato real**: se inyectan en el prompt de IA vía `appendDocumentChunkContext` en `aiService.js`. No confundir esta feature con `knowledge_base` (Fase 3, artículos manuales, UI en `KnowledgeBase.jsx`) — son features distintas y complementarias que se inyectan en el mismo prompt de IA pero no compiten entre sí.
+
+### Resultado de tests (verificado en directo 2026-07-07, no de segunda mano)
+
+- `cd backend && npm test` → **593/593 pass, 107 suites**.
+- `cd frontend && npm test` → **54/54 pass, 7 archivos de test** (antes 32 — 21 tests nuevos en `KnowledgeBaseTraining.test.jsx` + 3 en `Settings.test.jsx` para el ocultamiento de nav por rol).
+- `cd backend && npm audit --production` → **0 vulnerabilidades**.
+- `npm ls nodemailer` → una sola versión `9.0.3` resuelta en todo el árbol (confirma de paso que el cierre de `AUDIT-SEC-02` de este mismo día sigue vigente).
+
+### Deuda técnica menor detectada (no bloqueante, documentada en `docs/PENDING.md`)
+
+`useKbDocuments.js`/`useKbAgents.js` replican el mismo patrón de cleanup de `useEffect` que ya existía roto en 7 sitios preexistentes de `Settings.jsx` — el flag `cancelled` se setea en el cleanup, pero como las funciones son `async` el `setState` ya se ejecutó antes de que el cleanup pueda prevenir nada. No es una regresión (el patrón ya era así), no bloquea este cierre. Ver `docs/PENDING.md` → `DEUDA-CLEANUP-01` para el ítem de refactor futuro (9 sitios en total).
+
+### Archivos modificados
+
+- `backend/src/routes/kbRoutes.js` — `requireRole(['owner','admin'])` en las 5 rutas de escritura
+- `backend/src/services/knowledgeBaseDocumentService.js` — `deleteDocument` verifica `tenantId` antes de borrar en memoria
+- `backend/test/helpers/buildApp.js` — registra `kbRoutes`
+- `backend/test/kbRoutes.test.js` — nuevo, 17 tests
+- `backend/test/knowledgeBaseDocumentService.test.js` — test de regresión cross-tenant
+- `backend/test/multitenant.test.js` — bloque `QA-KB-01`, 3 tests
+- `frontend/src/components/Settings.jsx` — nuevo ítem de nav `kb-training`
+- `frontend/src/components/Settings.test.jsx` — 3 tests de ocultamiento por rol
+- `frontend/src/components/settings/{KnowledgeBaseTraining,KbDocumentsTab,KbAgentsTab,AddDocumentModal,AgentFormModal,kbTrainingHelpers}.jsx` — nuevos
+- `frontend/src/components/settings/KnowledgeBaseTraining.test.jsx` — nuevo, 21 tests
+- `frontend/src/hooks/{useKbDocuments,useKbAgents}.js` — nuevos
+- `frontend/src/services/knowledgeBaseTrainingService.js` — nuevo
+- `docs/PENDING.md` — ítem `[DIFERIDO]` cerrado, checklist de verificación (code review/QA/docs) marcado completo, nuevo ítem `DEUDA-CLEANUP-01`
+- `docs/AGENTS_QUICK_REF.md` — salvedad de "feature huérfana" removida, auth de `/api/kb/*` actualizada, conteo de tests
+- `docs/API_REFERENCE.md` — auth de las rutas de escritura de `/api/kb/*` actualizada a `requireRole(['owner','admin'])`, respuesta 403 documentada
+- `docs/ROLES_AND_PERMISSIONS.md` — nueva subsección 3.8 con filas de `/api/kb/documents` y `/api/kb/agents`
+- `docs/SECURITY.md` — nueva fila `SEC-KB-01` en Security Debt → Resueltos
 
 ---
 
@@ -344,11 +469,13 @@ Evaluado por `seguridad--connex`: el endpoint público `GET /api/pqr/:radicado` 
 
 **Decisión:** aceptar como riesgo documentado de severidad baja. Rediseñar el radicado (agregar componente aleatorio) rompería la convención esperada de radicados correlativos auditables por año/entidad, sin beneficio proporcional dado el bajo valor del dato expuesto. Mejora opcional futura si se observa abuso real en producción: fingerprinting/backoff anti-bot distribuido (no implementado, no bloqueante).
 
-### Conocimiento Base Entrenable — feature huérfana, diferida (no implementada en este cierre)
+### Conocimiento Base Entrenable — feature huérfana, diferida (decisión de este cierre, 2026-07-05 — SUPERADA)
 
-`GET/POST /api/kb/documents`, `/api/kb/agents` (Fase 6B) tienen backend completo pero **cero consumo desde el frontend**. Es trabajo incompleto de Fase 6B, no reflejado hasta ahora en el estado documentado como "COMPLETA" (`docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md` corregidos para reflejar la salvedad).
+> ⚠️ **Esta decisión quedó superada 2026-07-07** — la UI se construyó y cerró formalmente. Ver "Conocimiento Base Entrenable (Fase 6B) — UI de frontend + endurecimiento de control de acceso (Resuelto 2026-07-07)" más arriba en este mismo archivo para el detalle completo del cierre. El razonamiento original de por qué no se hizo en este cierre (2026-07-05) queda abajo solo como registro histórico.
 
-**Decisión:** no se construyó la UI en este cierre — es alcance de feature completa (requiere `product-owner--architect-superior--connex` → `ux-ui--designer--connex` → `frontend--dev--connex`) y una decisión de producto explícita, no un fix de auditoría. Queda documentada como pendiente activa en `docs/PENDING.md` hasta que el usuario decida priorizarla.
+`GET/POST /api/kb/documents`, `/api/kb/agents` (Fase 6B) tenían backend completo pero **cero consumo desde el frontend**. Es trabajo incompleto de Fase 6B, no reflejado hasta ese momento en el estado documentado como "COMPLETA" (`docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md` corregidos para reflejar la salvedad).
+
+**Decisión (2026-07-05, histórica):** no se construyó la UI en este cierre — era alcance de feature completa (requiere `product-owner--architect-superior--connex` → `ux-ui--designer--connex` → `frontend--dev--connex`) y una decisión de producto explícita, no un fix de auditoría. Quedó documentada como pendiente activa en `docs/PENDING.md` hasta que el usuario decidiera priorizarla — lo cual ocurrió el 2026-07-07 (ver arriba).
 
 ### Lección operativa — agentes en paralelo sobre el mismo archivo sin worktree
 

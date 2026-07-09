@@ -1,7 +1,7 @@
 # CONNEX — API Reference
 
-> **Version:** 2.4  
-> **Last updated:** 2026-06-29 — Correcciones de auditoría: room naming Socket.IO corregido de `conversation:{id}` a `tenant:{tenantId}:conversation:{id}` en todos los eventos. Rate limiting global documentado (100 req/IP/min para endpoints autenticados, 1000/min para webhooks). Eventos nuevos de Fase 6 agregados (newFacebookMessage, newInstagramMessage, conversationEscalated, conversationDeleted, conversationAssigned).  
+> **Version:** 2.5  
+> **Last updated:** 2026-07-07 — Contrato de `/api/kb/*` actualizado (`SEC-KB-01`): las rutas de escritura (`POST`/`PUT`/`DELETE` de documentos y agentes) ahora requieren rol `owner`/`admin` vía `requireRole`, documentado el `403` correspondiente en cada endpoint. Anteriormente (2026-06-29): correcciones de auditoría: room naming Socket.IO corregido de `conversation:{id}` a `tenant:{tenantId}:conversation:{id}` en todos los eventos. Rate limiting global documentado (100 req/IP/min para endpoints autenticados, 1000/min para webhooks). Eventos nuevos de Fase 6 agregados (newFacebookMessage, newInstagramMessage, conversationEscalated, conversationDeleted, conversationAssigned).  
 > **Base URL (dev):** `http://localhost:4000`  
 > **Content-Type:** `application/json`  
 > **Auth:** Cookie HttpOnly `connex_access` (preferido) o Bearer JWT en header `Authorization` (fallback para tests y clientes externos)
@@ -123,13 +123,19 @@ connex_refresh=<refresh_token>; HttpOnly; SameSite=Strict; Path=/
 | Código | Mensaje |
 |--------|---------|
 | 400 | "email y password requeridos" |
+| 400 | "La contraseña debe tener al menos 8 caracteres" |
+| 400 | "La contraseña debe incluir al menos un número" |
+| 400 | "La contraseña debe incluir al menos una letra mayúscula" |
+| 400 | "La contraseña debe incluir al menos un carácter especial" |
 | 409 | "Usuario ya existe" |
+
+> **AUDIT-SEC-06 (2026-07-08):** `register()` ahora aplica la misma política de contraseña que `changePassword` (`validatePasswordPolicy()`, ver `docs/COMPLETED.md`) — antes se podían crear cuentas con contraseñas de 1 solo carácter.
 
 ```bash
 curl -X POST http://localhost:4000/api/auth/register \
   -H "Content-Type: application/json" \
   -c cookies.txt \
-  -d '{"email":"nuevo@test.com","password":"pass123","name":"Test User"}'
+  -d '{"email":"nuevo@test.com","password":"Test1234!","name":"Test User"}'
 ```
 
 ---
@@ -3173,8 +3179,10 @@ Elimina un miembro del tenant (soft-delete `isActive=0`).
 ## Knowledge Base Entrenable — /api/kb
 
 **Prefijo:** `/api/kb`  
-Todos los endpoints **requieren JWT + resolveTenant**.  
+Todos los endpoints **requieren JWT + resolveTenant**. Las rutas de escritura (crear/editar/eliminar documentos y agentes) además **requieren rol `owner` o `admin`** vía `requireRole(['owner', 'admin'])` (`SEC-KB-01`, cerrado 2026-07-07) — un `viewer`/`agent` que las llame recibe `403`. Los `GET` quedan abiertos a cualquier rol del tenant, mismo criterio que `/api/knowledge-base` y `/api/workflows` (ver `docs/ROLES_AND_PERMISSIONS.md` §3.8).  
 Se diferencia de `/api/knowledge-base` (artículos manuales de Fase 3) en que estos documentos son fragmentados en chunks para RAG semántico.
+
+> **Nota de producto:** los "Agentes IA" (`/api/kb/agents`) no están conectados todavía a ningún motor de ejecución de IA real — el frontend los muestra con un banner de vista previa no cerrable. Los documentos KB (`/api/kb/documents`) sí tienen efecto inmediato: se inyectan en el prompt de IA vía `appendDocumentChunkContext` en `aiService.js`.
 
 ---
 
@@ -3211,6 +3219,8 @@ Agrega un documento con chunking automático. El servicio divide el `content` en
 
 **Response 400:** campo `title` o `content` faltante, o `sourceType` inválido.
 
+**Response 403:** el rol del usuario autenticado no es `owner` ni `admin` (`SEC-KB-01`).
+
 ```bash
 curl -X POST http://localhost:4000/api/kb/documents \
   -b "connex_access=<token>" \
@@ -3225,7 +3235,8 @@ curl -X POST http://localhost:4000/api/kb/documents \
 Elimina el documento y todos sus chunks (CASCADE).
 
 **Response 200:** `{ "success": true, "data": { "message": "Documento eliminado correctamente" } }`  
-**Response 404:** documento no encontrado.
+**Response 403:** el rol del usuario autenticado no es `owner` ni `admin` (`SEC-KB-01`).  
+**Response 404:** documento no encontrado (o pertenece a otro tenant — `deleteDocument` verifica `tenantId` antes de borrar).
 
 ---
 
@@ -3250,7 +3261,8 @@ Crea un agente IA con su systemPrompt.
 }
 ```
 
-**Response 201:** `{ "success": true, "data": { "agent": { id, name, systemPrompt, isActive } } }`
+**Response 201:** `{ "success": true, "data": { "agent": { id, name, systemPrompt, isActive } } }`  
+**Response 403:** el rol del usuario autenticado no es `owner` ni `admin` (`SEC-KB-01`).
 
 ---
 
@@ -3259,6 +3271,7 @@ Crea un agente IA con su systemPrompt.
 Actualiza un agente IA. Acepta campos parciales.
 
 **Response 200:** `{ "success": true, "data": { "agent": { ... } } }`  
+**Response 403:** el rol del usuario autenticado no es `owner` ni `admin` (`SEC-KB-01`).  
 **Response 404:** agente no encontrado.
 
 ---
@@ -3267,7 +3280,8 @@ Actualiza un agente IA. Acepta campos parciales.
 
 Elimina un agente IA del tenant.
 
-**Response 200:** `{ "success": true, "data": { "message": "Agente eliminado" } }`
+**Response 200:** `{ "success": true, "data": { "message": "Agente eliminado" } }`  
+**Response 403:** el rol del usuario autenticado no es `owner` ni `admin` (`SEC-KB-01`).
 
 ---
 

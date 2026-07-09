@@ -1,9 +1,10 @@
 # CONNEX — Roles y Permisos Granulares
 
-> **Versión:** 1.0 — 2026-06-04
+> **Versión:** 1.1 — 2026-07-07
 > **Autor:** product-owner--architect-superior--connex
 > **Estado:** IMPLEMENTADO Y COMPLETO — requireRole.js (R-02) y UI de roles en Settings (R-03) completados. 8 tests de roles.
 > **Prerequisito para:** R-02 (middleware), R-03 (UI de roles en Settings)
+> **Actualización 2026-07-07:** §3.8 agrega `/api/kb/documents` y `/api/kb/agents` (Conocimiento Base Entrenable, Fase 6B) — escritura restringida a owner/admin vía `requireRole` (`SEC-KB-01`).
 
 ---
 
@@ -115,7 +116,7 @@ La matriz usa las siguientes convenciones:
 |----------|-------|-------|-------|--------|-------|
 | GET /api/reports/stats | ✓ | ✓ | ✓ | ✓ | Todos pueden ver métricas del tenant |
 
-### 3.8 IA, Knowledge Base y Workflows (`/api/ai/*`, `/api/knowledge-base/*`, `/api/workflows/*`)
+### 3.8 IA, Knowledge Base y Workflows (`/api/ai/*`, `/api/knowledge-base/*`, `/api/workflows/*`, `/api/kb/*`)
 
 | Endpoint | owner | admin | agent | viewer | Notas |
 |----------|-------|-------|-------|--------|-------|
@@ -134,6 +135,13 @@ La matriz usa las siguientes convenciones:
 | PUT /api/workflows/:id | ✓ | ✓ | ✗ | ✗ | Editar workflow: owner/admin |
 | PATCH /api/workflows/:id/toggle | ✓ | ✓ | ✗ | ✗ | Activar/desactivar: owner/admin |
 | DELETE /api/workflows/:id | ✓ | ✓ | ✗ | ✗ | Eliminar workflow: owner/admin |
+| GET /api/kb/documents | ✓ | ✓ | ✓ | ✓ | Listar documentos KB entrenable: todos (Fase 6B) |
+| POST /api/kb/documents | ✓ | ✓ | ✗ | ✗ | Agregar documento KB: owner/admin (`SEC-KB-01`, cerrado 2026-07-07) |
+| DELETE /api/kb/documents/:id | ✓ | ✓ | ✗ | ✗ | Eliminar documento KB: owner/admin (`SEC-KB-01`) |
+| GET /api/kb/agents | ✓ | ✓ | ✓ | ✓ | Listar agentes IA: todos (Fase 6B) |
+| POST /api/kb/agents | ✓ | ✓ | ✗ | ✗ | Crear agente IA: owner/admin (`SEC-KB-01`) |
+| PUT /api/kb/agents/:id | ✓ | ✓ | ✗ | ✗ | Editar agente IA: owner/admin (`SEC-KB-01`) |
+| DELETE /api/kb/agents/:id | ✓ | ✓ | ✗ | ✗ | Eliminar agente IA: owner/admin (`SEC-KB-01`) |
 
 ### 3.9 Tags (`/api/tags/*`)
 

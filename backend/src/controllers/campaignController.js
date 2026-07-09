@@ -2,17 +2,35 @@
  * campaignController.js — HTTP handlers for WhatsApp bulk campaign endpoints.
  *
  * Phase 6D — Campañas masivas:
- *   GET    /api/campaigns            — list all campaigns for the tenant
- *   POST   /api/campaigns            — create a draft campaign
- *   POST   /api/campaigns/:id/send   — fire campaign send (fire-and-forget)
- *   GET    /api/campaigns/:id/stats  — campaign statistics
- *   DELETE /api/campaigns/:id        — delete a draft campaign
+ *   GET    /api/campaigns              — list all campaigns for the tenant
+ *   POST   /api/campaigns              — create a draft campaign
+ *   POST   /api/campaigns/:id/recipients — add contacts as recipients (draft only)
+ *   POST   /api/campaigns/:id/send     — fire campaign send (fire-and-forget)
+ *   GET    /api/campaigns/:id/stats    — campaign statistics
+ *   DELETE /api/campaigns/:id          — delete a draft campaign
  */
 
 'use strict';
 
 const { sendSuccess, sendError } = require('../utils/response');
 const campaignService = require('../services/campaignService');
+
+// Matches any RFC 4122 UUID (not restricted to v4 only) — contactIds are always
+// uuidv4() per project convention, but validating the general UUID shape here
+// avoids coupling this check to a specific version digit.
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Message text is defined once here (not just in campaignRoutes.js's schema) because
+// the schema intentionally leaves contactIds loosely typed so that EVERY invalid shape
+// (missing, empty, non-array, non-UUID items) reaches this exact, single error path
+// instead of being rejected earlier by Fastify/AJV with its own generic wording.
+const INVALID_CONTACT_IDS_MESSAGE = 'contactIds debe ser un array no vacío de UUIDs válidos';
+
+const isValidContactIdsArray = (contactIds) =>
+  Array.isArray(contactIds) &&
+  contactIds.length > 0 &&
+  contactIds.length <= campaignService.MAX_RECIPIENTS_PER_CALL &&
+  contactIds.every((id) => typeof id === 'string' && UUID_PATTERN.test(id));
 
 /**
  * GET /api/campaigns
@@ -60,6 +78,49 @@ exports.createCampaign = async (request, reply) => {
     const statusCode = error.message.includes('excede el límite') ? 400 : 500;
     return sendError(reply, error.message, statusCode);
   }
+};
+
+/**
+ * POST /api/campaigns/:id/recipients
+ * Adds contacts as recipients to a draft campaign. Each contactId's connected
+ * WhatsApp phone is resolved server-side before insert — contacts without a
+ * connected WhatsApp channel are excluded (not failed) and reported in the
+ * response instead. Closes the gap where a campaign could be sent with zero
+ * recipients and no visible error (no HTTP layer ever called addRecipients()).
+ *
+ * Body: { contactIds: string[] } — 1 to MAX_RECIPIENTS_PER_CALL contact UUIDs.
+ *
+ * curl -X POST http://localhost:4000/api/campaigns/CAMPAIGN_ID/recipients \
+ *   --cookie "connex_access=TOKEN" \
+ *   -H "Content-Type: application/json" \
+ *   -d '{"contactIds":["9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"]}'
+ */
+exports.addRecipients = async (request, reply) => {
+  try {
+    const { contactIds } = request.body || {};
+    if (!isValidContactIdsArray(contactIds)) {
+      return sendError(reply, INVALID_CONTACT_IDS_MESSAGE, 400);
+    }
+
+    const { id: campaignId } = request.params;
+    const tenantId           = request.tenantId;
+    const result = await campaignService.addRecipientsForCampaign(tenantId, campaignId, contactIds);
+    return sendSuccess(reply, result, 201);
+  } catch (error) {
+    return handleAddRecipientsError(reply, error);
+  }
+};
+
+// Translates addRecipientsForCampaign()'s thrown errors into the exact Spanish
+// wording the product contract defines for each status code.
+const handleAddRecipientsError = (reply, error) => {
+  if (error.message === 'Campaign not found') {
+    return sendError(reply, 'Campaña no encontrada', 404);
+  }
+  if (error.message.includes('Only draft campaigns')) {
+    return sendError(reply, 'Solo se pueden agregar destinatarios a campañas en borrador', 409);
+  }
+  return sendError(reply, error.message, 500);
 };
 
 /**

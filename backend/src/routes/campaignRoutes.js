@@ -10,6 +10,9 @@
 'use strict';
 
 const campaignController = require('../controllers/campaignController');
+// Only needed here for MAX_RECIPIENTS_PER_CALL (shared with the controller's
+// manual validation) — the schema below does not otherwise touch the service.
+const { MAX_RECIPIENTS_PER_CALL } = require('../services/campaignService');
 const auth          = require('../middleware/auth');
 const resolveTenant = require('../middleware/resolveTenant');
 
@@ -41,6 +44,26 @@ const createCampaignSchema = {
   },
 };
 
+// Schema for POST /:id/recipients — deliberately does NOT constrain contactIds'
+// item type/format or minItems here: campaignController.isValidContactIdsArray()
+// is the single source of truth for that validation so every invalid shape
+// (missing, empty, non-UUID) returns the exact contract error message instead of
+// some requests being intercepted earlier by Fastify/AJV with generic wording.
+// maxItems is enforced here too as a defensive upper bound before the request
+// body even reaches JS iteration.
+const addRecipientsSchema = {
+  body: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      contactIds: {
+        type:     'array',
+        maxItems: MAX_RECIPIENTS_PER_CALL,
+      },
+    },
+  },
+};
+
 module.exports = async (fastify) => {
 
   /**
@@ -55,6 +78,14 @@ module.exports = async (fastify) => {
    * Body: { name, message, channel?, scheduledAt? }
    */
   fastify.post('/', { preHandler: PREHANDLER, schema: createCampaignSchema }, campaignController.createCampaign);
+
+  /**
+   * POST /api/campaigns/:id/recipients
+   * Adds contacts as recipients to a draft campaign. Resolves each contact's connected
+   * WhatsApp phone server-side; contacts without one are skipped and reported, not failed.
+   * Body: { contactIds: string[] }
+   */
+  fastify.post('/:id/recipients', { preHandler: PREHANDLER, schema: addRecipientsSchema }, campaignController.addRecipients);
 
   /**
    * POST /api/campaigns/:id/send

@@ -18,6 +18,11 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const { sendWhatsAppMessage, getFullConfig } = require('./whatsappService');
 const { emitBroadcast } = require('../utils/webhookHelper');
+const { assertTenantScope } = require('../utils/tenantUtils');
+// Required to resolve each contactId's connected WhatsApp phone before it is
+// persisted as a campaign recipient — see resolveWhatsAppPhone() below.
+const contactsService = require('./contactsService');
+const crmContactsService = require('./crmContactsService');
 
 // In-memory fallback: tenantId -> campaigns[]
 const campaignsMemory  = new Map();
@@ -43,6 +48,12 @@ const META_UNDELIVERABLE_ERROR_CODE = 131026;
 // row is written — so a non-compliant campaign can never reach addRecipients/sendCampaign
 // and fail for every single recipient at send time.
 const WHATSAPP_MAX_MESSAGE_LENGTH = 1024;
+
+// Maximum contactIds accepted per POST /api/campaigns/:id/recipients call.
+// Bounds both the bulk-insert chunking loop and the sequential phone-resolution
+// loop (one contactsService/crmContactsService lookup per contactId) to a
+// predictable size per request.
+const MAX_RECIPIENTS_PER_CALL = 2000;
 
 // ---------------------------------------------------------------------------
 // Private helpers — DB
@@ -122,7 +133,14 @@ const updateCampaignStatusInDb = async (pool, campaignId, fields) => {
     req.input('failedCount', db.mssql.Int, fields.failedCount);
   }
   if (fields.recipientCount !== undefined) {
-    setClauses.push('recipientCount = @recipientCount');
+    // BUGFIX (found while implementing POST /:id/recipients): this used to SET
+    // recipientCount = @recipientCount, overwriting the column instead of
+    // accumulating it. addRecipients()'s memory fallback already accumulates
+    // (campaign.recipientCount = (campaign.recipientCount || 0) + rows.length);
+    // the DB path silently diverged and lost prior counts whenever addRecipients
+    // was called more than once for the same campaign (e.g. > MAX_RECIPIENTS_PER_CALL
+    // contacts, added across multiple HTTP calls). Increment here to match memory.
+    setClauses.push('recipientCount = recipientCount + @recipientCount');
     req.input('recipientCount', db.mssql.Int, fields.recipientCount);
   }
 
@@ -631,18 +649,24 @@ async function createCampaign(tenantId, { name, message, channel = 'whatsapp', s
 }
 
 /**
- * Adds a list of contactIds (with optional phone) to a campaign.
- * Returns the updated recipientCount.
+ * Adds a list of recipients to a campaign. Each entry in `contactIds` may be either
+ * a plain contactId string (legacy call shape — phone stays null, unresolved) or an
+ * enriched { contactId, phone } object produced by resolveRecipientPhones() in
+ * addRecipientsForCampaign(). Returns the recipientCount added by THIS call (not the
+ * campaign's accumulated total — see updateCampaignStatusInDb's increment for that).
  */
 async function addRecipients(tenantId, campaignId, contactIds) {
-  const rows = contactIds.map((contactId) => ({
-    id:          uuidv4(),
-    campaignId,
-    contactId,
-    phone:       null, // callers can enrich; sendCampaign skips recipients with no phone
-    status:      'pending',
-    isOptedOut:  false, // anti-spam flag; true = skip this recipient during send
-  }));
+  const rows = contactIds.map((entry) => {
+    const isEnriched = entry !== null && typeof entry === 'object';
+    return {
+      id:          uuidv4(),
+      campaignId,
+      contactId:   isEnriched ? entry.contactId : entry,
+      phone:       isEnriched ? (entry.phone || null) : null,
+      status:      'pending',
+      isOptedOut:  false, // anti-spam flag; true = skip this recipient during send
+    };
+  });
 
   if (db.isConfigured) {
     try {
@@ -670,6 +694,106 @@ async function addRecipients(tenantId, campaignId, contactIds) {
   const campaign = list.find((c) => c.id === campaignId);
   if (campaign) campaign.recipientCount = (campaign.recipientCount || 0) + rows.length;
   return { recipientCount: rows.length };
+}
+
+// Loads a single campaign scoped to the tenant, without its recipients
+// (loadCampaignData() also fetches pending recipients, which addRecipientsForCampaign
+// does not need).
+const findCampaignById = async (tenantId, campaignId) => {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      return await selectCampaignFromDb(pool, campaignId, tenantId);
+    } catch (err) {
+      console.warn('campaignService.findCampaignById: DB read failed, using memory:', err.message);
+    }
+  }
+  return getMemoryCampaigns(tenantId).find((c) => c.id === campaignId) || null;
+};
+
+/**
+ * Resolves a contact's connected WhatsApp phone number.
+ *
+ * Checks contacts.whatsappPhone first (the dedicated, indexed CRM field — see
+ * migrations/003_performance_indexes.sql). Falls back to contact_channels
+ * (channel === 'whatsapp') because contacts created via an inbound WhatsApp
+ * webhook (crmContactsService.findOrCreateContactByChannel) never populate
+ * contacts.whatsappPhone — only the channel identity record's channelUserId.
+ * Skipping that fallback would incorrectly exclude the most common real-world
+ * case (a contact whose only WhatsApp trace is an inbound message).
+ *
+ * Returns null when the contact doesn't exist for the tenant, or has no
+ * WhatsApp channel connected through either source.
+ */
+async function resolveWhatsAppPhone(tenantId, contactId) {
+  const contact = await contactsService.getContactById(contactId, tenantId);
+  if (!contact) return null;
+  if (contact.whatsappPhone) return contact.whatsappPhone;
+
+  const channels = await crmContactsService.getContactChannels(contactId, tenantId);
+  const whatsappChannel = channels.find((c) => c.channel === 'whatsapp');
+  return whatsappChannel ? whatsappChannel.channelUserId : null;
+}
+
+// Resolves WhatsApp phones for a batch of contactIds. Returns recipients enriched
+// with { contactId, phone } ready for addRecipients(), plus a count of contactIds
+// that were excluded (no connected WhatsApp channel, or contact not found for tenant).
+const resolveRecipientPhones = async (tenantId, contactIds) => {
+  const enriched = [];
+  let skippedNoWhatsAppChannel = 0;
+
+  for (const contactId of contactIds) {
+    const phone = await resolveWhatsAppPhone(tenantId, contactId);
+    if (phone) {
+      enriched.push({ contactId, phone });
+    } else {
+      skippedNoWhatsAppChannel++;
+    }
+  }
+
+  return { enriched, skippedNoWhatsAppChannel };
+};
+
+/**
+ * Adds contacts as recipients to a draft campaign (POST /api/campaigns/:id/recipients).
+ *
+ * Validates the campaign exists, belongs to the tenant, and is still a draft, then
+ * resolves each contactId's connected WhatsApp phone BEFORE calling addRecipients() —
+ * closing the gap where addRecipients() alone persisted phone: null and relied on
+ * "callers enrich", which nobody did because no HTTP layer ever called it. Contacts
+ * without a connected WhatsApp channel are excluded (not failed) and reported back.
+ *
+ * @throws {Error} 'Campaign not found' | 'Only draft campaigns can be ...' (message
+ *   text is translated to the exact Spanish contract wording by the controller).
+ */
+async function addRecipientsForCampaign(tenantId, campaignId, contactIds) {
+  const campaign = await findCampaignById(tenantId, campaignId);
+  if (!campaign) throw new Error('Campaign not found');
+
+  // Defense-in-depth RLS check (ADR-013): findCampaignById already scopes its
+  // query by tenantId, so campaign.tenantId will always equal tenantId here in
+  // practice — this call is the first real production wiring of assertTenantScope,
+  // per the recommendation in docs/ARCHITECTURE.md ADR-013.
+  assertTenantScope(tenantId, campaign.tenantId);
+  assertCampaignIsDraft(campaign, 'modified');
+
+  const { enriched, skippedNoWhatsAppChannel } = await resolveRecipientPhones(tenantId, contactIds);
+  await addRecipients(tenantId, campaignId, enriched);
+
+  // addRecipients() only returns THIS batch's size, not the campaign's accumulated
+  // total — re-read the campaign so both the DB path (recipientCount = recipientCount
+  // + @n, see updateCampaignStatusInDb) and the memory path (which mutates the same
+  // object reference in place) report the same accumulated-total shape.
+  const updatedCampaign = await findCampaignById(tenantId, campaignId);
+  const recipientCount  = updatedCampaign
+    ? updatedCampaign.recipientCount
+    : (campaign.recipientCount || 0) + enriched.length;
+
+  return {
+    recipientCount,
+    added: enriched.length,
+    skippedNoWhatsAppChannel,
+  };
 }
 
 /**
@@ -810,6 +934,7 @@ async function deleteCampaign(tenantId, campaignId) {
 module.exports = {
   createCampaign,
   addRecipients,
+  addRecipientsForCampaign,
   sendCampaign,
   cancelCampaign,
   getCampaignStats,
@@ -827,4 +952,7 @@ module.exports = {
   // SEC-NEW-03: exported so callers (controller, tests) can reference the same
   // limit instead of hardcoding 1024 in multiple places.
   WHATSAPP_MAX_MESSAGE_LENGTH,
+  // Exported so campaignRoutes.js's schema and campaignController.js's manual
+  // validation share the same source of truth instead of duplicating 2000.
+  MAX_RECIPIENTS_PER_CALL,
 };

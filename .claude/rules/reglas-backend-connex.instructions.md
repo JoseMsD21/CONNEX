@@ -24,6 +24,15 @@ Si agregas una tabla nueva, actualiza initDb.js con el bloque IF NOT EXISTS corr
 
 Nunca hardcodees credenciales. Todo valor sensible va en variables de entorno con un fallback explícito solo para desarrollo, no para producción.
 
+Todo controller que devuelva una configuración persistida con campos sensibles (credenciales de canal, API keys, tokens, passwords) debe filtrarlos con `omitFields(config, servicio.SENSITIVE_FIELDS)` de `utils/channelConfigBase.js` antes de enviarla en la respuesta HTTP. Nunca reconstruyas el filtrado a mano destructurando u omitiendo campos uno por uno en el controller — usa siempre la utilidad compartida y la lista `SENSITIVE_FIELDS` exportada por el service del canal. Ejemplo (patrón ya usado en whatsappController.js, telegramController.js, instagramController.js y facebookController.js):
+```js
+const { omitFields } = require('../utils/channelConfigBase');
+// ...
+const safeConfig = omitFields(saved, whatsappService.SENSITIVE_FIELDS);
+sendSuccess(reply, { config: safeConfig }, 200);
+```
+Esta regla aplica a cualquier controller de canal nuevo (mensajería o no) y a cualquier otro controller futuro que exponga configuración con secretos.
+
 Los logs de producción nunca deben incluir passwords, tokens, ni datos personales de usuarios.
 
 Cuando implementes un endpoint nuevo, incluye al final el comando curl de prueba correspondiente.
