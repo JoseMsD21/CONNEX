@@ -2,12 +2,13 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-08 — Mesa de trabajo de 3 agentes (`seguridad--connex`, `arquitecto--connex`, `tech--writer--connex`): **`SEC-AUDIT-05`** (checklist visual de password en `Login.jsx` desalineado con la política real, cosmético) y **`AUDIT-SEC-06`** (nuevo, MEDIO — `POST /api/auth/register` no invocaba `validatePasswordPolicy()`, permitía cuentas con password de 1 carácter) cerrados y verificados. **Veredicto formal conjunto de `AUDIT-MT-BLOCKER`:** `seguridad--connex` + `arquitecto--connex` firmaron que el código de `MULTI_TENANT_STRICT=true` está arquitectónicamente listo (1 recomendación no bloqueante: `.statusCode = 400` en los 6 throws fail-fast antes del soak de staging G-08) — la **activación real sigue bloqueada**, sin cambios, por los criterios G-03 a G-10. También se formalizó la regla `omitFields()` como obligatoria en `.claude/rules/reglas-backend-connex.instructions.md`. `npm test` backend → **606/606 pass** (creció de 593 por trabajo no relacionado de otras sesiones en paralelo). **Hallazgo nuevo reportado por `qa--tester--connex`, sin resolver:** posible regresión JSX en `Sidebar.jsx` — ver "Deuda Técnica" abajo (`DEUDA-FRONT-SIDEBAR-01`; no reproducida en la verificación de `tech--writer--connex` al momento de documentar). Detalle completo en `docs/COMPLETED.md`.
-> **Actualización anterior:** 2026-07-07 — **Conocimiento Base Entrenable: CERRADA formalmente** (ver "Hallazgos BAJO" → feature ya no huérfana). Las 3 tareas de cierre pendientes (code review, QA end-to-end, actualización de docs) quedaron completadas: `code--reviewer--connex` aprobó el diff completo, `qa--tester--connex` validó el flujo end-to-end (crear/eliminar documento, crear/editar/activar agente), `tech--writer--connex` actualizó `AGENTS_QUICK_REF.md`/`API_REFERENCE.md`/`ROLES_AND_PERMISSIONS.md`/`SECURITY.md`. Nueva pestaña "Base de Conocimiento IA" en Settings, endurecimiento de control de acceso (`SEC-KB-01`: lectura abierta, escritura owner/admin) y defensa adicional de aislamiento multi-tenant en `deleteDocument` (test `QA-KB-01`). Re-verificado en directo por `tech--writer--connex`: `npm test` backend → **593/593 pass**, `npm test` frontend → **54/54 pass**, `npm audit --production` → **0 vulnerabilidades**.
-> **Actualización anterior (2):** 2026-07-07 — Sprint **VISUAL-02** (Landing Page Rediseño Completo, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado: `frontend--dev--connex` implementó, `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. `npx vitest run` en `frontend/` → **32/32 tests pass**, misma línea base que VISUAL-01, sin regresión (verificado 4 veces de forma independiente). Siguiente sprint: VISUAL-03 (sin dependencias bloqueantes).
-> **Actualización anterior (3):** 2026-07-07 — `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito) cerrados y verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `nodemailer` actualizado a `9.0.3`, 0 breaking changes; HSTS explícito agregado en `backend/src/middleware/securityHeaders.js`. `npm test` backend → **589/589 pass**. Detalle completo en `docs/COMPLETED.md`.
-> **Actualización anterior (4):** 2026-07-06 — `AUDIT-DEAD-01` cerrado (código muerto): 4 funciones cruft eliminadas (`findCandidateTokens`, `getTransactionStatus`, `isTrialActive`, `getTrialDaysRemaining`), 3 confirmadas como features incompletas y promovidas a `AUDIT-DEAD-02/03/04` (asignación automática sin decremento de carga, IMAP polling sin scheduler, búsqueda Meilisearch sin write-path). `npm test` backend → **568/568 pass**.
-> **Actualización anterior (5):** 2026-07-06 — Sprint **VISUAL-01** (Logo + Librerías + Tema Claro/Oscuro, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado por el orquestador — frontend **32/32 tests pass**. Siguiente sprint: VISUAL-02 (sin dependencias bloqueantes).
+> **Última actualización:** 2026-07-08 — Sprints **VISUAL-04** (Dashboard: Transiciones y Micro-interacciones) y **VISUAL-05** (Loading States Expresivos, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completados y commiteados en `7016def` (22 archivos, +407/-82): `AnimatePresence`/`motion.div` en las transiciones de vista de `Dashboard.jsx`, `useAutoAnimate()` en listas de `Inbox.jsx`/`Contacts.jsx`/`Pipeline.jsx`/`Campaigns.jsx`, drawer móvil de `Sidebar.jsx` migrado de clases Tailwind a `motion.aside` + spring, nuevo `ui/Spinner.jsx` (variants dots/ring/pulse) y `ui/SkeletonRow.jsx`/`SkeletonBlock.jsx` reemplazando los "Cargando..." en texto plano en 13 componentes. `npx vitest run` en `frontend/` → **54/54 tests pass, 7/7 archivos**, sin regresión (verificado 3 veces de forma independiente durante la implementación, 1 vez más por `tech--writer--connex` al documentar). **`DEUDA-FRONT-SIDEBAR-01` cerrado formalmente** — ver "Deuda Técnica" abajo: el archivo commiteado en `7016def` es el mismo que generó la duda de QA (mismos comentarios `SIDEBAR_DRAWER_*`/`VISUAL-04`), confirmado con `<motion.aside` (línea 116) cerrando en `</motion.aside>` (línea 262) y `Sidebar.test.jsx` en 5/5 pass. Con VISUAL-03 ya cerrado por otra sesión (commit `452a61d`, documentado en `2b2da9f`), los sprints VISUAL-01 a VISUAL-05 quedan completos — siguiente sprint: **VISUAL-06** (Landing avanzada, sin dependencias bloqueantes).
+> **Actualización anterior:** 2026-07-08 — Mesa de trabajo de 3 agentes (`seguridad--connex`, `arquitecto--connex`, `tech--writer--connex`): **`SEC-AUDIT-05`** (checklist visual de password en `Login.jsx` desalineado con la política real, cosmético) y **`AUDIT-SEC-06`** (nuevo, MEDIO — `POST /api/auth/register` no invocaba `validatePasswordPolicy()`, permitía cuentas con password de 1 carácter) cerrados y verificados. **Veredicto formal conjunto de `AUDIT-MT-BLOCKER`:** `seguridad--connex` + `arquitecto--connex` firmaron que el código de `MULTI_TENANT_STRICT=true` está arquitectónicamente listo (1 recomendación no bloqueante: `.statusCode = 400` en los 6 throws fail-fast antes del soak de staging G-08) — la **activación real sigue bloqueada**, sin cambios, por los criterios G-03 a G-10. También se formalizó la regla `omitFields()` como obligatoria en `.claude/rules/reglas-backend-connex.instructions.md`. `npm test` backend → **606/606 pass** (creció de 593 por trabajo no relacionado de otras sesiones en paralelo). **Hallazgo reportado por `qa--tester--connex`, resuelto en la actualización de arriba:** posible regresión JSX en `Sidebar.jsx` — ver "Deuda Técnica" abajo (`DEUDA-FRONT-SIDEBAR-01`). Detalle completo en `docs/COMPLETED.md`.
+> **Actualización anterior (2):** 2026-07-07 — **Conocimiento Base Entrenable: CERRADA formalmente** (ver "Hallazgos BAJO" → feature ya no huérfana). Las 3 tareas de cierre pendientes (code review, QA end-to-end, actualización de docs) quedaron completadas: `code--reviewer--connex` aprobó el diff completo, `qa--tester--connex` validó el flujo end-to-end (crear/eliminar documento, crear/editar/activar agente), `tech--writer--connex` actualizó `AGENTS_QUICK_REF.md`/`API_REFERENCE.md`/`ROLES_AND_PERMISSIONS.md`/`SECURITY.md`. Nueva pestaña "Base de Conocimiento IA" en Settings, endurecimiento de control de acceso (`SEC-KB-01`: lectura abierta, escritura owner/admin) y defensa adicional de aislamiento multi-tenant en `deleteDocument` (test `QA-KB-01`). Re-verificado en directo por `tech--writer--connex`: `npm test` backend → **593/593 pass**, `npm test` frontend → **54/54 pass**, `npm audit --production` → **0 vulnerabilidades**.
+> **Actualización anterior (3):** 2026-07-07 — Sprint **VISUAL-02** (Landing Page Rediseño Completo, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado: `frontend--dev--connex` implementó, `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. `npx vitest run` en `frontend/` → **32/32 tests pass**, misma línea base que VISUAL-01, sin regresión (verificado 4 veces de forma independiente). Siguiente sprint: VISUAL-03 (sin dependencias bloqueantes).
+> **Actualización anterior (4):** 2026-07-07 — `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito) cerrados y verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `nodemailer` actualizado a `9.0.3`, 0 breaking changes; HSTS explícito agregado en `backend/src/middleware/securityHeaders.js`. `npm test` backend → **589/589 pass**. Detalle completo en `docs/COMPLETED.md`.
+> **Actualización anterior (5):** 2026-07-06 — `AUDIT-DEAD-01` cerrado (código muerto): 4 funciones cruft eliminadas (`findCandidateTokens`, `getTransactionStatus`, `isTrialActive`, `getTrialDaysRemaining`), 3 confirmadas como features incompletas y promovidas a `AUDIT-DEAD-02/03/04` (asignación automática sin decremento de carga, IMAP polling sin scheduler, búsqueda Meilisearch sin write-path). `npm test` backend → **568/568 pass**.
+> **Actualización anterior (6):** 2026-07-06 — Sprint **VISUAL-01** (Logo + Librerías + Tema Claro/Oscuro, ver sección "Sprints de Identidad Visual y Experiencia de Usuario" abajo) completado y verificado por el orquestador — frontend **32/32 tests pass**. Siguiente sprint: VISUAL-02 (sin dependencias bloqueantes).
 > **Pendiente de aprobación humana:** ejecutar `backend/src/scripts/backfillEmailConfigEncryption.js` contra datos reales antes del deploy, y la migración completa de columna `subscriptionPlan`→`plan` en `dbo.tenants` — ver "Decisiones Pendientes de Aprobación Humana" abajo. `MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real (faltan criterios G-03 a G-10).
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 completados.
 
@@ -85,13 +86,7 @@ Necesarias antes de abrir el registro y los pagos al público general. Ninguna r
 
 > ✅ **Regla `omitFields()` formalizada como obligatoria** — decidido y documentado 2026-07-08 por `arquitecto--connex`, tras verificar el patrón real en los 4 controllers de canal (`whatsappController.js:184`, `telegramController.js:130,181`, `instagramController.js:135`, `facebookController.js:156`). La regla ya vive en `.claude/rules/reglas-backend-connex.instructions.md` (párrafo agregado después de la regla de credenciales hardcodeadas) — aplica a cualquier controller de canal nuevo y a cualquier otro controller futuro que exponga configuración con secretos. Sin cambios de código adicionales.
 
-### DEUDA-FRONT-SIDEBAR-01 — Posible regresión JSX en Sidebar.jsx (reportada por QA, no reproducida en verificación de tech--writer--connex)
-
-**Prioridad:** 🟡 A confirmar por el orquestador — potencialmente bloqueante para `Sidebar.test.jsx` si llega a reproducirse
-**Origen:** `qa--tester--connex` detectó, de forma incidental mientras verificaba el fix de `AUDIT-SEC-06`, que `frontend/src/components/Sidebar.jsx` tenía (según su reporte) `<motion.aside>` (línea ~107) cerrado incorrectamente como `</aside>` en vez de `</motion.aside>` (cerca de la línea 252) — esto rompería la transformación de Vite y haría fallar TODO `Sidebar.test.jsx` (0 tests ejecutados, no solo algunas aserciones). El archivo está modificado sin commitear como parte de otro trabajo en curso (por los comentarios `SIDEBAR_DRAWER_*`/`VISUAL-04` en el diff, parece ser el sprint de transiciones/micro-interacciones del dashboard, no relacionado con la tarea de seguridad de QA). Descubierto el 2026-07-08.
-**Verificación de `tech--writer--connex` (2026-07-08, inmediatamente antes de documentar este hallazgo):** releído `frontend/src/components/Sidebar.jsx` completo — la etiqueta de apertura `<motion.aside` (línea 107) cierra correctamente con `</motion.aside>` (línea 253), sin ningún `</aside>` suelto en el archivo. `cd frontend && npx vitest run src/components/Sidebar.test.jsx` → **5/5 pass**. El bug **no se reproduce** en el estado actual del archivo.
-**Nota importante — no se descarta el hallazgo de QA:** el archivo sigue modificado sin commitear como parte de un sprint en curso, por lo que es plausible que otra sesión concurrente haya corregido el mismo mismatch entre el momento en que QA lo detectó y esta verificación — comportamiento esperable en un archivo caliente con varias sesiones editando el mismo día. No se afirma que el reporte de QA fuera incorrecto, solo que no reproduce ahora.
-**Acción sugerida:** el orquestador debe confirmar directamente con `qa--tester--connex` si su hallazgo se refería a un estado del archivo ya superado, antes de asignarlo a un agente para arreglo. No requiere acción de código mientras no se reproduzca.
+> ✅ **`DEUDA-FRONT-SIDEBAR-01`** (posible regresión JSX en `Sidebar.jsx`, reportada por QA) — **cerrado formalmente 2026-07-08**, no reproducido. El hallazgo de `qa--tester--connex` (sospecha de `<motion.aside>` cerrado como `</aside>`) señalaba el mismo archivo que estaba siendo modificado sin commitear por el sprint VISUAL-04. Con el commit `7016def` ya realizado, se confirmó directamente sobre el archivo commiteado: `<motion.aside` (línea 116) cierra correctamente en `</motion.aside>` (línea 262), y `npx vitest run src/components/Sidebar.test.jsx` → **5/5 pass**. Detalle completo en `docs/COMPLETED.md` → "VISUAL-04 + VISUAL-05".
 
 ### DEUDA-CLEANUP-01 — Patrón `cancelled` de cleanup roto en 9 sitios de Settings.jsx
 
@@ -325,59 +320,57 @@ El código ya está listo y verificado (16/16 tests en modo estricto, ver `AUDIT
 
 **Siguiente sprint:** VISUAL-03 — Animaciones de la Landing. Sin dependencias bloqueantes (VISUAL-02 ya cerrado).
 
-### VISUAL-03 — Animaciones de la Landing
+### VISUAL-03 — Animaciones de la Landing — ✅ COMPLETO (2026-07-07)
 
-**Agente:** `frontend--dev--connex`  
-**Esfuerzo estimado:** 1-2 días  
-**Dependencias:** VISUAL-02 completado  
+**Agente:** `frontend--dev--connex`
+**Verificado:** el orquestador corrió `npx vitest run` en `frontend/` de forma independiente → **54/54 tests pasando, sin regresión**.
 
-**Tareas:**
-- Hero: secuencia de entrada con `motion.div` — badge 100ms, H1 250ms, subtítulo 400ms, CTAs 550ms, pills 650ms, mockup 800ms (scale 0.93→1 + fadeUp)
-- Mockup del hero: `whileHover={{ y: -4 }}` sutil con spring
-- Stats: `whileInView` con stagger 150ms por métrica, `once: true`
-- Feature cards: `whileInView` stagger 120ms por card
-- Logo carrusel: animación CSS pura (`@keyframes scroll`) — no JS
-- Integrations grid: `whileInView` stagger 60ms por logo
-- FAQ: `AnimatePresence` + height animation al abrir/cerrar cada item
-- Badge del hero: punto verde con `animate-pulse` (tailwindcss-animate)
-- Fondo hero: orbes con `filter: blur(60px)`, animación `orbFloat` CSS (translateY + scale)
-- Todos los `whileInView` con `viewport={{ once: true, margin: "-50px" }}`
+**Entregado (11 archivos modificados, cero archivos nuevos):**
+- `HeroSection.jsx` — orbes decorativos de fondo (`HeroBackgroundOrbs`), `relative overflow-hidden` + `z-10` en el grid de contenido
+- `HeroCopy.jsx` — subcomponentes `HeroBadge`/`HeroHeadline`/`HeroSubtitle` con entrada coreografiada (delays 100/250/400ms) + punto verde `animate-pulse`
+- `HeroCtas.jsx` — fadeUp delay 550ms
+- `ChannelPills.jsx` — fadeUp delay 650ms
+- `HeroMockup.jsx` — entrada scaleUp(0.93→1)+fadeUp delay 800ms + `whileHover={{ y: -4 }}` con spring
+- `StatsSection.jsx` — `whileInView` stagger 150ms, `viewport={{ once: true, margin: '-50px' }}`
+- `FeaturesSection.jsx` — `whileInView` stagger 120ms, mismo viewport
+- `IntegrationsSection.jsx` — `whileInView` stagger 60ms, mismo viewport
+- `FaqSection.jsx` — acordeón con `AnimatePresence` + `height: 'auto'` nativo (funcionó sin necesitar el patrón de fallback con `ref`/`scrollHeight`)
+- `frontend/src/index.css` — keyframes `orbFloat` + `.animate-orb-float` con `@media (prefers-reduced-motion: reduce)`
+- `frontend/src/test/setup.js` — stub de `IntersectionObserver` (no-op), requerido porque `whileInView` lo necesita y jsdom no lo implementa
+- `ClientLogosBar.jsx` **no se tocó** — su carrusel ya era CSS puro (`@keyframes logo-marquee-scroll`) desde VISUAL-02, tal como pedía el alcance
 
-### VISUAL-04 — Dashboard: Transiciones y Micro-interacciones
+**Decisiones de diseño:** constantes de delay descentralizadas (cada archivo define las suyas, ej. `HERO_BADGE_DELAY_MS`) en vez de centralizarlas y pasarlas por props; H1 con spring `stiffness: 120, damping: 18`; stagger de Features en 120ms (no 150ms como la tabla larga del spec §4.7, siguiendo la instrucción operativa del sprint); orbes `w-72 h-72 blur-3xl` en esquinas opuestas del hero, `-z-10 aria-hidden pointer-events-none`.
 
-**Agente:** `frontend--dev--connex`  
-**Esfuerzo estimado:** 2 días  
-**Dependencias:** VISUAL-01 completado (no depende de VISUAL-02/03)  
+**Siguiente sprint:** VISUAL-04 — Dashboard: Transiciones y Micro-interacciones. Sin dependencias bloqueantes (VISUAL-01/02/03 ya cerrados).
 
-**Tareas:**
-- `App.jsx`: envolver vista actual en `AnimatePresence mode="wait"` con `motion.div` (opacity 0→1, y 12→0, duration 200ms, easing `[0.22, 1, 0.36, 1]`)
-- `Inbox.jsx`: `useAutoAnimate(ref)` en el contenedor de la lista de conversaciones
-- `Contacts.jsx`: `useAutoAnimate(ref)` en `<tbody>` o contenedor de filas
-- `Pipeline.jsx`: `useAutoAnimate(ref)` en cada columna kanban
-- `Campaigns.jsx`: `useAutoAnimate(ref)` en lista de campañas
-- Sidebar items: `whileHover={{ x: 3 }}` + `transition={{ type: "spring", stiffness: 400 }}`
-- Botones de acción primaria: `whileTap={{ scale: 0.97 }}`
-- Sidebar móvil: mejorar backdrop con `AnimatePresence` (opacity 0→0.6) + drawer con `x: -288→0` spring
+### VISUAL-04 — Dashboard: Transiciones y Micro-interacciones — ✅ COMPLETO (2026-07-08)
 
-### VISUAL-05 — Loading States Expresivos
+**Agente:** `frontend--dev--connex`
+**Verificado:** commiteado junto con VISUAL-05 en `7016def`. `npx vitest run` en `frontend/` → **54/54 tests pass, 7/7 archivos**, sin regresión (verificado 3 veces de forma independiente durante la implementación, 1 vez más por `tech--writer--connex` al documentar).
 
-**Agente:** `frontend--dev--connex`  
-**Esfuerzo estimado:** 1-2 días  
-**Dependencias:** VISUAL-01 completado  
+**Entregado:**
+- `Dashboard.jsx`: switch de vistas envuelto en `AnimatePresence mode="wait"` + `motion.div` (opacity 0→1, y 12→0, duration 200ms, easing `[0.22, 1, 0.36, 1]`), con constantes nombradas para duración/easing/offset (no números mágicos inline)
+- `Inbox.jsx`, `Contacts.jsx`, `Campaigns.jsx`: `useAutoAnimate()` en los contenedores de lista/tabla; `Pipeline.jsx`: `useAutoAnimate()` por columna kanban
+- `Sidebar.jsx`: backdrop móvil con `AnimatePresence` (opacity 0→0.6) + drawer migrado de clases Tailwind `translate-x` a `motion.aside` con spring; `whileHover={{ x: 3 }}` + spring en items de nav; nuevo hook `useIsDesktopViewport()` para forzar `x: 0` en desktop (evita que el estilo inline de Framer Motion pise `md:translate-x-0`)
+- `whileTap={{ scale: 0.97 }}` en botones de acción primaria de `Contacts.jsx`, `Campaigns.jsx` y `PQR.jsx` (`Pipeline.jsx` deliberadamente sin `whileTap` — no tiene CTA primario equivalente, solo drag&drop nativo)
+- **Corrección de alcance respecto a la tarea original:** no se tocó `App.jsx` (el router de vistas real vive en `Dashboard.jsx` → función `renderView()`, no en `App.jsx`, que solo enruta Landing/Login/AuthenticatedLayout a nivel de React Router)
+- **Hallazgo y fix de code review — doble-opacidad en el backdrop móvil:** la primera versión combinaba la clase `bg-black/60` con la animación `animate={{ opacity: 0.6 }}` de framer-motion; CSS compone el `opacity` de estilo sobre el canal alfa del color de forma multiplicativa, así que el backdrop quedaba a 0.6 × 0.6 = **0.36 efectivo** en vez del 0.6 esperado. `code--reviewer--connex` lo detectó, `frontend--dev--connex` lo corrigió quitando el alpha de la clase (`bg-black` sin `/60`, ver `Sidebar.jsx:106` y la constante `SIDEBAR_BACKDROP_OPACITY` en línea 19) dejando que framer-motion controle el 100% de la opacidad final, y `qa--tester--connex` lo verificó visualmente antes del PASS.
 
-**Tareas:**
-- Crear `frontend/src/components/ui/Spinner.jsx` con 3 variants:
-  - `dots` (default): 3 círculos indigo-500 con bounce stagger 0.15s (Framer Motion)
-  - `ring`: círculo con `stroke-dashoffset` animado, spin continuo
-  - `pulse`: punto único que escala 1→1.5→1 con box-shadow expansivo
-  - Props: `size` ('sm'|'md'|'lg'), `variant`
-- Crear skeletons con `animate-pulse` (tailwindcss-animate):
-  - `Inbox.jsx`: 5 filas skeleton mientras `isLoading`
-  - `Contacts.jsx`: 8 filas de tabla skeleton
-  - `Dashboard.jsx`: 4 cards skeleton + 2 charts skeleton
-  - `Reports.jsx`: chart skeleton + tabla skeleton
-- Buscar y reemplazar todos los "Cargando..." en texto plano con `<Spinner />`
-- Spinner dot style C (expresivo): es el que se muestra en transiciones de página completa
+**Siguiente sprint:** ver nota en VISUAL-05 abajo.
+
+### VISUAL-05 — Loading States Expresivos — ✅ COMPLETO (2026-07-08)
+
+**Agente:** `frontend--dev--connex`
+**Verificado:** commiteado junto con VISUAL-04 en `7016def` — "feat: agregar loading states expresivos y transiciones de vista (VISUAL-05 + VISUAL-04)", 22 archivos, +407/-82. `npx vitest run` en `frontend/` → **54/54 tests pass, 7/7 archivos**, sin regresión (verificado 3 veces de forma independiente durante la implementación, 1 vez más por `tech--writer--connex` al documentar).
+
+**Entregado:**
+- Nuevo `frontend/src/components/ui/Spinner.jsx` — 3 variants: `dots` (default, 3 círculos indigo-500 con bounce stagger 0.15s vía Framer Motion), `ring` (stroke-dashoffset animado), `pulse` (escala 1→1.5→1 con box-shadow expansivo). Props `size` ('sm'|'md'|'lg') y `variant`
+- Nuevos `frontend/src/components/ui/SkeletonRow.jsx` y `SkeletonBlock.jsx` — primitivas reutilizables de skeleton (`animate-pulse`)
+- Skeletons aplicados en `Inbox.jsx` (5 filas), `Contacts.jsx` (8 filas), `Analytics.jsx` (4 KPI cards + charts), `Reports.jsx` (barra de actividad)
+- Reemplazo de "Cargando..." en texto plano por `<Spinner />` en: `Settings.jsx`, `ui/NotificationsBell.jsx`, `channels/{TelegramPanel,InstagramPanel,WhatsAppPanel}.jsx`, `Campaigns.jsx`, `KnowledgeBase.jsx`, `campaigns/{AntiSpamConfigPanel,OptOutsTable}.jsx`, `PQR.jsx`, `Pipeline.jsx`, `Workflows.jsx`
+- **Corrección de alcance respecto a la tarea original:** el ticket decía "Dashboard.jsx: 4 cards skeleton + 2 charts skeleton", pero `Dashboard.jsx` resultó ser solo el router de vistas sin cards/charts propios — los KPIs reales viven en `Analytics.jsx`, donde se aplicaron los skeletons. El ticket también decía "Reports.jsx: chart skeleton + tabla skeleton", pero `Reports.jsx` no tiene tabla — el skeleton se aplicó al elemento real que existía (barra de actividad)
+
+**Siguiente sprint:** VISUAL-06 — respond.io Feature Parity (Landing avanzada). **Nota de `tech--writer--connex` (2026-07-08):** al momento de redactar este cierre se detectó que VISUAL-03 (Animaciones de la Landing) todavía figuraba como cambios sin commitear de otra sesión concurrente en `frontend/src/components/landing/*.jsx` e `index.css`; una verificación posterior (misma sesión de documentación) confirmó que esa sesión concurrente terminó de commitear y documentar formalmente VISUAL-03 (commit `452a61d`, cierre documentado en `2b2da9f`, ver sección VISUAL-03 arriba) mientras este cierre estaba en curso. Con VISUAL-01 a VISUAL-05 completos, **VISUAL-06 queda sin dependencias bloqueantes**.
 
 ### VISUAL-06 — respond.io Feature Parity (Landing avanzada)
 
