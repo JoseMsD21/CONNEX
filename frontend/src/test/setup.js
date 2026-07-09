@@ -16,3 +16,22 @@ class IntersectionObserverStub {
 
 global.IntersectionObserver = IntersectionObserverStub;
 window.IntersectionObserver = IntersectionObserverStub;
+
+// VISUAL-04 — Sidebar.jsx reads window.matchMedia to detect the desktop (md+)
+// breakpoint so its framer-motion drawer animation doesn't fight the
+// always-visible desktop rail. jsdom does not implement matchMedia, so without
+// this stub any component using it throws "window.matchMedia is not a
+// function". `matches: false` defaults tests to the mobile viewport, which is
+// harmless here since no test asserts on the drawer's transform value.
+if (!window.matchMedia) {
+  window.matchMedia = (query) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  });
+}
