@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { MessageCircle, Users, Settings, BarChart3, TrendingUp, LineChart, LogOut, Plus, AlertTriangle, X, BookOpen, Zap, FileText, Megaphone } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
 import authService from '../services/authService';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import ConnexLogo from './ui/ConnexLogo';
 
 const SIDEBAR_LOGO_SIZE = 28;
@@ -27,27 +28,10 @@ const DESKTOP_BREAKPOINT_QUERY = '(min-width: 768px)';
 
 // framer-motion writes the drawer's x-offset as an inline `transform` style,
 // which always wins over Tailwind's `md:translate-x-0` class (inline styles
-// beat class-based CSS regardless of breakpoint). Tracking the viewport here
-// lets the component force x:0 at md+ so the permanent desktop rail is
-// unaffected by the mobile `isOpen` state, preserving prior behavior.
-function useIsDesktopViewport() {
-  // The MediaQueryList is created once (lazy initializer) and reused for both
-  // the initial value and the change listener, instead of calling
-  // window.matchMedia() a second time inside the effect.
-  const [mediaQueryList] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia(DESKTOP_BREAKPOINT_QUERY) : null
-  );
-  const [isDesktop, setIsDesktop] = useState(() => mediaQueryList?.matches ?? false);
-
-  useEffect(() => {
-    if (!mediaQueryList) return;
-    const handleChange = (event) => setIsDesktop(event.matches);
-    mediaQueryList.addEventListener('change', handleChange);
-    return () => mediaQueryList.removeEventListener('change', handleChange);
-  }, [mediaQueryList]);
-
-  return isDesktop;
-}
+// beat class-based CSS regardless of breakpoint). Tracking the viewport with
+// the shared useMediaQuery hook lets the component force x:0 at md+ so the
+// permanent desktop rail is unaffected by the mobile `isOpen` state,
+// preserving prior behavior.
 
 // Roles allowed to see items marked adminOnly (per docs/ROLES_AND_PERMISSIONS.md §4:
 // "Configurar IA y workflows" — owner/admin únicamente).
@@ -81,7 +65,7 @@ const MENU_ITEMS = [
 export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen, onClose }) {
   const { t, settings } = useSettings();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const isDesktopViewport = useIsDesktopViewport();
+  const isDesktopViewport = useMediaQuery(DESKTOP_BREAKPOINT_QUERY);
 
   const isAdminOrOwner = ADMIN_ROLES.has(getCurrentTenantRole());
   const menuItems = MENU_ITEMS.filter((item) => !item.adminOnly || isAdminOrOwner);
