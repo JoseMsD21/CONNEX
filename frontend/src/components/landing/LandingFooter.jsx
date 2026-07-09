@@ -1,8 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { Star } from 'lucide-react';
 import ConnexLogo from '../ui/ConnexLogo';
 
 const FOOTER_LOGO_SIZE = 26;
+const RATING_BADGE_ICON_SIZE = 14;
 
 // AUDIT-MEDIO-03(b) carried over from the legacy footer — real company
 // social URLs are not defined yet (see docs/PENDING.md § Cambios
@@ -77,6 +79,22 @@ function FooterBrandColumn() {
   );
 }
 
+// Placeholder — reemplazar cuando haya reviews reales agregadas, ver
+// docs/PENDING.md. No numeric rating shown: fabricating a number (e.g.
+// "4.8/5") without real reviews behind it would violate the same honesty
+// pattern already applied to ClientLogosBar.jsx and the disabled links
+// above. A grayed-out star row would also read as "bad rating" or "broken
+// widget" at a glance — worse for trust than showing nothing at all, hence
+// this discrete text-only badge instead (see UX_SPEC_VISUAL_06 §5).
+function RatingBadge() {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500">
+      <Star size={RATING_BADGE_ICON_SIZE} className="opacity-40" aria-hidden="true" />
+      Calificación de clientes — Próximamente
+    </span>
+  );
+}
+
 function SocialLinks() {
   return (
     <ul className="flex items-center gap-4 text-sm text-slate-500 dark:text-slate-400">
@@ -102,6 +120,7 @@ export default function LandingFooter() {
         <p className="text-sm text-slate-500 dark:text-slate-400">
           © {new Date().getFullYear()} CONNEX · Hecho en Colombia 🇨🇴
         </p>
+        <RatingBadge />
         <SocialLinks />
       </div>
     </footer>

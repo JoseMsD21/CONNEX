@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import ConnexLogo from '../ui/ConnexLogo';
 import ThemeToggle from '../ui/ThemeToggle';
+import { ANNOUNCEMENT_BAR_HEIGHT_PX } from './AnnouncementBar';
 
 const NAV_LOGO_SIZE = 26;
 const NAV_HEIGHT_CLASS = 'h-16';
@@ -91,14 +92,27 @@ function NavActions({ onEnter, mobileMenuOpen, onToggleMobileMenu }) {
 // Sticky top navigation. Light-default (bg-white/95), migrates to
 // dark:bg-slate-900/95 — border-bottom appears only after scrolling past
 // SCROLL_BORDER_THRESHOLD_PX, per docs/UX_SPEC_VISUAL_IDENTITY.md §4.3.
-export default function LandingNav({ onEnter }) {
+//
+// VISUAL-06: the nav is offset downward by ANNOUNCEMENT_BAR_HEIGHT_PX while
+// AnnouncementBar is visible (announcementBarVisible prop), rather than the
+// bar occupying document flow space. `top` is animated inline since its
+// value depends on state and can't be expressed as a static Tailwind class
+// (see docs/UX_SPEC_VISUAL_06_LANDING_ADVANCED.md §1). The transition list
+// is written explicitly (instead of pairing `transition-colors` with a
+// second `transition-[top]` class) because two utility classes both setting
+// `transition-property` would silently conflict — only one survives in the
+// generated stylesheet, order depending on Tailwind's internal plugin
+// order, not on className string order.
+export default function LandingNav({ onEnter, announcementBarVisible }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const isScrolled = useScrolledPastThreshold(SCROLL_BORDER_THRESHOLD_PX);
   const closeMobileMenu = () => setMobileMenuOpen(false);
+  const navTopPx = announcementBarVisible ? ANNOUNCEMENT_BAR_HEIGHT_PX : 0;
 
   return (
     <nav
-      className={`fixed w-full z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md transition-colors ${
+      style={{ top: navTopPx }}
+      className={`fixed w-full z-50 top-0 transition-[top,background-color,border-color] duration-300 ease-out bg-white/95 dark:bg-slate-900/95 backdrop-blur-md ${
         isScrolled ? 'border-b border-slate-200 dark:border-slate-700' : 'border-b border-transparent'
       }`}
     >

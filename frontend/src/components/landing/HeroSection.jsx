@@ -20,13 +20,13 @@ function HeroBackgroundOrbs() {
 // stacked vertically on mobile. relative+overflow-hidden contains the
 // decorative orbs without introducing horizontal scroll; the content grid
 // stays at z-10 above them.
-export default function HeroSection({ onEnter, onScrollToFeatures }) {
+export default function HeroSection({ onEnter, onOpenDemoVideo }) {
   return (
     <section className="relative overflow-hidden pt-28 md:pt-36 pb-16 md:pb-24 px-4 sm:px-6 bg-white dark:bg-slate-900">
       <HeroBackgroundOrbs />
       <div className="relative z-10 max-w-6xl mx-auto grid md:grid-cols-12 gap-10 items-center">
         <div className="md:col-span-7">
-          <HeroCopy onEnter={onEnter} onScrollToFeatures={onScrollToFeatures} />
+          <HeroCopy onEnter={onEnter} onOpenDemoVideo={onOpenDemoVideo} />
         </div>
         <div className="md:col-span-5">
           <HeroMockup />

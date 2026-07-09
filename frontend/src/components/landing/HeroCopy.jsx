@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import HeroCtas from './HeroCtas';
 import ChannelPills from './ChannelPills';
+import TrustBadges from './TrustBadges';
 
 const HERO_BADGE_TEXT = 'Plataforma IA · Disponible ya';
 const HERO_TRIAL_NOTE = 'Sin tarjeta de crédito · 14 días gratis · Cancela cuando quieras';
@@ -79,18 +80,20 @@ function HeroSubtitle() {
   );
 }
 
-// Left column of the hero: badge, headline, subtitle, CTAs, trial note and
-// channel pills. Kept separate from HeroSection so each function stays
-// small. Entrance choreography follows docs/UX_SPEC_VISUAL_IDENTITY.md §4.4.
-export default function HeroCopy({ onEnter, onScrollToFeatures }) {
+// Left column of the hero: badge, headline, subtitle, CTAs, trial note,
+// channel pills and trust badges. Kept separate from HeroSection so each
+// function stays small. Entrance choreography follows
+// docs/UX_SPEC_VISUAL_IDENTITY.md §4.4; TrustBadges added in VISUAL-06.
+export default function HeroCopy({ onEnter, onOpenDemoVideo }) {
   return (
     <div className="max-w-xl">
       <HeroBadge />
       <HeroHeadline />
       <HeroSubtitle />
-      <HeroCtas onEnter={onEnter} onScrollToFeatures={onScrollToFeatures} />
+      <HeroCtas onEnter={onEnter} onOpenDemoVideo={onOpenDemoVideo} />
       <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">{HERO_TRIAL_NOTE}</p>
       <ChannelPills />
+      <TrustBadges />
     </div>
   );
 }

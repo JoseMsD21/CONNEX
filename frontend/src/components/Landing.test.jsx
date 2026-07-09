@@ -33,7 +33,20 @@ describe('Landing', () => {
     expect(screen.getByText(new RegExp(`© ${currentYear} CONNEX`))).toBeInTheDocument();
   });
 
-  test('"Ver demo en vivo" button scrolls the Features section into view on click', () => {
+  // VISUAL-06 rewired "Ver demo en vivo" from scrollToFeaturesSection to
+  // opening DemoVideoModal — the original AUDIT-MEDIO-03(a) scroll behavior
+  // moved to AnnouncementBar's CTA instead (see next test).
+  test('"Ver demo en vivo" button opens the demo video modal on click', () => {
+    renderLanding();
+
+    expect(screen.queryByRole('dialog', { name: /Demo de CONNEX/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Ver demo en vivo/i }));
+
+    expect(screen.getByRole('dialog', { name: /Demo de CONNEX/i })).toBeInTheDocument();
+  });
+
+  test('AnnouncementBar CTA scrolls the Features section into view on click', () => {
     renderLanding();
 
     // jsdom does not implement scrollIntoView — stub it on the target element
@@ -41,7 +54,7 @@ describe('Landing', () => {
     const scrollIntoViewMock = vi.fn();
     featuresSection.scrollIntoView = scrollIntoViewMock;
 
-    fireEvent.click(screen.getByRole('button', { name: /Ver demo en vivo/i }));
+    fireEvent.click(screen.getByRole('button', { name: /CONNEX v2 ya disponible/i }));
 
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth' });
   });

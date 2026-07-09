@@ -22,7 +22,12 @@ const fadeUpVariants = {
 // handler. PUBLIC_REGISTRATION_ENABLED (Login.jsx) remains false, so
 // "Comenzar gratis" still routes to the login screen until public
 // registration is enabled (see docs/UX_SPEC_VISUAL_IDENTITY.md §10.7).
-export default function HeroCtas({ onEnter, onScrollToFeatures }) {
+//
+// VISUAL-06: "Ver demo en vivo" no longer scrolls to Features — it now
+// opens DemoVideoModal via onOpenDemoVideo. This is a deliberate change
+// (not covered by the onEnter protection note above), see
+// docs/UX_SPEC_VISUAL_06_LANDING_ADVANCED.md §0.2.
+export default function HeroCtas({ onEnter, onOpenDemoVideo }) {
   return (
     <motion.div
       variants={fadeUpVariants}
@@ -39,7 +44,7 @@ export default function HeroCtas({ onEnter, onScrollToFeatures }) {
         <ArrowRight size={18} />
       </button>
       <button
-        onClick={onScrollToFeatures}
+        onClick={onOpenDemoVideo}
         className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-semibold transition-colors"
       >
         Ver demo en vivo
