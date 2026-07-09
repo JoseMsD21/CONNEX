@@ -44,6 +44,10 @@
 | `frontend/src/components/Login.jsx` | `PUBLIC_REGISTRATION_ENABLED = false` — registro público bloqueado con aviso al usuario | Cambiar constante a `true` cuando el registro esté abierto al público |
 | `frontend/src/components/landing/LandingNav.jsx` | CTA del nav sigue diciendo "Iniciar Sesión" (decisión de VISUAL-02, no reversión pendiente — spec §4.3) | Ninguna acción de código: es el copy definitivo del nav, no un cambio temporal |
 | `frontend/src/components/landing/HeroCtas.jsx` + `CtaBanner.jsx` | Con VISUAL-02 el copy ya es "Comenzar gratis →" (decisión del spec de identidad visual, no reversión del cambio temporal), pero el botón sigue funcionalmente llevando a `/login` vía `onEnter` → `handleEnterLogin` mientras `PUBLIC_REGISTRATION_ENABLED = false` en `Login.jsx:15` | Cuando `PUBLIC_REGISTRATION_ENABLED` pase a `true`, redirigir estos CTAs a `/register` en vez de `/login` |
+| `frontend/src/components/landing/DemoVideoModal.jsx` | `DEMO_VIDEO_URL` apunta a `https://www.youtube.com/embed/EXAMPLE_VIDEO_ID` a propósito — nunca resuelve a contenido real (VISUAL-06) | Reemplazar por el ID real del video demo (Loom o YouTube) |
+| `frontend/src/components/landing/TestimonialsSection.jsx` | `TESTIMONIALS` son ficticios, reutilizan las 6 empresas placeholder de `ClientLogosBar.jsx` (VISUAL-06) | Reemplazar por testimonios reales cuando existan clientes dispuestos a dar su nombre |
+| `frontend/src/components/landing/CaseStudiesSection.jsx` | Casos de éxito con 2 de esas mismas empresas placeholder y métricas de ejemplo (VISUAL-06) | Reemplazar por casos de éxito reales, con logo real de la empresa |
+| `frontend/src/components/landing/LandingFooter.jsx` (`RatingBadge`) | Sistema de ratings propio en placeholder "Calificación de clientes — Próximamente", sin número inventado (VISUAL-06) | Activar con el promedio real cuando existan reviews de clientes |
 
 ### Acciones Manuales (no son código)
 
@@ -372,20 +376,32 @@ El código ya está listo y verificado (16/16 tests en modo estricto, ver `AUDIT
 
 **Siguiente sprint:** VISUAL-06 — respond.io Feature Parity (Landing avanzada). **Nota de `tech--writer--connex` (2026-07-08):** al momento de redactar este cierre se detectó que VISUAL-03 (Animaciones de la Landing) todavía figuraba como cambios sin commitear de otra sesión concurrente en `frontend/src/components/landing/*.jsx` e `index.css`; una verificación posterior (misma sesión de documentación) confirmó que esa sesión concurrente terminó de commitear y documentar formalmente VISUAL-03 (commit `452a61d`, cierre documentado en `2b2da9f`, ver sección VISUAL-03 arriba) mientras este cierre estaba en curso. Con VISUAL-01 a VISUAL-05 completos, **VISUAL-06 queda sin dependencias bloqueantes**.
 
-### VISUAL-06 — respond.io Feature Parity (Landing avanzada)
+### VISUAL-06 — respond.io Feature Parity (Landing avanzada) — ✅ COMPLETO (2026-07-09)
 
-**Agente:** `frontend--dev--connex`  
-**Esfuerzo estimado:** 3-4 días  
-**Dependencias:** VISUAL-01, VISUAL-02, VISUAL-03 completados  
+**Agente:** `frontend--dev--connex` (implementación) + `code--reviewer--connex` (review, con 1 fix aplicado) + `qa--tester--connex` (QA end-to-end, 2 bugs encontrados y corregidos) — orquestado por `pm--orchestrator--connex`.
+**Verificado:** commiteado en 2 commits — `73b3320` ("refactor: extraer useMediaQuery compartido entre Sidebar y TestimonialsSection") y `6b5e2c2` ("feat: implementar VISUAL-06 - respond.io feature parity en landing avanzada"). `npx vitest run` en `frontend/` → **55/55 tests pass, 7/7 archivos**, sin regresión.
 
-**Tareas:**
-- Crear `frontend/src/components/landing/AnnouncementBar.jsx` — top bar fijo encima del nav, fondo `bg-indigo-600`, texto blanco, botón X que cierra y persiste en `sessionStorage('connex_bar_closed')`
-- Crear `frontend/src/components/landing/TestimonialsSection.jsx` — carrusel con `drag="x"` de Framer Motion (o auto-advance 5s), 3 cards en desktop, 1 en móvil, dots indicadores
-- Crear `frontend/src/components/landing/CaseStudiesSection.jsx` — 2 cards horizontales con logo empresa + métrica grande + quote + link
-- Agregar modal de video en hero: botón "▶ Ver demo en vivo" abre `motion.div` con backdrop-blur y `<iframe>` de Loom/YouTube
-- Crear badges de confianza en hero: "🤝 Meta Business Partner", "🔒 SSL Certificado" — usar SVG oficial cuando esté disponible
-- Agregar sistema de ratings propio cuando haya reviews reales (placeholder por ahora)
-- Integrar todas las secciones nuevas en `Landing.jsx` en el orden correcto
+**Entregado:**
+- `frontend/src/components/landing/AnnouncementBar.jsx` — top bar fijo encima del nav, `bg-indigo-600`, texto blanco, botón X que cierra y persiste en `sessionStorage('connex_bar_closed')` (sobrevive a reloads en la misma sesión)
+- `frontend/src/components/landing/TestimonialsSection.jsx` — carrusel con `drag="x"` de Framer Motion + auto-advance cada 5s, 3 cards en desktop / 1 en móvil, dots indicadores, flechas accesibles por teclado
+- `frontend/src/components/landing/CaseStudiesSection.jsx` — 2 cards horizontales con logo + métrica + quote + link (`aria-disabled="true"`, sin caso real todavía)
+- `frontend/src/components/landing/DemoVideoModal.jsx` — modal de video en el hero, botón "▶ Ver demo en vivo" abre `motion.div` con backdrop-blur y `<iframe>` de YouTube
+- `frontend/src/components/landing/TrustBadges.jsx` — badges de confianza en el hero: "Meta Business Partner" (`SiMeta` de `react-icons/si`) y "SSL Certificado" (`Lock` de `lucide-react`) — sin emojis, según regla del proyecto
+- Sistema de ratings propio: placeholder "Calificación de clientes — Próximamente" (sin reviews reales todavía)
+- Todas las secciones integradas en `Landing.jsx` en el orden del spec (`docs/UX_SPEC_VISUAL_06_LANDING_ADVANCED.md`); rewiring quirúrgico de `HeroCopy.jsx`/`HeroCtas.jsx`/`HeroSection.jsx`/`LandingNav.jsx`/`LandingFooter.jsx` para conectar el CTA de video demo y el layout del hero
+- Nuevo hook compartido `frontend/src/hooks/useMediaQuery.js` — extraído durante code review al detectar duplicación exacta con el `useIsDesktopViewport()` de `Sidebar.jsx` (VISUAL-04); ambos componentes ahora lo consumen con su propio breakpoint, sin cambio de comportamiento
+
+**2 bugs encontrados por `qa--tester--connex` y corregidos antes de commitear (nunca llegaron a producción):**
+1. **`TestimonialsSection.jsx`** — el intervalo de auto-advance no se reseteaba en interacción manual (clic en dot, flecha o drag): un timer viejo podía revertir la selección del usuario en menos de 1s, y un drag sostenido podía fallar porque el auto-advance desmontaba el track (`key={activeIndex}`) a mitad del gesto. Fix: `useAutoAdvance` ahora depende de `activeIndex` (cualquier cambio de slide reinicia la ventana completa de 5s) + nuevo estado `isDragging` que pausa el auto-advance mientras el gesto de drag está en curso.
+2. **`DemoVideoModal.jsx`** — `Escape` dejaba de cerrar el modal si el foco entraba al iframe de YouTube (cross-origin: sus eventos de teclado no burbujean al documento padre). Fix: `tabIndex={-1}` en el `<iframe>` para que `Tab` nunca mueva el foco de un usuario que navega solo con teclado hacia adentro del iframe.
+
+**Pendiente de datos reales (no bloqueante, ver "Cambios Temporales" abajo):**
+- `DEMO_VIDEO_URL` en `DemoVideoModal.jsx` usa un placeholder intencional (`EXAMPLE_VIDEO_ID`) — falta la URL real del video demo (Loom o YouTube).
+- `TESTIMONIALS` en `TestimonialsSection.jsx` son ficticios, reutilizan las 6 empresas placeholder de `ClientLogosBar.jsx` — reemplazar cuando haya testimonios reales de clientes.
+- `CaseStudiesSection.jsx` usa 2 de esas mismas empresas con datos de ejemplo — reemplazar con casos de éxito reales cuando existan.
+- Sistema de ratings sigue en placeholder — activar cuando haya reviews reales.
+
+**Siguiente sprint:** ninguno asignado todavía — VISUAL-01 a VISUAL-06 completos. Ver `docs/FASE6_POST_PRODUCCION.md` para el roadmap de Fase 6 restante.
 
 ---
 

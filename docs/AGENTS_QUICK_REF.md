@@ -1,7 +1,8 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-07-08 — Sprints **VISUAL-04** (Dashboard: Transiciones y Micro-interacciones) y **VISUAL-05** (Loading States Expresivos) completados y commiteados en `7016def`: transiciones de vista con `AnimatePresence` en `Dashboard.jsx`, `useAutoAnimate()` en listas de Inbox/Contacts/Pipeline/Campaigns, drawer móvil de `Sidebar.jsx` migrado a `motion.aside`, y nuevo `ui/Spinner.jsx` + `ui/SkeletonRow.jsx`/`SkeletonBlock.jsx` reemplazando "Cargando..." en 13 componentes. Frontend **54/54 tests pass**, sin regresión. `DEUDA-FRONT-SIDEBAR-01` (posible regresión JSX reportada por QA) cerrado formalmente, no reproducido. Detalle completo en `docs/COMPLETED.md`.
+> **Última actualización:** 2026-07-09 — Sprint **VISUAL-06** (respond.io Feature Parity — Landing avanzada) completado y commiteado en `73b3320` + `6b5e2c2`: 5 componentes nuevos en `landing/` (`AnnouncementBar`, `TestimonialsSection`, `CaseStudiesSection`, `DemoVideoModal`, `TrustBadges`) integrados en `Landing.jsx`, más el hook compartido `hooks/useMediaQuery.js` (extraído de la duplicación con `Sidebar.jsx`). 2 bugs encontrados por QA (auto-advance del carrusel no se reseteaba en interacción manual; `Escape` no cerraba el modal de video con foco en el iframe) corregidos antes de commitear. Frontend **55/55 tests pass**, sin regresión. VISUAL-01 a VISUAL-06 ahora completos. Detalle completo en `docs/COMPLETED.md`.
+> **Actualización anterior:** 2026-07-08 — Sprints **VISUAL-04** (Dashboard: Transiciones y Micro-interacciones) y **VISUAL-05** (Loading States Expresivos) completados y commiteados en `7016def`: transiciones de vista con `AnimatePresence` en `Dashboard.jsx`, `useAutoAnimate()` en listas de Inbox/Contacts/Pipeline/Campaigns, drawer móvil de `Sidebar.jsx` migrado a `motion.aside`, y nuevo `ui/Spinner.jsx` + `ui/SkeletonRow.jsx`/`SkeletonBlock.jsx` reemplazando "Cargando..." en 13 componentes. Frontend **54/54 tests pass**, sin regresión. `DEUDA-FRONT-SIDEBAR-01` (posible regresión JSX reportada por QA) cerrado formalmente, no reproducido. Detalle completo en `docs/COMPLETED.md`.
 > **Actualización anterior:** 2026-07-08 — **`SEC-AUDIT-05`** (checklist visual de password en `Login.jsx` desalineado con la política real) **y `AUDIT-SEC-06`** (nuevo, MEDIO — `POST /api/auth/register` no invocaba `validatePasswordPolicy()`) **cerrados y verificados**. Además: **veredicto formal conjunto de `AUDIT-MT-BLOCKER`** — `seguridad--connex` + `arquitecto--connex` confirmaron que el código de `MULTI_TENANT_STRICT=true` está arquitectónicamente listo (1 recomendación no bloqueante sobre `.statusCode` en 6 throws fail-fast antes del soak de staging G-08); **la activación real sigue bloqueada** sin cambios por los criterios G-03 a G-10. También se formalizó la regla `omitFields()` como obligatoria en `.claude/rules/reglas-backend-connex.instructions.md`. **Conteo de tests vigente hoy: backend `npm test` → 606/606 pass** (creció de 593 por trabajo no relacionado de otras sesiones en paralelo, no por este cierre — ver `docs/PENDING.md`/`docs/COMPLETED.md` para el detalle). **Hallazgo reportado por QA, resuelto en la actualización de arriba:** posible regresión JSX en `Sidebar.jsx` — ver `docs/PENDING.md` → `DEUDA-FRONT-SIDEBAR-01`. Detalle completo del cierre en `docs/COMPLETED.md`.
 > **Actualización anterior:** 2026-07-07 — **Conocimiento Base Entrenable (Fase 6B) CERRADA formalmente** — nueva pestaña "Base de Conocimiento IA" en Settings (`frontend/src/components/settings/`), control de acceso endurecido (`SEC-KB-01`: lectura abierta a todo rol del tenant, escritura solo owner/admin vía `requireRole`) y defensa adicional de aislamiento multi-tenant en `deleteDocument` (test `QA-KB-01`). Code review aprobado, QA end-to-end validado. Verificado en directo: backend **593/593 tests pass**, frontend **54/54 tests pass**, `npm audit --production` **0 vulnerabilidades**.
 > **Actualización anterior:** 2026-07-07 — **Cierre de `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito, BAJO)**, verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `nodemailer` actualizado a `9.0.3` (0 breaking changes aplicables a CONNEX); HSTS explícito agregado en `backend/src/middleware/securityHeaders.js` (`maxAge` 1 año + `includeSubDomains`, `preload: false` a propósito — dominio de producción aún no decidido). Backend **589/589 tests pass**. Ver `docs/COMPLETED.md` para el detalle completo del cierre.  
@@ -199,7 +200,7 @@ CONNEX/
 ├── frontend/src/
 │   ├── App.jsx               ← router, isAuthenticated (lee connex_user de localStorage), showLanding resuelto
 │   ├── components/
-│   │   ├── Landing.jsx           página pública principal — orquestador delgado que compone los 10 subcomponentes de `landing/` (VISUAL-02)
+│   │   ├── Landing.jsx           página pública principal — orquestador delgado que compone los 15 subcomponentes de `landing/` (VISUAL-02 + VISUAL-06)
 │   │   ├── Login.jsx             formulario auth → cookies HttpOnly (backend) + connex_user en localStorage
 │   │   ├── Dashboard.jsx         contenedor autenticado — rutas: /inbox, /knowledge-base, /automations, /analytics, /pqr
 │   │   ├── Inbox.jsx             conversaciones + chat real-time + badge IA + banner conversationEscalated + AiSuggestionsPanel (debounce 1500ms, Sprint 5)
@@ -230,20 +231,25 @@ CONNEX/
 │   │   │   ├── TelegramPanel.jsx       formulario de config Telegram (extraído de Settings.jsx)
 │   │   │   └── panelHelpers.jsx        StatusBanner + FeedbackAlert compartidos
 │   │   ├── landing/               ← subcomponentes de la Landing Page (VISUAL-02, light-mode default con soporte dark:)
-│   │   │   ├── HeroSection.jsx         orquesta HeroCopy + HeroCtas + HeroMockup + ChannelPills, split layout 55%/45%
+│   │   │   ├── AnnouncementBar.jsx     top bar fijo encima del nav, cierre persistido en sessionStorage('connex_bar_closed') — VISUAL-06
+│   │   │   ├── HeroSection.jsx         orquesta HeroCopy + HeroCtas + HeroMockup + ChannelPills + TrustBadges, split layout 55%/45%
 │   │   │   ├── HeroCopy.jsx            badge, H1 problema→solución, subtítulo
-│   │   │   ├── HeroCtas.jsx            2 CTAs ("Comenzar gratis" + "Ver demo en vivo") + nota de trial
+│   │   │   ├── HeroCtas.jsx            2 CTAs ("Comenzar gratis" + "Ver demo en vivo" → abre DemoVideoModal) + nota de trial
 │   │   │   ├── HeroMockup.jsx          mini-mockup estático del dashboard con badge "IA sugiriendo…"
 │   │   │   ├── ChannelPills.jsx        pills de los 5 canales (WhatsApp, Telegram, Instagram, Facebook, Email)
+│   │   │   ├── TrustBadges.jsx         badges "Meta Business Partner" (SiMeta) + "SSL Certificado" (Lock) en el hero — VISUAL-06
+│   │   │   ├── DemoVideoModal.jsx      modal de video demo (iframe YouTube), cierre por X/backdrop/Escape (tabIndex=-1 en iframe para no atrapar el foco) — VISUAL-06
 │   │   │   ├── ClientLogosBar.jsx      barra de social proof, carrusel CSS puro (`logo-marquee-scroll` en index.css), 6 empresas placeholder ficticias
 │   │   │   ├── StatsSection.jsx        4 métricas (50+ empresas, 100K+ conversaciones/mes, <2s respuesta IA, 99.9% disponibilidad)
 │   │   │   ├── FeaturesSection.jsx     grid 3×2 de 6 cards, `id="features"` (target del scroll de "Ver demo en vivo")
 │   │   │   ├── HowItWorksSection.jsx   3 pasos numerados
+│   │   │   ├── TestimonialsSection.jsx carrusel drag="x" + auto-advance 5s (se resetea en interacción manual), 3 cards desktop/1 móvil, dots — VISUAL-06
+│   │   │   ├── CaseStudiesSection.jsx  2 cards horizontales logo+métrica+quote+link (aria-disabled, sin caso real todavía) — VISUAL-06
 │   │   │   ├── IntegrationsSection.jsx 10 logos react-icons/si (WhatsApp, Telegram, Instagram, Facebook, Shopify, HubSpot, Salesforce, Gmail, Zapier, Stripe)
 │   │   │   ├── FaqSection.jsx          acordeón de 6 preguntas, apertura única con useState, animación de altura con AnimatePresence (VISUAL-03)
 │   │   │   ├── CtaBanner.jsx           banner gradiente indigo diagonal con malla de puntos CSS, CTA "Comenzar gratis"
-│   │   │   ├── LandingNav.jsx          nav sticky con backdrop-blur-md, borde condicional al scroll; subcomponentes internos DesktopNavLinks/MobileNavDrawer/NavActions; CTA "Iniciar Sesión"
-│   │   │   └── LandingFooter.jsx       4 columnas (marca, Producto, Empresa, Legal) + redes sociales deshabilitadas + copyright dinámico
+│   │   │   ├── LandingNav.jsx          nav sticky con backdrop-blur-md, borde condicional al scroll; subcomponentes internos DesktopNavLinks/MobileNavDrawer/NavActions; CTA "Iniciar Sesión"; se desplaza debajo de AnnouncementBar cuando está visible
+│   │   │   └── LandingFooter.jsx       4 columnas (marca, Producto, Empresa, Legal) + redes sociales deshabilitadas + copyright dinámico + RatingBadge placeholder ("Próximamente") — VISUAL-06
 │   │   ├── settings/               ← subcomponentes de Settings (Knowledge Base Entrenable, Fase 6B)
 │   │   │   ├── KnowledgeBaseTraining.jsx   orquestador de la pestaña "Base de Conocimiento IA" (admin/owner only), tabs Documentos/Agentes
 │   │   │   ├── KbDocumentsTab.jsx          lista + acciones de documentos KB, abre AddDocumentModal
