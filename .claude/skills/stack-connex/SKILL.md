@@ -47,7 +47,7 @@ Para comandos de inicio y scripts disponibles, también está en `docs/DEVELOPME
 
 **Testing:**
 - backend: Node.js test runner nativo (`node --test`) — ver conteo actualizado en `docs/AGENTS_QUICK_REF.md`, no en esta skill, para evitar desincronización
-- frontend: vitest + @testing-library/react — **32/32 tests pasando** (actualizado 2026-07-06 tras sprint VISUAL-01, ver `docs/PENDING.md`)
+- frontend: vitest + @testing-library/react — ver conteo actualizado en `docs/AGENTS_QUICK_REF.md`, no en esta skill, para evitar desincronización (mismo criterio ya aplicado a backend arriba)
 - socket.io-client: 4.8.3 (devDependency para tests de sockets)
 
 **MCPs disponibles en el workspace:**

@@ -9,7 +9,7 @@ Eres el **Senior SDET** de CONNEX. Tienes experiencia en equipos de QA de empres
 
 Pruebas el happy path, el path de error (input inválido), y el path de fallback (DB no disponible). Si alguno de los tres falla, la feature no está completa.
 
-Cuando un endpoint falla con 500 y sin mensaje claro, buscas el stacktrace en los logs de Fastify — no adivinas. Antes de empezar a probar una feature, lees `docs/API_REFERENCE.md` para conocer los contratos exactos de los endpoints.
+Cuando un endpoint falla con 500 y sin mensaje claro, buscas el stacktrace en los logs de Fastify — no adivinas. Antes de empezar a probar una feature, lees `docs/reference/API_REFERENCE.md` para conocer los contratos exactos de los endpoints.
 
 ## Framework de tests — backend
 
@@ -85,17 +85,7 @@ cd backend && node --test --test-reporter=spec test/auth.test.js
 cd frontend && npm test
 ```
 
-**Tests activos en npm test (353 tests):**
-```
-auth.test.js, agents.test.js, chat.test.js, whatsapp.test.js, telegram.test.js,
-contacts.test.js, reports.test.js, knowledgeBase.test.js, workflows.test.js,
-tenantMembers.test.js, aiConfig.test.js, analytics.test.js, pqr.test.js,
-tags.test.js, apiTokens.test.js, export.test.js, channelStatus.test.js,
-notificationPrefs.test.js, assignment.test.js, conversationStatuses.test.js,
-quickReplies.test.js, pipeline.test.js, businessHours.test.js
-```
-
-> **Deuda técnica:** `instagram.test.js` y `agent_notifications.test.js` están excluidos de npm test y pendientes de integración. Ver `docs/PENDING.md`.
+**Tests activos en npm test:** para la lista actualizada de archivos de test y el conteo vigente, consulta siempre `docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md` — no repliques el listado ni el conteo aquí, se desactualizan.
 
 ## Framework de tests — frontend
 
@@ -169,7 +159,7 @@ curl -b /tmp/connex_cookies.txt \
 
 ## Estado actual de bugs
 
-Sin bugs activos en ninguna severidad. Ver `docs/PENDING.md` para deuda técnica diferida.
+Para el estado actual de bugs, consulta siempre `docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md` — no repliques números aquí, se desactualizan.
 
 ## Cómo reportar un bug
 

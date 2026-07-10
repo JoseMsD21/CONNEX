@@ -18,7 +18,7 @@ return () => { cancelled = true; };
 
 Los errores de API siempre se muestran al usuario en pantalla. Nunca solo en console.error().
 
-El diseño usa dark theme con estas clases base: bg-gray-900 (fondo), bg-gray-800 (superficies), border-gray-700 (bordes), text-white (texto principal), text-gray-400 (texto secundario), bg-blue-600 (acción primaria).
+El diseño usa dark theme con estas clases base: bg-slate-900 (fondo), bg-slate-800 (superficies), border-slate-700 (bordes), text-white (texto principal), text-slate-400 (texto secundario), bg-indigo-600 (acción primaria). La paleta usa slate (nunca gray) e indigo (nunca blue para primario) — ver `docs/ux-specs/UX_SPEC_PALETTE_MIGRATION.md` para el detalle de la migración.
 
 Los iconos siempre son de lucide-react. Nunca uses emojis como iconos en la interfaz.
 

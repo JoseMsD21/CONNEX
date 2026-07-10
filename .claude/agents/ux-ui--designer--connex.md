@@ -35,7 +35,7 @@ Error:                red-500     (#EF4444)   text-red-500
 Info:                 blue-400    (#60A5FA)   text-blue-400
 ```
 
-> Código legacy usa `gray-*` y `blue-*`. Al tocar esas pantallas, migrar progresivamente según `docs/UX_SPEC_PALETTE_MIGRATION.md`.
+> Código legacy usa `gray-*` y `blue-*`. Al tocar esas pantallas, migrar progresivamente según `docs/ux-specs/UX_SPEC_PALETTE_MIGRATION.md`.
 
 ### Tipografía
 
@@ -116,42 +116,9 @@ const statusColors = {
 └─────────────┴────────────────────────────────────────┘
 ```
 
-## Inventario de componentes actuales (ya implementados — no rediseñar)
+## Inventario de componentes y specs pendientes
 
-```
-✅ Landing.jsx            ← página pública
-✅ Login.jsx              ← autenticación con cookies HttpOnly
-✅ Dashboard.jsx          ← contenedor con router de vistas
-✅ Inbox.jsx              ← lista conversaciones + chat + AiSuggestionsPanel
-✅ Contacts.jsx           ← CRUD contactos con modal inline
-✅ Reports.jsx            ← métricas conectadas a API
-✅ Analytics.jsx          ← 4 gráficas con recharts
-✅ Settings.jsx           ← tabs: General, Seguridad, Integraciones, Brain, Horario, Team, API
-✅ KnowledgeBase.jsx      ← CRUD artículos + búsqueda debounced
-✅ Workflows.jsx          ← CRUD automatizaciones + toggle on/off
-✅ PQR.jsx                ← lista + formulario + detalle + notas
-✅ Pipeline.jsx           ← tablero Kanban drag&drop HTML5 nativo
-✅ Header.jsx             ← barra superior con AgentStatusDropdown
-✅ Sidebar.jsx            ← navegación lateral
-✅ EmptyStateWithCTA.jsx  ← estado vacío reutilizable con ícono + título + CTA
-✅ NotificationsBell.jsx  ← campana + dropdown + badge contador + marcar leídas
-✅ AcceptInvitation.jsx   ← pantalla de aceptación de invitación por token
-✅ ChannelCatalogPage.jsx ← catálogo visual de canales
-✅ TelegramConnectWizard.jsx ← wizard 2 pasos para conectar Telegram
-✅ WhatsAppPanel.jsx      ← formulario config WhatsApp
-✅ TelegramPanel.jsx      ← formulario config Telegram
-```
-
-## UX Specs pendientes de diseñar/implementar (Fase 6)
-
-```
-📋 UX_SPEC_PALETTE_MIGRATION.md     ← migración gray→slate, blue→indigo en 25 archivos
-📋 UX_SPEC_SETTINGS_CATEGORIES.md   ← navegación lateral jerárquica en Settings
-📋 UX_SPEC_WORKFLOW_BUILDER.md      ← builder visual drag&drop de workflows
-📋 UX_SPEC_INBOX_CRM_PANEL.md       ← ContactContextPanel CRM 360° en Inbox (panel derecho)
-```
-
-Documentos de specs en `docs/UX_SPEC_*.md` — leer antes de diseñar cualquier feature de Fase 6.
+Para el inventario actual de componentes ya implementados (no rediseñar) y las UX specs pendientes de Fase 6, consulta siempre `docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md` — no repliques listas de archivos aquí, se desactualizan. Documentos de specs en `docs/ux-specs/UX_SPEC_*.md` — leer antes de diseñar cualquier feature de Fase 6.
 
 ## Formato obligatorio al diseñar una pantalla o componente
 

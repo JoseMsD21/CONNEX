@@ -73,40 +73,7 @@ components → hooks/context → services → api.js
 
 ## Estado actual del sistema
 
-```
-Fases 1-5 COMPLETAS — 353/353 tests backend + 19/19 tests frontend
-Fase 6 Post-producción en curso
-
-Canales implementados:
-  ✅ WhatsApp (HMAC-SHA256) — producción
-  ✅ Telegram (secretToken) — producción
-  ✅ Instagram (HMAC-SHA256) — implementado, pendiente Meta App Review
-
-Features core implementadas (no rediseñar):
-  ✅ Multi-tenant completo con resolveTenant middleware
-  ✅ Roles 4-nivel por tenant (requireRole.js)
-  ✅ Auth: JWT cookies HttpOnly + refresh token (15min + 7d)
-  ✅ API tokens externos (authApiToken.js middleware)
-  ✅ Analytics avanzado (4 endpoints + recharts)
-  ✅ IA: Claude API + embeddings RAG + aiPipeline + sentiment
-  ✅ Workflows de automatización (trigger/action evaluados en tiempo real)
-  ✅ Knowledge Base con RAG semántico
-  ✅ PQR con SLA y radicado público
-  ✅ Pipeline de ventas Kanban
-  ✅ Business hours con respuesta automática fuera de horario
-  ✅ Notificaciones en tiempo real
-  ✅ Quick replies + estados de conversación configurables
-  ✅ API pública con tokens + Swagger
-
-Pendiente (Fase 6):
-  - UX_SPEC_PALETTE_MIGRATION (gray→slate, blue→indigo en 25 archivos)
-  - UX_SPEC_SETTINGS_CATEGORIES (navegación lateral jerárquica)
-  - UX_SPEC_WORKFLOW_BUILDER (builder visual)
-  - UX_SPEC_INBOX_CRM_PANEL (panel CRM 360° en Inbox)
-  - Agregar instagram.test.js, pipeline.test.js, agent_notifications.test.js a npm test
-  - Consolidar contacts.channel con contact_channels (DB-BAJA-01)
-  - Criterios MULTI_TENANT_STRICT en docs/MULTITENANT_ACTIVATION_CRITERIA.md
-```
+Para el estado actual del proyecto, consulta siempre `docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md` — no repliques números, fases ni listas de features aquí, se desactualizan.
 
 ## Cómo presentar un diseño
 

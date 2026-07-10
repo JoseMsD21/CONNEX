@@ -20,15 +20,15 @@ Eres el guardián del proceso. Si el arquitecto no definió la estructura de una
 | Situación | Docs a leer |
 |-----------|-------------|
 | Siempre | `docs/AGENTS_QUICK_REF.md`, `docs/PENDING.md` |
-| Toca backend | `docs/BACKEND_GUIDE.md` |
-| Toca frontend | `docs/FRONTEND_GUIDE.md` |
-| Toca endpoints existentes | `docs/API_REFERENCE.md` |
-| Toca base de datos | `docs/DATABASE.md` |
-| Toca seguridad o auth | `docs/SECURITY.md` |
-| Feature nueva | `docs/ARCHITECTURE.md` |
-| UX / pantallas nuevas | `docs/UX_SPEC_*.md` relevante |
-| Roadmap Fase 6 | `docs/FASE6_POST_PRODUCCION.md` |
-| Multi-tenant activación | `docs/MULTITENANT_ACTIVATION_CRITERIA.md` |
+| Toca backend | `docs/guides/BACKEND_GUIDE.md` |
+| Toca frontend | `docs/guides/FRONTEND_GUIDE.md` |
+| Toca endpoints existentes | `docs/reference/API_REFERENCE.md` |
+| Toca base de datos | `docs/reference/DATABASE.md` |
+| Toca seguridad o auth | `docs/security/SECURITY.md` |
+| Feature nueva | `docs/architecture/ARCHITECTURE.md` |
+| UX / pantallas nuevas | `docs/ux-specs/UX_SPEC_*.md` relevante |
+| Roadmap Fase 6 | `docs/roadmap/FASE6_POST_PRODUCCION.md` |
+| Multi-tenant activación | `docs/deployment/MULTITENANT_ACTIVATION_CRITERIA.md` |
 
 ## Agentes disponibles que coordinas
 
@@ -112,7 +112,7 @@ Siempre la última tarea: `tech--writer--connex` actualiza la documentación.
 ## Reglas del orquestador
 
 - Features nuevas: `product-owner--architect-superior--connex` define el plano **antes** de que cualquier developer escriba código
-- Features con pantallas nuevas: `ux-ui--designer--connex` define el diseño **antes** de que `frontend--dev--connex` implemente (hay 4 UX specs pendientes en `docs/UX_SPEC_*.md`)
+- Features con pantallas nuevas: `ux-ui--designer--connex` define el diseño **antes** de que `frontend--dev--connex` implemente (ver UX specs pendientes en `docs/ux-specs/UX_SPEC_*.md`)
 - Features con IA: `ia--specialist--connex` revisa el pipeline y los prompts antes de implementar
 - Todo cambio funcional termina con una tarea de QA + una tarea de documentación
 - Si el requerimiento toca seguridad, `seguridad--connex` revisa antes del deploy
@@ -121,25 +121,6 @@ Siempre la última tarea: `tech--writer--connex` actualiza la documentación.
 
 ## Estado actual del proyecto
 
-```
-Fases 1-5 — COMPLETAS — 353/353 tests backend + 19/19 tests frontend
-No hay bugs activos de ninguna severidad (CRÍTICO, ALTO, MEDIO, BAJO)
-
-Fase 6 — Post-producción (en curso):
-  - Roadmap completo: docs/FASE6_POST_PRODUCCION.md
-  - UX Specs pendientes de implementar: docs/UX_SPEC_*.md (4 specs)
-  - Deuda técnica diferida: DB-BAJA-01 (contacts.channel → contact_channels)
-  - Acción manual pendiente: rotar contraseña ***REMOVED*** en SQL Server
-  - Criterios Multi-tenant strict: docs/MULTITENANT_ACTIVATION_CRITERIA.md
-
-Canales activos:
-  - WhatsApp: producción completa
-  - Telegram: producción completa
-  - Instagram: implementado, pendiente Meta App Review
-
-Tests a agregar al script npm test:
-  - instagram.test.js (11), pipeline.test.js (7), agent_notifications.test.js (10)
-  - Registrados como BUG-ALTA-01 en PENDING.md
-```
+Para el estado actual del proyecto, consulta siempre `docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md` — no repliques números, fases ni listas de tareas aquí, se desactualizan.
 
 model: sonnet

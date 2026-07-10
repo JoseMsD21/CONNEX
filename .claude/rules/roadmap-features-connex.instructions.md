@@ -11,10 +11,10 @@ FASES 1-5 — COMPLETADAS (353/353 tests):
 - Ver `docs/AGENTS_QUICK_REF.md` → sección "Estado del Proyecto" para el resumen ejecutivo.
 
 FASE 6 — POST-PRODUCCIÓN (en curso):
-- Roadmap completo en `docs/FASE6_POST_PRODUCCION.md`
-- UX Specs pendientes de implementar: `docs/UX_SPEC_*.md`
+- Roadmap completo en `docs/roadmap/FASE6_POST_PRODUCCION.md`
+- UX Specs pendientes de implementar: `docs/ux-specs/UX_SPEC_*.md`
 - Tareas arquitectónicas con entregables listos: `docs/PENDING.md` → sección "Tareas Arquitectónicas"
-- Criterios para activar MULTI_TENANT_STRICT=true: `docs/MULTITENANT_ACTIVATION_CRITERIA.md`
+- Criterios para activar MULTI_TENANT_STRICT=true: `docs/deployment/MULTITENANT_ACTIVATION_CRITERIA.md`
 
 DECISIONES DE ARQUITECTURA TOMADAS (no cambiar sin aprobación del arquitecto):
 - Backend: Fastify 5.x (no Express)

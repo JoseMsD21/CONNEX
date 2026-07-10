@@ -36,26 +36,28 @@ reglas-seguridad-connex.instructions.md  ← reglas de seguridad no negociables
 ```
 
 ### Docs del proyecto (`docs/`)
+
+`AGENTS_QUICK_REF.md`, `PENDING.md` y `COMPLETED.md` quedan en la raíz de `docs/`. El resto vive en subcarpetas temáticas:
 ```
-AGENTS_QUICK_REF.md            ← fuente de verdad principal para agentes (actualizar siempre)
-API_REFERENCE.md               ← referencia detallada de endpoints con curl
-DATABASE.md                    ← schema completo con migration strategy
-PENDING.md                     ← deuda técnica activa y próximos pasos
-COMPLETED.md                   ← historial de features implementadas y bugs resueltos
-BACKEND_GUIDE.md               ← guía paso a paso para agregar features al backend
-FRONTEND_GUIDE.md              ← guía paso a paso para agregar features al frontend
-SECURITY.md                    ← modelo de seguridad
-ARCHITECTURE.md                ← arquitectura completa del sistema
-DEVELOPMENT.md                 ← setup del entorno de desarrollo
-DEPLOYMENT.md                  ← deploy a producción
-FASE6_POST_PRODUCCION.md       ← roadmap completo de la Fase 6
-UX_SPEC_PALETTE_MIGRATION.md   ← spec migración gray→slate, blue→indigo
-UX_SPEC_SETTINGS_CATEGORIES.md ← spec navegación lateral en Settings
-UX_SPEC_WORKFLOW_BUILDER.md    ← spec builder visual de workflows
-UX_SPEC_INBOX_CRM_PANEL.md     ← spec panel CRM 360° en Inbox
-MULTITENANT_ACTIVATION_CRITERIA.md ← criterios para activar MULTI_TENANT_STRICT=true
-WHATSAPP_SETUP.md              ← guía de configuración de WhatsApp con Meta
-BILLING.md                     ← modelo de facturación por tenant
+AGENTS_QUICK_REF.md                        ← fuente de verdad principal para agentes (actualizar siempre)
+PENDING.md                                 ← deuda técnica activa y próximos pasos
+COMPLETED.md                               ← historial de features implementadas y bugs resueltos
+reference/API_REFERENCE.md                 ← referencia detallada de endpoints con curl
+reference/DATABASE.md                      ← schema completo con migration strategy
+guides/BACKEND_GUIDE.md                    ← guía paso a paso para agregar features al backend
+guides/FRONTEND_GUIDE.md                   ← guía paso a paso para agregar features al frontend
+guides/DEVELOPMENT.md                      ← setup del entorno de desarrollo
+security/SECURITY.md                       ← modelo de seguridad
+architecture/ARCHITECTURE.md               ← arquitectura completa del sistema
+deployment/DEPLOYMENT.md                   ← deploy a producción
+roadmap/FASE6_POST_PRODUCCION.md           ← roadmap completo de la Fase 6
+ux-specs/UX_SPEC_PALETTE_MIGRATION.md      ← spec migración gray→slate, blue→indigo
+ux-specs/UX_SPEC_SETTINGS_CATEGORIES.md    ← spec navegación lateral en Settings
+ux-specs/UX_SPEC_WORKFLOW_BUILDER.md       ← spec builder visual de workflows
+ux-specs/UX_SPEC_INBOX_CRM_PANEL.md        ← spec panel CRM 360° en Inbox
+deployment/MULTITENANT_ACTIVATION_CRITERIA.md ← criterios para activar MULTI_TENANT_STRICT=true
+channel-setup/WHATSAPP_SETUP.md            ← guía de configuración de WhatsApp con Meta
+business/BILLING.md                        ← modelo de facturación por tenant
 ```
 
 ## Cuándo actualizar qué
@@ -63,17 +65,17 @@ BILLING.md                     ← modelo de facturación por tenant
 **Después de corregir un bug:**
 - Eliminar de `bugs-activos-connex/SKILL.md` (si no hay más bugs activos, marcar "sin bugs activos")
 - Mover a "Bugs resueltos" en `docs/COMPLETED.md` con el commit hash
-- Si el fix cambió un endpoint, actualizar `endpoints-api-connex/SKILL.md` y `docs/API_REFERENCE.md`
+- Si el fix cambió un endpoint, actualizar `endpoints-api-connex/SKILL.md` y `docs/reference/API_REFERENCE.md`
 - Actualizar `docs/PENDING.md` — eliminar o marcar como resuelto
 
 **Después de agregar un endpoint:**
 - Agregar a `endpoints-api-connex/SKILL.md` con formato completo
-- Agregar a `docs/API_REFERENCE.md` con curl de ejemplo
+- Agregar a `docs/reference/API_REFERENCE.md` con curl de ejemplo
 - Agregar a tabla "Endpoints — Resumen Rápido" en `docs/AGENTS_QUICK_REF.md`
 
 **Después de modificar la base de datos:**
 - Actualizar `esquema-db-connex/SKILL.md` (actualmente 29 tablas — indicar la nueva)
-- Actualizar `docs/DATABASE.md`
+- Actualizar `docs/reference/DATABASE.md`
 - Actualizar tabla "Base de Datos" en `docs/AGENTS_QUICK_REF.md`
 - Actualizar `db--admin--connex.md` si la tabla nueva es relevante
 
@@ -85,7 +87,7 @@ BILLING.md                     ← modelo de facturación por tenant
 **Después de agregar un canal nuevo:**
 - Actualizar `data--engineer--connex.md` — tabla de canales
 - Actualizar `add-channel-connex/SKILL.md` si se descubrió un nuevo patrón
-- Actualizar `docs/ARCHITECTURE.md` con el nuevo canal
+- Actualizar `docs/architecture/ARCHITECTURE.md` con el nuevo canal
 - Agregar instrucciones de setup al doc correspondiente (ej: WHATSAPP_SETUP.md)
 
 **Después de una feature completa:**

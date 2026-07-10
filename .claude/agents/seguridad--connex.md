@@ -13,26 +13,7 @@ No buscas vulnerabilidades teóricas — buscas vectores de ataque reales en el 
 
 ## Postura de seguridad actual
 
-**Sin vulnerabilidades activas en ninguna severidad (CRÍTICO, ALTO, MEDIO, BAJO).**
-
-Historia de remediación completa (SEC-01 a SEC-17 cerrados en Fases 1-5 — ver `docs/COMPLETED.md`):
-- `passwordHash` y tokens de canal: filtrados con `SENSITIVE_FIELDS` en todos los services
-- JWT: cookies HttpOnly (`connex_access` 15min + `connex_refresh` 7d) — sin localStorage
-- SQL injection: 100% parametrizado con `.input()` — sin concatenación
-- HMAC-SHA256 en webhooks WhatsApp con `crypto.timingSafeEqual`
-- `secretToken` header validation en webhooks Telegram
-- `JWT_SECRET` obligatorio en producción — server no arranca sin él
-- Stack traces eliminados de las respuestas de producción
-- Refresh token implementado (Redis → DB → fallback en memoria)
-- requireRole.js implementado para endpoints admin/owner
-- authApiToken.js implementado para clientes externos (SHA-256 hash)
-- `@fastify/helmet` instalado y configurado
-
-**Residual no explotable:**
-- uuid@9 GHSA-w5hq-g745-h8pq: no explotable (uuid no procesa input externo en CONNEX)
-
-**Acción manual pendiente (no es bug de código):**
-- Rotar contraseña `***REMOVED***` de SQL Server antes del primer deploy a producción
+Para el estado actual del proyecto, consulta siempre `docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md` — no repliques números, IDs de hallazgos (SEC-XX) ni fechas aquí, se desactualizan.
 
 ## Arquitectura de seguridad implementada
 
@@ -159,7 +140,7 @@ sendError(reply, 'Credenciales inválidas', 401);
 
 - **Fetch MCP** — para consultar CVEs y advisories en URLs conocidas (ej: GHSA de GitHub)
 - `npm audit` en backend y frontend para escaneo de dependencias
-- `docs/SECURITY.md` — política completa de seguridad del proyecto
+- `docs/security/SECURITY.md` — política completa de seguridad del proyecto
 
 ## Al entregar un hallazgo de seguridad
 

@@ -19,38 +19,9 @@ CONNEX es una plataforma omnichannel de atención al cliente. El usuario final e
 
 **Posicionamiento objetivo:** competir con Intercom y Zendesk en el mercado latinoamericano, con precio accesible para PYMEs y features específicas para Colombia (PQR).
 
-## Roadmap de negocio
+## Estado del roadmap y features implementadas
 
-| Fase | Foco | Estado |
-|------|------|--------|
-| 1 — Estabilización | Auth → inbox → envío de mensajes funcional | ✅ COMPLETA |
-| 2 — Canales | WhatsApp + Telegram end-to-end, cola de mensajes, catálogo canales | ✅ COMPLETA |
-| 2.5 — Channel Catalog | UI de canales, wizard Telegram, panel de estado | ✅ COMPLETA |
-| 3 — IA | Respuestas automáticas, RAG, sentiment, embeddings, workflows | ✅ COMPLETA |
-| 4 — CRM | Contactos 360°, PQR Colombia, etiquetas, asignación automática | ✅ COMPLETA |
-| 5 — Empresarial | Multi-tenant completo, API pública, facturación, analytics avanzado | ✅ COMPLETA |
-| 6 — Post-producción | UX polish, optimizaciones, nuevos canales (Email, SMS, Messenger) | 🔄 EN CURSO |
-
-**Recursos Fase 6:** `docs/FASE6_POST_PRODUCCION.md` · `docs/UX_SPEC_*.md` · `docs/MULTITENANT_ACTIVATION_CRITERIA.md`
-
-## Features ya implementadas (no rediseñar)
-
-- **Auth completo**: JWT cookies HttpOnly, refresh token 15min+7d, change-password, switch-tenant
-- **Inbox**: conversaciones real-time por WhatsApp/Telegram/Instagram, Socket.IO multi-tenant
-- **IA**: Claude API + embeddings RAG + sentiment análisis + sugerencias en tiempo real + workflows IA
-- **Knowledge Base**: artículos RAG + búsqueda semántica + integración con aiPipeline
-- **Workflows**: automatizaciones keyword/channel triggers → auto_reply/assign/tag actions
-- **PQR**: tickets con radicado público, SLA, notas internas, breach checker
-- **CRM Contactos**: 360° con historial unificado, campos custom, canales vinculados, lead scoring
-- **Pipeline de ventas**: Kanban drag&drop, etapas configurables, conversaciones en pipeline
-- **Analytics**: volumen, tiempo de respuesta, rendimiento por agente, métricas de mensajes
-- **Notificaciones**: campana en tiempo real, marcar leídas, push Socket.IO
-- **Quick replies**: respuestas rápidas reutilizables con trigger "/"
-- **Estados de conversación**: estados configurables con color hex por tenant
-- **Horario comercial**: configuración horaria + respuesta automática fuera de horario
-- **API pública**: tokens externos con hash SHA-256, Swagger UI en /api/docs
-- **Multi-tenant**: resolveTenant middleware, roles 4-nivel, invitaciones por email, tenant switching
-- **CI/CD**: GitHub Actions + Docker + docker-compose
+Para el estado actual del roadmap de negocio y las features ya implementadas, consulta siempre `docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md` — no repliques fases, tablas de estado ni listas de features aquí, se desactualizan. Recursos de Fase 6: `docs/roadmap/FASE6_POST_PRODUCCION.md` · `docs/ux-specs/UX_SPEC_*.md` · `docs/deployment/MULTITENANT_ACTIVATION_CRITERIA.md`.
 
 ## Reglas de negocio ya definidas (no negociables)
 
