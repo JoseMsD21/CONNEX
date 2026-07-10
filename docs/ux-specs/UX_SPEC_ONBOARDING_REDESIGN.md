@@ -5,7 +5,7 @@
 > **Diseñado:** 2026-07-01  
 > **Implementar en:** `frontend/src/components/OnboardingWizard.jsx` (refactorizar completo)  
 > **Dependencias:** VISUAL-01 (ConnexLogo nuevo), Framer Motion  
-> **Referencia técnica:** `docs/FRONTEND_GUIDE.md`
+> **Referencia técnica:** `docs/guides/FRONTEND_GUIDE.md`
 
 ---
 

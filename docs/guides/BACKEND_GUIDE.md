@@ -616,7 +616,7 @@ emitBroadcast(server, `tenant:${tenantId}`, 'newWhatsAppMessage', { conversation
 
 > Nunca uses el room `conversation:{id}` (sin prefijo de tenant) — es incorrecto en multi-tenant y fue corregido en auditoría 2026-06-29.
 
-**Eventos disponibles:** Ver `docs/API_REFERENCE.md` → sección Socket.IO Events.
+**Eventos disponibles:** Ver `docs/reference/API_REFERENCE.md` → sección Socket.IO Events.
 
 ---
 

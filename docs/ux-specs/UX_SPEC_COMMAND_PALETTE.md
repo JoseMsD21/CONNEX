@@ -5,7 +5,7 @@
 > **Diseñado:** 2026-07-01  
 > **Implementar en:** `frontend/src/components/ui/CommandPalette.jsx` (nuevo) + `frontend/src/components/Dashboard.jsx` (listener global) + `frontend/src/components/Header.jsx` (botón de búsqueda)  
 > **Dependencias:** VISUAL-01 (ThemeContext), cmdk package  
-> **Referencia técnica:** `docs/FRONTEND_GUIDE.md`
+> **Referencia técnica:** `docs/guides/FRONTEND_GUIDE.md`
 
 ---
 

@@ -5,7 +5,7 @@
 > **Diseñado:** 2026-07-01  
 > **Implementar en:** `frontend/src/components/MessageInput.jsx` (refactorizar) + `frontend/src/components/ui/EmojiPicker.jsx` (nuevo) + `frontend/src/components/ui/ReplyPreview.jsx` (nuevo)  
 > **Dependencias:** emoji-picker-element package  
-> **Referencia técnica:** `docs/FRONTEND_GUIDE.md` → Chat section
+> **Referencia técnica:** `docs/guides/FRONTEND_GUIDE.md` → Chat section
 
 ---
 

@@ -1,5 +1,7 @@
 # UX Spec — Migración de Paleta: gray-* → slate-* / blue-* → indigo-*
 
+> ✅ **Implementado** — ver `docs/COMPLETED.md`.
+
 **Versión:** 1.0  
 **Fecha:** 2026-06-24  
 **Autor:** Senior Product Designer, CONNEX  

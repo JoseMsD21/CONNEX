@@ -97,6 +97,57 @@ El hallazgo de `qa--tester--connex` (línea 50 arriba, "posible regresión JSX e
 
 ---
 
+## VISUAL-01 + VISUAL-02 + VISUAL-03 — Base de Identidad Visual, Landing Rediseñada y Animaciones (Completado 2026-07-06 a 2026-07-07)
+
+**Origen:** `docs/PENDING.md` → "Sprints de Identidad Visual y Experiencia de Usuario", spec completo en `docs/ux-specs/UX_SPEC_VISUAL_IDENTITY.md` (6 sprints independientes, VISUAL-01 a VISUAL-06). Estos 3 primeros sprints se ejecutaron y verificaron como PRs separados, cada uno sin dependencias bloqueantes del siguiente. Agente: `frontend--dev--connex` + `ux-ui--designer--connex`.
+
+### VISUAL-01 — Base: Logo + Librerías + Tema Claro/Oscuro (Completado 2026-07-06)
+
+**Verificado por el orquestador (no solo reportado por el agente):** `cd frontend && npm test` → **32/32 tests pasando, 5 archivos de test, 0 fallos** (ejecución directa).
+
+**Entregado:**
+- Nuevos: `frontend/src/context/ThemeContext.jsx` (`ThemeContext` + `ThemeProvider`, `{ theme, toggleTheme }`, persiste en `localStorage('connex_theme')`; heurística `!!localStorage.getItem('connex_user')` para adivinar dashboard-dark vs landing/login-light cuando no hay preferencia guardada), `frontend/src/hooks/useTheme.js`, `frontend/src/components/ui/ThemeToggle.jsx` (36×36px, iconos `Moon`/`Sun` de lucide-react), `frontend/src/components/ui/ConnexLogo.jsx` (SVG propio, props `variant` 'full'|'symbol'|'favicon', `size`, `animated` con Framer Motion), `frontend/public/favicon.svg`.
+- Dependencias nuevas: `framer-motion ^11.18.2`, `@formkit/auto-animate ^0.8.4`, `tailwindcss-animate ^1.0.7`.
+- `frontend/tailwind.config.js`: `darkMode: 'class'` + plugin `tailwindcss-animate`.
+- Logo `MessageCircle` reemplazado por `<ConnexLogo />` en `Sidebar.jsx`, `Landing.jsx`, `Login.jsx`, `Header.jsx`.
+- `Landing.test.jsx` actualizado para envolver el render en `<ThemeProvider>`, sin modificar aserciones.
+
+### VISUAL-02 — Landing Page Rediseño Completo (Completado 2026-07-07)
+
+**Verificado:** `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. `npx vitest run` en `frontend/` → **32/32 tests pasando, sin regresión** respecto a la línea base de VISUAL-01 (verificado 4 veces de forma independiente).
+
+**Entregado:**
+- 14 archivos nuevos en `frontend/src/components/landing/`: `HeroSection.jsx`, `HeroCopy.jsx`, `HeroCtas.jsx`, `HeroMockup.jsx`, `ChannelPills.jsx`, `ClientLogosBar.jsx` (carrusel CSS puro, 6 empresas placeholder ficticias), `StatsSection.jsx`, `FeaturesSection.jsx`, `HowItWorksSection.jsx`, `IntegrationsSection.jsx` (10 logos `react-icons/si`), `FaqSection.jsx`, `CtaBanner.jsx`, `LandingNav.jsx`, `LandingFooter.jsx`.
+- `Landing.jsx` reescrito como orquestador delgado (~15 líneas en su función principal) que compone los 10 subcomponentes en el orden de `docs/ux-specs/UX_SPEC_VISUAL_IDENTITY.md` §4.2.
+- **Cambio de diseño de fondo (no cosmético):** la Landing migró de 100% dark-only a **light-mode por defecto** con soporte `dark:` completo vía `ThemeContext` (decisión explícita del spec §0 y §3.2 — 5/5 competidores analizados usan landing en modo claro).
+- Sección de Pricing removida de la Landing (ahora solo accesible vía nav/footer → `/precios`).
+- No se crearon `TestimonialsSection.jsx` ni `AnnouncementBar.jsx` — alcance deliberado de VISUAL-06.
+- CTA del nav sigue diciendo "Iniciar Sesión" (decisión del spec §4.3, no reversión pendiente), mientras Hero/CtaBanner usan "Comenzar gratis →" (spec §4.4/§4.12).
+
+### VISUAL-03 — Animaciones de la Landing (Completado 2026-07-07)
+
+**Verificado:** el orquestador corrió `npx vitest run` en `frontend/` de forma independiente → **54/54 tests pasando, sin regresión**.
+
+**Entregado (11 archivos modificados, cero archivos nuevos):**
+- `HeroSection.jsx` — orbes decorativos de fondo (`HeroBackgroundOrbs`).
+- `HeroCopy.jsx`, `HeroCtas.jsx`, `ChannelPills.jsx`, `HeroMockup.jsx` — entrada coreografiada con delays escalonados (100-800ms) + `whileHover` con spring en el mockup.
+- `StatsSection.jsx`, `FeaturesSection.jsx`, `IntegrationsSection.jsx` — `whileInView` con stagger (150ms/120ms/60ms respectivamente), `viewport={{ once: true, margin: '-50px' }}`.
+- `FaqSection.jsx` — acordeón con `AnimatePresence` + `height: 'auto'` nativo.
+- `frontend/src/index.css` — keyframes `orbFloat` con `@media (prefers-reduced-motion: reduce)`.
+- `frontend/src/test/setup.js` — stub de `IntersectionObserver` (no-op), requerido por `whileInView` en jsdom.
+- `ClientLogosBar.jsx` no se tocó — su carrusel ya era CSS puro desde VISUAL-02.
+
+**Resultado de tests (acumulado, verificado en directo):**
+- VISUAL-01: `npx vitest run` → 32/32 pass, 5 archivos.
+- VISUAL-02: `npx vitest run` → 32/32 pass, sin regresión.
+- VISUAL-03: `npx vitest run` → 54/54 pass, sin regresión.
+
+**Archivos modificados:**
+- `docs/PENDING.md` — VISUAL-01, VISUAL-02 y VISUAL-03 marcados `✅ COMPLETO` en su momento (contenido consolidado aquí durante la reorganización de `docs/` del 2026-07-09).
+- `docs/COMPLETED.md` — esta entrada (agregada 2026-07-09 durante la reorganización de `docs/`; el contenido ya existía de forma resumida en `docs/PENDING.md` desde el cierre original de cada sprint).
+
+---
+
 ## Veredicto formal AUDIT-MT-BLOCKER, cierre de SEC-AUDIT-05/AUDIT-SEC-06 y regla omitFields() formalizada (2026-07-08)
 
 **Origen:** mesa de trabajo de 3 agentes coordinados por el orquestador: `seguridad--connex`, `arquitecto--connex` y `tech--writer--connex`. `docs/PENDING.md` → "Plan de Trabajo Segmentado por Agente" tenía 2 ítems activos de `seguridad--connex` y 2 de `arquitecto--connex`; los 4 se cierran en esta tarea.

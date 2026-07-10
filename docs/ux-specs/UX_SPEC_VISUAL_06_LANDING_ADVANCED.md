@@ -1,10 +1,12 @@
 # UX Spec — VISUAL-06: respond.io Feature Parity (Landing avanzada)
 
+> ✅ **Implementado** — ver `docs/COMPLETED.md`.
+
 **Versión:** 1.0
 **Fecha:** 2026-07-09
 **Autor:** Senior Product Designer, CONNEX
 **Destino:** `frontend--dev--connex`
-**Contexto:** Expande `docs/UX_SPEC_VISUAL_IDENTITY.md` §7, que solo tenía una primera pasada de la idea. Este documento es la versión ejecutable — clases Tailwind exactas, mecánica de interacción, datos placeholder y decisiones de arquitectura de props. VISUAL-01 a VISUAL-05 están cerrados; este es el último sprint de la serie de identidad visual.
+**Contexto:** Expande `docs/ux-specs/UX_SPEC_VISUAL_IDENTITY.md` §7, que solo tenía una primera pasada de la idea. Este documento es la versión ejecutable — clases Tailwind exactas, mecánica de interacción, datos placeholder y decisiones de arquitectura de props. VISUAL-01 a VISUAL-05 están cerrados; este es el último sprint de la serie de identidad visual.
 
 **Regla de lectura obligatoria antes de implementar:** este documento asume que ya leíste `frontend/src/components/landing/*.jsx` actual (HeroSection, HeroCopy, HeroCtas, ChannelPills, ClientLogosBar, StatsSection, FeaturesSection, FaqSection, CtaBanner, LandingFooter, LandingNav) y `frontend/src/index.css`. Todas las decisiones de abajo reutilizan patrones ya establecidos ahí — se referencian explícitamente en cada sección.
 

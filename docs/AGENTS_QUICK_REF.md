@@ -6,7 +6,7 @@
 > **Actualización anterior:** 2026-07-08 — **`SEC-AUDIT-05`** (checklist visual de password en `Login.jsx` desalineado con la política real) **y `AUDIT-SEC-06`** (nuevo, MEDIO — `POST /api/auth/register` no invocaba `validatePasswordPolicy()`) **cerrados y verificados**. Además: **veredicto formal conjunto de `AUDIT-MT-BLOCKER`** — `seguridad--connex` + `arquitecto--connex` confirmaron que el código de `MULTI_TENANT_STRICT=true` está arquitectónicamente listo (1 recomendación no bloqueante sobre `.statusCode` en 6 throws fail-fast antes del soak de staging G-08); **la activación real sigue bloqueada** sin cambios por los criterios G-03 a G-10. También se formalizó la regla `omitFields()` como obligatoria en `.claude/rules/reglas-backend-connex.instructions.md`. **Conteo de tests vigente hoy: backend `npm test` → 606/606 pass** (creció de 593 por trabajo no relacionado de otras sesiones en paralelo, no por este cierre — ver `docs/PENDING.md`/`docs/COMPLETED.md` para el detalle). **Hallazgo reportado por QA, resuelto en la actualización de arriba:** posible regresión JSX en `Sidebar.jsx` — ver `docs/PENDING.md` → `DEUDA-FRONT-SIDEBAR-01`. Detalle completo del cierre en `docs/COMPLETED.md`.
 > **Actualización anterior:** 2026-07-07 — **Conocimiento Base Entrenable (Fase 6B) CERRADA formalmente** — nueva pestaña "Base de Conocimiento IA" en Settings (`frontend/src/components/settings/`), control de acceso endurecido (`SEC-KB-01`: lectura abierta a todo rol del tenant, escritura solo owner/admin vía `requireRole`) y defensa adicional de aislamiento multi-tenant en `deleteDocument` (test `QA-KB-01`). Code review aprobado, QA end-to-end validado. Verificado en directo: backend **593/593 tests pass**, frontend **54/54 tests pass**, `npm audit --production` **0 vulnerabilidades**.
 > **Actualización anterior:** 2026-07-07 — **Cierre de `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito, BAJO)**, verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. `nodemailer` actualizado a `9.0.3` (0 breaking changes aplicables a CONNEX); HSTS explícito agregado en `backend/src/middleware/securityHeaders.js` (`maxAge` 1 año + `includeSubDomains`, `preload: false` a propósito — dominio de producción aún no decidido). Backend **589/589 tests pass**. Ver `docs/COMPLETED.md` para el detalle completo del cierre.  
-> **Actualización anterior (2026-07-04):** **Cierre del bloqueador Multi-Tenant + 5 CRÍTICOS + los 8 hallazgos ALTOS de la Auditoría Integral 2026-07-03.** El blocker `MULTI_TENANT_STRICT` (3 puntos), los 5 hallazgos CRÍTICOS de producto/datos (incluido el `ReferenceError` de `Inbox.jsx`) y los 8 hallazgos `AUDIT-ALTO-01` a `08` (schemas Fastify, HMAC WhatsApp obligatorio, soft-delete de contactos, contrato de billing, convención `sendSuccess`, cobertura de tests, paginación/roles frontend, accesibilidad) están **resueltos y verificados con tests**: backend **506/506 pass** en modo normal, **16/16 pass** en `MULTI_TENANT_STRICT=true`. Ver `docs/COMPLETED.md` para el detalle completo del cierre. **Actualización 2026-07-06 (VISUAL-01):** frontend **32/32 tests pass** (5 archivos de test) tras completar el sprint VISUAL-01 de identidad visual — ver `docs/PENDING.md` → "Sprints de Identidad Visual y Experiencia de Usuario". **Actualización 2026-07-07 (VISUAL-02):** sprint de rediseño completo de la Landing Page cerrado y verificado — `frontend--dev--connex` implementó, `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. Frontend **32/32 tests pass**, misma línea base que VISUAL-01, sin regresión. Ver `docs/PENDING.md` → "Sprints de Identidad Visual y Experiencia de Usuario" → VISUAL-02 para el detalle completo de lo entregado. **`MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real** — código listo, pendientes los criterios G-03 a G-10 (migración de datos del tenant `'default'`, ver `docs/MULTITENANT_ACTIVATION_CRITERIA.md`). ✅ **Nota de esta sección superada:** `AUDIT-SEC-01` (Telegram `secretToken` filtrado) se resolvió y verificó 2026-07-05, y `AUDIT-SEC-02`/`SEC-AUDIT-04`/`SEC-KB-01` se resolvieron y verificaron 2026-07-07 — no hay bugs activos de severidad ALTA, MEDIA o BAJA a la fecha de esta actualización. **Ver `docs/PENDING.md` → sección "Deuda Técnica" y `docs/SECURITY.md` → Security Debt antes de empezar una tarea nueva, por si surgió deuda técnica posterior a esta nota.** Deploy planeado: Fly.io (backend) + Vercel (frontend), fallback en memoria sin SQL Server. Ver `docs/PENDING.md` → sección "Cambios Temporales" para detalle de la fase de pruebas con testers (activa desde 2026-07-01).
+> **Actualización anterior (2026-07-04):** **Cierre del bloqueador Multi-Tenant + 5 CRÍTICOS + los 8 hallazgos ALTOS de la Auditoría Integral 2026-07-03.** El blocker `MULTI_TENANT_STRICT` (3 puntos), los 5 hallazgos CRÍTICOS de producto/datos (incluido el `ReferenceError` de `Inbox.jsx`) y los 8 hallazgos `AUDIT-ALTO-01` a `08` (schemas Fastify, HMAC WhatsApp obligatorio, soft-delete de contactos, contrato de billing, convención `sendSuccess`, cobertura de tests, paginación/roles frontend, accesibilidad) están **resueltos y verificados con tests**: backend **506/506 pass** en modo normal, **16/16 pass** en `MULTI_TENANT_STRICT=true`. Ver `docs/COMPLETED.md` para el detalle completo del cierre. **Actualización 2026-07-06 (VISUAL-01):** frontend **32/32 tests pass** (5 archivos de test) tras completar el sprint VISUAL-01 de identidad visual — ver `docs/PENDING.md` → "Sprints de Identidad Visual y Experiencia de Usuario". **Actualización 2026-07-07 (VISUAL-02):** sprint de rediseño completo de la Landing Page cerrado y verificado — `frontend--dev--connex` implementó, `code--reviewer--connex` aprobó (tras un fix quirúrgico de límite de 30 líneas en `LandingNav.jsx`) y `qa--tester--connex` dio PASS explícito en los 7 puntos de su checklist. Frontend **32/32 tests pass**, misma línea base que VISUAL-01, sin regresión. Ver `docs/PENDING.md` → "Sprints de Identidad Visual y Experiencia de Usuario" → VISUAL-02 para el detalle completo de lo entregado. **`MULTI_TENANT_STRICT=true` sigue SIN activarse en ningún entorno real** — código listo, pendientes los criterios G-03 a G-10 (migración de datos del tenant `'default'`, ver `docs/deployment/MULTITENANT_ACTIVATION_CRITERIA.md`). ✅ **Nota de esta sección superada:** `AUDIT-SEC-01` (Telegram `secretToken` filtrado) se resolvió y verificó 2026-07-05, y `AUDIT-SEC-02`/`SEC-AUDIT-04`/`SEC-KB-01` se resolvieron y verificaron 2026-07-07 — no hay bugs activos de severidad ALTA, MEDIA o BAJA a la fecha de esta actualización. **Ver `docs/PENDING.md` → sección "Deuda Técnica Activa" y `docs/security/SECURITY.md` → Security Debt antes de empezar una tarea nueva, por si surgió deuda técnica posterior a esta nota.** ⚠️ **Nota agregada 2026-07-09 (reorganización de docs):** la tabla "Bugs Activos" de abajo (filas `SEC-AUDIT-01`, `AUDIT-CRIT-01` a `05`, `AUDIT-MT-BLOCKER`, todas marcadas "ACTIVO") describe el estado de la auditoría del 2026-07-03 y quedó desactualizada — la nota de esta misma línea y `docs/COMPLETED.md` confirman que todos esos hallazgos están resueltos y verificados desde 2026-07-04/05/08. Corregir esa tabla es trabajo de contenido, fuera del alcance de esta reorganización de carpetas — queda señalado aquí para que `tech--writer--connex` lo cierre en una tarea de documentación aparte. Deploy planeado: Fly.io (backend) + Vercel (frontend), fallback en memoria sin SQL Server. Ver `docs/PENDING.md` → sección "Cambios Temporales" para detalle de la fase de pruebas con testers (activa desde 2026-07-01).
 
 ---
 
@@ -694,9 +694,9 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 
 | Severidad | Componente | Descripción |
 |-----------|-----------|-------------|
-| 🔴 CRÍTICO | `backend/src/controllers/telegramController.js:177` | **SEC-AUDIT-01 — ACTIVO.** `saveConfig` filtra `secretToken` completo en la respuesta de `PUT /api/telegram/config` (solo omite `botToken`). `secretToken` autentica webhooks entrantes de Telegram — su exposición permite falsificarlos. Fix: replicar el patrón ya correcto de `disconnectBot()` línea 129. Detalle en `docs/SECURITY.md`. |
+| 🔴 CRÍTICO | `backend/src/controllers/telegramController.js:177` | **SEC-AUDIT-01 — ACTIVO.** `saveConfig` filtra `secretToken` completo en la respuesta de `PUT /api/telegram/config` (solo omite `botToken`). `secretToken` autentica webhooks entrantes de Telegram — su exposición permite falsificarlos. Fix: replicar el patrón ya correcto de `disconnectBot()` línea 129. Detalle en `docs/security/SECURITY.md`. |
 | 🔴 CRÍTICO | `frontend/src/components/Inbox.jsx` | **AUDIT-CRIT-01 — ACTIVO.** `chatService` se usa en 5 líneas (101, 604, 714, 789, 814) pero nunca se importa — `ReferenceError` en runtime cuando el backend devuelve lista de conversaciones vacía (escenario típico de tenant nuevo). Además línea 789 llama `chatService.getConversation()`, método inexistente (es `getConversationById()`). Fix: <30 min. |
-| 🔴 CRÍTICO | Multi-tenant (`resolveTenant.js`, rutas de config de canal, `tenantUtils.js`) | **AUDIT-MT-BLOCKER — ACTIVO.** `MULTI_TENANT_STRICT=true` rompe 5/12 tests de `multitenant.test.js` (verificado por ejecución real). Además, las rutas `/config` de WhatsApp/Telegram/Instagram/Facebook no usan `resolveTenant` — en modo estricto, cualquier tenant podría leer/sobrescribir credenciales de canal de otro tenant. **No activar `MULTI_TENANT_STRICT=true` en producción.** Detalle en `docs/MULTITENANT_ACTIVATION_CRITERIA.md` (corregido 2026-07-03). |
+| 🔴 CRÍTICO | Multi-tenant (`resolveTenant.js`, rutas de config de canal, `tenantUtils.js`) | **AUDIT-MT-BLOCKER — ACTIVO.** `MULTI_TENANT_STRICT=true` rompe 5/12 tests de `multitenant.test.js` (verificado por ejecución real). Además, las rutas `/config` de WhatsApp/Telegram/Instagram/Facebook no usan `resolveTenant` — en modo estricto, cualquier tenant podría leer/sobrescribir credenciales de canal de otro tenant. **No activar `MULTI_TENANT_STRICT=true` en producción.** Detalle en `docs/deployment/MULTITENANT_ACTIVATION_CRITERIA.md` (corregido 2026-07-03). |
 | 🔴 CRÍTICO | `backend/src/components/pages/PageLayout.jsx`, `frontend/src/components/Landing.jsx` | **AUDIT-CRIT-02 — ACTIVO.** Cero breakpoints responsive (`sm:`/`md:`/`lg:`) — rompe en cualquier viewport móvil real. Afecta landing + 8 páginas públicas. |
 | 🔴 CRÍTICO | `backend/src/services/stripeService.js:215-237`, `wompiService.js:209-240` | **AUDIT-CRIT-03 — ACTIVO.** Pagos aprobados actualizan `tenants.plan` pero nunca insertan en `billing_events` — historial de facturación incompleto. |
 | 🔴 CRÍTICO | `backend/src/middleware/authApiToken.js:60-68` vs `stripeService.js`/`wompiService.js` | **AUDIT-CRIT-04 — ACTIVO.** `tenants.subscriptionPlan` (legado, leído por rate limiting de API pública) vs `tenants.plan` (activa, escrita por pagos) — un tenant que hace upgrade sigue con el rate limit del plan gratuito. Bug de datos activo, no solo deuda documental. |
@@ -874,7 +874,7 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 | migrateTenantPhase5Indexes (MT-01 DB) | COMPLETO — 4 índices en `initDb.js` líneas 939-971 (ya existía) |
 | migrateTenantLimits (MT-01 DB) | COMPLETO — 4 columnas billing en `initDb.js` líneas 922-937 (ya existía) |
 | MULTI_TENANT_STRICT en .env.example | COMPLETO — línea 79 de `backend/.env.example` (ya existía) |
-| BILLING-01 — tabla billing_events | COMPLETO — 2026-06-14: `createBillingEventsTable()` en `initDb.js`, `docs/BILLING.md` creado |
+| BILLING-01 — tabla billing_events | COMPLETO — 2026-06-14: `createBillingEventsTable()` en `initDb.js`, `docs/business/BILLING.md` creado |
 | BILLING-02 — middleware límites + endpoint usage | COMPLETO — 2026-06-14: `checkUsageLimits.js`, `GET /api/tenants/:id/usage`, preHandler en whatsapp+telegram `/send` |
 | Flujo UI aceptación de invitaciones | COMPLETO — `AcceptInvitation.jsx` verificado en código 2026-06-09 |
 | GET /api/auth/tenants (TenantSwitcher real) | COMPLETO — endpoint verificado en `authRoutes.js:44` + `authController.js:594` 2026-06-09 |
@@ -888,9 +888,9 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 ### Antes de escribir código:
 
 - [ ] ¿Leí `docs/PENDING.md` para ver bugs activos que podrían afectar mi tarea?
-- [ ] ¿El endpoint que necesito ya existe? Ver `docs/API_REFERENCE.md`
-- [ ] ¿La tabla que necesito ya existe? Ver `docs/DATABASE.md`
-- [ ] ¿El componente que necesito ya existe? Ver `docs/FRONTEND_GUIDE.md`
+- [ ] ¿El endpoint que necesito ya existe? Ver `docs/reference/API_REFERENCE.md`
+- [ ] ¿La tabla que necesito ya existe? Ver `docs/reference/DATABASE.md`
+- [ ] ¿El componente que necesito ya existe? Ver `docs/guides/FRONTEND_GUIDE.md`
 - [ ] ¿Mi cambio puede romper el fallback en memoria?
 
 ### Antes de marcar tarea completa:
@@ -911,23 +911,26 @@ Room naming: `tenant:{tenantId}:conversation:{conversationId}` — los clientes 
 
 | Necesito... | Leer... |
 |-------------|---------|
-| Agregar endpoint nuevo | `docs/BACKEND_GUIDE.md` |
-| Entender un endpoint existente | `docs/API_REFERENCE.md` |
-| Agregar columna a una tabla | `docs/DATABASE.md` → sección Migration Strategy |
-| Agregar componente frontend | `docs/FRONTEND_GUIDE.md` |
+| Agregar endpoint nuevo | `docs/guides/BACKEND_GUIDE.md` |
+| Entender un endpoint existente | `docs/reference/API_REFERENCE.md` |
+| Agregar columna a una tabla | `docs/reference/DATABASE.md` → sección Migration Strategy |
+| Agregar componente frontend | `docs/guides/FRONTEND_GUIDE.md` |
 | Revisar tareas pendientes y deuda técnica | `docs/PENDING.md` |
 | Ver historial de lo implementado / bugs resueltos | `docs/COMPLETED.md` |
-| Setup entorno local | `docs/DEVELOPMENT.md` |
-| Deploy a producción | `docs/DEPLOYMENT.md` |
-| Revisar arquitectura general | `docs/ARCHITECTURE.md` |
-| Revisar modelo de seguridad | `docs/SECURITY.md` |
-| Revisar roles y permisos | `docs/ROLES_AND_PERMISSIONS.md` |
-| Conectar WhatsApp Business Cloud API | `docs/WHATSAPP_SETUP.md` |
-| Conectar Telegram Bot API | `docs/TELEGRAM_SETUP.md` |
-| Activar multi-tenant strict | `docs/MULTITENANT_ACTIVATION_CRITERIA.md` |
-| Facturación y planes | `docs/BILLING.md` |
-| Roadmap post-producción | `docs/FASE6_POST_PRODUCCION.md` |
-| Implementar UX pendiente (Settings, Workflows, Inbox CRM, paleta) | `docs/UX_SPEC_*.md` |
+| Setup entorno local | `docs/guides/DEVELOPMENT.md` |
+| Deploy a producción | `docs/deployment/DEPLOYMENT.md` (checklist ejecutable en `docs/deployment/DEPLOY_CHECKLIST.md`) |
+| Revisar arquitectura general | `docs/architecture/ARCHITECTURE.md` |
+| Revisar modelo de seguridad | `docs/security/SECURITY.md` |
+| Revisar roles y permisos | `docs/architecture/ROLES_AND_PERMISSIONS.md` |
+| Reglas de asignación de conversaciones | `docs/architecture/BUSINESS_RULES_ASSIGNMENT.md` |
+| Modelo de datos CRM de contactos | `docs/architecture/CRM_CONTACT_MODEL.md` |
+| Diseño multi-tenant (histórico) | `docs/architecture/ARCHITECTURE_MULTITENANT.md` |
+| Conectar WhatsApp Business Cloud API | `docs/channel-setup/WHATSAPP_SETUP.md` |
+| Conectar Telegram Bot API | `docs/channel-setup/TELEGRAM_SETUP.md` |
+| Activar multi-tenant strict | `docs/deployment/MULTITENANT_ACTIVATION_CRITERIA.md` |
+| Facturación y planes | `docs/business/BILLING.md` |
+| Roadmap post-producción (histórico) | `docs/roadmap/FASE6_POST_PRODUCCION.md` |
+| Implementar UX pendiente (Settings, Workflows, Inbox CRM, paleta, etc.) | `docs/ux-specs/UX_SPEC_*.md` |
 
 ---
 

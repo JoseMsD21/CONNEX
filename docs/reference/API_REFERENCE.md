@@ -3179,7 +3179,7 @@ Elimina un miembro del tenant (soft-delete `isActive=0`).
 ## Knowledge Base Entrenable — /api/kb
 
 **Prefijo:** `/api/kb`  
-Todos los endpoints **requieren JWT + resolveTenant**. Las rutas de escritura (crear/editar/eliminar documentos y agentes) además **requieren rol `owner` o `admin`** vía `requireRole(['owner', 'admin'])` (`SEC-KB-01`, cerrado 2026-07-07) — un `viewer`/`agent` que las llame recibe `403`. Los `GET` quedan abiertos a cualquier rol del tenant, mismo criterio que `/api/knowledge-base` y `/api/workflows` (ver `docs/ROLES_AND_PERMISSIONS.md` §3.8).  
+Todos los endpoints **requieren JWT + resolveTenant**. Las rutas de escritura (crear/editar/eliminar documentos y agentes) además **requieren rol `owner` o `admin`** vía `requireRole(['owner', 'admin'])` (`SEC-KB-01`, cerrado 2026-07-07) — un `viewer`/`agent` que las llame recibe `403`. Los `GET` quedan abiertos a cualquier rol del tenant, mismo criterio que `/api/knowledge-base` y `/api/workflows` (ver `docs/architecture/ROLES_AND_PERMISSIONS.md` §3.8).  
 Se diferencia de `/api/knowledge-base` (artículos manuales de Fase 3) en que estos documentos son fragmentados en chunks para RAG semántico.
 
 > **Nota de producto:** los "Agentes IA" (`/api/kb/agents`) no están conectados todavía a ningún motor de ejecución de IA real — el frontend los muestra con un banner de vista previa no cerrable. Los documentos KB (`/api/kb/documents`) sí tienen efecto inmediato: se inyectan en el prompt de IA vía `appendDocumentChunkContext` en `aiService.js`.

@@ -4,7 +4,7 @@
 > **Estado:** Spec aprobado — listo para implementar  
 > **Diseñado:** 2026-06-24  
 > **Implementar en:** `frontend/src/components/ContactContextPanel.jsx` + ajustes en `frontend/src/components/Inbox.jsx`  
-> **Referencia técnica:** `docs/FRONTEND_GUIDE.md` → sección `### Inbox: Three-Panel Layout` (línea 821)
+> **Referencia técnica:** `docs/guides/FRONTEND_GUIDE.md` → sección `### Inbox: Three-Panel Layout` (línea 821)
 
 ---
 
@@ -878,7 +878,7 @@ El componente `ContactContextPanel` está listo para marcar como completo cuando
 
 - `frontend/src/components/Inbox.jsx` — estado base, `CHANNEL_META`, `FilterTabs`, lógica de conversaciones
 - `frontend/src/components/ContactContextPanel.jsx` — archivo nuevo a crear
-- `docs/FRONTEND_GUIDE.md` línea 821 — spec técnico complementario a este documento
+- `docs/guides/FRONTEND_GUIDE.md` línea 821 — spec técnico complementario a este documento
 - `GET /api/contacts/:id` — datos del contacto incluyendo `notes`
 - `GET /api/contacts/:id/channels` — canales vinculados
 - `GET /api/contacts/:id/conversations` — historial (pasar `?limit=3&exclude=conversationId`)

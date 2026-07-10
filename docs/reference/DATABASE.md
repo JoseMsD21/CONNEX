@@ -1210,7 +1210,7 @@ Los siguientes campos **nunca** se devuelven en respuestas de la API:
 | createdAt | DATETIME2 DEFAULT SYSUTCDATETIME() | No | Timestamp UTC (inmutable — tabla append-only) |
 
 **Índice:** `IX_BillingEvents_Tenant_Date (tenantId, createdAt)`  
-**Nota:** Tabla de auditoría inmutable. No se eliminan registros. Ver `docs/BILLING.md` para detalle del modelo de facturación.
+**Nota:** Tabla de auditoría inmutable. No se eliminan registros. Ver `docs/business/BILLING.md` para detalle del modelo de facturación.
 
 ---
 

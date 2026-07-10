@@ -1,9 +1,11 @@
 # CONNEX — Multi-Tenant Architecture
 
+> 📌 **Documento histórico** — para el estado actual del proyecto, ver `docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md`.
+
 > **Version:** 2.0  
 > **Fecha de aprobación:** 2026-06-01  
 > **Amendment 1:** 2026-06-01 — Decisiones de implementación basadas en análisis del código real  
-> **Estado:** IMPLEMENTADO Y OPERATIVO — Fase 5 Multi-tenant COMPLETA (2026-06-13). MT-01..MT-10 completados. Ver docs/ARCHITECTURE.md sección 11 para estado de implementación verificado.  
+> **Estado:** IMPLEMENTADO Y OPERATIVO — Fase 5 Multi-tenant COMPLETA (2026-06-13). MT-01..MT-10 completados. Ver docs/architecture/ARCHITECTURE.md sección 11 para estado de implementación verificado.  
 > **Owner:** product-owner--architect-superior--connex · arquitecto--connex  
 > **PM:** PM Orchestrator CONNEX  
 >

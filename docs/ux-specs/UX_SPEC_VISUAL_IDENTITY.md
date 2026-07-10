@@ -1,5 +1,7 @@
 # UX Spec — Identidad Visual, Animaciones y Rediseño Landing
 
+> ✅ **Implementado** — ver `docs/COMPLETED.md`.
+
 **Versión:** 1.0  
 **Fecha:** 2026-07-01  
 **Autor:** Senior Product Designer, CONNEX  
@@ -533,6 +535,6 @@ Con botón X para cerrar (persiste en `sessionStorage`).
 2. **Mantener el fallback en memoria** — los cambios son 100% frontend, no afectan el backend.
 3. **Respetar la paleta slate/indigo** — no introducir nuevos colores base. El tema claro usa `slate-50/100/200` como fondos.
 4. **Los tests existentes no deben romperse** — los cambios de UI no tocan lógica. Verificar `npm test` al finalizar cada sprint.
-5. **No usar `gray-*`** — la paleta está migrada a `slate-*`. Ver `docs/UX_SPEC_PALETTE_MIGRATION.md`.
+5. **No usar `gray-*`** — la paleta está migrada a `slate-*`. Ver `docs/ux-specs/UX_SPEC_PALETTE_MIGRATION.md`.
 6. **Compatibilidad móvil obligatoria** — cada sección nueva debe ser responsive. El breakpoint principal es `md:` (768px).
 7. **`PUBLIC_REGISTRATION_ENABLED = false`** permanece — el CTA "Comenzar gratis" sigue llevando al login hasta que se active el registro.

@@ -230,12 +230,12 @@ Usuarios disponibles en el fallback en memoria (creados por `seed.js`):
 | Email | Variable de entorno de la contraseña | Rol |
 |-------|--------------------------------------|-----|
 | `admin@connex.io` | `SEED_ADMIN_PASSWORD` | admin |
-| `subadmin1@connex.io` | `SEED_SUBADMIN1_PASSWORD` | subadmin |
-| `subadmin2@connex.io` | `SEED_SUBADMIN2_PASSWORD` | subadmin |
-| `tester@connex.io` | `SEED_TESTER_PASSWORD` | tester |
-| `user1@connex.io` | `SEED_USER1_PASSWORD` | user |
-| `user2@connex.io` | `SEED_USER2_PASSWORD` | user |
-| `user3@connex.io` | `SEED_USER3_PASSWORD` | user |
+| `subadmin@connex.io` | `SEED_SUBADMIN_PASSWORD` | subadmin |
+| `backup.admin@connex.io` | `SEED_BACKUP_ADMIN_PASSWORD` | admin |
+| `tester1@connex.io` | `SEED_TESTER1_PASSWORD` | tester |
+| `tester2@connex.io` | `SEED_TESTER2_PASSWORD` | tester |
+| `demo@connex.io` | `SEED_DEMO_PASSWORD` | user |
+| `test.user@connex.io` | `SEED_TEST_USER_PASSWORD` | user |
 
 > **Nota de seguridad (SEC-04):** Las contraseñas NO son hardcodeadas. Se leen de las variables de entorno listadas. Estas deben definirse en `backend/.env`. Ver `backend/src/db/seed.js` para el valor exacto de cada variable. Nunca uses contraseñas predecibles en producción.
 
@@ -443,109 +443,4 @@ curl http://localhost:4000/api/chat/conversations \
 
 ## Deploy a producción
 
-> **Version:** 1.4 — agregado 2026-06-05 (Fase 5 Bloque 4 CI/CD).
-
-### IMPORTANTE: Staging debe correr con NODE_ENV=production
-
-El backend desactiva el CSP de `@fastify/helmet` cuando `NODE_ENV=development` (ver `backend/src/index.js:33`). Si el entorno de staging arranca con `NODE_ENV=development`, los headers de seguridad críticos (Content-Security-Policy, X-Frame-Options, Permissions-Policy) quedan deshabilitados, exponiendo el mismo riesgo que en producción sin protección.
-
-**Regla:** Todo entorno de staging DEBE arrancar con `NODE_ENV=production`. El entorno de desarrollo local es el único caso válido para `NODE_ENV=development`.
-
-```env
-# backend/.env en staging y producción — OBLIGATORIO
-NODE_ENV=production
-```
-
-Esta configuración también activa:
-- TLS real para SQL Server (`encrypt: true`, `trustServerCertificate: false`)
-- Mensajes de error genéricos en `errorHandler.js` (sin stack traces en respuestas HTTP)
-- El guard de `JWT_SECRET` — el servidor no arranca si la variable no está definida
-
-### Checklist de seguridad antes del primer deploy
-
-Verificar cada ítem antes de hacer deploy a producción:
-
-- [ ] `JWT_SECRET` es un valor aleatorio de al menos 48 caracteres. Generarlo con:
-  `node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"`
-- [ ] `JWT_SECRET` NO es el mismo que se usa en desarrollo o staging.
-- [ ] `NODE_ENV=production` está configurado.
-- [ ] `MULTI_TENANT_STRICT=true` está configurado (requiere que `multitenant.test.js` haya pasado — MT-08).
-- [ ] `MSSQL_TRUST_CERT` es `false` o no está definida (TLS real para SQL Server).
-- [ ] `CORS_ORIGIN` apunta al dominio exacto del frontend (sin trailing slash, sin wildcard `*`).
-- [ ] `MSSQL_PASSWORD` tiene al menos 12 caracteres con mayúsculas, números y símbolos.
-- [ ] No hay archivos `.env` commiteados en el repositorio:
-  `git log --all --oneline -- backend/.env` debe devolver cero líneas.
-- [ ] `SEED_*_PASSWORD` variables definidas con contraseñas seguras si se corre `npm run seed` en producción.
-- [ ] `ANTHROPIC_API_KEY` rotada si fue usada en desarrollo con la misma clave.
-
-### Variables de entorno requeridas en producción
-
-| Variable | Obligatoria | Valor de producción |
-|----------|-------------|---------------------|
-| `JWT_SECRET` | **SÍ** | Mínimo 48 chars aleatorios |
-| `NODE_ENV` | **SÍ** | `production` |
-| `PORT` | No | `4000` |
-| `HOST` | **SÍ en Docker** | `0.0.0.0` |
-| `CORS_ORIGIN` | **SÍ** | `https://app.tu-dominio.com` |
-| `MSSQL_SERVER` | **SÍ** | `sqlserver` (en Docker Compose) o host real |
-| `MSSQL_DATABASE` | **SÍ** | `connex_prod` |
-| `MSSQL_USER` | **SÍ** | `sa` u otro usuario dedicado |
-| `MSSQL_PASSWORD` | **SÍ** | Contraseña segura |
-| `MULTI_TENANT_STRICT` | **SÍ** | `true` |
-| `ANTHROPIC_API_KEY` | No (IA opcional) | `sk-ant-...` |
-| `REDIS_URL` | No (refresh tokens en memoria si falta) | `redis://redis:6379` |
-
-### Deploy con Docker Compose
-
-```bash
-# 1. Clonar el repositorio en el servidor
-git clone <url-del-repo> CONNEX
-cd CONNEX
-
-# 2. Crear backend/.env con los valores de producción
-cp backend/.env.example backend/.env
-# Editar backend/.env — no dejar ningún valor de ejemplo
-
-# 3. Verificar que .env no está commiteado
-git status backend/.env
-# Debe mostrar: nothing to commit — el .gitignore lo excluye
-
-# 4. Inicializar la base de datos (idempotente — seguro de correr múltiples veces)
-docker-compose run --rm backend node src/db/initDb.js
-
-# 5. Poblar usuarios iniciales (solo en el primer deploy)
-docker-compose run --rm backend node src/db/seed.js
-
-# 6. Levantar los servicios
-docker-compose up -d
-
-# 7. Verificar que el backend responde
-curl http://localhost:4000/api/health
-# Esperado: {"status":"OK","service":"CONNEX Backend",...}
-```
-
-### GitHub Secrets para CI/CD automático
-
-Para que el workflow `deploy-staging.yml` funcione, configurar estos secrets en GitHub:
-`Settings → Secrets and variables → Actions → New repository secret`
-
-| Secret | Descripción |
-|--------|-------------|
-| `JWT_SECRET` | Secreto JWT del entorno de staging/producción |
-| `MSSQL_PASSWORD` | Contraseña SQL Server del entorno de staging/producción |
-| `ANTHROPIC_API_KEY` | API key de Anthropic (si se usa IA en staging) |
-| `CORS_ORIGIN` | Dominio del frontend en staging/producción |
-
-### Rollback manual
-
-Si un deploy rompe algo en producción:
-
-```bash
-# Ver los últimos commits
-git log --oneline -10
-
-# Crear un commit de revert (el approach seguro — no reescribe historia)
-git revert HEAD --no-edit
-git push origin main
-# El workflow CI/CD detecta el push y despliega la versión revertida automáticamente
-```
+Para el proceso completo de deploy, ver `docs/deployment/DEPLOYMENT.md`.

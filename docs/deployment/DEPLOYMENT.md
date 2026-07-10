@@ -1,7 +1,7 @@
 # CONNEX — Deployment Guide
 
 This document covers production deployment only.
-For local development setup, see `docs/DEVELOPMENT.md`.
+For local development setup, see `docs/guides/DEVELOPMENT.md`.
 
 ---
 
@@ -10,60 +10,7 @@ For local development setup, see `docs/DEVELOPMENT.md`.
 Todas las variables se leen desde `backend/.env` (o desde el panel de secrets del hosting).
 La plantilla canonica es `backend/.env.example`.
 
-| Variable | Requerida en prod | Valor de ejemplo | Descripcion |
-|---|---|---|---|
-| `NODE_ENV` | OBLIGATORIA | `production` | Activa flag `Secure` en cookies y cabeceras de seguridad estrictas. |
-| `PORT` | OBLIGATORIA | `4000` | Puerto en el que escucha el servidor Fastify. |
-| `HOST` | OBLIGATORIA | `0.0.0.0` | En Docker y VPS debe ser `0.0.0.0` para exponer el puerto del contenedor. |
-| `CORS_ORIGIN` | OBLIGATORIA | `https://app.connex.io` | Dominio exacto del frontend. Sin trailing slash. Nunca `*` en produccion. |
-| `JWT_SECRET` | OBLIGATORIA | *(cadena aleatoria ≥ 32 chars)* | El servidor no arranca si esta variable no esta definida. Generar con: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
-| `MSSQL_SERVER` | OBLIGATORIA | `sqlserver` (Docker) / `db.host` (VPS) | Hostname del servidor SQL Server. En docker-compose, usar el nombre del servicio (`sqlserver`). |
-| `MSSQL_DATABASE` | OBLIGATORIA | `connex_prod` | Nombre de la base de datos. |
-| `MSSQL_USER` | OBLIGATORIA | `connex_app` | Usuario de SQL Server. No usar `sa` en produccion. |
-| `MSSQL_PASSWORD` | OBLIGATORIA | *(contraseña segura)* | Minimo 8 caracteres, mayuscula, minuscula, digito y simbolo (politica SQL Server). |
-| `MSSQL_INSTANCE` | Opcional | — | Alternativa a incluir `\INSTANCIA` en `MSSQL_SERVER`. |
-| `MSSQL_PORT` | Opcional | `1433` | Solo para instancias por defecto sin nombre. No usar junto con nombre de instancia. |
-| `MSSQL_TRUSTED_CONNECTION` | Opcional | `false` | `true` para autenticacion Windows (Kerberos/NTLM) en SQL Server local. En produccion (Railway/cloud) dejar en `false` o ausente — la autenticacion SQL es la unica soportada en contenedores Linux. |
-| `MSSQL_POOL_MAX` | Opcional | `10` | Maximo de conexiones simultaneas al pool. Default: 10. |
-| `MULTI_TENANT_STRICT` | OBLIGATORIA | `false` / `true` | `false` en single-tenant (acepta `tenantId=default`). `true` en multi-tenant real. Ver seccion 4. |
-| `ANTHROPIC_API_KEY` | Opcional | `sk-ant-...` | Requerida para respuestas automaticas con IA. Sin este valor el modulo de IA corre en modo demo. Obtener en https://console.anthropic.com |
-| `AI_DEFAULT_MODEL` | Opcional | `claude-sonnet-4-6` | Modelo Claude a usar. Opciones: `claude-haiku-4-5` (mas economico), `claude-sonnet-4-6` (recomendado). Default: `claude-sonnet-4-6`. |
-| `AI_MAX_TOKENS_PER_REPLY` | Opcional | `500` | Limite de tokens por respuesta generada. Default: 500. Reducir para controlar costos. |
-| `REDIS_URL` | Opcional | `redis://localhost:6379` | URL de Redis para BullMQ. Si no esta definida, la cola de mensajes corre in-process. |
-| `OPENAI_API_KEY` | Opcional | `sk-...` | Requerida solo si un tenant tiene `ai_configs.provider = 'openai'`. Sin este valor, solo el proveedor Claude esta disponible. |
-| `STRIPE_SECRET_KEY` | Opcional | `sk_live_...` | API key secreta de Stripe para billing (Fase 6E). Sin este valor el módulo de billing Stripe corre en modo no-op. En producción usar `sk_live_...`, nunca `sk_test_...`. |
-| `STRIPE_WEBHOOK_SECRET` | Opcional | `whsec_...` | Secret HMAC para verificar webhooks de Stripe. Obtener desde el dashboard de Stripe al crear el endpoint. |
-| `STRIPE_PRICE_FREE` | Opcional | `price_...` | Price ID del plan Free en Stripe Dashboard. |
-| `STRIPE_PRICE_PRO` | Opcional | `price_...` | Price ID del plan Pro en Stripe Dashboard. |
-| `STRIPE_PRICE_BUSINESS` | Opcional | `price_...` | Price ID del plan Business en Stripe Dashboard. |
-| `STRIPE_PRICE_ENTERPRISE` | Opcional | `price_...` | Price ID del plan Enterprise en Stripe Dashboard. |
-| `WOMPI_PRIVATE_KEY` | Opcional | `prv_prod_...` | API key privada de Wompi para pagos en Colombia. En producción usar `prv_prod_...`, nunca `prv_test_...`. |
-| `WOMPI_PUBLIC_KEY` | Opcional | `pub_prod_...` | API key pública de Wompi. |
-| `ENCRYPTION_KEY` | Opcional* | *(hex de 64 chars)* | Clave AES-256-CBC para encriptar API keys de tenants BYOK en DB. *Obligatoria si algún tenant Enterprise usa clave propia (BYOK).* Generar con: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-| `VAPID_PUBLIC_KEY` | Opcional | — | Clave pública VAPID para notificaciones Web Push. Generar con `npx web-push generate-vapid-keys`. |
-| `VAPID_PRIVATE_KEY` | Opcional | — | Clave privada VAPID para notificaciones Web Push. Nunca exponer al frontend. |
-| `VAPID_EMAIL` | Opcional | `mailto:ops@tu-dominio.com` | Email identificador del servidor para notificaciones push. Formato `mailto:...`. |
-| `GROQ_API_KEY` | Opcional | `gsk_...` | API key de Groq para proveedor IA de planes Trial y Básico. |
-| `GOOGLE_AI_KEY` | Opcional | `AI...` | API key de Google AI Studio (Gemini) para el plan Profesional. |
-| `GLITCHTIP_DSN` | Opcional | `https://key@glitchtip.host/id` | DSN para error tracking con GlitchTip. Sin este valor `errorTracker.js` corre en modo no-op silencioso. |
-| `AXIOM_TOKEN` | Opcional | — | Token de Axiom para agregación de logs estructurados. Sin este valor los logs van solo a stdout. |
-| `MEILISEARCH_URL` | Opcional | `http://meilisearch:7700` | URL del servidor Meilisearch. Sin este valor `/api/search` responde con resultados vacíos (no-op). |
-| `MEILISEARCH_MASTER_KEY` | Opcional | — | Clave maestra del servidor Meilisearch. Requerida si Meilisearch usa autenticación. |
-| `WHATSAPP_PHONE_NUMBER_ID` | Opcional | `1234567890` | ID del numero de telefono en Meta. Tambien configurable desde el dashboard (Settings → Integraciones). |
-| `WHATSAPP_BUSINESS_ACCOUNT_ID` | Opcional | `0987654321` | ID de la cuenta de negocio en Meta. |
-| `WHATSAPP_ACCESS_TOKEN` | Opcional | `EAAa...` | Token de acceso permanente de Meta. Nunca se devuelve en respuestas GET. |
-| `WHATSAPP_VERIFY_TOKEN` | Opcional | *(string que tu defines)* | Token de verificacion del webhook de WhatsApp. Lo define el operador; Meta lo usa para verificar el endpoint. |
-| `TELEGRAM_BOT_TOKEN` | Opcional | `123456:ABC-DEF...` | Token del bot obtenido desde @BotFather. Nunca se devuelve en respuestas GET. |
-| `TELEGRAM_WEBHOOK_SECRET` | Opcional | *(string que tu defines)* | Token secreto para validar que los updates provienen de Telegram. |
-| `SEED_ADMIN_PASSWORD` | Opcional* | *(contraseña segura)* | Contrasena del usuario `admin@connex.io` al correr `npm run seed`. *En produccion es OBLIGATORIA si se ejecuta el seed — el script lanza error si no esta definida con `NODE_ENV=production`.* |
-| `SEED_SUBADMIN_PASSWORD` | Opcional* | *(contraseña segura)* | Contrasena del usuario `subadmin@connex.io`. Misma politica que `SEED_ADMIN_PASSWORD`. |
-| `SEED_BACKUP_ADMIN_PASSWORD` | Opcional* | *(contraseña segura)* | Contrasena del usuario `backup.admin@connex.io`. |
-| `SEED_TESTER1_PASSWORD` | Opcional* | *(contraseña segura)* | Contrasena del usuario `tester1@connex.io`. |
-| `SEED_TESTER2_PASSWORD` | Opcional* | *(contraseña segura)* | Contrasena del usuario `tester2@connex.io`. |
-| `SEED_DEMO_PASSWORD` | Opcional* | *(contraseña segura)* | Contrasena del usuario `demo@connex.io`. |
-| `SEED_TEST_USER_PASSWORD` | Opcional* | *(contraseña segura)* | Contrasena del usuario `test.user@connex.io`. |
-
-> Las variables `SEED_*` solo son necesarias cuando se ejecuta `npm run seed`. En produccion con `NODE_ENV=production`, el script falla si alguna no esta definida.
+> Ver la tabla completa de variables (obligatorias y opcionales, agrupadas por categoría: core, SQL Server, IA, canales de mensajería, billing, infraestructura/observabilidad y seed) en `docs/deployment/DEPLOY_CHECKLIST.md` → "Bloque 1 — Variables de Entorno de Produccion (.env)".
 
 ---
 
@@ -263,7 +210,7 @@ Un usuario con membresía activa debe recibir `200` con sus conversaciones.
 
 ## 5. Checklist pre-deploy
 
-Antes de hacer cualquier deploy a produccion, verificar cada item. Esta lista combina el checklist de `docs/SECURITY.md` con los puntos adicionales de Fase 5.
+Antes de hacer cualquier deploy a produccion, verificar cada item. Esta lista combina el checklist de `docs/security/SECURITY.md` con los puntos adicionales de Fase 5.
 
 ### Variables de entorno
 

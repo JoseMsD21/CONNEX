@@ -4,7 +4,7 @@
 > **Fecha:** 2026-06-24
 > **Autor:** `product-owner--architect-superior--connex` — tarea PO-02
 > **Owner tecnico:** `arquitecto--connex`
-> **Lee antes de activar:** `docs/ARCHITECTURE_MULTITENANT.md`, `docs/DATABASE.md`, `backend/src/middleware/resolveTenant.js`
+> **Lee antes de activar:** `docs/architecture/ARCHITECTURE_MULTITENANT.md`, `docs/reference/DATABASE.md`, `backend/src/middleware/resolveTenant.js`
 
 Este documento especifica las condiciones exactas que deben cumplirse antes de cambiar `MULTI_TENANT_STRICT=false` a `MULTI_TENANT_STRICT=true` en produccion, el plan de migracion de datos del tenant `'default'` y el rollback plan si algo falla.
 
@@ -27,7 +27,7 @@ MT-01 a MT-10 están completados y verificados. La siguiente tabla refleja el es
 | MT-07 | `TenantSwitcher.jsx` con fetch dinamico via `GET /api/auth/tenants`. Switch funcional via `POST /api/auth/switch-tenant`. Oculto cuando `tenants.length < 2`. | COMPLETO | `frontend/src/components/TenantSwitcher.jsx` |
 | MT-08 | Suite de tests multi-tenant. `MULTI_TENANT_STRICT=true` activado en el entorno de test de esa suite. Tests de aislamiento cross-tenant. | ✅ **COMPLETO — 16/16 tests pasan en modo strict (verificado 2026-07-04)** | `backend/test/multitenant.test.js` |
 | MT-09 | Code review de aislamiento cross-tenant aprobado con 3 fixes aplicados: `resolveTenant` en `/send` de WhatsApp y Telegram, operador `??` en `chatController`. | COMPLETO — 2026-06-13 | `backend/src/routes/whatsappRoutes.js`, `telegramRoutes.js`, `chatController.js` |
-| MT-10 | Documentacion post-MT actualizada: `ARCHITECTURE.md`, `AGENTS_QUICK_REF.md`, `PENDING.md`. | COMPLETO — 2026-06-13 | `docs/ARCHITECTURE.md` seccion 11 |
+| MT-10 | Documentacion post-MT actualizada: `ARCHITECTURE.md`, `AGENTS_QUICK_REF.md`, `PENDING.md`. | COMPLETO — 2026-06-13 | `docs/architecture/ARCHITECTURE.md` seccion 11 |
 
 **Nota MT-08 (resuelta 2026-07-04):** Causa raíz identificada por la auditoría 2026-07-03: `resolveTenant.js` en modo strict llama `tenantMembersService.getMemberByUserId()`, que internamente validaba el `tenantId` con `validateStrictTenantId()` — rechazaba el string `'default'` usado en los fixtures de test. Fix (decisión de arquitecto, Opción A): `getMemberByUserId`/`getTenantMembers` ya no aplican esa validación (funciones de lectura que `resolveTenant` necesita para verificar membresía legítima); `addMember`/`updateMemberRole`/`inviteMember` sí la mantienen. La misma guardia duplicada se corrigió con el mismo criterio en `chatService.js`, `contactsService.js`, `knowledgeBaseService.js`, `reportsService.js` y `workflowsService.js`. `test/helpers/buildApp.js` ahora siembra `inMemoryMembers` con una membresía activa `'owner'` para el tenant `'default'`. Resultado verificado: `MULTI_TENANT_STRICT=true node --test test/multitenant.test.js` → 16/16 pass.
 

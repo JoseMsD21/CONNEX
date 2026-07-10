@@ -30,7 +30,7 @@
 
 ## 1. Contexto y Estado Actual
 
-### 1.1 Schema actual (ya en producción — docs/DATABASE.md)
+### 1.1 Schema actual (ya en producción — docs/reference/DATABASE.md)
 
 La tabla `contacts` ya existe con las siguientes columnas:
 

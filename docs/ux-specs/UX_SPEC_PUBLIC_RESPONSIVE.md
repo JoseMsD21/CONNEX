@@ -1,11 +1,13 @@
 # UX Spec — Responsive Landing.jsx + PageLayout.jsx (AUDIT-CRIT-02)
 
+> ✅ **Implementado** — ver `docs/COMPLETED.md`.
+
 **Versión:** 1.0
 **Fecha:** 2026-07-03
 **Autor:** Senior Product Designer, CONNEX
 **Destino:** Agente `frontend--dev--connex`
 **Contexto:** `Landing.jsx` y `PageLayout.jsx` (layout compartido de 8 páginas públicas) no tienen breakpoints responsive funcionales. Es la puerta de entrada pública del producto — crítico antes de cualquier lanzamiento.
-**Alcance:** Esto es el arreglo mínimo viable de responsividad sobre la estructura **actual** de ambos archivos. NO es el rediseño completo de `docs/UX_SPEC_VISUAL_IDENTITY.md` (6 sprints, aún no implementado, incluye light mode default y reescritura en subcomponentes). Cuando ese rediseño se ejecute, debe heredar los mismos principios de breakpoint definidos aquí (`md:` = 768px como umbral principal, confirmado en la sección 10.6 de ese spec).
+**Alcance:** Esto es el arreglo mínimo viable de responsividad sobre la estructura **actual** de ambos archivos. NO es el rediseño completo de `docs/ux-specs/UX_SPEC_VISUAL_IDENTITY.md` (6 sprints, aún no implementado, incluye light mode default y reescritura en subcomponentes). Cuando ese rediseño se ejecute, debe heredar los mismos principios de breakpoint definidos aquí (`md:` = 768px como umbral principal, confirmado en la sección 10.6 de ese spec).
 
 ---
 

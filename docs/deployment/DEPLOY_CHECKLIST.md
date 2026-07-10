@@ -1,7 +1,7 @@
 # CONNEX — Deploy Checklist de Produccion
 
 > **Propósito:** Guía ejecutable paso a paso para preparar un servidor de producción nuevo.
-> Lee `docs/DEPLOYMENT.md` para contexto adicional y `docs/SECURITY.md` para el checklist de seguridad completo.
+> Lee `docs/deployment/DEPLOYMENT.md` para contexto adicional y `docs/security/SECURITY.md` para el checklist de seguridad completo.
 > **Ultima actualización:** 2026-07-01
 
 ---
@@ -30,6 +30,15 @@ Luego edita `backend/.env` con los valores reales. A continuación se documenta 
 | `MSSQL_USER` | Usuario SQL Server con permisos mínimos | Nunca usar `sa` en producción |
 | `MSSQL_PASSWORD` | Contraseña segura (mín. 8 chars, mayús+minús+dígito+símbolo) | Diferente a la de desarrollo |
 | `MULTI_TENANT_STRICT` | `false` para single-tenant; `true` para multi-tenant con membresías verificadas | Ver Bloque 3 antes de activar `true` |
+
+### 1.1b Variables OPCIONALES — SQL Server avanzado
+
+| Variable | Para qué sirve | Notas |
+|----------|---------------|-------|
+| `MSSQL_INSTANCE` | Alternativa a incluir `\INSTANCIA` en `MSSQL_SERVER` | — |
+| `MSSQL_PORT` | Puerto de SQL Server | Solo para instancias por defecto sin nombre. No usar junto con nombre de instancia. Default: `1433` |
+| `MSSQL_TRUSTED_CONNECTION` | Autenticación Windows (Kerberos/NTLM) para SQL Server local | `true` solo en desarrollo local. En producción (Railway/cloud) dejar en `false` o ausente — la autenticación SQL es la única soportada en contenedores Linux |
+| `MSSQL_POOL_MAX` | Máximo de conexiones simultáneas al pool | Default: `10` |
 
 ### 1.2 Variables OPCIONALES — IA (fallan silenciosamente si no están definidas)
 
@@ -143,105 +152,9 @@ cd backend && node src/db/initDb.js
 docker-compose exec backend node src/db/initDb.js
 ```
 
-### Paso 3.1 — Crear el tenant real con un UUID
+### Pasos 3.1 a 3.4 — Crear el tenant, migrar usuarios y datos, verificar
 
-Conectarse a SQL Server y ejecutar el siguiente script. Reemplazar los valores entre `<>`:
-
-```sql
-DECLARE @nuevoTenantId NVARCHAR(50) = '<UUID-GENERADO-CON-UUIDV4>';
--- Generar el UUID con: node -e "const {v4}=require('uuid'); console.log(v4())"
-
-INSERT INTO dbo.tenants (id, name, slug, plan, maxAgents, isActive, createdAt)
-VALUES (
-  @nuevoTenantId,
-  '<NOMBRE_DE_LA_EMPRESA>',
-  '<slug-unico-sin-espacios>',
-  'professional',  -- o 'free' segun el plan
-  10,
-  1,
-  SYSUTCDATETIME()
-);
-```
-
-### Paso 3.2 — Migrar usuarios existentes como miembros del tenant real
-
-```sql
-DECLARE @nuevoTenantId NVARCHAR(50) = '<MISMO-UUID-DEL-PASO-3.1>';
-
-INSERT INTO dbo.tenant_members (id, tenantId, userId, role, isActive, joinedAt)
-SELECT
-  NEWID(),
-  @nuevoTenantId,
-  u.id,
-  CASE WHEN u.role = 'admin' THEN 'owner' ELSE 'agent' END,
-  1,
-  SYSUTCDATETIME()
-FROM dbo.users u
-WHERE NOT EXISTS (
-  SELECT 1 FROM dbo.tenant_members tm
-  WHERE tm.tenantId = @nuevoTenantId AND tm.userId = u.id
-);
-```
-
-### Paso 3.3 — Migrar datos de negocio (dentro de una transaccion)
-
-> ADVERTENCIA: Ejecutar en ventana de mantenimiento. Hacer backup de la base de datos antes.
-
-```sql
-DECLARE @nuevoTenantId NVARCHAR(50) = '<MISMO-UUID-DEL-PASO-3.1>';
-
-BEGIN TRANSACTION;
-
-UPDATE dbo.conversations            SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.messages                 SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.contacts                 SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.whatsapp_channels        SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.telegram_channels        SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.instagram_channels       SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.tenant_assignment_config SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.tags                     SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.conversation_tags        SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.ai_configs               SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.ai_interactions          SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.workflows                SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.knowledge_base           SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.pqr_tickets              SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.agent_capacity           SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.contact_custom_field_definitions SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.contact_channels         SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.pipeline_stages          SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.conversation_statuses    SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.quick_replies            SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.api_tokens               SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.roles                    SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.tenant_invitations       SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.notifications            SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-UPDATE dbo.billing_events           SET tenantId = @nuevoTenantId WHERE tenantId = 'default';
-
-COMMIT TRANSACTION;
-```
-
-### Paso 3.4 — Verificar que no quedan registros con tenantId='default'
-
-```sql
-DECLARE @nuevoTenantId NVARCHAR(50) = '<MISMO-UUID-DEL-PASO-3.1>';
-
-SELECT 'conversations'           AS tabla, COUNT(*) AS registros_default FROM dbo.conversations        WHERE tenantId = 'default'
-UNION ALL SELECT 'messages',              COUNT(*)                        FROM dbo.messages             WHERE tenantId = 'default'
-UNION ALL SELECT 'contacts',              COUNT(*)                        FROM dbo.contacts             WHERE tenantId = 'default'
-UNION ALL SELECT 'whatsapp_channels',     COUNT(*)                        FROM dbo.whatsapp_channels   WHERE tenantId = 'default'
-UNION ALL SELECT 'telegram_channels',     COUNT(*)                        FROM dbo.telegram_channels   WHERE tenantId = 'default'
-UNION ALL SELECT 'instagram_channels',    COUNT(*)                        FROM dbo.instagram_channels  WHERE tenantId = 'default'
-UNION ALL SELECT 'ai_configs',            COUNT(*)                        FROM dbo.ai_configs          WHERE tenantId = 'default'
-UNION ALL SELECT 'workflows',             COUNT(*)                        FROM dbo.workflows           WHERE tenantId = 'default'
-UNION ALL SELECT 'knowledge_base',        COUNT(*)                        FROM dbo.knowledge_base      WHERE tenantId = 'default'
-UNION ALL SELECT 'pqr_tickets',           COUNT(*)                        FROM dbo.pqr_tickets         WHERE tenantId = 'default'
-UNION ALL SELECT 'pipeline_stages',       COUNT(*)                        FROM dbo.pipeline_stages     WHERE tenantId = 'default'
-UNION ALL SELECT 'conversation_statuses', COUNT(*)                        FROM dbo.conversation_statuses WHERE tenantId = 'default';
-
--- Resultado esperado: todos los conteos en 0
--- Si alguna tabla tiene conteo > 0, el paso 3.3 falló — verificar y relanzar.
-```
+Ver script completo en `docs/deployment/MULTITENANT_ACTIVATION_CRITERIA.md` → sección 3 ("Plan de migracion del tenant 'default' a un tenant real") — cubre: crear el tenant real (3.1), migrar usuarios existentes como miembros (3.2), migrar datos de negocio dentro de una transacción (3.3) y verificar que no quedan registros con `tenantId='default'` (3.4).
 
 ### Paso 3.5 — Actualizar DEFAULT_TENANT_ID y activar MULTI_TENANT_STRICT=true
 
@@ -259,7 +172,7 @@ curl https://<tu-dominio>/api/health
 # Respuesta esperada: { "status": "ok" }
 ```
 
-Consultar los criterios Go/No-Go completos en `docs/MULTITENANT_ACTIVATION_CRITERIA.md` antes de activar `MULTI_TENANT_STRICT=true`.
+Consultar los criterios Go/No-Go completos en `docs/deployment/MULTITENANT_ACTIVATION_CRITERIA.md` antes de activar `MULTI_TENANT_STRICT=true`.
 
 ---
 
@@ -421,8 +334,8 @@ docker-compose down -v
 
 | Doc | Contenido |
 |-----|----------|
-| `docs/DEPLOYMENT.md` | Guía de deploy completa: Railway, VPS, Docker |
-| `docs/SECURITY.md` | Pre-deploy security checklist completo |
-| `docs/MULTITENANT_ACTIVATION_CRITERIA.md` | Criterios Go/No-Go para activar MULTI_TENANT_STRICT=true |
-| `docs/DEVELOPMENT.md` | Setup del entorno local |
+| `docs/deployment/DEPLOYMENT.md` | Guía de deploy completa: Railway, VPS, Docker |
+| `docs/security/SECURITY.md` | Pre-deploy security checklist completo |
+| `docs/deployment/MULTITENANT_ACTIVATION_CRITERIA.md` | Criterios Go/No-Go para activar MULTI_TENANT_STRICT=true |
+| `docs/guides/DEVELOPMENT.md` | Setup del entorno local |
 | `backend/.env.example` | Plantilla canónica de todas las variables |

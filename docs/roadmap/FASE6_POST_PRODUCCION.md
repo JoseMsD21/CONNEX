@@ -1,6 +1,8 @@
 # CONNEX — Fase 6: Roadmap Post-Producción
 ## Análisis Competitivo y Plan de Mejoras
 
+> 📌 **Documento histórico** — para el estado actual del proyecto, ver `docs/AGENTS_QUICK_REF.md` y `docs/PENDING.md`.
+
 > Generado: 2026-06-14 · Revisado por: 9 agentes especializados (pm--orchestrator--connex)
 > Actualizado: 2026-07-01 · Sección "Plataforma 4: Respond.io" reemplazada por auditoría hands-on de cuenta trial real. Tareas accionables en `docs/PENDING.md` → "Sprints de Paridad Competitiva — respond.io".
 > Estado: **Documento de referencia — revisar antes de iniciar Fase 6**
