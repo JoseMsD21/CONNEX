@@ -10,8 +10,8 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, FileText } from 'lucide-react';
 import { useToast } from '../../hooks/useToast';
-import EmptyStateWithCTA from '../EmptyStateWithCTA';
-import ConfirmModal from '../ConfirmModal';
+import EmptyStateWithCTA from '../views/EmptyStateWithCTA';
+import ConfirmModal from '../views/ConfirmModal';
 import AddDocumentModal from './AddDocumentModal';
 import { KbLoadErrorBanner, TableSkeletonRows } from './kbTrainingHelpers';
 

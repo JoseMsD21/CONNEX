@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle, XCircle, Loader2, Users } from 'lucide-react';
-import tenantMembersService from '../services/tenantMembersService';
+import tenantMembersService from '../../services/tenantMembersService';
 
 function PageShell({ children }) {
   return (

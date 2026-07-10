@@ -35,9 +35,9 @@ import {
   Slack,
   ToggleLeft,
 } from 'lucide-react';
-import { createWorkflow, updateWorkflow } from '../services/workflowsService';
+import { createWorkflow, updateWorkflow } from '../../services/workflowsService';
 import ConfirmModal from './ConfirmModal';
-import useFocusTrap from '../hooks/useFocusTrap';
+import useFocusTrap from '../../hooks/useFocusTrap';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 

@@ -13,7 +13,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 const mockGetCampaigns = vi.fn();
 const mockDeleteCampaign = vi.fn();
 
-vi.mock('../services/campaignService', () => {
+vi.mock('../../services/campaignService', () => {
   const campaignServiceMock = {
     getCampaigns: (...args) => mockGetCampaigns(...args),
     deleteCampaign: (...args) => mockDeleteCampaign(...args),
@@ -23,7 +23,7 @@ vi.mock('../services/campaignService', () => {
   return { campaignService: campaignServiceMock, default: campaignServiceMock };
 });
 
-vi.mock('../services/socketService', () => ({
+vi.mock('../../services/socketService', () => ({
   socketService: {
     // Campaigns.jsx bails out of the block-rate-alert subscription when
     // connect() returns a falsy value, so no further socket mocking is needed.
@@ -33,7 +33,7 @@ vi.mock('../services/socketService', () => ({
 
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
-vi.mock('../hooks/useToast', () => ({
+vi.mock('../../hooks/useToast', () => ({
   useToast: () => ({
     toast: { success: mockToastSuccess, error: mockToastError },
   }),

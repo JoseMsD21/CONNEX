@@ -1,18 +1,18 @@
 import React, { useState } from 'react';
-import AnnouncementBar, { ANNOUNCEMENT_BAR_STORAGE_KEY } from './landing/AnnouncementBar';
-import LandingNav from './landing/LandingNav';
-import HeroSection from './landing/HeroSection';
-import ClientLogosBar from './landing/ClientLogosBar';
-import StatsSection from './landing/StatsSection';
-import FeaturesSection from './landing/FeaturesSection';
-import HowItWorksSection from './landing/HowItWorksSection';
-import IntegrationsSection from './landing/IntegrationsSection';
-import TestimonialsSection from './landing/TestimonialsSection';
-import CaseStudiesSection from './landing/CaseStudiesSection';
-import FaqSection from './landing/FaqSection';
-import CtaBanner from './landing/CtaBanner';
-import LandingFooter from './landing/LandingFooter';
-import DemoVideoModal from './landing/DemoVideoModal';
+import AnnouncementBar, { ANNOUNCEMENT_BAR_STORAGE_KEY } from '../landing/AnnouncementBar';
+import LandingNav from '../landing/LandingNav';
+import HeroSection from '../landing/HeroSection';
+import ClientLogosBar from '../landing/ClientLogosBar';
+import StatsSection from '../landing/StatsSection';
+import FeaturesSection from '../landing/FeaturesSection';
+import HowItWorksSection from '../landing/HowItWorksSection';
+import IntegrationsSection from '../landing/IntegrationsSection';
+import TestimonialsSection from '../landing/TestimonialsSection';
+import CaseStudiesSection from '../landing/CaseStudiesSection';
+import FaqSection from '../landing/FaqSection';
+import CtaBanner from '../landing/CtaBanner';
+import LandingFooter from '../landing/LandingFooter';
+import DemoVideoModal from '../landing/DemoVideoModal';
 
 // AUDIT-MEDIO-03(a) — scrolls smoothly to the Features section. Originally
 // wired to the Hero's "Ver demo en vivo" button (no dedicated demo route

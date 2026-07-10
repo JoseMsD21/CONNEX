@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Building2, RefreshCw, AlertCircle } from 'lucide-react';
-import authService from '../services/authService';
+import authService from '../../services/authService';
 
 const SWITCH_ERROR_DISPLAY_MS = 4000;
 

@@ -6,8 +6,8 @@ import {
 import {
   MessageCircle, Clock, Users, TrendingUp, AlertCircle,
 } from 'lucide-react';
-import useAnalytics from '../hooks/useAnalytics';
-import SkeletonBlock from './ui/SkeletonBlock';
+import useAnalytics from '../../hooks/useAnalytics';
+import SkeletonBlock from '../ui/SkeletonBlock';
 
 // ---------------------------------------------------------------------------
 // Constants

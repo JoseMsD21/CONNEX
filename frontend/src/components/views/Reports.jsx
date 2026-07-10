@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { BarChart3, TrendingUp, MessageCircle, Clock, AlertCircle, Loader, Download } from 'lucide-react';
-import useReportsStats from '../hooks/useReportsStats';
-import { useToast } from '../hooks/useToast';
-import reportsService from '../services/reportsService';
-import SkeletonBlock from './ui/SkeletonBlock';
+import useReportsStats from '../../hooks/useReportsStats';
+import { useToast } from '../../hooks/useToast';
+import reportsService from '../../services/reportsService';
+import SkeletonBlock from '../ui/SkeletonBlock';
 
 const KPI_CONFIGS = [
   { key: 'conversations', label: 'Conversaciones Totales', icon: MessageCircle, color: 'text-indigo-400' },

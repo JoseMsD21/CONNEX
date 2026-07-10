@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { X, Check } from 'lucide-react';
-import StepConnectChannel from './onboarding/StepConnectChannel';
-import StepInviteAgent from './onboarding/StepInviteAgent';
-import StepQuickReply from './onboarding/StepQuickReply';
+import StepConnectChannel from '../onboarding/StepConnectChannel';
+import StepInviteAgent from '../onboarding/StepInviteAgent';
+import StepQuickReply from '../onboarding/StepQuickReply';
 
 const ONBOARDING_KEY   = 'connex_onboarding_completed';
 const TOTAL_STEPS      = 3;

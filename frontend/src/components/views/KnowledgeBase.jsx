@@ -17,10 +17,10 @@ import {
   updateArticle,
   deleteArticle,
   searchArticles,
-} from '../services/knowledgeBaseService';
-import Spinner from './ui/Spinner';
+} from '../../services/knowledgeBaseService';
+import Spinner from '../ui/Spinner';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
-import { useToast } from '../hooks/useToast';
+import { useToast } from '../../hooks/useToast';
 import ConfirmModal from './ConfirmModal';
 
 const DEBOUNCE_MS = 300;

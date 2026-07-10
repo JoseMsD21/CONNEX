@@ -2,10 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { Plus, Mail, Phone, Users, XCircle, Pencil, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
-import { contactsService } from '../services/contactsService';
+import { contactsService } from '../../services/contactsService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
-import SkeletonRow, { SKELETON_AVATAR_SIZE_LG } from './ui/SkeletonRow';
-import { MOCK_CONTACTS } from '../data/mockConversations';
+import SkeletonRow, { SKELETON_AVATAR_SIZE_LG } from '../ui/SkeletonRow';
+import { MOCK_CONTACTS } from '../../data/mockConversations';
 
 const EMPTY_FORM = { name: '', email: '', phone: '', company: '', notes: '' };
 

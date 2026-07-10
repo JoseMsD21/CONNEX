@@ -12,14 +12,14 @@ import {
   ChevronRight,
   Loader,
 } from 'lucide-react';
-import campaignService from '../services/campaignService';
-import { socketService } from '../services/socketService';
-import { useToast } from '../hooks/useToast';
-import Spinner from './ui/Spinner';
-import CampaignForm from './campaigns/CampaignForm';
-import CampaignBlockRateAlert from './campaigns/CampaignBlockRateAlert';
-import OptOutsTable from './campaigns/OptOutsTable';
-import AntiSpamConfigPanel from './campaigns/AntiSpamConfigPanel';
+import campaignService from '../../services/campaignService';
+import { socketService } from '../../services/socketService';
+import { useToast } from '../../hooks/useToast';
+import Spinner from '../ui/Spinner';
+import CampaignForm from '../campaigns/CampaignForm';
+import CampaignBlockRateAlert from '../campaigns/CampaignBlockRateAlert';
+import OptOutsTable from '../campaigns/OptOutsTable';
+import AntiSpamConfigPanel from '../campaigns/AntiSpamConfigPanel';
 import ConfirmModal from './ConfirmModal';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────

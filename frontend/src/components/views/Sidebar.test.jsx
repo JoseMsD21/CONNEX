@@ -8,14 +8,14 @@ import { render, screen } from '@testing-library/react';
 
 // authService.getUser() is mocked per-test via mockReturnValue to control tenantRole.
 const mockGetUser = vi.fn();
-vi.mock('../services/authService', () => ({
+vi.mock('../../services/authService', () => ({
   default: {
     getUser: (...args) => mockGetUser(...args),
   },
 }));
 
 // SettingsContext wrapper — Sidebar only needs t() and settings from this hook.
-vi.mock('../context/SettingsContext', () => ({
+vi.mock('../../context/SettingsContext', () => ({
   useSettings: vi.fn(() => ({
     t: (key) => key,
     settings: { companyName: 'Test Tenant' },

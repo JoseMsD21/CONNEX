@@ -3,11 +3,11 @@ import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-ro
 import { SettingsProvider } from './context/SettingsContext';
 import { ToastProvider } from './hooks/useToast';
 import ToastContainer from './components/ui/ToastContainer';
-import OnboardingWizard from './components/OnboardingWizard';
-import Sidebar from './components/Sidebar';
-import Dashboard from './components/Dashboard';
-import Landing from './components/Landing';
-import Login from './components/Login';
+import OnboardingWizard from './components/views/OnboardingWizard';
+import Sidebar from './components/views/Sidebar';
+import Dashboard from './components/views/Dashboard';
+import Landing from './components/views/Landing';
+import Login from './components/views/Login';
 import CaracteristicasPage from './components/pages/CaracteristicasPage';
 import PreciosPage from './components/pages/PreciosPage';
 import SeguridadPage from './components/pages/SeguridadPage';
@@ -16,7 +16,7 @@ import BlogPage from './components/pages/BlogPage';
 import ContactoPage from './components/pages/ContactoPage';
 import TerminosPage from './components/pages/TerminosPage';
 import PrivacidadPage from './components/pages/PrivacidadPage';
-import AcceptInvitation from './components/AcceptInvitation';
+import AcceptInvitation from './components/views/AcceptInvitation';
 import authService from './services/authService';
 import onboardingService from './services/onboardingService';
 

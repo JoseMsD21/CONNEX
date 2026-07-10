@@ -10,7 +10,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 // hoist them. Each mock returns only the surface the component actually uses.
 // ---------------------------------------------------------------------------
 
-vi.mock('../services/socketService', () => ({
+vi.mock('../../services/socketService', () => ({
   socketService: {
     connect: vi.fn(),
     disconnect: vi.fn(),
@@ -33,7 +33,7 @@ const mockGetConversations = vi.fn().mockResolvedValue({ items: [] });
 // chatService.js exports both a default export and a named export
 // (`export { chatService }; export default chatService;`), so the mock must
 // mirror that shape — Inbox.jsx imports it as a default import.
-vi.mock('../services/chatService', () => {
+vi.mock('../../services/chatService', () => {
   const chatServiceMock = {
     getConversations: (...args) => mockGetConversations(...args),
     getConversationById: vi.fn(),
@@ -44,7 +44,7 @@ vi.mock('../services/chatService', () => {
   return { chatService: chatServiceMock, default: chatServiceMock };
 });
 
-vi.mock('../services/authService', () => ({
+vi.mock('../../services/authService', () => ({
   default: {
     getUser: vi.fn().mockReturnValue({
       id: 'test-user',
@@ -55,20 +55,20 @@ vi.mock('../services/authService', () => ({
   },
 }));
 
-vi.mock('../services/aiSuggestionsService', () => ({
+vi.mock('../../services/aiSuggestionsService', () => ({
   default: {
     getSuggestions: vi.fn().mockResolvedValue({ suggestions: [] }),
   },
 }));
 
-vi.mock('../services/agentService', () => ({
+vi.mock('../../services/agentService', () => ({
   default: {
     getAgents: vi.fn().mockResolvedValue([]),
     assignConversation: vi.fn(),
   },
 }));
 
-vi.mock('../services/tagsService', () => ({
+vi.mock('../../services/tagsService', () => ({
   default: {
     getTags: vi.fn().mockResolvedValue([]),
     getConversationTags: vi.fn().mockResolvedValue([]),
@@ -77,26 +77,26 @@ vi.mock('../services/tagsService', () => ({
   },
 }));
 
-vi.mock('../services/quickRepliesService', () => ({
+vi.mock('../../services/quickRepliesService', () => ({
   default: {
     getAll: vi.fn().mockResolvedValue([]),
   },
 }));
 
-vi.mock('../services/conversationStatusesService', () => ({
+vi.mock('../../services/conversationStatusesService', () => ({
   default: {
     getAll: vi.fn().mockResolvedValue([]),
     updateConversationStatus: vi.fn(),
   },
 }));
 
-vi.mock('../services/telegramService', () => ({
+vi.mock('../../services/telegramService', () => ({
   default: {
     sendReply: vi.fn(),
   },
 }));
 
-vi.mock('../services/whatsappService', () => ({
+vi.mock('../../services/whatsappService', () => ({
   default: {
     sendReply: vi.fn(),
   },
@@ -104,7 +104,7 @@ vi.mock('../services/whatsappService', () => ({
 
 // SettingsContext wrapper — the component calls useSettings() and expects
 // t(), formatTime(), etc. to be functions. We provide a minimal stub.
-vi.mock('../context/SettingsContext', () => ({
+vi.mock('../../context/SettingsContext', () => ({
   useSettings: vi.fn(() => ({
     t: (key) => key,
     formatTime: () => '',

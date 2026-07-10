@@ -11,8 +11,8 @@
 import React, { useState } from 'react';
 import { Plus, Pencil, Trash2, Bot } from 'lucide-react';
 import { useToast } from '../../hooks/useToast';
-import EmptyStateWithCTA from '../EmptyStateWithCTA';
-import ConfirmModal from '../ConfirmModal';
+import EmptyStateWithCTA from '../views/EmptyStateWithCTA';
+import ConfirmModal from '../views/ConfirmModal';
 import AgentFormModal from './AgentFormModal';
 import { AgentsPreviewBanner, KbLoadErrorBanner, TableSkeletonRows } from './kbTrainingHelpers';
 

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { MessageCircle, Users, Settings, BarChart3, TrendingUp, LineChart, LogOut, Plus, AlertTriangle, X, BookOpen, Zap, FileText, Megaphone } from 'lucide-react';
-import { useSettings } from '../context/SettingsContext';
-import authService from '../services/authService';
-import { useMediaQuery } from '../hooks/useMediaQuery';
-import ConnexLogo from './ui/ConnexLogo';
+import { useSettings } from '../../context/SettingsContext';
+import authService from '../../services/authService';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
+import ConnexLogo from '../ui/ConnexLogo';
 
 const SIDEBAR_LOGO_SIZE = 28;
 

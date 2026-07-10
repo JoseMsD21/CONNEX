@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { AlertCircle, TrendingUp, RefreshCw } from 'lucide-react';
-import pipelineService from '../services/pipelineService';
-import chatService from '../services/chatService';
-import Spinner from './ui/Spinner';
+import pipelineService from '../../services/pipelineService';
+import chatService from '../../services/chatService';
+import Spinner from '../ui/Spinner';
 
 // Channel color dots — avoids importing external icon libraries.
 // Colors match each platform's brand identity.

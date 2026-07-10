@@ -2,21 +2,21 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown, Sparkles, ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import ContactContextPanel from './ContactContextPanel';
-import { socketService } from '../services/socketService';
-import chatService from '../services/chatService';
-import telegramService from '../services/telegramService';
-import whatsappService from '../services/whatsappService';
-import agentService from '../services/agentService';
-import tagsService from '../services/tagsService';
-import quickRepliesService from '../services/quickRepliesService';
-import conversationStatusesService from '../services/conversationStatusesService';
-import aiSuggestionsService from '../services/aiSuggestionsService';
-import { useSettings } from '../context/SettingsContext';
-import authService from '../services/authService';
+import { socketService } from '../../services/socketService';
+import chatService from '../../services/chatService';
+import telegramService from '../../services/telegramService';
+import whatsappService from '../../services/whatsappService';
+import agentService from '../../services/agentService';
+import tagsService from '../../services/tagsService';
+import quickRepliesService from '../../services/quickRepliesService';
+import conversationStatusesService from '../../services/conversationStatusesService';
+import aiSuggestionsService from '../../services/aiSuggestionsService';
+import { useSettings } from '../../context/SettingsContext';
+import authService from '../../services/authService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
-import SkeletonRow, { SKELETON_AVATAR_SIZE_MD } from './ui/SkeletonRow';
-import { MOCK_CONVERSATIONS } from '../data/mockConversations';
-import { getStatusConfig, CONVERSATION_STATUS_CONFIG } from '../data/conversationStatuses';
+import SkeletonRow, { SKELETON_AVATAR_SIZE_MD } from '../ui/SkeletonRow';
+import { MOCK_CONVERSATIONS } from '../../data/mockConversations';
+import { getStatusConfig, CONVERSATION_STATUS_CONFIG } from '../../data/conversationStatuses';
 
 // Channel display metadata — exported so ContactContextPanel.jsx can import it
 // instead of maintaining a duplicate definition (FE-04).

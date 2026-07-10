@@ -12,7 +12,7 @@
  */
 import React, { useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import useFocusTrap from '../hooks/useFocusTrap';
+import useFocusTrap from '../../hooks/useFocusTrap';
 
 const DEFAULT_CONFIRM_LABEL = 'Eliminar';
 const DEFAULT_CANCEL_LABEL  = 'Cancelar';

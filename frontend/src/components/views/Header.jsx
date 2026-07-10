@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Menu, Circle } from 'lucide-react';
-import UserMenu from './ui/UserMenu';
+import UserMenu from '../ui/UserMenu';
 import TenantSwitcher from './TenantSwitcher';
-import NotificationsBell from './ui/NotificationsBell';
-import ConnexLogo from './ui/ConnexLogo';
-import ThemeToggle from './ui/ThemeToggle';
-import authService from '../services/authService';
-import agentStatusService from '../services/agentStatusService';
-import { socketService } from '../services/socketService';
+import NotificationsBell from '../ui/NotificationsBell';
+import ConnexLogo from '../ui/ConnexLogo';
+import ThemeToggle from '../ui/ThemeToggle';
+import authService from '../../services/authService';
+import agentStatusService from '../../services/agentStatusService';
+import { socketService } from '../../services/socketService';
 
 const HEADER_LOGO_SIZE = 24;
 

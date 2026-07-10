@@ -10,12 +10,12 @@
  */
 import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, Zap, Edit2, Trash2, ArrowRight } from 'lucide-react';
-import Spinner from './ui/Spinner';
+import Spinner from '../ui/Spinner';
 import {
   getWorkflows,
   deleteWorkflow,
   toggleWorkflow,
-} from '../services/workflowsService';
+} from '../../services/workflowsService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
 import ConfirmModal from './ConfirmModal';
 import WorkflowBuilder from './WorkflowBuilder';

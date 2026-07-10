@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { MessageCircle, Save, Check, AlertCircle, Copy, ExternalLink, Loader } from 'lucide-react';
-import whatsappService from '../services/whatsappService';
+import whatsappService from '../../services/whatsappService';
 
 const BACKEND_URL = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace('/api', '');
 const WEBHOOK_URL = `${BACKEND_URL}/api/whatsapp/webhook`;

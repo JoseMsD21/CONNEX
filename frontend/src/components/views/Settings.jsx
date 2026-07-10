@@ -5,24 +5,24 @@ import {
   AlertTriangle, Brain, Users, UserPlus, Trash2, ShieldOff, Key, Copy, Check,
   MessageSquare, Activity, Plus, X, Clock, Building2, GitBranch, BarChart2, Library,
 } from 'lucide-react';
-import authService from '../services/authService';
-import notificationsService from '../services/notificationsService';
-import userProfileService from '../services/userProfileService';
-import tenantMembersService from '../services/tenantMembersService';
-import apiTokensService from '../services/apiTokensService';
-import quickRepliesService from '../services/quickRepliesService';
-import conversationStatusesService from '../services/conversationStatusesService';
-import businessHoursService, { ORDERED_DAY_KEYS } from '../services/businessHoursService';
-import { getPlanDetails } from '../services/billingService';
-import { updateAiConfig } from '../services/aiService';
-import { useSettings } from '../context/SettingsContext';
-import { TIMEZONE_GROUPS } from '../data/timezones';
-import { useAiConfig } from '../hooks/useAiConfig';
-import { FeedbackAlert } from './channels/panelHelpers';
-import ChannelCatalogPage from './channels/ChannelCatalogPage';
+import authService from '../../services/authService';
+import notificationsService from '../../services/notificationsService';
+import userProfileService from '../../services/userProfileService';
+import tenantMembersService from '../../services/tenantMembersService';
+import apiTokensService from '../../services/apiTokensService';
+import quickRepliesService from '../../services/quickRepliesService';
+import conversationStatusesService from '../../services/conversationStatusesService';
+import businessHoursService, { ORDERED_DAY_KEYS } from '../../services/businessHoursService';
+import { getPlanDetails } from '../../services/billingService';
+import { updateAiConfig } from '../../services/aiService';
+import { useSettings } from '../../context/SettingsContext';
+import { TIMEZONE_GROUPS } from '../../data/timezones';
+import { useAiConfig } from '../../hooks/useAiConfig';
+import { FeedbackAlert } from '../channels/panelHelpers';
+import ChannelCatalogPage from '../channels/ChannelCatalogPage';
 import ConfirmModal from './ConfirmModal';
-import KnowledgeBaseTraining from './settings/KnowledgeBaseTraining';
-import Spinner from './ui/Spinner';
+import KnowledgeBaseTraining from '../settings/KnowledgeBaseTraining';
+import Spinner from '../ui/Spinner';
 
 // Notification fields that are persisted in the backend
 const NOTIF_FIELDS = [

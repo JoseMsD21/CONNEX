@@ -6,8 +6,8 @@ import {
   Circle,
 } from 'lucide-react';
 import { SiWhatsapp, SiTelegram, SiInstagram, SiFacebook } from 'react-icons/si';
-import contactsService from '../services/contactsService';
-import pipelineService from '../services/pipelineService';
+import contactsService from '../../services/contactsService';
+import pipelineService from '../../services/pipelineService';
 // CHANNEL_META is imported from Inbox.jsx (single source of truth — FE-04)
 import { CHANNEL_META } from './Inbox';
 

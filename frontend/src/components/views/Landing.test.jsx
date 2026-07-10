@@ -7,7 +7,7 @@ import { describe, test, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Landing from './Landing';
-import { ThemeProvider } from '../context/ThemeContext';
+import { ThemeProvider } from '../../context/ThemeContext';
 
 // Landing now renders <ThemeToggle />, which reads ThemeContext via useTheme() —
 // the provider must wrap it here just like index.jsx wraps the real app.

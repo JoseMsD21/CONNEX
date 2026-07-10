@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { FileText, Plus, AlertCircle, Clock, CheckCircle, XCircle, ChevronLeft, Loader, MessageSquare } from 'lucide-react';
-import pqrService from '../services/pqrService';
-import Spinner from './ui/Spinner';
+import pqrService from '../../services/pqrService';
+import Spinner from '../ui/Spinner';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 

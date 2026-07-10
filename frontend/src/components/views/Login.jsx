@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, Lock, Eye, EyeOff, ArrowLeft, AlertTriangle, Clock, CheckCircle2, Circle } from 'lucide-react';
-import authService from '../services/authService';
-import { useToast } from '../hooks/useToast';
-import ConnexLogo from './ui/ConnexLogo';
-import { checkPasswordRequirements, PASSWORD_REQUIREMENT_ITEMS, getFirstPasswordPolicyError } from '../utils/passwordPolicy';
+import authService from '../../services/authService';
+import { useToast } from '../../hooks/useToast';
+import ConnexLogo from '../ui/ConnexLogo';
+import { checkPasswordRequirements, PASSWORD_REQUIREMENT_ITEMS, getFirstPasswordPolicyError } from '../../utils/passwordPolicy';
 
 const BRANDING_LOGO_SIZE = 48;
 const MOBILE_LOGO_SIZE = 34;
