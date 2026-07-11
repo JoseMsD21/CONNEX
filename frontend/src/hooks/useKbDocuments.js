@@ -1,12 +1,15 @@
 /**
  * useKbDocuments.js — Loads and mutates the tenant's trainable KB documents (Phase 6B).
  *
- * Mirrors the loadItems()-returns-cleanup pattern already used by QuickRepliesPanel
- * and ConversationStatusesPanel in Settings.jsx, so the hook can be re-invoked
- * both from the mount effect and from a manual "Reintentar" click.
+ * loadDocuments is exposed as `retry` so it can be re-invoked both from the
+ * mount effect and from a manual "Reintentar" click. Guards every setState
+ * with isMountedRef (see useIsMountedRef.js) instead of a `cancelled` flag
+ * scoped inside the callback — the latter can never be flipped before the
+ * async call already resolved and already called setState.
  */
 import { useState, useCallback, useEffect } from 'react';
 import { kbDocumentsService } from '../services/knowledgeBaseTrainingService';
+import { useIsMountedRef } from './useIsMountedRef';
 
 const LOAD_ERROR_MESSAGE = 'No se pudieron cargar los documentos de entrenamiento.';
 
@@ -14,25 +17,23 @@ export function useKbDocuments() {
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const isMountedRef = useIsMountedRef();
 
   const loadDocuments = useCallback(async () => {
-    let cancelled = false;
     setLoading(true);
     setError(null);
     try {
       const { documents: list } = await kbDocumentsService.listDocuments();
-      if (!cancelled) setDocuments(list);
+      if (isMountedRef.current) setDocuments(list);
     } catch (_err) {
-      if (!cancelled) setError(LOAD_ERROR_MESSAGE);
+      if (isMountedRef.current) setError(LOAD_ERROR_MESSAGE);
     } finally {
-      if (!cancelled) setLoading(false);
+      if (isMountedRef.current) setLoading(false);
     }
-    return () => { cancelled = true; };
-  }, []);
+  }, [isMountedRef]);
 
   useEffect(() => {
-    const cleanup = loadDocuments();
-    return () => { cleanup?.then?.((fn) => fn?.()); };
+    loadDocuments();
   }, [loadDocuments]);
 
   // Adds a document. The POST response includes the real chunkCount — the GET

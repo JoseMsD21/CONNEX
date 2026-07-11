@@ -1,12 +1,15 @@
 /**
  * useKbAgents.js — Loads and mutates the tenant's preview AI agent personas (Phase 6B).
  *
- * Mirrors the loadItems()-returns-cleanup pattern already used by QuickRepliesPanel
- * and ConversationStatusesPanel in Settings.jsx, so the hook can be re-invoked
- * both from the mount effect and from a manual "Reintentar" click.
+ * loadAgents is exposed as `retry` so it can be re-invoked both from the
+ * mount effect and from a manual "Reintentar" click. Guards every setState
+ * with isMountedRef (see useIsMountedRef.js) instead of a `cancelled` flag
+ * scoped inside the callback — the latter can never be flipped before the
+ * async call already resolved and already called setState.
  */
 import { useState, useCallback, useEffect } from 'react';
 import { kbAgentsService } from '../services/knowledgeBaseTrainingService';
+import { useIsMountedRef } from './useIsMountedRef';
 
 const LOAD_ERROR_MESSAGE = 'No se pudieron cargar los agentes IA.';
 
@@ -14,25 +17,23 @@ export function useKbAgents() {
   const [agents, setAgents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const isMountedRef = useIsMountedRef();
 
   const loadAgents = useCallback(async () => {
-    let cancelled = false;
     setLoading(true);
     setError(null);
     try {
       const { agents: list } = await kbAgentsService.listAgents();
-      if (!cancelled) setAgents(list);
+      if (isMountedRef.current) setAgents(list);
     } catch (_err) {
-      if (!cancelled) setError(LOAD_ERROR_MESSAGE);
+      if (isMountedRef.current) setError(LOAD_ERROR_MESSAGE);
     } finally {
-      if (!cancelled) setLoading(false);
+      if (isMountedRef.current) setLoading(false);
     }
-    return () => { cancelled = true; };
-  }, []);
+  }, [isMountedRef]);
 
   useEffect(() => {
-    const cleanup = loadAgents();
-    return () => { cleanup?.then?.((fn) => fn?.()); };
+    loadAgents();
   }, [loadAgents]);
 
   const addAgent = useCallback(async (payload) => {

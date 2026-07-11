@@ -18,6 +18,7 @@ import { updateAiConfig } from '../../services/aiService';
 import { useSettings } from '../../context/SettingsContext';
 import { TIMEZONE_GROUPS } from '../../data/timezones';
 import { useAiConfig } from '../../hooks/useAiConfig';
+import { useIsMountedRef } from '../../hooks/useIsMountedRef';
 import { FeedbackAlert } from '../channels/panelHelpers';
 import ChannelCatalogPage from '../channels/ChannelCatalogPage';
 import ConfirmModal from './ConfirmModal';
@@ -321,23 +322,22 @@ function SecurityTab() {
 function useBillingPlan() {
   const [currentPlan, setCurrentPlan] = useState(null);
   const [planLoading, setPlanLoading] = useState(true);
+  const isMountedRef = useIsMountedRef();
 
   useEffect(() => {
-    let cancelled = false;
     const load = async () => {
       try {
         const res = await getPlanDetails();
         const plan = res?.data?.currentPlan || null;
-        if (!cancelled) setCurrentPlan(plan);
+        if (isMountedRef.current) setCurrentPlan(plan);
       } catch (_err) {
         // Plan unavailable — BYOK section stays hidden (safe default)
       } finally {
-        if (!cancelled) setPlanLoading(false);
+        if (isMountedRef.current) setPlanLoading(false);
       }
     };
     load();
-    return () => { cancelled = true; };
-  }, []);
+  }, [isMountedRef]);
 
   return { currentPlan, planLoading };
 }
@@ -684,27 +684,26 @@ function useBusinessHours(tenantId) {
   const [loading, setLoading]   = useState(true);
   const [saving, setSaving]     = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const isMountedRef = useIsMountedRef();
 
   useEffect(() => {
     if (!tenantId) { setLoading(false); return; }
-    let cancelled = false;
     const load = async () => {
       try {
         const data = await businessHoursService.getBusinessHoursConfig(tenantId);
-        if (!cancelled) {
+        if (isMountedRef.current) {
           setBusinessHours(data.businessHours);
           setTimezone(data.timezone);
           setAfterHoursMessage(data.afterHoursMessage);
         }
       } catch (_err) {
-        if (!cancelled) setFeedback({ type: 'error', text: 'No se pudo cargar el horario comercial.' });
+        if (isMountedRef.current) setFeedback({ type: 'error', text: 'No se pudo cargar el horario comercial.' });
       } finally {
-        if (!cancelled) setLoading(false);
+        if (isMountedRef.current) setLoading(false);
       }
     };
     load();
-    return () => { cancelled = true; };
-  }, [tenantId]);
+  }, [tenantId, isMountedRef]);
 
   const handleDayToggle = (dayKey) => {
     setBusinessHours((prev) => ({
@@ -1001,26 +1000,25 @@ function TeamTab() {
   const [inviteFeedback, setInviteFeedback] = useState(null);
   const [invitationResult, setInvitationResult] = useState(null);
   const [pendingRemove, setPendingRemove] = useState(null);
+  const isMountedRef = useIsMountedRef();
 
   useEffect(() => {
     if (!tenantId) return;
-    let cancelled = false;
     const load = async () => {
       setLoading(true);
       setListError(null);
       try {
         const data = await tenantMembersService.listMembers(tenantId);
         const list = Array.isArray(data) ? data : (data.members ?? []);
-        if (!cancelled) setMembers(list);
+        if (isMountedRef.current) setMembers(list);
       } catch (err) {
-        if (!cancelled) setListError(err?.response?.data?.message || 'No se pudieron cargar los miembros.');
+        if (isMountedRef.current) setListError(err?.response?.data?.message || 'No se pudieron cargar los miembros.');
       } finally {
-        if (!cancelled) setLoading(false);
+        if (isMountedRef.current) setLoading(false);
       }
     };
     load();
-    return () => { cancelled = true; };
-  }, [tenantId]);
+  }, [tenantId, isMountedRef]);
 
   const handleInvite = async (e) => {
     e.preventDefault();
@@ -1219,22 +1217,21 @@ function ApiTokensPanel() {
   const [rawToken, setRawToken] = useState(null);
   const [error, setError] = useState(null);
   const [pendingRevoke, setPendingRevoke] = useState(null);
+  const isMountedRef = useIsMountedRef();
 
   useEffect(() => {
-    let cancelled = false;
     const load = async () => {
       try {
         const data = await apiTokensService.listTokens();
-        if (!cancelled) setTokens(data || []);
+        if (isMountedRef.current) setTokens(data || []);
       } catch (err) {
-        if (!cancelled) setError(err?.response?.data?.message || 'Error al cargar tokens.');
+        if (isMountedRef.current) setError(err?.response?.data?.message || 'Error al cargar tokens.');
       } finally {
-        if (!cancelled) setLoading(false);
+        if (isMountedRef.current) setLoading(false);
       }
     };
     load();
-    return () => { cancelled = true; };
-  }, []);
+  }, [isMountedRef]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -1399,24 +1396,22 @@ function QuickRepliesPanel() {
   const [saving, setSaving]               = useState(false);
   const [feedback, setFeedback]           = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState({ show: false, item: null });
+  const isMountedRef = useIsMountedRef();
 
   const loadItems = useCallback(async () => {
-    let cancelled = false;
     setLoading(true);
     try {
       const data = await quickRepliesService.getAll();
-      if (!cancelled) setItems(Array.isArray(data) ? data : []);
+      if (isMountedRef.current) setItems(Array.isArray(data) ? data : []);
     } catch (_err) {
-      if (!cancelled) setFeedback({ type: 'error', text: 'No se pudieron cargar las respuestas rápidas.' });
+      if (isMountedRef.current) setFeedback({ type: 'error', text: 'No se pudieron cargar las respuestas rápidas.' });
     } finally {
-      if (!cancelled) setLoading(false);
+      if (isMountedRef.current) setLoading(false);
     }
-    return () => { cancelled = true; };
-  }, []);
+  }, [isMountedRef]);
 
   useEffect(() => {
-    const cleanup = loadItems();
-    return () => { cleanup?.then?.(fn => fn?.()); };
+    loadItems();
   }, [loadItems]);
 
   const handleCreate = async (e) => {
@@ -1581,24 +1576,22 @@ function ConversationStatusesPanel() {
   const [newColor, setNewColor]   = useState(DEFAULT_NEW_STATUS_COLOR);
   const [saving, setSaving]       = useState(false);
   const [feedback, setFeedback]   = useState(null);
+  const isMountedRef = useIsMountedRef();
 
   const loadItems = useCallback(async () => {
-    let cancelled = false;
     setLoading(true);
     try {
       const data = await conversationStatusesService.getAll();
-      if (!cancelled) setItems(Array.isArray(data) ? data : []);
+      if (isMountedRef.current) setItems(Array.isArray(data) ? data : []);
     } catch (_err) {
-      if (!cancelled) setFeedback({ type: 'error', text: 'No se pudieron cargar los estados.' });
+      if (isMountedRef.current) setFeedback({ type: 'error', text: 'No se pudieron cargar los estados.' });
     } finally {
-      if (!cancelled) setLoading(false);
+      if (isMountedRef.current) setLoading(false);
     }
-    return () => { cancelled = true; };
-  }, []);
+  }, [isMountedRef]);
 
   useEffect(() => {
-    const cleanup = loadItems();
-    return () => { cleanup?.then?.(fn => fn?.()); };
+    loadItems();
   }, [loadItems]);
 
   const handleCreate = async (e) => {
@@ -1838,6 +1831,7 @@ export default function Settings() {
 
   // Default section: 'general' (Perfil in Cuenta group)
   const [activeSection, setActiveSection] = useState('general');
+  const isMountedRef = useIsMountedRef();
 
   const {
     config: aiConfig, usage: aiUsage, loading: aiLoading,
@@ -1861,12 +1855,11 @@ export default function Settings() {
   const [notifFeedback, setNotifFeedback] = useState(null);
 
   const loadNotifPrefs = useCallback(async () => {
-    let cancelled = false;
     setNotifLoading(true);
     setNotifFeedback(null);
     try {
       const prefs = await notificationsService.getPrefs();
-      if (!cancelled) {
+      if (isMountedRef.current) {
         setNotifications({
           emailAlerts:     prefs.emailAlerts     ?? NOTIF_DEFAULTS.emailAlerts,
           newConversation: prefs.newConversation ?? NOTIF_DEFAULTS.newConversation,
@@ -1875,19 +1868,17 @@ export default function Settings() {
         });
       }
     } catch (_err) {
-      if (!cancelled) {
+      if (isMountedRef.current) {
         setNotifFeedback({ type: 'error', text: 'No se pudieron cargar las preferencias del servidor.' });
       }
     } finally {
-      if (!cancelled) setNotifLoading(false);
+      if (isMountedRef.current) setNotifLoading(false);
     }
-    return () => { cancelled = true; };
-  }, []);
+  }, [isMountedRef]);
 
   useEffect(() => {
     if (activeSection === 'notifications') {
-      const cleanup = loadNotifPrefs();
-      return () => { cleanup?.then?.(fn => fn?.()); };
+      loadNotifPrefs();
     }
   }, [activeSection, loadNotifPrefs]);
 
