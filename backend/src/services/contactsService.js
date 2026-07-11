@@ -100,6 +100,37 @@ const buildUpdateRequest = (pool, id, patch) => {
     .input('status',           db.mssql.NVarChar(50),           patch.status        ?? null);
 };
 
+// AUDIT-ARCH-01 (architect review of BUG-FALLBACK-CONTACTS-01): canonical
+// contact shape shared by createContact() and registerContactInMemoryStore()
+// so every contact in inMemoryContacts is structurally identical regardless
+// of which flow created it — never contains the legacy channel/channelUserId
+// columns (DB-BALA-01 retired those from the schema).
+const buildContactRecord = ({
+  id, tenantId, name, email, phone, whatsappPhone, telegramId, webIdentifier,
+  company, notes, tags, customFields, status, sourceChannel,
+}) => {
+  const now = new Date().toISOString();
+  return {
+    id, tenantId,
+    name: name || '',
+    email: email || null,
+    phone: phone || null,
+    whatsappPhone: whatsappPhone || null,
+    telegramId: telegramId || null,
+    webIdentifier: webIdentifier || null,
+    company: company || null,
+    notes: notes || null,
+    tags: tags || null,
+    customFields: customFields || null,
+    lastInteractionAt: null,
+    status: status || 'lead',
+    sourceChannel: sourceChannel || null,
+    deletedAt: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+};
+
 // AUDIT-ALTO-03: in-memory counterpart of crmContactsService.softDeleteContact.
 // Lives here (not in crmContactsService) because inMemoryContacts is private to
 // this module — mirrors the same "already deleted / not found → false" semantics.
@@ -162,6 +193,25 @@ module.exports = {
     return inMemoryContacts.find(c => c.id === id && c.tenantId === tenantId && !c.deletedAt) || null;
   },
 
+  // AUDIT-ARCH-01: registers a contact created by another module's flow (e.g.
+  // crmContactsService's channel-identity lookup) into this module's in-memory
+  // store, so it shows up in fetchContacts/getContactById like any other
+  // contact. Never trusts the caller's raw object — builds the canonical shape
+  // itself via buildContactRecord and applies the same strict-tenant guard as
+  // createContact(). Callers only pass minimal identity fields, never the
+  // legacy channel/channelUserId columns (DB-BALA-01 retired those).
+  registerContactInMemoryStore({ id, tenantId, name, status, sourceChannel }) {
+    if (!id || !tenantId) return null;
+    if (process.env.MULTI_TENANT_STRICT === 'true' && tenantId === DEFAULT_TENANT_ID) {
+      throw new Error(
+        `[contactsService.registerContactInMemoryStore] tenantId real requerido en modo strict. Recibido: ${tenantId}`
+      );
+    }
+    const contact = buildContactRecord({ id, tenantId, name, status, sourceChannel });
+    inMemoryContacts.unshift(contact);
+    return contact;
+  },
+
   async createContact({ name, email, phone, whatsappPhone, telegramId, webIdentifier, company, notes, tags, customFields, status, tenantId }) {
     // Validate tenantId before building the contact object.
     // In strict mode, both an empty tenantId and the sentinel DEFAULT_TENANT_ID are bugs
@@ -172,25 +222,10 @@ module.exports = {
       );
     }
     const safeTenantId = tenantId || DEFAULT_TENANT_ID;
-    const contact = {
-      id: uuidv4(),
-      tenantId: safeTenantId,
-      name: name || '',
-      email: email || null,
-      phone: phone || null,
-      whatsappPhone: whatsappPhone || null,
-      telegramId: telegramId || null,
-      webIdentifier: webIdentifier || null,
-      company: company || null,
-      notes: notes || null,
-      tags: tags || null,
-      customFields: customFields || null,
-      lastInteractionAt: null,
-      status: status || 'lead',
-      deletedAt: null,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
+    const contact = buildContactRecord({
+      id: uuidv4(), tenantId: safeTenantId, name, email, phone, whatsappPhone,
+      telegramId, webIdentifier, company, notes, tags, customFields, status,
+    });
     if (db.isConfigured) {
       try {
         const pool = await db.connect();

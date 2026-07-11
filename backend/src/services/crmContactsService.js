@@ -93,8 +93,16 @@ async function findOrCreateContactByChannel(tenantId, channel, channelUserId, di
       && cc.channelUserId === channelUserId && cc.isActive,
   );
   if (existing) {
-    const { contacts: contactsService } = require('./contactsServiceExports');
-    return contactsService.find(c => c.id === existing.contactId) ?? null;
+    // Lazy require (function-scoped, NOT hoisted to module top) — contactsService.js
+    // requires this module at module-load time (line 7, for softDeleteContact), so a
+    // top-level require here would form a CommonJS circular import and one side would
+    // receive an empty exports object depending on load order. Deferring to call time
+    // guarantees both modules' module.exports are already fully populated in cache.
+    // AUDIT-ARCH-01 (non-blocking, documented): this re-checks db.isConfigured
+    // internally and may retry a failed SQL connection a second time when SQL
+    // Server is down — acceptable, not fixed here, see docs/PENDING.md.
+    const contactsService = require('./contactsService');
+    return await contactsService.getContactById(existing.contactId, tenantId);
   }
   return createContactWithChannelMemory(tenantId, channel, channelUserId, displayName);
 }
@@ -163,17 +171,19 @@ async function createContactWithChannel(pool, tenantId, channel, channelUserId, 
 function createContactWithChannelMemory(tenantId, channel, channelUserId, displayName) {
   const contactId = uuidv4();
   const now = new Date().toISOString();
-  const contact = {
-    id: contactId, tenantId, name: displayName || 'Contacto',
-    channel, channelUserId, sourceChannel: channel,
-    status: 'lead', createdAt: now, updatedAt: now,
-  };
   const channelRecord = {
     id: uuidv4(), contactId, tenantId, channel, channelUserId,
     channelUserName: displayName ?? null, isPrimary: true, isActive: true,
     firstContactAt: now, lastContactAt: now, createdAt: now,
   };
   contactChannelsMemory.push(channelRecord);
+  // Same circular-import reasoning as the lazy require above — keep function-scoped.
+  // Only minimal identity fields — contactsService.js owns the canonical contact
+  // shape and builds the rest itself (AUDIT-ARCH-01). Never channel/channelUserId.
+  const contact = require('./contactsService').registerContactInMemoryStore({
+    id: contactId, tenantId, name: displayName || 'Contacto',
+    status: 'lead', sourceChannel: channel,
+  });
   indexContactForSearch(contact);
   return contact;
 }

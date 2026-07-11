@@ -6,6 +6,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { buildApp, extractCookieValue } = require('./helpers/buildApp');
 const crmService = require('../src/services/crmContactsService');
+const contactsService = require('../src/services/contactsService');
 
 let app;
 let authToken;
@@ -161,7 +162,36 @@ test('findOrCreateContactByChannel → crea contacto nuevo en memoria', async ()
   const contact = await crmService.findOrCreateContactByChannel(
     'default', 'telegram', 'tg-123456', 'Test User TG',
   );
-  assert.ok(contact,                            'retorna contacto');
-  assert.equal(contact.channel,    'telegram',  'canal correcto');
-  assert.equal(contact.sourceChannel, 'telegram', 'sourceChannel correcto');
+  assert.ok(contact,                                  'retorna contacto');
+  assert.equal(contact.sourceChannel, 'telegram',      'sourceChannel correcto');
+  // AUDIT-ARCH-01: channel/channelUserId son columnas legacy retiradas
+  // (DB-BALA-01) — el contacto nunca debe volver a traerlas, ni en modo DB
+  // ni en el fallback de memoria.
+  assert.equal(contact.channel, undefined,             'no debe traer el campo legacy channel');
+  assert.equal(contact.channelUserId, undefined,       'no debe traer el campo legacy channelUserId');
+});
+
+test('findOrCreateContactByChannel → segunda llamada con misma identidad retorna el mismo contacto (memoria)', async () => {
+  const first = await crmService.findOrCreateContactByChannel(
+    'default', 'telegram', 'tg-999999', 'Usuario Repetido',
+  );
+  const second = await crmService.findOrCreateContactByChannel(
+    'default', 'telegram', 'tg-999999', 'Usuario Repetido',
+  );
+  assert.ok(second,                        'no debe retornar null en la rama existing (BUG-FALLBACK-CONTACTS-01)');
+  assert.equal(second.id, first.id,        'debe ser el mismo contacto, no uno nuevo');
+  assert.equal(second.sourceChannel, 'telegram');
+  // Forma canónica completa — visible para contactsService, no solo un id suelto.
+  assert.equal(second.status, 'lead');
+  assert.equal(second.email, null);
+  assert.equal(second.deletedAt, null);
+});
+
+test('findOrCreateContactByChannel → contacto creado por canal es visible en contactsService.getContactById', async () => {
+  const contact = await crmService.findOrCreateContactByChannel(
+    'default', 'telegram', 'tg-888888', 'Usuario Visible',
+  );
+  const found = await contactsService.getContactById(contact.id, 'default');
+  assert.ok(found, 'el contacto creado por canal debe existir en el store de contactsService.js');
+  assert.equal(found.name, 'Usuario Visible');
 });
