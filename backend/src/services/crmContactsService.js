@@ -93,8 +93,13 @@ async function findOrCreateContactByChannel(tenantId, channel, channelUserId, di
       && cc.channelUserId === channelUserId && cc.isActive,
   );
   if (existing) {
-    const { contacts: contactsService } = require('./contactsServiceExports');
-    return contactsService.find(c => c.id === existing.contactId) ?? null;
+    // Lazy require (function-scoped, NOT hoisted to module top) — contactsService.js
+    // requires this module at module-load time (line 3, for softDeleteContact), so a
+    // top-level require here would form a CommonJS circular import and one side would
+    // receive an empty exports object depending on load order. Deferring to call time
+    // guarantees both modules' module.exports are already fully populated in cache.
+    const contactsService = require('./contactsService');
+    return await contactsService.getContactById(existing.contactId, tenantId);
   }
   return createContactWithChannelMemory(tenantId, channel, channelUserId, displayName);
 }
@@ -174,6 +179,8 @@ function createContactWithChannelMemory(tenantId, channel, channelUserId, displa
     firstContactAt: now, lastContactAt: now, createdAt: now,
   };
   contactChannelsMemory.push(channelRecord);
+  // Same circular-import reasoning as the lazy require above — keep function-scoped.
+  require('./contactsService').registerContactInMemoryStore(contact);
   indexContactForSearch(contact);
   return contact;
 }

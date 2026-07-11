@@ -162,6 +162,16 @@ module.exports = {
     return inMemoryContacts.find(c => c.id === id && c.tenantId === tenantId && !c.deletedAt) || null;
   },
 
+  // Registers a contact object built elsewhere (e.g. crmContactsService's
+  // channel-identity flow) into this module's in-memory store. Unlike
+  // createContact(), it does not generate a new id or run strict-tenant
+  // validation — the caller already owns id/tenantId assignment.
+  registerContactInMemoryStore(contact) {
+    if (!contact?.id || !contact?.tenantId) return null;
+    inMemoryContacts.unshift(contact);
+    return contact;
+  },
+
   async createContact({ name, email, phone, whatsappPhone, telegramId, webIdentifier, company, notes, tags, customFields, status, tenantId }) {
     // Validate tenantId before building the contact object.
     // In strict mode, both an empty tenantId and the sentinel DEFAULT_TENANT_ID are bugs
