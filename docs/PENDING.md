@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-09 — Reorganización de `docs/`: los 29 archivos que vivían sueltos en la raíz se movieron a subcarpetas temáticas (`architecture/`, `guides/`, `reference/`, `security/`, `deployment/`, `channel-setup/`, `business/`, `roadmap/`, `ux-specs/` — ver `docs/AGENTS_QUICK_REF.md` para el mapa completo de rutas). Los sprints **VISUAL-01 a VISUAL-06** (todos ✅ completos) se trasladaron de este archivo a `docs/COMPLETED.md`. Este archivo se reordenó en 4 secciones: Estado del Proyecto, Deuda Técnica Activa, Backlog de Sprints — Próximos, y Revisión Humana / Pendiente de Confirmación (que ahora consolida en un solo lugar los cambios temporales de la fase de pruebas, las acciones manuales — antes repetidas en dos secciones distintas—, las decisiones pendientes de aprobación humana y la revisión de infraestructura de deploy, antes dispersas en 5 secciones separadas de este mismo archivo).
+> **Última actualización:** 2026-07-10 — `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04` y `GAP-CAMPAIGNS-01` cerrados y trasladados a `docs/COMPLETED.md` (3 commits: `5b300b8`, `d7aaae2`, `5ee0c3c`). Queda 1 hallazgo colateral nuevo sin resolver: `BUG-FALLBACK-CONTACTS-01`. Anteriormente (2026-07-09): Reorganización de `docs/`: los 29 archivos que vivían sueltos en la raíz se movieron a subcarpetas temáticas (`architecture/`, `guides/`, `reference/`, `security/`, `deployment/`, `channel-setup/`, `business/`, `roadmap/`, `ux-specs/` — ver `docs/AGENTS_QUICK_REF.md` para el mapa completo de rutas). Los sprints **VISUAL-01 a VISUAL-06** (todos ✅ completos) se trasladaron de este archivo a `docs/COMPLETED.md`. Este archivo se reordenó en 4 secciones: Estado del Proyecto, Deuda Técnica Activa, Backlog de Sprints — Próximos, y Revisión Humana / Pendiente de Confirmación (que ahora consolida en un solo lugar los cambios temporales de la fase de pruebas, las acciones manuales — antes repetidas en dos secciones distintas—, las decisiones pendientes de aprobación humana y la revisión de infraestructura de deploy, antes dispersas en 5 secciones separadas de este mismo archivo).
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 + VISUAL-01 a VISUAL-06 completados.
 
 ---
@@ -17,46 +17,16 @@ Fases 1-5, Sprint Escalabilidad y Seguridad, Fases 6A-6E y los 6 sprints de Iden
 
 ## Deuda Técnica Activa
 
-> Todos los hallazgos de severidad CRÍTICA, ALTA y MEDIA de la Auditoría Integral CONNEX (2026-07-03 a 2026-07-08) están cerrados y verificados — detalle completo en `docs/COMPLETED.md`. Debajo solo quedan los ítems de baja prioridad sin resolver y 1 gap de producto activo.
-
-### DEUDA-CLEANUP-01 — Patrón `cancelled` de cleanup roto en 9 sitios de Settings.jsx
-
-**Prioridad:** 🟢 Baja (no bloqueante, no es regresión)
-**Origen:** detectado durante el cierre de Conocimiento Base Entrenable (2026-07-07) — `useKbDocuments.js` y `useKbAgents.js` replican el mismo patrón de cleanup de `useEffect` que ya existía roto en 7 sitios preexistentes de `Settings.jsx` (QuickRepliesPanel, ConversationStatusesPanel, panel de tokens, miembros, horario comercial, notificaciones, plan).
-**Descripción:** el flag `cancelled` se setea en el cleanup del `useEffect`, pero como la función que lo lee es `async`, el `setState` dentro del `try/catch/finally` ya se ejecutó antes de que el cleanup pueda prevenir nada — el flag se revisa después del punto donde ya haría falta. No es una regresión (el patrón ya era así en los 7 sitios originales), no bloquea ningún cierre, pero ahora son 9 sitios con el mismo bug latente en vez de 7.
-**Acción sugerida (futura, no asignada todavía):** revisar los 9 sitios de una sola vez, usando `AbortController` o comprobando el flag `cancelled` antes del primer `await` en vez de solo en el `finally`.
-
-### AUDIT-DEAD-02 — Asignación automática: contador de carga nunca se decrementa
-
-**Agente:** `backend--dev--connex`
-**Origen:** hallazgo derivado de `AUDIT-DEAD-01` (2026-07-06) — `assignmentService.js:469 onConversationResolved` y `:535 recalculateAgentLoad` no tienen ningún caller, pero `product-owner--architect-superior--connex` confirmó que es un bug de negocio, no cruft.
-**Descripción:** `autoAssignConversation` incrementa `agent_capacity.activeConversations` al asignar una conversación nueva, pero nada llama a `onConversationResolved` cuando la conversación pasa a `status='resolved'`. Consecuencia: el contador de un agente solo sube y nunca baja — eventualmente todo agente activo aparece "ocupado" (`currentStatus='busy'`) aunque ya haya cerrado sus conversaciones, y la cola `waiting` nunca se drena automáticamente vía `drainWaitingQueue`.
-**Acción:** cablear la llamada a `assignmentService.onConversationResolved(conversationId, tenantId, server)` desde el controller/service que persiste `status='resolved'` en `dbo.conversations` (ej. `chatController`). Considerar también invocar `recalculateAgentLoad(tenantId)` al arranque del servidor para corregir drift acumulado antes de este fix.
-
-### AUDIT-DEAD-03 — Canal Email: polling IMAP sin scheduler
-
-**Agente:** `backend--dev--connex`
-**Origen:** hallazgo derivado de `AUDIT-DEAD-01` (2026-07-06) — `emailService.js:227 pollInbox` no tiene ningún caller en producción (solo un test dedicado), pero `product-owner--architect-superior--connex` confirmó que el cifrado de `imapPass` y el test existente indican que el canal de email se diseñó con soporte IMAP entrante, no solo saliente/webhook.
-**Descripción:** hoy no existe ningún job en `backend/src/jobs/` que llame `pollInbox(tenantId)` periódicamente (sí existen para SLA y campañas: `slaBreachChecker.js`, `campaignBlockRateChecker.js`). La capacidad de recepción de email por IMAP está implementada pero inalcanzable.
-**Acción:** crear `backend/src/jobs/emailInboxPoller.js` con el mismo patrón `setInterval` que los jobs existentes, iterando tenants con `email_configs` de IMAP configurado y llamando `pollInbox(tenantId)`.
-
-### AUDIT-DEAD-04 — Búsqueda global (Meilisearch): falta el write-path
-
-**Agente:** `backend--dev--connex`
-**Origen:** hallazgo derivado de `AUDIT-DEAD-01` (2026-07-06) — `searchService.js:96 indexDocument` no tiene ningún caller, pero `product-owner--architect-superior--connex` confirmó que es la mitad faltante de una feature, no cruft.
-**Descripción:** `searchController.js` (endpoint `GET /api/search`) y `initDb.js` (bootstrap de índices) sí tienen callers reales, pero ningún service llama a `indexDocument` para poblar los índices de Meilisearch. Resultado: el endpoint de búsqueda responde 200 pero siempre vacío — riesgo de producto (el usuario cree que buscó y no encontró nada).
-**Acción:** llamar `searchService.indexDocument(index, id, document)` desde el write-path de cada entidad buscable — alta/actualización en `crmContactsService.js`, `chatService.js` (conversaciones) y `knowledgeBaseDocumentService.js`. Evaluar feature-flag para no exponer "búsqueda global" en el frontend hasta que esté cableada.
-
-### GAP-CAMPAIGNS-01 — Campañas: flujo de asignación de destinatarios (en curso)
-
-**Prioridad:** 🔴 Alta (bug de producto activo, no limpieza de código muerto)
-**Origen:** decisión de `product-owner--architect-superior--connex` (2026-07-07) tras verificar con grep que `campaignRoutes.js` no registra ninguna ruta de recipients, `CampaignForm.jsx` solo recoge `name`/`message`/`hourlyRateLimit`/`scheduledAt`, y `createCampaign()` siempre inicializa `recipientCount: 0`.
-**Descripción:** hoy se puede crear una campaña en `Campaigns.jsx` y darle "Enviar" sin haber agregado un destinatario, y el sistema la marca como enviada sin error visible.
-**Contrato ya definido:** `POST /api/campaigns/:id/recipients`, body `{ contactIds: string[] }` (min 1, max 2000), valida tenant scope + estado draft, resuelve teléfono de WhatsApp por contacto antes de insertar (cierra de paso el bug de `phone: null` de `addRecipients()`), responde `{ recipientCount, added, skippedNoWhatsAppChannel }`. Flujo de UI: modal "Agregar destinatarios" tras crear el borrador de campaña, más ícono de acción en `CampaignRow.jsx` para reabrirlo en cualquier borrador existente; el botón "Enviar" debe deshabilitarse cuando `recipientCount === 0`.
-**Estado:** 🔄 en curso — endpoint despachado a `backend--dev--connex` (verificar `npm test` en `backend/` y la existencia de `POST /api/campaigns/:id/recipients` en `campaignRoutes.js` antes de marcar como implementado). El modal + gating del botón "Enviar" en frontend aún no se despachó, queda pendiente para un sprint próximo (`frontend--dev--connex`).
-**Hallazgo adyacente (no bloqueante):** `getCampaignById()` del frontend (`frontend/src/services/campaignService.js:13-16`) llama a `GET /campaigns/:id`, ruta que tampoco existe en `campaignRoutes.js` — segundo gap de contrato API↔frontend en el mismo módulo. Pendiente de asignar a `backend--dev--connex` o `code--reviewer--connex`.
+> Todos los hallazgos de severidad CRÍTICA, ALTA y MEDIA de la Auditoría Integral CONNEX (2026-07-03 a 2026-07-08) están cerrados y verificados — detalle completo en `docs/COMPLETED.md`. `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04` y `GAP-CAMPAIGNS-01` se cerraron el 2026-07-10 — ver `docs/COMPLETED.md`. Debajo solo queda 1 hallazgo colateral sin resolver.
 
 > **Nota:** verificado de forma independiente por 3 agentes distintos (backend, calidad, contrato API↔frontend) que no hay más TODOs/FIXMEs ocultos en el código además de los 2 ya documentados: `backend/src/jobs/slaBreachChecker.js:55` y `backend/src/services/trialService.js:81`.
+
+### BUG-FALLBACK-CONTACTS-01 — Fallback en memoria de contactos roto: módulo `contactsServiceExports` no existe
+
+**Prioridad:** 🟠 Media (rompe un camino de fallback obligatorio del proyecto, no bloqueante hoy porque solo se dispara sin SQL Server)
+**Origen:** hallazgo colateral de `backend--dev--connex` (2026-07-10) durante el cableado de `AUDIT-DEAD-02/03/04` — no introducido por ese trabajo, es preexistente.
+**Descripción:** en `backend/src/services/crmContactsService.js`, la rama de memoria de `findOrCreateContactByChannel` (línea ~70) hace `require('./contactsServiceExports')`, archivo que no existe en el proyecto. Se dispara con `Cannot find module` cuando `db.isConfigured` es `false` (o la conexión falla) y ya existe un registro de canal en memoria para esa identidad — justo el escenario de fallback que las reglas de calidad del proyecto exigen que siempre funcione.
+**Acción:** decidir cuál es el store en memoria correcto de contactos (probablemente el ya existente en `contactsService.js`) y apuntar el `require` ahí, o eliminar la dependencia rota si la lógica ya vive duplicada en otro lado. Requiere una decisión de arquitectura antes de tocar el código — no asignar directamente a `backend--dev--connex` sin pasar antes por `arquitecto--connex` o `product-owner--architect-superior--connex`.
 
 ---
 
