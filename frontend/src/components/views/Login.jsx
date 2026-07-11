@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Mail, Lock, Eye, EyeOff, ArrowLeft, AlertTriangle, Clock, CheckCircle2, Circle } from 'lucide-react';
 import authService from '../../services/authService';
 import { useToast } from '../../hooks/useToast';
+import { useTurnstile } from '../../hooks/useTurnstile';
 import ConnexLogo from '../ui/ConnexLogo';
 import { checkPasswordRequirements, PASSWORD_REQUIREMENT_ITEMS, getFirstPasswordPolicyError } from '../../utils/passwordPolicy';
 
@@ -96,6 +97,8 @@ export default function Login({ setIsAuthenticated, onBack }) {
   const [blockedUntil, setBlockedUntil] = useState(null);
   const [secondsRemaining, setSecondsRemaining] = useState(0);
   const { toast } = useToast();
+  // No-op until VITE_TURNSTILE_SITE_KEY is set — see hooks/useTurnstile.js
+  const { containerRef: turnstileRef, token: turnstileToken, reset: resetTurnstile, isEnabled: turnstileEnabled } = useTurnstile();
 
   useEffect(() => {
     const flash = sessionStorage.getItem('connex_flash');
@@ -168,13 +171,15 @@ export default function Login({ setIsAuthenticated, onBack }) {
     setLoading(true);
     try {
       if (isSignup) {
-        await authService.register(companyName, email, password);
+        await authService.register(companyName, email, password, turnstileToken);
       } else {
-        await authService.login(email, password, rememberMe);
+        await authService.login(email, password, rememberMe, turnstileToken);
       }
       // Auth is now cookie-based — success is determined by the request not throwing
       setIsAuthenticated(true);
     } catch (err) {
+      // Turnstile tokens are single-use — reset the widget so the user can retry
+      if (turnstileEnabled) resetTurnstile();
       if (err.isRateLimited) {
         const until = Date.now() + err.waitSeconds * 1000;
         setBlockedUntil(until);
@@ -360,6 +365,13 @@ export default function Login({ setIsAuthenticated, onBack }) {
                     ¿Olvidaste tu contraseña?
                   </button>
                 </div>
+              )}
+
+              {/* Cloudflare Turnstile — only rendered when VITE_TURNSTILE_SITE_KEY is set.
+                  Shared by both login and signup modes since the widget mounts once
+                  in this form regardless of isSignup. */}
+              {turnstileEnabled && (
+                <div ref={turnstileRef} className="flex justify-center" />
               )}
 
               <button

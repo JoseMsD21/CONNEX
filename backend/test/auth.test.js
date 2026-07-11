@@ -85,6 +85,9 @@ const NEW_EMAIL = `nuevo${RUN_ID}@connex.test`;
 
 before(async () => {
   app = await buildApp();
+  // buildApp() already stubs pwnedPasswordChecker.isPasswordPwned to `false`
+  // for the whole suite (see helpers/buildApp.js) — no per-file setup needed.
+  // The HIBP-specific describe block below overrides it locally for 3 tests.
   const res = await app.inject({
     method:  'POST',
     url:     '/api/auth/login',
@@ -174,6 +177,60 @@ test('POST /api/auth/register → 201 con contraseña que cumple la política co
   assert.ok(body.user?.email, 'debe retornar datos del usuario con contraseña válida');
 });
 
+// ─── HIBP: chequeo de contraseñas comprometidas (Pwned Passwords, k-Anonymity) ─
+//
+// pwnedPasswordChecker.isPasswordPwned se monkey-patchea directamente sobre el
+// objeto del módulo (mismo patrón que telegramService.getBotInfo en
+// channels.test.js) para que estos tests sean deterministas y nunca dependan
+// de conectividad real a api.pwnedpasswords.com.
+
+describe('HIBP — chequeo de contraseñas comprometidas', () => {
+  const pwnedPasswordChecker = require('../src/utils/pwnedPasswordChecker');
+
+  // Restore to the suite-wide deterministic stub (always false, set in the
+  // top-level before() above) rather than the real network implementation —
+  // no test in this file should ever call the real HIBP API.
+  after(() => {
+    pwnedPasswordChecker.isPasswordPwned = async () => false;
+  });
+
+  test('POST /api/auth/register → 400 si la contraseña está comprometida (HIBP mockeado true)', async () => {
+    pwnedPasswordChecker.isPasswordPwned = async () => true;
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/auth/register',
+      payload: { email: `pwned${RUN_ID}@connex.test`, password: 'ComprometidaPass123!' },
+    });
+    assert.equal(res.statusCode, 400);
+    assert.match(JSON.parse(res.body).error, /(expuesta|brecha)/i);
+  });
+
+  test('POST /api/auth/register → 201 si la contraseña no está comprometida (HIBP mockeado false)', async () => {
+    pwnedPasswordChecker.isPasswordPwned = async () => false;
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/auth/register',
+      payload: { email: `nopwned${RUN_ID}@connex.test`, password: 'NoComprometida123!' },
+    });
+    assert.equal(res.statusCode, 201);
+    const body = JSON.parse(res.body);
+    assert.ok(body.user?.email, 'debe retornar datos del usuario');
+  });
+
+  test('POST /api/auth/register → 201 si la API de HIBP falla (fail-open, resuelve false)', async () => {
+    // Simulates the real fail-open contract of isPasswordPwned: any internal
+    // error (timeout, network down, malformed response) resolves to false
+    // rather than propagating — see pwnedPasswordChecker.js.
+    pwnedPasswordChecker.isPasswordPwned = async () => false;
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/auth/register',
+      payload: { email: `hibpfail${RUN_ID}@connex.test`, password: 'ApiCaida123!' },
+    });
+    assert.equal(res.statusCode, 201, 'una falla de HIBP no debe bloquear el registro');
+  });
+});
+
 // ─── Login ──────────────────────────────────────────────────────────────────
 
 test('POST /api/auth/login → 200 setea cookies y devuelve usuario (sin token en body)', async () => {
@@ -219,6 +276,121 @@ test('POST /api/auth/login → 400 si faltan campos', async () => {
     payload: { email: TEST_USER_EMAIL },
   });
   assert.equal(res.statusCode, 400);
+});
+
+// ─── Turnstile: chequeo anti-bot (Cloudflare) ──────────────────────────────
+//
+// turnstileVerifier.verifyTurnstileToken se monkey-patchea directamente sobre
+// el objeto del módulo (mismo patrón que pwnedPasswordChecker.isPasswordPwned
+// en el describe de HIBP arriba) para que estos tests sean deterministas y
+// nunca dependan de conectividad real a challenges.cloudflare.com.
+//
+// isTurnstileEnabled() lee TURNSTILE_SECRET_KEY directamente de process.env
+// en cada llamada (nunca la cachea) — por eso alcanza con setear/borrar la
+// variable de entorno entre casos, sin necesidad de volver a requerir el
+// módulo.
+
+describe('Turnstile — chequeo anti-bot (Cloudflare)', () => {
+  const turnstileVerifier = require('../src/utils/turnstileVerifier');
+  const ORIGINAL_TURNSTILE_SECRET_KEY = process.env.TURNSTILE_SECRET_KEY;
+
+  // Restores both the env var and the mocked function to a safe, no-network
+  // state after this block, so no test outside it is affected.
+  after(() => {
+    if (ORIGINAL_TURNSTILE_SECRET_KEY === undefined) {
+      delete process.env.TURNSTILE_SECRET_KEY;
+    } else {
+      process.env.TURNSTILE_SECRET_KEY = ORIGINAL_TURNSTILE_SECRET_KEY;
+    }
+    turnstileVerifier.verifyTurnstileToken = async () => ({ ok: true });
+  });
+
+  test('POST /api/auth/register y /login → funcionan sin turnstileToken cuando TURNSTILE_SECRET_KEY no está definida', async () => {
+    delete process.env.TURNSTILE_SECRET_KEY;
+
+    const registerRes = await app.inject({
+      method:  'POST',
+      url:     '/api/auth/register',
+      payload: { email: `noturnstile${RUN_ID}@connex.test`, password: 'SinTurnstile123!' },
+    });
+    assert.equal(registerRes.statusCode, 201, 'register debe funcionar igual que antes, sin enviar turnstileToken');
+
+    const loginRes = await app.inject({
+      method:  'POST',
+      url:     '/api/auth/login',
+      payload: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD },
+    });
+    assert.equal(loginRes.statusCode, 200, 'login debe funcionar igual que antes, sin enviar turnstileToken');
+  });
+
+  test('POST /api/auth/register → 400 si Cloudflare rechaza el token (TURNSTILE_SECRET_KEY definida)', async () => {
+    process.env.TURNSTILE_SECRET_KEY = 'test-turnstile-secret';
+    turnstileVerifier.verifyTurnstileToken = async () => ({ ok: false, reason: 'invalid_token' });
+    try {
+      const res = await app.inject({
+        method:  'POST',
+        url:     '/api/auth/register',
+        payload: {
+          email: `turnstilebad${RUN_ID}@connex.test`, password: 'TurnstileBad123!', turnstileToken: 'fake-token',
+        },
+      });
+      assert.equal(res.statusCode, 400);
+      assert.match(JSON.parse(res.body).error, /verificaci[oó]n de seguridad/i);
+    } finally {
+      delete process.env.TURNSTILE_SECRET_KEY;
+    }
+  });
+
+  test('POST /api/auth/login → 400 si Cloudflare rechaza el token (TURNSTILE_SECRET_KEY definida)', async () => {
+    process.env.TURNSTILE_SECRET_KEY = 'test-turnstile-secret';
+    turnstileVerifier.verifyTurnstileToken = async () => ({ ok: false, reason: 'invalid_token' });
+    try {
+      const res = await app.inject({
+        method:  'POST',
+        url:     '/api/auth/login',
+        payload: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD, turnstileToken: 'fake-token' },
+      });
+      assert.equal(res.statusCode, 400);
+      assert.match(JSON.parse(res.body).error, /verificaci[oó]n de seguridad/i);
+    } finally {
+      delete process.env.TURNSTILE_SECRET_KEY;
+    }
+  });
+
+  test('POST /api/auth/register → 201 si el servicio de Cloudflare falla (fail-open, no bloquea)', async () => {
+    process.env.TURNSTILE_SECRET_KEY = 'test-turnstile-secret';
+    // Simulates the real fail-open contract of verifyTurnstileToken: a
+    // timeout/network error resolves to { ok: true, failedOpen: true }
+    // rather than throwing — see turnstileVerifier.js.
+    turnstileVerifier.verifyTurnstileToken = async () => ({ ok: true, failedOpen: true });
+    try {
+      const res = await app.inject({
+        method:  'POST',
+        url:     '/api/auth/register',
+        payload: {
+          email: `turnstilefail${RUN_ID}@connex.test`, password: 'TurnstileFail123!', turnstileToken: 'any-token',
+        },
+      });
+      assert.equal(res.statusCode, 201, 'una falla del servicio de Cloudflare no debe bloquear el registro');
+    } finally {
+      delete process.env.TURNSTILE_SECRET_KEY;
+    }
+  });
+
+  test('POST /api/auth/login → 200 si el servicio de Cloudflare falla (fail-open, no bloquea)', async () => {
+    process.env.TURNSTILE_SECRET_KEY = 'test-turnstile-secret';
+    turnstileVerifier.verifyTurnstileToken = async () => ({ ok: true, failedOpen: true });
+    try {
+      const res = await app.inject({
+        method:  'POST',
+        url:     '/api/auth/login',
+        payload: { email: TEST_USER_EMAIL, password: TEST_USER_PASSWORD, turnstileToken: 'any-token' },
+      });
+      assert.equal(res.statusCode, 200, 'una falla del servicio de Cloudflare no debe bloquear el login');
+    } finally {
+      delete process.env.TURNSTILE_SECRET_KEY;
+    }
+  });
 });
 
 // ─── Refresh ─────────────────────────────────────────────────────────────────

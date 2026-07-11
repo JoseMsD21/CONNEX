@@ -113,6 +113,18 @@ async function buildApp() {
   const db = require('../../src/db/sqlServer');
   db.isConfigured = false;
 
+  // Stub the HaveIBeenPwned (Pwned Passwords) check for the whole test suite.
+  // authController calls pwnedPasswordChecker.isPasswordPwned(...) via the module
+  // object (never destructured), so this assignment is visible everywhere it's
+  // used. Without this, every test that registers a user or changes a password
+  // makes a real network call to api.pwnedpasswords.com — slow, dependent on
+  // network availability in CI, and liable to fail unpredictably whenever a
+  // hardcoded test password (e.g. 'Register123!') happens to be a real known
+  // breach. Individual tests can still override this per-case (see
+  // auth.test.js's HIBP describe block) and must restore it to `false` after.
+  const pwnedPasswordChecker = require('../../src/utils/pwnedPasswordChecker');
+  pwnedPasswordChecker.isPasswordPwned = async () => false;
+
   const errorHandler          = require('../../src/middleware/errorHandler');
   const { inMemoryUsers }     = require('../../src/services/authService');
   const tenantMembersService  = require('../../src/services/tenantMembersService');

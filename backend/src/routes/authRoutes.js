@@ -12,6 +12,9 @@ const MAX_EMAIL_LENGTH    = 254; // RFC 5321 limit
 const MAX_PASSWORD_LENGTH = 128;
 const MAX_NAME_LENGTH     = 100;
 const MAX_TENANT_ID_LENGTH = 50;
+// Cloudflare Turnstile response tokens are typically a few hundred to ~2000
+// chars; this leaves generous headroom while still bounding the payload.
+const MAX_TURNSTILE_TOKEN_LENGTH = 4096;
 
 // SEC-NEW-01: Full input schema for /register — rejects unknown fields and
 // enforces type + maxLength before the controller is ever invoked.
@@ -20,32 +23,42 @@ const MAX_TENANT_ID_LENGTH = 50;
 // BILLING-IA-04: `plan` maps to a billing tier that sets the initial AI config.
 // Valid values: 'trial'|'free'|'basic'|'pro'|'business'|'enterprise'.
 // Defaults to 'free' in the controller when omitted.
+// `turnstileToken` is optional and only enforced when TURNSTILE_SECRET_KEY is
+// configured server-side — see authController.js's rejectIfTurnstileInvalid.
+// IMPORTANT: it must be listed here even though it's optional — Fastify's
+// default Ajv config sets removeAdditional: true, so any property missing
+// from `properties` is silently stripped from request.body before the
+// controller ever sees it (additionalProperties: false alone does not reject
+// the request in this codebase's config, it just drops the field).
 const registerSchema = {
   body: {
     type: 'object',
     required: ['email', 'password'],
     additionalProperties: false,
     properties: {
-      email:       { type: 'string', maxLength: MAX_EMAIL_LENGTH },
-      password:    { type: 'string', maxLength: MAX_PASSWORD_LENGTH },
-      name:        { type: 'string', maxLength: MAX_NAME_LENGTH },
-      companyName: { type: 'string', maxLength: MAX_NAME_LENGTH },
-      role:        { type: 'string', maxLength: 20 },
-      plan:        { type: 'string', maxLength: 20 },
+      email:          { type: 'string', maxLength: MAX_EMAIL_LENGTH },
+      password:       { type: 'string', maxLength: MAX_PASSWORD_LENGTH },
+      name:           { type: 'string', maxLength: MAX_NAME_LENGTH },
+      companyName:    { type: 'string', maxLength: MAX_NAME_LENGTH },
+      role:           { type: 'string', maxLength: 20 },
+      plan:           { type: 'string', maxLength: 20 },
+      turnstileToken: { type: 'string', maxLength: MAX_TURNSTILE_TOKEN_LENGTH },
     },
   },
 };
 
 // SEC-NEW-01: Full input schema for /login — rejects oversized inputs early.
+// `turnstileToken` — see the note on registerSchema above; same no-op contract.
 const loginSchema = {
   body: {
     type: 'object',
     required: ['email', 'password'],
     additionalProperties: false,
     properties: {
-      email:      { type: 'string', maxLength: MAX_EMAIL_LENGTH },
-      password:   { type: 'string', maxLength: MAX_PASSWORD_LENGTH },
-      rememberMe: { type: 'boolean' },
+      email:          { type: 'string', maxLength: MAX_EMAIL_LENGTH },
+      password:       { type: 'string', maxLength: MAX_PASSWORD_LENGTH },
+      rememberMe:     { type: 'boolean' },
+      turnstileToken: { type: 'string', maxLength: MAX_TURNSTILE_TOKEN_LENGTH },
     },
   },
 };

@@ -3,16 +3,19 @@ import apiClient from './api';
 const USER_KEY = 'connex_user';
 
 const authService = {
-  async login(email, password, rememberMe = false) {
-    // Token is delivered as an HttpOnly cookie — only user metadata is returned in the body
-    const data = await apiClient.post('/auth/login', { email, password, rememberMe });
+  async login(email, password, rememberMe = false, turnstileToken) {
+    // Token is delivered as an HttpOnly cookie — only user metadata is returned in the body.
+    // turnstileToken is undefined when the Cloudflare Turnstile widget is not configured
+    // (no VITE_TURNSTILE_SITE_KEY) — JSON.stringify drops undefined keys, so the backend
+    // receives the exact same body as before in that case.
+    const data = await apiClient.post('/auth/login', { email, password, rememberMe, turnstileToken });
     const user = data.user || null;
     if (user) localStorage.setItem(USER_KEY, JSON.stringify({ ...user, expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000 }));
     return { user };
   },
 
-  async register(name, email, password) {
-    const data = await apiClient.post('/auth/register', { name, email, password });
+  async register(name, email, password, turnstileToken) {
+    const data = await apiClient.post('/auth/register', { name, email, password, turnstileToken });
     const user = data.user || null;
     if (user) localStorage.setItem(USER_KEY, JSON.stringify({ ...user, expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000 }));
     return { user };

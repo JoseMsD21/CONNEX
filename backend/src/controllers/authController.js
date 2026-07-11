@@ -19,6 +19,13 @@ const authService = require('../services/authService');
 const aiService     = require('../services/aiService');
 const trialService  = require('../services/trialService');
 const transactionalEmail = require('../services/transactionalEmailService');
+// NOTE: kept as a module reference (not destructured) so tests can monkey-patch
+// pwnedPasswordChecker.isPasswordPwned, same convention as telegramService/
+// whatsappService in this codebase — see channels.test.js.
+const pwnedPasswordChecker = require('../utils/pwnedPasswordChecker');
+// Same "module reference, not destructured" convention — tests monkey-patch
+// turnstileVerifier.verifyTurnstileToken to simulate Cloudflare responses.
+const turnstileVerifier = require('../utils/turnstileVerifier');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 // JWT_SECRET is validated in authService at load time — safe to read here.
@@ -203,6 +210,32 @@ const applyPlanAiConfig = async (payload, plan) => {
   }
 };
 
+// Rejects a password found in the HaveIBeenPwned Pwned Passwords database
+// (k-Anonymity check). Shared by register and changePassword to avoid
+// duplicating the check-and-reject block (DRY rule).
+// Returns true when the response was already sent — caller must return immediately.
+const rejectIfPasswordPwned = async (password, reply) => {
+  const isPwned = await pwnedPasswordChecker.isPasswordPwned(password);
+  if (!isPwned) return false;
+  sendError(reply, 'Esta contraseña fue expuesta en una brecha de datos conocida, elige otra', 400);
+  return true;
+};
+
+// Rejects a request whose Cloudflare Turnstile token is a confirmed invalid
+// token (real bot/forged/expired token). Shared by register and login to
+// avoid duplicating the check-and-reject block (DRY rule).
+// No-op when TURNSTILE_SECRET_KEY is not configured — see turnstileVerifier.js.
+// Fails open on Cloudflare service errors (same contract as rejectIfPasswordPwned):
+// a timeout or outage never blocks a legitimate user.
+// Returns true when the response was already sent — caller must return immediately.
+const rejectIfTurnstileInvalid = async (turnstileToken, requestIp, reply) => {
+  if (!turnstileVerifier.isTurnstileEnabled()) return false;
+  const result = await turnstileVerifier.verifyTurnstileToken(turnstileToken, requestIp);
+  if (result.ok) return false;
+  sendError(reply, 'Verificación de seguridad fallida, intenta de nuevo', 400);
+  return true;
+};
+
 // Initialises the 7-day trial period for a newly registered tenant.
 // Wrapped in its own try/catch so a DB failure here never blocks the registration
 // response — the tenant and user are already persisted at this point.
@@ -232,13 +265,16 @@ const fireWelcomeEmail = (email, name) => {
 
 exports.register = async (request, reply) => {
   try {
-    const { email, password, name, plan } = request.body || {};
+    const { email, password, name, plan, turnstileToken } = request.body || {};
     if (!email || !password) return sendError(reply, 'email y password requeridos', 400);
+    // Fail fast against bots before spending the HIBP network round-trip below.
+    if (await rejectIfTurnstileInvalid(turnstileToken, request.ip, reply)) return;
     // AUDIT-SEC-06: register() must enforce the same password policy as
     // changePassword — otherwise accounts can be created with trivially weak
     // passwords (e.g. a single character) since bcrypt.hash() accepts any input.
     const policyCheck = validatePasswordPolicy(password);
     if (!policyCheck.valid) return sendError(reply, policyCheck.message, 400);
+    if (await rejectIfPasswordPwned(password, reply)) return;
     if (db.isConfigured) {
       try {
         const pool    = await db.connect();
@@ -269,8 +305,9 @@ exports.register = async (request, reply) => {
 
 exports.login = async (request, reply) => {
   try {
-    const { email, password, rememberMe = false } = request.body || {};
+    const { email, password, rememberMe = false, turnstileToken } = request.body || {};
     if (!email || !password) return sendError(reply, 'email y password requeridos', 400);
+    if (await rejectIfTurnstileInvalid(turnstileToken, request.ip, reply)) return;
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
@@ -343,6 +380,7 @@ exports.changePassword = async (request, reply) => {
     }
     const policyCheck = validatePasswordPolicy(newPassword);
     if (!policyCheck.valid) return sendError(reply, policyCheck.message, 400);
+    if (await rejectIfPasswordPwned(newPassword, reply)) return;
     if (db.isConfigured) {
       try {
         const pool = await db.connect();
