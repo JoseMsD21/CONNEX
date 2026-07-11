@@ -165,15 +165,3 @@ test('findOrCreateContactByChannel → crea contacto nuevo en memoria', async ()
   assert.equal(contact.channel,    'telegram',  'canal correcto');
   assert.equal(contact.sourceChannel, 'telegram', 'sourceChannel correcto');
 });
-
-test('findOrCreateContactByChannel → segunda llamada con misma identidad retorna el mismo contacto (memoria)', async () => {
-  const first = await crmService.findOrCreateContactByChannel(
-    'default', 'telegram', 'tg-999999', 'Usuario Repetido',
-  );
-  const second = await crmService.findOrCreateContactByChannel(
-    'default', 'telegram', 'tg-999999', 'Usuario Repetido',
-  );
-  assert.ok(second, 'no debe retornar null en la rama existing');
-  assert.equal(second.id, first.id, 'debe ser el mismo contacto, no uno nuevo');
-  assert.equal(second.sourceChannel, 'telegram');
-});

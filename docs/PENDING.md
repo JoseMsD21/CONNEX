@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-10 — `BUG-FALLBACK-CONTACTS-01` cerrado y verificado (detalle completo en `docs/COMPLETED.md`) — no queda ningún hallazgo colateral pendiente de la ronda `DEUDA-CLEANUP-01`/`AUDIT-DEAD-02/03/04`/`GAP-CAMPAIGNS-01`. Anteriormente (mismo día): `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04` y `GAP-CAMPAIGNS-01` cerrados y trasladados a `docs/COMPLETED.md` (3 commits: `5b300b8`, `d7aaae2`, `5ee0c3c`). Anteriormente (2026-07-09): Reorganización de `docs/`: los 29 archivos que vivían sueltos en la raíz se movieron a subcarpetas temáticas (`architecture/`, `guides/`, `reference/`, `security/`, `deployment/`, `channel-setup/`, `business/`, `roadmap/`, `ux-specs/` — ver `docs/AGENTS_QUICK_REF.md` para el mapa completo de rutas). Los sprints **VISUAL-01 a VISUAL-06** (todos ✅ completos) se trasladaron de este archivo a `docs/COMPLETED.md`. Este archivo se reordenó en 4 secciones: Estado del Proyecto, Deuda Técnica Activa, Backlog de Sprints — Próximos, y Revisión Humana / Pendiente de Confirmación (que ahora consolida en un solo lugar los cambios temporales de la fase de pruebas, las acciones manuales — antes repetidas en dos secciones distintas—, las decisiones pendientes de aprobación humana y la revisión de infraestructura de deploy, antes dispersas en 5 secciones separadas de este mismo archivo).
+> **Última actualización:** 2026-07-10 — `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04` y `GAP-CAMPAIGNS-01` cerrados y trasladados a `docs/COMPLETED.md` (3 commits: `5b300b8`, `d7aaae2`, `5ee0c3c`). Queda 1 hallazgo colateral nuevo sin resolver: `BUG-FALLBACK-CONTACTS-01`. Anteriormente (2026-07-09): Reorganización de `docs/`: los 29 archivos que vivían sueltos en la raíz se movieron a subcarpetas temáticas (`architecture/`, `guides/`, `reference/`, `security/`, `deployment/`, `channel-setup/`, `business/`, `roadmap/`, `ux-specs/` — ver `docs/AGENTS_QUICK_REF.md` para el mapa completo de rutas). Los sprints **VISUAL-01 a VISUAL-06** (todos ✅ completos) se trasladaron de este archivo a `docs/COMPLETED.md`. Este archivo se reordenó en 4 secciones: Estado del Proyecto, Deuda Técnica Activa, Backlog de Sprints — Próximos, y Revisión Humana / Pendiente de Confirmación (que ahora consolida en un solo lugar los cambios temporales de la fase de pruebas, las acciones manuales — antes repetidas en dos secciones distintas—, las decisiones pendientes de aprobación humana y la revisión de infraestructura de deploy, antes dispersas en 5 secciones separadas de este mismo archivo).
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 + VISUAL-01 a VISUAL-06 completados.
 
 ---
@@ -17,9 +17,16 @@ Fases 1-5, Sprint Escalabilidad y Seguridad, Fases 6A-6E y los 6 sprints de Iden
 
 ## Deuda Técnica Activa
 
-> Todos los hallazgos de severidad CRÍTICA, ALTA y MEDIA de la Auditoría Integral CONNEX (2026-07-03 a 2026-07-08) están cerrados y verificados — detalle completo en `docs/COMPLETED.md`. `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04` y `GAP-CAMPAIGNS-01` se cerraron el 2026-07-10, y el hallazgo colateral que dejaron (`BUG-FALLBACK-CONTACTS-01`) también se cerró y verificó el mismo día — ver `docs/COMPLETED.md`. No queda ningún hallazgo pendiente en esta sección.
+> Todos los hallazgos de severidad CRÍTICA, ALTA y MEDIA de la Auditoría Integral CONNEX (2026-07-03 a 2026-07-08) están cerrados y verificados — detalle completo en `docs/COMPLETED.md`. `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04` y `GAP-CAMPAIGNS-01` se cerraron el 2026-07-10 — ver `docs/COMPLETED.md`. Debajo solo queda 1 hallazgo colateral sin resolver.
 
 > **Nota:** verificado de forma independiente por 3 agentes distintos (backend, calidad, contrato API↔frontend) que no hay más TODOs/FIXMEs ocultos en el código además de los 2 ya documentados: `backend/src/jobs/slaBreachChecker.js:55` y `backend/src/services/trialService.js:81`.
+
+### BUG-FALLBACK-CONTACTS-01 — Fallback en memoria de contactos roto: módulo `contactsServiceExports` no existe
+
+**Prioridad:** 🟠 Media (rompe un camino de fallback obligatorio del proyecto, no bloqueante hoy porque solo se dispara sin SQL Server)
+**Origen:** hallazgo colateral de `backend--dev--connex` (2026-07-10) durante el cableado de `AUDIT-DEAD-02/03/04` — no introducido por ese trabajo, es preexistente.
+**Descripción:** en `backend/src/services/crmContactsService.js`, la rama de memoria de `findOrCreateContactByChannel` (línea ~70) hace `require('./contactsServiceExports')`, archivo que no existe en el proyecto. Se dispara con `Cannot find module` cuando `db.isConfigured` es `false` (o la conexión falla) y ya existe un registro de canal en memoria para esa identidad — justo el escenario de fallback que las reglas de calidad del proyecto exigen que siempre funcione.
+**Acción:** decidir cuál es el store en memoria correcto de contactos (probablemente el ya existente en `contactsService.js`) y apuntar el `require` ahí, o eliminar la dependencia rota si la lógica ya vive duplicada en otro lado. Requiere una decisión de arquitectura antes de tocar el código — no asignar directamente a `backend--dev--connex` sin pasar antes por `arquitecto--connex` o `product-owner--architect-superior--connex`.
 
 ---
 
