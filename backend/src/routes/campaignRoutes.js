@@ -80,6 +80,12 @@ module.exports = async (fastify) => {
   fastify.post('/', { preHandler: PREHANDLER, schema: createCampaignSchema }, campaignController.createCampaign);
 
   /**
+   * GET /api/campaigns/:id
+   * Returns a single campaign scoped to the authenticated tenant.
+   */
+  fastify.get('/:id', { preHandler: PREHANDLER }, campaignController.getCampaignById);
+
+  /**
    * POST /api/campaigns/:id/recipients
    * Adds contacts as recipients to a draft campaign. Resolves each contact's connected
    * WhatsApp phone server-side; contacts without one are skipped and reported, not failed.

@@ -11,12 +11,14 @@ import {
   Settings2,
   ChevronRight,
   Loader,
+  Users,
 } from 'lucide-react';
 import campaignService from '../../services/campaignService';
 import { socketService } from '../../services/socketService';
 import { useToast } from '../../hooks/useToast';
 import Spinner from '../ui/Spinner';
 import CampaignForm from '../campaigns/CampaignForm';
+import CampaignRecipientsModal from '../campaigns/CampaignRecipientsModal';
 import CampaignBlockRateAlert from '../campaigns/CampaignBlockRateAlert';
 import OptOutsTable from '../campaigns/OptOutsTable';
 import AntiSpamConfigPanel from '../campaigns/AntiSpamConfigPanel';
@@ -59,7 +61,7 @@ export function OptOutBadge() {
   );
 }
 
-function CampaignRow({ campaign, onSend, onRequestDelete, isDeleting, onSelect }) {
+function CampaignRow({ campaign, onSend, onRequestDelete, isDeleting, onSelect, onOpenRecipients }) {
   const [sending, setSending] = useState(false);
   const { toast } = useToast();
 
@@ -85,7 +87,16 @@ function CampaignRow({ campaign, onSend, onRequestDelete, isDeleting, onSelect }
     onRequestDelete(campaign);
   };
 
+  const handleOpenRecipients = (e) => {
+    e.stopPropagation();
+    onOpenRecipients(campaign);
+  };
+
   const isDraft = campaign.status === 'draft';
+  // GAP-CAMPAIGNS-01 — a draft with zero recipients must never be sendable.
+  const hasNoRecipients = !campaign.recipientCount;
+  const sendDisabled = sending || hasNoRecipients;
+  const sendLabel = hasNoRecipients ? 'Agrega destinatarios antes de enviar' : 'Enviar campaña';
 
   return (
     <tr
@@ -108,11 +119,22 @@ function CampaignRow({ campaign, onSend, onRequestDelete, isDeleting, onSelect }
       <td className="px-4 py-3">
         <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
           {isDraft && (
+            <button
+              onClick={handleOpenRecipients}
+              aria-label="Agregar destinatarios"
+              title="Agregar destinatarios"
+              className="p-1.5 rounded-md hover:bg-slate-700 text-slate-400 hover:text-slate-200 transition"
+            >
+              <Users size={14} />
+            </button>
+          )}
+          {isDraft && (
             <motion.button
               onClick={handleSend}
-              disabled={sending}
+              disabled={sendDisabled}
               whileTap={{ scale: 0.97 }}
-              aria-label="Enviar campaña"
+              aria-label={sendLabel}
+              title={sendLabel}
               className="p-1.5 rounded-md hover:bg-indigo-700/40 text-indigo-400 hover:text-indigo-300 transition disabled:opacity-50"
             >
               {sending ? <Loader size={14} className="animate-spin" /> : <Play size={14} />}
@@ -205,6 +227,10 @@ function CampaignListTab() {
   const [showForm, setShowForm] = useState(false);
   const [editingCampaign, setEditingCampaign] = useState(null);
   const [selectedCampaign, setSelectedCampaign] = useState(null);
+  // Draft campaign currently open in CampaignRecipientsModal — null when closed.
+  // Opened automatically right after creating a new campaign, or manually via
+  // the Users icon in CampaignRow for any existing draft (GAP-CAMPAIGNS-01).
+  const [recipientsModalCampaign, setRecipientsModalCampaign] = useState(null);
   // Delete confirmation modal state — mirrors the pattern in Workflows.jsx.
   const [deleteConfirm, setDeleteConfirm] = useState({ show: false, campaign: null });
   const [deletingCampaignId, setDeletingCampaignId] = useState(null);
@@ -238,6 +264,9 @@ function CampaignListTab() {
       setEditingCampaign(null);
       return;
     }
+    // Captured before editingCampaign is reset below — determines whether this
+    // save created a brand-new campaign (as opposed to editing an existing one).
+    const wasCreatingNewCampaign = !editingCampaign;
     setCampaigns((prev) => {
       const exists = prev.some((c) => c.id === savedCampaign.id);
       if (exists) return prev.map((c) => (c.id === savedCampaign.id ? savedCampaign : c));
@@ -246,6 +275,22 @@ function CampaignListTab() {
     toast.success(editingCampaign ? 'Campaña actualizada' : 'Campaña creada');
     setShowForm(false);
     setEditingCampaign(null);
+    // GAP-CAMPAIGNS-01 — guide the user straight into adding recipients so a
+    // freshly created draft never sits with zero recipients unnoticed.
+    if (wasCreatingNewCampaign) {
+      setRecipientsModalCampaign(savedCampaign);
+    }
+  };
+
+  // Reflects a successful addRecipients() call in the list without a full reload.
+  const handleRecipientsAdded = (campaignId, recipientCount) => {
+    setCampaigns((prev) =>
+      prev.map((c) => (c.id === campaignId ? { ...c, recipientCount } : c))
+    );
+  };
+
+  const handleOpenRecipients = (campaign) => {
+    setRecipientsModalCampaign(campaign);
   };
 
   const handleSend = (campaignId) => {
@@ -366,6 +411,7 @@ function CampaignListTab() {
                   onRequestDelete={handleRequestDeleteCampaign}
                   isDeleting={deletingCampaignId === campaign.id}
                   onSelect={handleSelect}
+                  onOpenRecipients={handleOpenRecipients}
                 />
               ))}
             </tbody>
@@ -378,6 +424,14 @@ function CampaignListTab() {
           campaign={editingCampaign}
           onSaved={handleFormSaved}
           onClose={() => { setShowForm(false); setEditingCampaign(null); }}
+        />
+      )}
+
+      {recipientsModalCampaign && (
+        <CampaignRecipientsModal
+          campaign={recipientsModalCampaign}
+          onClose={() => setRecipientsModalCampaign(null)}
+          onRecipientsAdded={handleRecipientsAdded}
         />
       )}
 

@@ -818,7 +818,15 @@ async function sendCampaign(tenantId, campaignId, server) {
   assertCampaignIsDraft(campaign, 'sent');
 
   const phoneRecipients = recipients.filter((r) => r.phone);
-  const rateLimit       = campaign.hourlyRateLimit || DEFAULT_HOURLY_RATE_LIMIT;
+  // GAP-CAMPAIGNS-01: reject before flipping status to 'sending' — otherwise the
+  // campaign silently transitions to 'sending' then 'failed' in the background
+  // (totalFailed(0) === recipientCount(0) in finalizeCampaignStatus) and the
+  // caller of POST /:id/send never sees an error, just { started: true, recipientCount: 0 }.
+  if (phoneRecipients.length === 0) {
+    throw new Error('No hay destinatarios con WhatsApp conectado para enviar');
+  }
+
+  const rateLimit = campaign.hourlyRateLimit || DEFAULT_HOURLY_RATE_LIMIT;
   await markCampaignAsSending(pool, campaignId, campaign);
 
   // Fire-and-forget: caller gets { started: true } while sending continues in background
@@ -933,6 +941,7 @@ async function deleteCampaign(tenantId, campaignId) {
 
 module.exports = {
   createCampaign,
+  findCampaignById,
   addRecipients,
   addRecipientsForCampaign,
   sendCampaign,

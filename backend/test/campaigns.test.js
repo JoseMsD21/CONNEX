@@ -4,7 +4,8 @@
  * QA-03: Cobertura requerida:
  *   1. CRUD completo de campañas vía HTTP (crear, leer, eliminar).
  *   2. addRecipients agrega destinatarios a una campaña (testeado a nivel de servicio).
- *   3. POST /api/campaigns/:id/send devuelve 200 con { started: true }.
+ *   3. POST /api/campaigns/:id/send devuelve 400 sin destinatarios con teléfono
+ *      (GAP-CAMPAIGNS-01), y 200 con { started: true } cuando sí los hay.
  *   4. GET /api/campaigns/:id/stats devuelve la shape correcta con campos esperados.
  *
  * Uses in-memory fallback — no SQL Server required.
@@ -253,7 +254,7 @@ describe('campaignService.addRecipients — nivel de servicio', () => {
 // ─── POST /api/campaigns/:id/send — disparo async ────────────────────────────
 
 describe('POST /api/campaigns/:id/send — fire-and-forget', () => {
-  test('200 con { started: true } — disparo inmediato (sin destinatarios con teléfono)', async () => {
+  test('400 — sin destinatarios con teléfono, el envío se rechaza (GAP-CAMPAIGNS-01)', async () => {
     // Create a draft campaign first
     const createRes = await app.inject({
       method:  'POST',
@@ -278,6 +279,9 @@ describe('POST /api/campaigns/:id/send — fire-and-forget', () => {
     });
     console.warn = origWarn;
 
+    // GAP-CAMPAIGNS-01: this campaign has zero recipients (never called
+    // POST /:id/recipients), so sendCampaign() must reject it instead of
+    // silently starting a background job that always ends in 'failed'.
     const sendRes = await app.inject({
       method:  'POST',
       url:     `/api/campaigns/${campaign.id}/send`,
@@ -292,11 +296,10 @@ describe('POST /api/campaigns/:id/send — fire-and-forget', () => {
     });
     console.warn = origWarn2;
 
-    assert.equal(sendRes.statusCode, 200, `send debe devolver 200, recibió ${sendRes.statusCode}: ${sendRes.body}`);
+    assert.equal(sendRes.statusCode, 400, `send sin destinatarios debe devolver 400, recibió ${sendRes.statusCode}: ${sendRes.body}`);
     const body = JSON.parse(sendRes.body);
-    assert.ok(body.success, 'success debe ser true');
-    assert.equal(body.started, true, 'started debe ser true');
-    assert.equal(typeof body.recipientCount, 'number', 'recipientCount debe ser número');
+    assert.equal(body.success, false, 'success debe ser false');
+    assert.match(body.error, /destinatarios/i, 'error debe mencionar la falta de destinatarios');
   });
 
   test('4xx para campaña inexistente', async () => {

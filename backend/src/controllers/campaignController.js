@@ -4,6 +4,7 @@
  * Phase 6D — Campañas masivas:
  *   GET    /api/campaigns              — list all campaigns for the tenant
  *   POST   /api/campaigns              — create a draft campaign
+ *   GET    /api/campaigns/:id          — get a single campaign by id
  *   POST   /api/campaigns/:id/recipients — add contacts as recipients (draft only)
  *   POST   /api/campaigns/:id/send     — fire campaign send (fire-and-forget)
  *   GET    /api/campaigns/:id/stats    — campaign statistics
@@ -77,6 +78,25 @@ exports.createCampaign = async (request, reply) => {
     // campaign/recipient row is ever created for a non-compliant message.
     const statusCode = error.message.includes('excede el límite') ? 400 : 500;
     return sendError(reply, error.message, statusCode);
+  }
+};
+
+/**
+ * GET /api/campaigns/:id
+ * Returns a single campaign scoped to the authenticated tenant.
+ *
+ * curl -X GET http://localhost:4000/api/campaigns/CAMPAIGN_ID \
+ *   --cookie "connex_access=TOKEN"
+ */
+exports.getCampaignById = async (request, reply) => {
+  try {
+    const { id }   = request.params;
+    const tenantId = request.tenantId;
+    const campaign = await campaignService.findCampaignById(tenantId, id);
+    if (!campaign) return sendError(reply, 'Campaña no encontrada', 404);
+    return sendSuccess(reply, campaign, 200);
+  } catch (error) {
+    return sendError(reply, error.message, 500);
   }
 };
 

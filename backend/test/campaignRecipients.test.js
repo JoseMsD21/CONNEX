@@ -176,6 +176,15 @@ describe('POST /api/campaigns/:id/recipients — 409 campaña no-draft', () => {
       appSecret:         '',
     });
 
+    // GAP-CAMPAIGNS-01: sendCampaign() now rejects a send with zero phone
+    // recipients, so at least one resolvable recipient must exist before
+    // send is called here — otherwise the campaign never leaves 'draft' and
+    // this 409 assertion (which depends on it) would fail for the wrong reason.
+    const earlyContact = await contactsService.createContact({
+      name: 'Contacto Temprano', whatsappPhone: '+573001112233', tenantId: TENANT_ID,
+    });
+    await postRecipients(campaign.id, [earlyContact.id]);
+
     const sendRes = await app.inject({
       method:  'POST',
       url:     `/api/campaigns/${campaign.id}/send`,
