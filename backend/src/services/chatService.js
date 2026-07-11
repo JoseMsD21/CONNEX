@@ -2,6 +2,12 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const { loadDevConfig, saveDevConfig } = require('../utils/devConfigStore');
 const conversationSummaryService = require('./conversationSummaryService');
+// AUDIT-DEAD-02: decrements agent_capacity.activeConversations when a conversation
+// closes — no cycle here, assignmentService never requires chatService back.
+const assignmentService = require('./assignmentService');
+// AUDIT-DEAD-04: keeps the Meilisearch "conversations" index in sync — see
+// indexConversationForSearch() below. No-op when MEILISEARCH_URL is unset.
+const searchService = require('./searchService');
 
 const { DEFAULT_TENANT_ID } = require('../config/constants');
 
@@ -176,6 +182,19 @@ const applyAssignmentToConversation = (conversationId, assigneeId, tenantId) => 
   return conv;
 };
 
+// AUDIT-DEAD-04: fire-and-forget write into the Meilisearch "conversations" index.
+// Only searchable, non-sensitive fields are sent — never assignedToMember or raw
+// message payloads. indexDocument uses a Meilisearch PUT (merge, not replace), so
+// passing an object with some fields left undefined (JSON.stringify drops them)
+// performs a partial update without wiping out fields set by an earlier call —
+// this lets addMessage reindex just lastMessage without re-sending the rest.
+const indexConversationForSearch = (conversation) => {
+  if (!conversation?.id) return;
+  const { id, tenantId, participantId, channel, lastMessage, status } = conversation;
+  searchService.indexDocument('conversations', id, { tenantId, participantId, channel, lastMessage, status })
+    .catch(err => console.warn('searchService.indexDocument failed:', err.message));
+};
+
 module.exports = {
   fetchConversations: async ({ tenantId = DEFAULT_TENANT_ID, search, status, filter, currentUserId, page = 0, pageSize = 20 } = {}) => {
     validateStrictTenantId(tenantId, 'chatService.fetchConversations');
@@ -273,6 +292,7 @@ module.exports = {
           .input('channel', db.mssql.NVarChar(50), newConv.channel)
           .input('status', db.mssql.NVarChar(20), newConv.status)
           .query('INSERT INTO dbo.conversations (id, tenantId, name, participantId, channel, status, createdAt) VALUES (@id, @tenantId, @name, @participantId, @channel, @status, SYSUTCDATETIME())');
+        indexConversationForSearch(newConv);
         return newConv;
       } catch (err) {
         console.warn('DB createConversation failed, falling back to memory:', err.message || err);
@@ -281,6 +301,7 @@ module.exports = {
 
     conversations.unshift(newConv);
     persistConversationsToDevStore();
+    indexConversationForSearch(newConv);
     return newConv;
   },
 
@@ -323,6 +344,9 @@ module.exports = {
           try { await msgTx.rollback(); } catch (_) { /* already rolled back */ }
           throw txErr;
         }
+        // AUDIT-DEAD-04: partial reindex — only lastMessage changed, the rest of
+        // the conversation document (channel, status, participantId) is untouched.
+        indexConversationForSearch({ id: conversationId, tenantId, lastMessage: newMsg.content });
         return newMsg;
       } catch (err) {
         console.warn('DB addMessage failed, falling back to memory:', err.message || err);
@@ -335,6 +359,7 @@ module.exports = {
     conv.lastMessage = newMsg.content;
     conv.lastMessageAt = newMsg.createdAt;
     persistConversationsToDevStore();
+    indexConversationForSearch(conv);
     return newMsg;
   },
 
@@ -512,7 +537,7 @@ module.exports = {
     return true;
   },
 
-  updateConversationStatus: async (conversationId, status, tenantId = DEFAULT_TENANT_ID) => {
+  updateConversationStatus: async (conversationId, status, tenantId = DEFAULT_TENANT_ID, server = null) => {
     validateStrictTenantId(tenantId, 'chatService.updateConversationStatus');
     if (db.isConfigured) {
       try {
@@ -528,6 +553,12 @@ module.exports = {
         if (status === 'closed') {
           conversationSummaryService.generateAndSaveSummary(conversationId, tenantId, null)
             .catch(err => console.warn('Summary generation failed (DB path):', err.message));
+          // AUDIT-DEAD-02: free up the assigned agent's slot and drain the
+          // overflow queue now that this conversation is closed. server may be
+          // null (e.g. tests calling the service directly) — onConversationResolved
+          // tolerates that and simply skips the Socket.IO emit.
+          assignmentService.onConversationResolved(conversationId, tenantId, server)
+            .catch(err => console.warn('onConversationResolved failed:', err.message));
         }
 
         return { success: true };
@@ -547,6 +578,12 @@ module.exports = {
       if (status === 'closed') {
         conversationSummaryService.generateAndSaveSummary(conversationId, tenantId, null)
           .catch(err => console.warn('Summary generation failed (memory path):', err.message));
+        // AUDIT-DEAD-02: same decrement call for the in-memory fallback path —
+        // onConversationResolved is DB-backed internally and no-ops when
+        // db.isConfigured is false, but keeping the call symmetric avoids
+        // silently diverging behavior between the two branches.
+        assignmentService.onConversationResolved(conversationId, tenantId, server)
+          .catch(err => console.warn('onConversationResolved failed:', err.message));
       }
 
       return { success: true };

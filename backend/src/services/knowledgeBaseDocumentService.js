@@ -9,6 +9,9 @@
 
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
+// AUDIT-DEAD-04: keeps the Meilisearch "kb_documents" index in sync — no-op
+// when MEILISEARCH_URL is unset.
+const searchService = require('./searchService');
 
 const CHUNK_SIZE = 500;
 const CHUNK_OVERLAP = 50;
@@ -136,6 +139,26 @@ const insertDocumentWithChunksInDb = async (pool, doc, chunks) => {
   }
 };
 
+// ─── Search indexing (AUDIT-DEAD-04) ──────────────────────────────────────────
+
+// Keep indexed documents reasonably small — the full text already lives in
+// dbo.kb_documents/document_chunks; Meilisearch only needs enough to match and
+// preview search results, not to be the source of truth for content.
+const SEARCH_INDEX_CONTENT_MAX_LENGTH = 4000;
+
+// Fire-and-forget: never awaited by callers — a slow or unreachable Meilisearch
+// instance must never delay a document upload response.
+const indexKbDocumentForSearch = (doc) => {
+  if (!doc?.id) return;
+  searchService.indexDocument('kb_documents', doc.id, {
+    tenantId: doc.tenantId,
+    title: doc.title,
+    sourceType: doc.sourceType,
+    sourceUrl: doc.sourceUrl,
+    content: (doc.content || '').slice(0, SEARCH_INDEX_CONTENT_MAX_LENGTH),
+  }).catch(err => console.warn('searchService.indexDocument failed:', err.message));
+};
+
 // ─── addDocument ──────────────────────────────────────────────────────────────
 
 /**
@@ -163,6 +186,7 @@ const addDocument = async (tenantId, { title, sourceType, sourceUrl, content }) 
     try {
       const pool = await db.connect();
       await insertDocumentWithChunksInDb(pool, doc, chunks);
+      indexKbDocumentForSearch(doc);
       return { ...doc, chunkCount: chunks.length };
     } catch (err) {
       console.warn('knowledgeBaseDocumentService.addDocument DB error, using memory:', err.message);
@@ -171,6 +195,7 @@ const addDocument = async (tenantId, { title, sourceType, sourceUrl, content }) 
 
   documentsMemory.set(doc.id, doc);
   chunks.forEach((c) => chunksMemory.set(c.id, c));
+  indexKbDocumentForSearch(doc);
   return { ...doc, chunkCount: chunks.length };
 };
 

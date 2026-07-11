@@ -139,7 +139,7 @@ exports.updateConversationStatus = async (request, reply) => {
     const conv = await chatService.getConversationById(id, tenantId);
     if (!conv) return sendError(reply, 'Conversación no encontrada', 404);
 
-    const result = await chatService.updateConversationStatus(id, status, tenantId);
+    const result = await chatService.updateConversationStatus(id, status, tenantId, request.server);
     if (!result.success) return sendError(reply, result.error || 'Error al actualizar status', 500);
 
     return sendSuccess(reply, { id, status }, 200);

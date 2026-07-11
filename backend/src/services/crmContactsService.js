@@ -6,6 +6,9 @@
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
+// AUDIT-DEAD-04: keeps the Meilisearch "contacts" index in sync — no-op when
+// MEILISEARCH_URL is unset.
+const searchService = require('./searchService');
 
 const MAX_HISTORY_PAGE_SIZE = 50;
 
@@ -14,6 +17,29 @@ const MAX_HISTORY_PAGE_SIZE = 50;
 // ---------------------------------------------------------------------------
 let contactChannelsMemory = [];
 let customFieldDefsMemory = [];
+
+// ---------------------------------------------------------------------------
+// Search indexing (AUDIT-DEAD-04)
+// ---------------------------------------------------------------------------
+
+// Contacts have no credentials/tokens, so nothing needs to be stripped before
+// indexing — unlike channel configs, which always go through omitFields().
+const buildContactSearchDocument = (contact) => ({
+  tenantId: contact.tenantId,
+  name: contact.name,
+  email: contact.email,
+  phone: contact.phone,
+  company: contact.company,
+  sourceChannel: contact.sourceChannel,
+});
+
+// Fire-and-forget: never awaited by callers — a slow or unreachable Meilisearch
+// instance must never delay a contact create/update response.
+const indexContactForSearch = (contact) => {
+  if (!contact?.id) return;
+  searchService.indexDocument('contacts', contact.id, buildContactSearchDocument(contact))
+    .catch(err => console.warn('searchService.indexDocument failed:', err.message));
+};
 
 // ---------------------------------------------------------------------------
 // contact_channels — multi-channel identity
@@ -129,7 +155,9 @@ async function createContactWithChannel(pool, tenantId, channel, channelUserId, 
              primaryContactId, mergedAt, mergedBy, deletedAt, createdAt, updatedAt
       FROM dbo.contacts WHERE id = @id
     `);
-  return res.recordset[0];
+  const contact = res.recordset[0];
+  indexContactForSearch(contact);
+  return contact;
 }
 
 function createContactWithChannelMemory(tenantId, channel, channelUserId, displayName) {
@@ -146,6 +174,7 @@ function createContactWithChannelMemory(tenantId, channel, channelUserId, displa
     firstContactAt: now, lastContactAt: now, createdAt: now,
   };
   contactChannelsMemory.push(channelRecord);
+  indexContactForSearch(contact);
   return contact;
 }
 
@@ -176,6 +205,20 @@ async function getContactChannels(contactId, tenantId) {
   );
 }
 
+// AUDIT-DEAD-04: re-fetches the contact and reindexes it after a new channel
+// identity is linked to it — keeps the "contacts" search index in sync with
+// updates, not just creates. Fire-and-forget; caller never awaits this.
+const reindexContactAfterChannelChange = async (pool, contactId, tenantId) => {
+  const res = await pool.request()
+    .input('id',       db.mssql.NVarChar(50), contactId)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
+    .query(`
+      SELECT id, tenantId, name, email, phone, company, sourceChannel
+      FROM dbo.contacts WHERE id = @id AND tenantId = @tenantId
+    `);
+  indexContactForSearch(res.recordset[0]);
+};
+
 /**
  * Adds a new channel to an existing contact.
  */
@@ -201,11 +244,18 @@ async function addChannelToContact(contactId, tenantId, channel, channelUserId, 
           VALUES (@id, @contactId, @tenantId, @channel, @channelUserId, @channelUserName,
                   0, @now, @now)
         `);
+      reindexContactAfterChannelChange(pool, contactId, tenantId)
+        .catch(err => console.warn('searchService reindex failed:', err.message));
       return { id, contactId, tenantId, channel, channelUserId, channelUserName, createdAt: now };
     } catch (err) {
       console.warn('DB addChannelToContact failed, falling back to memory:', err.message);
     }
   }
+  // Memory fallback intentionally does not reindex: this file's in-memory store
+  // only holds contact_channels rows, not full contact fields (name/email/phone
+  // live in contactsService.js's own in-memory array), so there is nothing
+  // reliable to build a search document from without reaching into another
+  // module's private state.
   const record = { id, contactId, tenantId, channel, channelUserId, channelUserName,
     isPrimary: false, isActive: true, firstContactAt: now, lastContactAt: now, createdAt: now };
   contactChannelsMemory.push(record);

@@ -13,6 +13,16 @@ const { sendSuccess, sendError } = require('../utils/response');
 
 const MIN_QUERY_LENGTH = 1;
 
+// AUDIT-DEAD-04: GLOBAL_SEARCH_ENABLED — feature flag for the global search endpoint.
+// The Meilisearch write-path (searchService.indexDocument) was only wired into the
+// contacts/conversations/KB-documents write-paths in this same change, so existing
+// tenants start with an empty or near-empty index. Defaulting this to 'false' keeps
+// GET /api/search returning 200 with an empty result set (not an error) until the
+// write-path has had enough time running in production to populate real data —
+// this avoids the frontend showing a "global search" that looks broken or stale.
+// Set GLOBAL_SEARCH_ENABLED=true in .env once the index is verified to be populated.
+const GLOBAL_SEARCH_ENABLED = process.env.GLOBAL_SEARCH_ENABLED === 'true';
+
 /**
  * GET /api/search?q=<query>&index=<index>
  *
@@ -36,6 +46,10 @@ exports.search = async (request, reply) => {
         `Índice inválido. Valores permitidos: ${searchService.ALLOWED_INDEXES.join(', ')}`,
         400
       );
+    }
+
+    if (!GLOBAL_SEARCH_ENABLED) {
+      return sendSuccess(reply, { results: [], query: q.trim(), index, processingTimeMs: 0 });
     }
 
     const result = await searchService.search(index, q.trim());

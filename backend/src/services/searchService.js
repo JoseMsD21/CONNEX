@@ -9,13 +9,15 @@
  *
  * Indexes managed by this service:
  *   - kb_articles   — knowledge base articles (primary text search)
+ *   - kb_documents  — trainable KB documents with RAG chunking (Phase 6B, distinct
+ *                     table/service from kb_articles — see knowledgeBaseDocumentService.js)
  *   - contacts      — CRM contacts (name, email, phone)
  *   - conversations — conversation summaries and participant IDs
  */
 
 const MEILISEARCH_NOT_CONFIGURED = { hits: [], error: 'Search not configured' };
 
-const ALLOWED_INDEXES = ['kb_articles', 'contacts', 'conversations'];
+const ALLOWED_INDEXES = ['kb_articles', 'kb_documents', 'contacts', 'conversations'];
 
 const DEFAULT_SEARCH_LIMIT = 20;
 

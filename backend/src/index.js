@@ -52,6 +52,15 @@ const { parseCookieValue } = require('./utils/cookieParser');
 const { registerSwagger } = require('./swagger');
 const { runSeed } = require('./db/seed');
 
+// INFRA-CFG-01: @fastify/env gives us a typed, documented, single source of
+// truth for every environment variable the backend reads (see envSchema.js).
+// Nothing here is `required` — JWT_SECRET and ENCRYPTION_KEY keep their own
+// fail-fast checks (validateStartupSecrets() above and utils/cryptoUtils.js),
+// and every other variable is optional by design (in-memory fallback pattern).
+// Registered first so fastify.config is available to any plugin/route below.
+const { envSchema } = require('./config/envSchema');
+fastify.register(require('@fastify/env'), { schema: envSchema, dotenv: false });
+
 // CORS — must be registered before routes.
 // In production: use explicit CORS_ORIGIN env var (comma-separated list).
 // In development: allow any localhost/127.0.0.1 origin so Vite can use any port
@@ -131,6 +140,8 @@ const jobQueue     = require('./queues/jobQueue');
 const slaBreachChecker = require('./jobs/slaBreachChecker');
 // Phase 6D — Campaign block rate checker job
 const campaignBlockRateChecker = require('./jobs/campaignBlockRateChecker');
+// AUDIT-DEAD-03 — Email IMAP inbox poller job
+const emailInboxPoller = require('./jobs/emailInboxPoller');
 // Register report:generate worker by side-effect import
 require('./services/reportsService');
 
@@ -537,6 +548,25 @@ const start = async () => {
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'Campaign block rate checker failed to start');
     }
+
+    // AUDIT-DEAD-03: start email inbox poller — runs immediately then every 5 minutes.
+    // Polls IMAP for every tenant with a fully configured inbox (emailService.pollInbox).
+    try {
+      emailInboxPoller.startEmailInboxPoller(fastify);
+    } catch (err) {
+      fastify.log.warn({ err: err.message }, 'Email inbox poller failed to start');
+    }
+
+    // TODO (AUDIT-DEAD-02 nice-to-have, intentionally omitted): correct agent_capacity
+    // drift on startup by calling assignmentService.recalculateAgentLoad(tenantId) for
+    // every active tenant. Skipped because there is no existing, already-vetted query
+    // to enumerate all tenant IDs (no "SELECT DISTINCT tenantId FROM dbo.tenant_members"
+    // or equivalent helper anywhere in the codebase today) — inventing one here risks
+    // an unreviewed full-table scan on every boot for a purely corrective, non-blocking
+    // nice-to-have. The mandatory fix (decrementing on close, see chatService.js
+    // updateConversationStatus) already stops the counter from drifting further;
+    // this TODO only covers correcting pre-existing drift. Revisit once a tenant
+    // registry/listing helper exists (e.g. alongside a tenants admin endpoint).
   } catch (err) {
     fastify.log.error(err);
     process.exit(1);
