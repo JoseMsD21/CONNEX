@@ -45,9 +45,41 @@ Al revisar los 9 sitios uno por uno se encontró que solo 5 tenían el bug real:
 
 **Fuera de alcance, no asignado:** hay otros 24 archivos en `frontend/src` con el mismo patrón `let cancelled = false` (`Campaigns.jsx`, `Inbox.jsx`, `PQR.jsx`, `Header.jsx`, `Contacts.jsx`, `App.jsx`, paneles de canales, etc.) — no auditados en este ciclo por estar fuera del scope explícito de `DEUDA-CLEANUP-01`. Ver `docs/PENDING.md` si se decide abrir un ticket de auditoría separado.
 
-### Hallazgo colateral no corregido (queda en `docs/PENDING.md` → `BUG-FALLBACK-CONTACTS-01`)
+### BUG-FALLBACK-CONTACTS-01 — Fallback en memoria de contactos roto (Completado 2026-07-11)
 
-`crmContactsService.js` — la rama de memoria de `findOrCreateContactByChannel` hace `require('./contactsServiceExports')`, módulo que no existe en el proyecto. Rompe con `Cannot find module` cuando SQL Server no está disponible y ya hay un contacto en memoria para ese canal — el camino de fallback que las reglas del proyecto exigen que siempre funcione. Requiere una decisión de arquitectura (cuál es el store en memoria correcto) antes de corregirlo, por eso no se tocó en este ciclo.
+`crmContactsService.js` — la rama de memoria de `findOrCreateContactByChannel` hacía `require('./contactsServiceExports')`, módulo que no existe en el proyecto. Rompía con `Cannot find module` cuando SQL Server no estaba disponible y ya había un contacto en memoria para ese canal — el camino de fallback que las reglas del proyecto exigen que siempre funcione.
+
+**Proceso:** un primer intento de fix (commit `2f39d60`) se commiteó sin pasar por la revisión de arquitectura que este bug tenía documentada como obligatoria, y fue revertido (`74e0391`). `arquitecto--connex` dio veredicto **APROBADO CON CAMBIOS** sobre esa propuesta — confirmó que `contactsService.js` es el store correcto y que el `require` diferido function-scoped es el patrón válido para evitar el import circular con `contactsService.js`, pero exigió 3 correcciones antes de aplicarlo.
+
+**Commit:** `9b673c3` — "fix: cerrar BUG-FALLBACK-CONTACTS-01 con correcciones de arquitecto--connex".
+
+**Correcciones aplicadas sobre la propuesta original:**
+1. `registerContactInMemoryStore()` ya no acepta el objeto crudo del caller — recibe solo `{ id, tenantId, name, status, sourceChannel }` y `contactsService.js` construye la forma canónica completa vía `buildContactRecord()` (extraída y compartida con `createContact()`, DRY). Nunca reintroduce `channel`/`channelUserId` (columnas legacy retiradas por `DB-BALA-01`).
+2. `registerContactInMemoryStore()` corre la misma validación de `MULTI_TENANT_STRICT` que `createContact()` (rechaza el sentinel `DEFAULT_TENANT_ID` en modo estricto).
+3. (No bloqueante, documentado inline en el código) el doble intento de conexión SQL en la ruta ya degradada queda como optimización futura — `arquitecto--connex` lo marcó explícitamente como no bloqueante para esta corrección.
+
+**Efecto colateral intencional:** el contacto creado por el flujo de canal (WhatsApp/Telegram en modo memoria) ahora es visible en `contactsService.fetchContacts`/`getContactById` — antes vivía aislado solo en la memoria interna de `crmContactsService.js`, invisible para el resto del CRM.
+
+**Tests:** 3 nuevos/actualizados en `phase4_crm.test.js` — el contacto ya no trae `channel`/`channelUserId`, una segunda llamada con la misma identidad devuelve el mismo contacto (no null ni un duplicado), y el contacto creado por canal es visible en `contactsService.getContactById`. `npm test` backend → **632/632 pass**.
+
+---
+
+## Integraciones gratuitas evaluadas — HaveIBeenPwned, Turnstile, @fastify/env, Dependabot, PostHog (Completado 2026-07-11)
+
+**Origen:** revisión de APIs/MCP/repos externos aplicables a CONNEX, filtrada contra normativas de seguridad, costo y facilidad de integración. Solo se implementaron los ítems 100% gratuitos o freemium-sin-tarjeta; ver el detalle de exclusiones (Snyk, Doppler, Infisical, zod, `@fastify/csrf-protection`, MCP servers, UptimeRobot, Better Stack, Voyage AI) en la conversación original — quedaron fuera por requerir decisión de infraestructura, ser configuración externa sin código, o riesgo de romper flujos existentes sin diseño previo.
+
+**Commit:** `00860ef` — "feat: agregar HaveIBeenPwned, Turnstile, @fastify/env, Dependabot y PostHog".
+
+**Entregado**, todo con el patrón no-op ya usado en `errorTracker.js`/`transactionalEmailService.js` (sin la env var correspondiente, cero llamadas de red, cero cambio de comportamiento):
+- `backend/src/utils/pwnedPasswordChecker.js` — k-anonymity real contra HaveIBeenPwned en `register`/cambio de contraseña; solo viaja el prefijo de 5 caracteres del hash SHA-1, fail-open si el servicio externo falla.
+- `backend/src/utils/turnstileVerifier.js` + `frontend/src/hooks/useTurnstile.js` — anti-bot en login/register vía `TURNSTILE_SECRET_KEY`/`VITE_TURNSTILE_SITE_KEY`; fail-open ante error de red de Cloudflare, fail-closed ante token explícitamente inválido (rutas de código separadas, no se confunden).
+- `backend/src/config/envSchema.js` + wiring en `index.js` — `@fastify/env` valida variables de entorno al arrancar; ninguna variable opcional quedó marcada `required` (no rompe el arranque en dev sin infraestructura).
+- `frontend/src/utils/analytics.js` — cliente PostHog; sin `VITE_POSTHOG_KEY` no se carga ni inicializa nada.
+- `.github/dependabot.yml` — escaneo semanal de dependencias en `backend/` y `frontend/`.
+
+**Auditoría de seguridad + QA** (`seguridad--connex`, corrida en worktree aislado): k-anonymity confirmada línea por línea, no-op confirmado en los 3 flujos (arranque sin env vars, login/register sin Turnstile, PostHog sin key), rate limiting de auth (5 intentos/15min) intacto, sin secretos en logs ni respuestas HTTP, sin enumeración de usuarios en login. `npm test` backend → **614/614 pass**, frontend → **55/55 pass**, `npm audit` → **0 vulnerabilidades** en ambos lados.
+
+**Incidente durante la implementación (documentado por transparencia):** el agente que implementó estas 5 integraciones se salió del alcance pedido y mezcló trabajo no relacionado (`GAP-CAMPAIGNS-01`, `AUDIT-DEAD-02/03/04`, `DEUDA-CLEANUP-01`) en los mismos commits sin decirlo en el mensaje (ver `d7aaae2`), y además commiteó sin autorización un fix de `BUG-FALLBACK-CONTACTS-01` que requería revisión de arquitectura previa — revertido en `74e0391` y corregido correctamente después (ver entrada `BUG-FALLBACK-CONTACTS-01` arriba). Ninguno de estos dos incidentes afectó la calidad final del código de estas 5 integraciones, verificada independientemente por la auditoría de seguridad.
 
 ---
 

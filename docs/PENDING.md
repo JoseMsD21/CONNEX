@@ -17,16 +17,9 @@ Fases 1-5, Sprint Escalabilidad y Seguridad, Fases 6A-6E y los 6 sprints de Iden
 
 ## Deuda Técnica Activa
 
-> Todos los hallazgos de severidad CRÍTICA, ALTA y MEDIA de la Auditoría Integral CONNEX (2026-07-03 a 2026-07-08) están cerrados y verificados — detalle completo en `docs/COMPLETED.md`. `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04` y `GAP-CAMPAIGNS-01` se cerraron el 2026-07-10 — ver `docs/COMPLETED.md`. Debajo solo queda 1 hallazgo colateral sin resolver.
+> Todos los hallazgos de severidad CRÍTICA, ALTA y MEDIA de la Auditoría Integral CONNEX (2026-07-03 a 2026-07-08) están cerrados y verificados — detalle completo en `docs/COMPLETED.md`. `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04`, `GAP-CAMPAIGNS-01` y `BUG-FALLBACK-CONTACTS-01` están cerrados — ver `docs/COMPLETED.md`. No queda deuda técnica activa registrada en esta sección a la fecha.
 
 > **Nota:** verificado de forma independiente por 3 agentes distintos (backend, calidad, contrato API↔frontend) que no hay más TODOs/FIXMEs ocultos en el código además de los 2 ya documentados: `backend/src/jobs/slaBreachChecker.js:55` y `backend/src/services/trialService.js:81`.
-
-### BUG-FALLBACK-CONTACTS-01 — Fallback en memoria de contactos roto: módulo `contactsServiceExports` no existe
-
-**Prioridad:** 🟠 Media (rompe un camino de fallback obligatorio del proyecto, no bloqueante hoy porque solo se dispara sin SQL Server)
-**Origen:** hallazgo colateral de `backend--dev--connex` (2026-07-10) durante el cableado de `AUDIT-DEAD-02/03/04` — no introducido por ese trabajo, es preexistente.
-**Descripción:** en `backend/src/services/crmContactsService.js`, la rama de memoria de `findOrCreateContactByChannel` (línea ~70) hace `require('./contactsServiceExports')`, archivo que no existe en el proyecto. Se dispara con `Cannot find module` cuando `db.isConfigured` es `false` (o la conexión falla) y ya existe un registro de canal en memoria para esa identidad — justo el escenario de fallback que las reglas de calidad del proyecto exigen que siempre funcione.
-**Acción:** decidir cuál es el store en memoria correcto de contactos (probablemente el ya existente en `contactsService.js`) y apuntar el `require` ahí, o eliminar la dependencia rota si la lógica ya vive duplicada en otro lado. Requiere una decisión de arquitectura antes de tocar el código — no asignar directamente a `backend--dev--connex` sin pasar antes por `arquitecto--connex` o `product-owner--architect-superior--connex`.
 
 ---
 
