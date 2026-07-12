@@ -1,16 +1,28 @@
 /**
- * AgentFormModal.jsx — Create/edit modal for AI agent personas (Phase 6B, preview only).
+ * AgentFormModal.jsx — Create/edit modal for AI agent personas (Phase 6B),
+ * extended with structured actions per agent (COMP-01: close_conversation,
+ * assign_to_agent, update_lifecycle, update_tags, add_internal_comment).
  * Handles both flows (agent prop present = edit, absent = create) since the
  * form fields and validation are identical — only the submit target differs,
  * and that is decided by the caller via the `onSubmit` prop.
  *
  * The form intentionally has no document-association selector — that is out
- * of scope for this preview per UX_SPEC_KB_TRAINING "Restricciones explícitas".
+ * of scope per UX_SPEC_KB_TRAINING "Restricciones explícitas".
+ *
+ * COMP-01 behavior the user must understand before saving: new agents are
+ * created inactive (isActive:false) by default, and activating an agent
+ * (isActive:true) deactivates every other agent in the tenant on the
+ * backend — AgentStatusBanner communicates this live as the checkbox changes.
  */
 import React, { useState, useRef } from 'react';
 import { X, Loader, Save } from 'lucide-react';
 import useFocusTrap from '../../hooks/useFocusTrap';
-import { CharCounter, ModalErrorBanner, AgentsPreviewBannerCompact } from './kbTrainingHelpers';
+import { CharCounter, ModalErrorBanner, AgentStatusBanner } from './kbTrainingHelpers';
+import AgentActionsEditor, {
+  buildInitialActions,
+  serializeActionsForSubmit,
+  actionsExceedLimit,
+} from './AgentActionsEditor';
 
 const MAX_NAME_LENGTH          = 100;
 const MAX_SYSTEM_PROMPT_LENGTH = 10000;
@@ -38,20 +50,29 @@ export default function AgentFormModal({ agent, onSubmit, onSaved, onClose }) {
   const [name, setName]                 = useState(agent?.name || '');
   const [systemPrompt, setSystemPrompt] = useState(agent?.systemPrompt || '');
   const [isActive, setIsActive]         = useState(agent ? agent.isActive : false);
+  const [actions, setActions]           = useState(() => buildInitialActions(agent));
   const [fieldErrors, setFieldErrors]   = useState({});
   const [submitError, setSubmitError]   = useState(null);
   const [submitting, setSubmitting]     = useState(false);
 
   useFocusTrap(dialogRef, { isOpen: true, onClose, initialFocusRef: nameInputRef });
 
-  const exceedsLimit = name.length > MAX_NAME_LENGTH || systemPrompt.length > MAX_SYSTEM_PROMPT_LENGTH;
+  const exceedsLimit =
+    name.length > MAX_NAME_LENGTH ||
+    systemPrompt.length > MAX_SYSTEM_PROMPT_LENGTH ||
+    actionsExceedLimit(actions);
 
   const submitPayload = async () => {
     setFieldErrors({});
     setSubmitError(null);
     setSubmitting(true);
     try {
-      const savedAgent = await onSubmit({ name, systemPrompt, isActive });
+      const savedAgent = await onSubmit({
+        name,
+        systemPrompt,
+        isActive,
+        actions: serializeActionsForSubmit(actions),
+      });
       onSaved(savedAgent);
     } catch (err) {
       if (err?.response?.status === 400) {
@@ -90,8 +111,8 @@ export default function AgentFormModal({ agent, onSubmit, onSaved, onClose }) {
 
         <form onSubmit={handleSubmit}>
           <div className="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto">
-            {/* Compact repeat of the tab-level banner — intentional, not redundant */}
-            <AgentsPreviewBannerCompact />
+            {/* Reacts live to the isActive checkbox below, not just the initial value */}
+            <AgentStatusBanner isActive={isActive} />
 
             {submitError && <ModalErrorBanner message={submitError} onRetry={submitPayload} />}
 
@@ -134,16 +155,20 @@ export default function AgentFormModal({ agent, onSubmit, onSaved, onClose }) {
               {fieldErrors.systemPrompt && <p className="text-red-500 text-xs mt-1">{fieldErrors.systemPrompt}</p>}
             </div>
 
+            <AgentActionsEditor actions={actions} onChange={setActions} />
+
             <div className="flex items-center justify-between p-4 bg-slate-700 rounded-lg">
               <div>
-                <p className="text-white font-semibold text-sm">Activo (aplicará cuando se conecte)</p>
-                <p className="text-slate-400 text-xs mt-0.5">No tiene efecto en conversaciones reales todavía.</p>
+                <p className="text-white font-semibold text-sm">Activo</p>
+                <p className="text-slate-400 text-xs mt-0.5">
+                  Solo un agente puede estar activo por tenant — activar este desactiva a los demás.
+                </p>
               </div>
               <input
                 type="checkbox"
                 checked={isActive}
                 onChange={() => setIsActive((prev) => !prev)}
-                aria-label="Activo (aplicará cuando se conecte)"
+                aria-label="Activo"
                 className="w-5 h-5 rounded accent-indigo-500 cursor-pointer"
               />
             </div>

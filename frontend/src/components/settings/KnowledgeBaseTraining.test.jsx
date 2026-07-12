@@ -1,6 +1,7 @@
-// Tests for KnowledgeBaseTraining.jsx (Phase 6B — trainable KB UI).
+// Tests for KnowledgeBaseTraining.jsx (trainable KB UI, extended with
+// COMP-01 structured actions per agent).
 // Covers: documents CRUD (add/delete), agents CRUD (create/edit/delete),
-// the always-visible agents preview banner, char-limit blocking the Guardar
+// the always-visible agents info banner, char-limit blocking the Guardar
 // button, and 400/404/500 error handling for both tabs.
 import React from 'react';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
@@ -61,7 +62,19 @@ const SAMPLE_AGENT = {
   systemPrompt: 'Eres un experto en soporte técnico.',
   isActive: false,
   createdAt: '2026-07-01T10:00:00.000Z',
+  // Deliberately omits `actions` — exercises AgentActionsEditor's defensive
+  // fallback to 5 disabled/empty rows when an agent object predates COMP-01.
 };
+
+// COMP-01: the 5 fixed action rows, all disabled/empty — what AgentFormModal
+// submits when the user never touches the "Acciones automáticas" section.
+const DEFAULT_ACTIONS_PAYLOAD = [
+  { actionType: 'close_conversation', isEnabled: false, instructions: null },
+  { actionType: 'assign_to_agent', isEnabled: false, instructions: null },
+  { actionType: 'update_lifecycle', isEnabled: false, instructions: null },
+  { actionType: 'update_tags', isEnabled: false, instructions: null },
+  { actionType: 'add_internal_comment', isEnabled: false, instructions: null },
+];
 
 function make400Error(message) {
   const err = new Error('Bad Request');
@@ -98,14 +111,14 @@ beforeEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// Preview banner — must always render, in every state, on the Agentes IA tab
+// Info banner — must always render, in every state, on the Agentes IA tab
 // ---------------------------------------------------------------------------
 
-describe('KnowledgeBaseTraining — agents preview banner', () => {
+describe('KnowledgeBaseTraining — agents info banner', () => {
   test('is visible on the happy path', async () => {
     render(<KnowledgeBaseTraining />);
     fireEvent.click(screen.getByRole('button', { name: 'Agentes IA' }));
-    expect(screen.getByText(/estos agentes todavía no responden conversaciones reales/i)).toBeInTheDocument();
+    expect(screen.getByText(/solo un agente puede estar activo a la vez/i)).toBeInTheDocument();
     await waitFor(() => screen.getByText('Soporte Técnico'));
   });
 
@@ -113,7 +126,7 @@ describe('KnowledgeBaseTraining — agents preview banner', () => {
     mockListAgents.mockReturnValue(new Promise(() => {})); // never resolves
     render(<KnowledgeBaseTraining />);
     fireEvent.click(screen.getByRole('button', { name: 'Agentes IA' }));
-    expect(screen.getByText(/estos agentes todavía no responden conversaciones reales/i)).toBeInTheDocument();
+    expect(screen.getByText(/solo un agente puede estar activo a la vez/i)).toBeInTheDocument();
   });
 
   test('is visible when the agents list fails to load', async () => {
@@ -121,7 +134,7 @@ describe('KnowledgeBaseTraining — agents preview banner', () => {
     render(<KnowledgeBaseTraining />);
     fireEvent.click(screen.getByRole('button', { name: 'Agentes IA' }));
     await waitFor(() => screen.getByText('No se pudieron cargar los agentes IA.'));
-    expect(screen.getByText(/estos agentes todavía no responden conversaciones reales/i)).toBeInTheDocument();
+    expect(screen.getByText(/solo un agente puede estar activo a la vez/i)).toBeInTheDocument();
   });
 
   test('is visible when there are no agents (empty state)', async () => {
@@ -129,7 +142,7 @@ describe('KnowledgeBaseTraining — agents preview banner', () => {
     render(<KnowledgeBaseTraining />);
     fireEvent.click(screen.getByRole('button', { name: 'Agentes IA' }));
     await waitFor(() => screen.getByText('Sin agentes IA todavía'));
-    expect(screen.getByText(/estos agentes todavía no responden conversaciones reales/i)).toBeInTheDocument();
+    expect(screen.getByText(/solo un agente puede estar activo a la vez/i)).toBeInTheDocument();
   });
 });
 
@@ -279,7 +292,7 @@ describe('KnowledgeBaseTraining — agents tab', () => {
     await waitFor(() => screen.getByText('Soporte Técnico'));
   }
 
-  test('lists agents with the amber "Inactivo"/"Activo" badge (never emerald)', async () => {
+  test('lists an inactive agent with the amber "Inactivo" badge', async () => {
     await openAgentsTab();
     expect(screen.getByText('Inactivo')).toBeInTheDocument();
   });
@@ -307,10 +320,11 @@ describe('KnowledgeBaseTraining — agents tab', () => {
     await waitFor(() => {
       expect(mockCreateAgent).toHaveBeenCalledWith({
         name: 'Ventas', systemPrompt: 'Eres un asesor de ventas.', isActive: false,
+        actions: DEFAULT_ACTIONS_PAYLOAD,
       });
     });
     await waitFor(() => screen.getByText('Ventas'));
-    expect(mockToastSuccess).toHaveBeenCalledWith('Agente creado — vista previa guardada.');
+    expect(mockToastSuccess).toHaveBeenCalledWith('Agente creado correctamente.');
   });
 
   test('clicking a row opens the edit modal pre-filled, and saving calls updateAgent', async () => {
@@ -326,6 +340,7 @@ describe('KnowledgeBaseTraining — agents tab', () => {
     await waitFor(() => {
       expect(mockUpdateAgent).toHaveBeenCalledWith('agent-1', {
         name: 'Soporte Técnico Nivel 2', systemPrompt: SAMPLE_AGENT.systemPrompt, isActive: false,
+        actions: DEFAULT_ACTIONS_PAYLOAD,
       });
     });
     await waitFor(() => screen.getByText('Soporte Técnico Nivel 2'));
@@ -390,5 +405,99 @@ describe('KnowledgeBaseTraining — agents tab', () => {
     await waitFor(() => screen.getByText('El campo name es obligatorio'));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByLabelText('Nombre')).toHaveValue('Ventas');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Agent actions editor (COMP-01) — 5 fixed action rows inside the agent modal
+// ---------------------------------------------------------------------------
+
+describe('KnowledgeBaseTraining — agent actions editor (COMP-01)', () => {
+  async function openCreateAgentModal() {
+    render(<KnowledgeBaseTraining />);
+    fireEvent.click(screen.getByRole('button', { name: 'Agentes IA' }));
+    await waitFor(() => screen.getByText('Soporte Técnico'));
+    fireEvent.click(screen.getByRole('button', { name: 'Crear agente IA' }));
+  }
+
+  test('a row\'s instructions textarea is hidden until its toggle is enabled', async () => {
+    await openCreateAgentModal();
+
+    expect(screen.queryByLabelText('Instrucciones para Cerrar conversación')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Cerrar conversación'));
+    expect(screen.getByLabelText('Instrucciones para Cerrar conversación')).toBeInTheDocument();
+
+    // AnimatePresence unmounts the textarea only after its exit transition
+    // finishes, so removal must be awaited instead of asserted synchronously.
+    fireEvent.click(screen.getByLabelText('Cerrar conversación'));
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Instrucciones para Cerrar conversación')).not.toBeInTheDocument();
+    });
+  });
+
+  test('enabling an action and typing instructions includes it enabled in the submit payload', async () => {
+    mockCreateAgent.mockResolvedValue({
+      id: 'agent-3', name: 'Cobros', systemPrompt: 'Eres un agente de cobros.',
+      isActive: false, createdAt: '2026-07-06T10:00:00.000Z',
+    });
+    await openCreateAgentModal();
+
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Cobros' } });
+    fireEvent.change(screen.getByLabelText('Instrucciones (system prompt)'), {
+      target: { value: 'Eres un agente de cobros.' },
+    });
+
+    fireEvent.click(screen.getByLabelText('Actualizar etiquetas'));
+    fireEvent.change(screen.getByLabelText('Instrucciones para Actualizar etiquetas'), {
+      target: { value: "Etiquetar como 'Urgente' cuando el cliente mencione pérdida de dinero." },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() => {
+      expect(mockCreateAgent).toHaveBeenCalledWith({
+        name: 'Cobros', systemPrompt: 'Eres un agente de cobros.', isActive: false,
+        actions: [
+          { actionType: 'close_conversation', isEnabled: false, instructions: null },
+          { actionType: 'assign_to_agent', isEnabled: false, instructions: null },
+          { actionType: 'update_lifecycle', isEnabled: false, instructions: null },
+          {
+            actionType: 'update_tags', isEnabled: true,
+            instructions: "Etiquetar como 'Urgente' cuando el cliente mencione pérdida de dinero.",
+          },
+          { actionType: 'add_internal_comment', isEnabled: false, instructions: null },
+        ],
+      });
+    });
+  });
+
+  test('an enabled row exceeding 2000 characters shows an inline error and disables Guardar', async () => {
+    await openCreateAgentModal();
+
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Cobros' } });
+    fireEvent.change(screen.getByLabelText('Instrucciones (system prompt)'), {
+      target: { value: 'Eres un agente de cobros.' },
+    });
+
+    fireEvent.click(screen.getByLabelText('Cerrar conversación'));
+    fireEvent.change(screen.getByLabelText('Instrucciones para Cerrar conversación'), {
+      target: { value: 'a'.repeat(2001) },
+    });
+
+    expect(screen.getByText('Las instrucciones no pueden superar 2000 caracteres.')).toBeInTheDocument();
+    const dialog = screen.getAllByRole('dialog')[0];
+    expect(within(dialog).getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    expect(mockCreateAgent).not.toHaveBeenCalled();
+  });
+
+  test('the status banner switches from amber (draft) to emerald (active) live as the Activo checkbox toggles', async () => {
+    await openCreateAgentModal();
+
+    expect(screen.getByText(/no responde conversaciones ni ejecuta acciones hasta que lo actives/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Activo'));
+
+    expect(screen.getByText(/ejecuta sus acciones habilitadas en conversaciones reales/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no responde conversaciones ni ejecuta acciones/i)).not.toBeInTheDocument();
   });
 });

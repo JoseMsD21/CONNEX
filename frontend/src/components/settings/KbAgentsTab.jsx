@@ -1,7 +1,8 @@
 /**
- * KbAgentsTab.jsx — "Agentes IA" tab of the trainable KB page (Phase 6B, preview only).
+ * KbAgentsTab.jsx — "Agentes IA" tab of the trainable KB page. Agents are
+ * fully wired to real conversations (COMP-01: structured actions per agent).
  * Rows are clickable to edit — unlike the documents tab, which has no
- * edit/detail flow. The preview banner is always the first element rendered,
+ * edit/detail flow. AgentsInfoBanner is always the first element rendered,
  * regardless of loading/error/empty state.
  *
  * Receives all data/state from the parent (KnowledgeBaseTraining.jsx), which
@@ -14,19 +15,20 @@ import { useToast } from '../../hooks/useToast';
 import EmptyStateWithCTA from '../views/EmptyStateWithCTA';
 import ConfirmModal from '../views/ConfirmModal';
 import AgentFormModal from './AgentFormModal';
-import { AgentsPreviewBanner, KbLoadErrorBanner, TableSkeletonRows } from './kbTrainingHelpers';
+import { AgentsInfoBanner, KbLoadErrorBanner, TableSkeletonRows } from './kbTrainingHelpers';
 
 const AGENT_TABLE_COLUMNS = 4;
 
-// Deliberately amber, never emerald/green — these agents don't run yet, so a
-// "success" color would misrepresent their actual effect on conversations.
+// COMP-01: agents are fully wired to real conversations now, so the badge
+// mirrors AgentStatusBanner's palette — emerald for the one truly active
+// agent, amber for every other (draft/inactive) agent in the tenant.
 function AgentStatusBadge({ isActive }) {
   return isActive ? (
-    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400">
-      Activo (aplicará cuando se conecte)
+    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-400">
+      Activo
     </span>
   ) : (
-    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-slate-500/10 text-slate-400">
+    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400">
       Inactivo
     </span>
   );
@@ -108,7 +110,7 @@ export default function KbAgentsTab({ agents, loading, error, retry, addAgent, e
     formModal.agent ? editAgent(formModal.agent.id, payload) : addAgent(payload);
 
   const handleSaved = () => {
-    toast.success(formModal.agent ? 'Agente actualizado.' : 'Agente creado — vista previa guardada.');
+    toast.success(formModal.agent ? 'Agente actualizado.' : 'Agente creado correctamente.');
     setFormModal({ show: false, agent: null });
   };
 
@@ -131,7 +133,7 @@ export default function KbAgentsTab({ agents, loading, error, retry, addAgent, e
   return (
     <div className="space-y-4">
       {/* Always visible — never collapsible/dismissible, first element of the tab */}
-      <AgentsPreviewBanner />
+      <AgentsInfoBanner />
 
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-400">
@@ -155,7 +157,7 @@ export default function KbAgentsTab({ agents, loading, error, retry, addAgent, e
           <EmptyStateWithCTA
             icon={Bot}
             title="Sin agentes IA todavía"
-            subtitle="Vista previa: crea agentes con nombre e instrucciones propias. Quedan guardados para cuando se conecte el motor de ejecución."
+            subtitle="Crea un agente con nombre, instrucciones y acciones automáticas. Solo uno puede estar activo a la vez."
             ctaLabel="Crear agente IA"
             onCTA={() => setFormModal({ show: true, agent: null })}
           />

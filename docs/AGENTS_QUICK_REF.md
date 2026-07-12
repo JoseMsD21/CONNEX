@@ -92,7 +92,7 @@ CONNEX/
 │   │   └── workflowsController.js    CRUD + toggle /api/workflows — Fase 3
 │   ├── services/             ← business logic + dual DB/memory
 │   │   ├── agentService.js
-│   │   ├── aiAgentService.js         CRUD agentes IA por tenant (name, systemPrompt, isActive) — Fase 6B
+│   │   ├── aiAgentService.js         CRUD agentes IA por tenant (name, systemPrompt, isActive, actions[]) — Fase 6B + COMP-01 (acciones estructuradas)
 │   │   ├── authService.js            JWT, bcrypt, refresh token lifecycle (Redis→DB→memory), tenant helpers, validatePasswordPolicy, cookie helpers — extraído de authController Sprint 2A
 │   │   ├── aiService.js              Claude/Groq/Cloudflare/Gemini + ai_configs + ai_interactions + appendDocumentChunkContext (RAG Phase 6B) — Fase 3 + 6B
 │   │   ├── aiSuggestionsService.js   generateSuggestions(conversationId, tenantId, currentDraft) — 3 reply suggestions RAG+historial — Fase 3 Sprint 5
@@ -186,7 +186,10 @@ CONNEX/
 │   │   ├── channelBase.js        normalizeIncomingMessage(), findOrCreateConversationByParticipant(), retryWithBackoff() — Fase 2
 │   │   ├── channelConfigBase.js  fetchSafeConfig(), getFullConfig(), persistConfig(), initializeConfigFromDb(), hasRealCredentials() — compartido por whatsappService y telegramService
 │   │   ├── webhookQueue.js       enqueue(), getQueueDepth(), isProcessing() — Fase 2
-│   │   ├── aiPipeline.js         runPipeline() — orquesta workflows→KB→sentimiento→Claude — Fase 3
+│   │   ├── aiPipeline.js         runPipeline() — orquesta workflows→acciones AI Agent→KB→sentimiento→Claude — Fase 3 + COMP-01
+│   │   ├── aiActionDecider.js    decideAction() — LLM decide si ejecutar una acción estructurada del AI Agent — COMP-01
+│   │   ├── aiActionExecutor.js   executeAction() — ejecuta la acción decidida vía services existentes (chatService, assignmentService, pipelineService, tagsService, commentsService) — COMP-01
+│   │   ├── textMatchHelper.js    findByNameCaseInsensitive() — matchea targetName contra lista cerrada de etapas/etiquetas — COMP-01
 │   │   ├── sentimentAnalyzer.js  analyze() — clasificación sentiment via Claude — Fase 3
 │   │   ├── embeddingHelper.js    generateEmbedding() — embeddings para RAG semántico — Fase 3
 │   │   ├── errorTracker.js       captureException(err, context) → GlitchTip/Sentry; no-op si GLITCHTIP_DSN ausente — Fase 6E
@@ -639,7 +642,8 @@ useEffect(() => {
 | pqr_notes | id, ticketId↑(pqr_tickets), tenantId↑, authorId, authorName, content, isInternal, createdAt | Notas internas de agentes sobre tickets PQR — ON DELETE CASCADE |
 | billing_events | id, tenantId↑, eventType, resourceType, resourceId, quantity, metadata, createdAt | Eventos de consumo para billing — IX_BillingEvents_Tenant_Date — Bloque 5 |
 | notifications | id, userId↑, tenantId↑, type, title, body, isRead, resourceId, resourceType, createdAt | Notificaciones en tiempo real — IX_Notifications_User_Read — FE-BAJA-01 |
-| ai_agents | id, tenantId↑, name, systemPrompt, isActive | Agentes IA configurables por tenant — Fase 6B |
+| ai_agents | id, tenantId↑, name, systemPrompt, isActive, updatedAt | Agentes IA configurables por tenant — Fase 6B. Solo uno `isActive=1` por tenant — COMP-01 |
+| ai_agent_actions | id, tenantId, agentId↑(ai_agents, CASCADE), actionType, isEnabled, instructions, createdAt, updatedAt | UNIQUE(agentId, actionType) — 5 actionType fijos (`close_conversation`, `assign_to_agent`, `update_lifecycle`, `update_tags`, `add_internal_comment`) — COMP-01 |
 | kb_documents | id, tenantId↑, title, sourceType, sourceUrl, content | Documentos RAG. sourceType: text/url/pdf — Fase 6B |
 | document_chunks | id, documentId↑(kb_documents), tenantId↑, chunkIndex, content | Fragmentos para búsqueda semántica — FK en CASCADE — Fase 6B |
 | facebook_channels | id, tenantId↑, pageId, pageAccessToken⚠️, appSecret⚠️, verifyToken⚠️, isConnected | pageAccessToken, appSecret, verifyToken NUNCA en GET — Fase 6C |

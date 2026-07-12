@@ -1,8 +1,10 @@
 /**
- * KnowledgeBaseTraining.jsx — "Base de Conocimiento IA" settings page (Phase 6B).
+ * KnowledgeBaseTraining.jsx — "Base de Conocimiento IA" settings page (Phase 6B,
+ * extended by COMP-01's structured agent actions).
  *
- * Two tabs: "Documentos de Entrenamiento" (default) and "Agentes IA" (preview
- * only — agents don't execute against real conversations yet).
+ * Two tabs: "Documentos de Entrenamiento" (default) and "Agentes IA" — the
+ * active agent (only one per tenant) responds to real conversations and
+ * executes its enabled actions.
  *
  * Rendered from Settings.jsx behind the 'kb-training' nav item, which is
  * adminOnly — this component assumes the caller already gated visibility for

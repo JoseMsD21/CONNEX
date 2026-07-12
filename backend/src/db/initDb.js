@@ -699,6 +699,48 @@ async function createAiAgentsTable(pool) {
   `);
 }
 
+// Zero-downtime migration: adds updatedAt column to ai_agents if it doesn't exist.
+// Needed by getActiveAgent(tenantId) to break ties with ORDER BY updatedAt DESC
+// when pre-existing dirty data has more than one isActive=1 row for the same tenant.
+// Runs after createAiAgentsTable so the base table is guaranteed to exist first.
+async function migrateAiAgentsUpdatedAt(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.ai_agents') AND name = 'updatedAt')
+    BEGIN ALTER TABLE dbo.ai_agents ADD updatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME() END
+  `);
+}
+
+// ai_agent_actions: per-agent, per-action-type configuration for COMP-01
+// ("AI Agent: Acciones estructuradas configurables"). One row per (agentId, actionType)
+// pair, enforced by UQ_AiAgentActions_AgentType. actionType is an application-level enum
+// (close_conversation, assign_to_agent, update_lifecycle, update_tags, add_internal_comment)
+// validated in the Fastify schema, not as a DB CHECK constraint — same pattern as every
+// other enum column in this project.
+// Depends on ai_agents existing first (FK_AiAgentActions_Agent, ON DELETE CASCADE).
+async function createAiAgentActionsTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[ai_agent_actions]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[ai_agent_actions] (
+        id           NVARCHAR(36)   NOT NULL PRIMARY KEY,
+        tenantId     NVARCHAR(50)   NOT NULL,
+        agentId      NVARCHAR(36)   NOT NULL,
+        actionType   NVARCHAR(50)   NOT NULL,
+        isEnabled    BIT            NOT NULL DEFAULT 0,
+        instructions NVARCHAR(MAX)  NULL,
+        createdAt    DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt    DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_AiAgentActions_Agent FOREIGN KEY (agentId) REFERENCES dbo.ai_agents(id) ON DELETE CASCADE,
+        CONSTRAINT UQ_AiAgentActions_AgentType UNIQUE (agentId, actionType)
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.ai_agent_actions') AND name = 'IX_AiAgentActions_Agent')
+      CREATE INDEX IX_AiAgentActions_Agent ON dbo.ai_agent_actions(agentId, isEnabled)
+  `);
+}
+
 // kb_documents: raw source documents uploaded by the tenant (text / URL / PDF).
 // Content is stored in full here; document_chunks holds the chunked version for RAG.
 async function createKbDocumentsTable(pool) {
@@ -1982,6 +2024,9 @@ async function initDb() {
 
     // Phase 6B — IA Entrenable: AI agents + document-based KB with chunking
     await createAiAgentsTable(pool);
+    await migrateAiAgentsUpdatedAt(pool);
+    // COMP-01: AI Agent structured actions — depends on ai_agents (FK), must run after it
+    await createAiAgentActionsTable(pool);
     await createKbDocumentsTable(pool);
     await createDocumentChunksTable(pool);
 

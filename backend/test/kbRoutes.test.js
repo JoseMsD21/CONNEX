@@ -270,6 +270,119 @@ describe('PUT /api/kb/agents/:id', () => {
   });
 });
 
+// ─── COMP-01: actions[] en POST/PUT /api/kb/agents ────────────────────────────
+
+describe('COMP-01 — POST /api/kb/agents con actions', () => {
+  test('→ 400 actionType fuera de ACTION_TYPES', async () => {
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/kb/agents',
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        name: 'Agente inválido',
+        systemPrompt: 'P',
+        actions: [{ actionType: 'delete_everything', isEnabled: true }],
+      },
+    });
+    assert.equal(res.statusCode, 400);
+  });
+
+  test('→ 400 instructions supera MAX_ACTION_INSTRUCTIONS_LENGTH', async () => {
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/kb/agents',
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        name: 'Agente inválido',
+        systemPrompt: 'P',
+        actions: [{ actionType: 'close_conversation', isEnabled: true, instructions: 'x'.repeat(2001) }],
+      },
+    });
+    assert.equal(res.statusCode, 400);
+  });
+
+  test('→ 201 crea agente con isActive=false por defecto y actions[] con 5 entradas', async () => {
+    const res = await app.inject({
+      method:  'POST',
+      url:     '/api/kb/agents',
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { name: 'Agente COMP-01', systemPrompt: 'Eres un asistente.' },
+    });
+    assert.equal(res.statusCode, 201);
+    const body = JSON.parse(res.body);
+    assert.equal(body.agent.isActive, false, 'COMP-01: debe nacer inactivo por defecto');
+    assert.equal(body.agent.actions.length, 5, 'debe traer siempre las 5 acciones materializadas');
+    assert.ok(body.agent.actions.every((a) => a.isEnabled === false && a.instructions === null));
+  });
+
+  test('QA independiente COMP-01 — PUT /api/kb/agents/:id con actionType inválido → 400 sin tocar DB', async () => {
+    assert.ok(createdAgentId, 'createdAgentId debe estar definido de un test anterior');
+    const res = await app.inject({
+      method:  'PUT',
+      url:     `/api/kb/agents/${createdAgentId}`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { actions: [{ actionType: 'delete_everything', isEnabled: true }] },
+    });
+    assert.equal(res.statusCode, 400);
+
+    // Confirms the invalid payload never reached aiAgentService.updateAgent —
+    // the agent's name (set by the previous test) must remain unchanged.
+    const getRes = await app.inject({
+      method:  'GET',
+      url:     '/api/kb/agents',
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    const agents = JSON.parse(getRes.body).agents;
+    const untouched = agents.find((a) => a.id === createdAgentId);
+    assert.equal(untouched.name, 'Soporte Técnico Actualizado', 'el agente no debe haberse modificado por un PUT rechazado');
+  });
+
+  test('QA independiente COMP-01 — PUT /api/kb/agents/:id con instructions > 2000 caracteres → 400', async () => {
+    assert.ok(createdAgentId, 'createdAgentId debe estar definido de un test anterior');
+    const res = await app.inject({
+      method:  'PUT',
+      url:     `/api/kb/agents/${createdAgentId}`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: { actions: [{ actionType: 'close_conversation', isEnabled: true, instructions: 'y'.repeat(2001) }] },
+    });
+    assert.equal(res.statusCode, 400);
+  });
+
+  test('→ 201 crea agente activo con acciones parciales; PUT con otra acción conserva la primera', async () => {
+    const createRes = await app.inject({
+      method:  'POST',
+      url:     '/api/kb/agents',
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        name: 'Agente con acciones',
+        systemPrompt: 'P',
+        isActive: true,
+        actions: [{ actionType: 'close_conversation', isEnabled: true, instructions: 'Cierra si resuelve el caso.' }],
+      },
+    });
+    assert.equal(createRes.statusCode, 201);
+    const createdBody = JSON.parse(createRes.body);
+    assert.equal(createdBody.agent.isActive, true);
+    const agentId = createdBody.agent.id;
+
+    const updateRes = await app.inject({
+      method:  'PUT',
+      url:     `/api/kb/agents/${agentId}`,
+      headers: { authorization: `Bearer ${ownerToken}` },
+      payload: {
+        actions: [{ actionType: 'update_tags', isEnabled: true, instructions: 'Etiqueta el tema.' }],
+      },
+    });
+    assert.equal(updateRes.statusCode, 200);
+    const updatedBody = JSON.parse(updateRes.body);
+
+    const closeAction = updatedBody.agent.actions.find((a) => a.actionType === 'close_conversation');
+    const tagsAction  = updatedBody.agent.actions.find((a) => a.actionType === 'update_tags');
+    assert.equal(closeAction.isEnabled, true, 'close_conversation no se envió en el PUT, no debe resetearse');
+    assert.equal(tagsAction.isEnabled, true, 'update_tags sí se envió y debe reflejar el nuevo valor');
+  });
+});
+
 // ─── DELETE /api/kb/agents/:id ─────────────────────────────────────────────────
 
 describe('DELETE /api/kb/agents/:id', () => {

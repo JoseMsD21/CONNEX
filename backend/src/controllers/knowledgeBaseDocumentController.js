@@ -1,13 +1,14 @@
 /**
- * knowledgeBaseDocumentController.js — REST handlers for documents and AI agents (Phase 6B).
+ * knowledgeBaseDocumentController.js — REST handlers for documents and AI agents (Phase 6B),
+ * extended with structured actions per agent (COMP-01).
  *
  * Routes (prefix /api/kb, all require JWT + resolveTenant):
  *   GET    /api/kb/documents         — list tenant documents
  *   POST   /api/kb/documents         — add document with auto-chunking
  *   DELETE /api/kb/documents/:id     — delete document and its chunks
- *   GET    /api/kb/agents            — list AI agents for tenant
- *   POST   /api/kb/agents            — create AI agent
- *   PUT    /api/kb/agents/:id        — update AI agent
+ *   GET    /api/kb/agents            — list AI agents for tenant (includes actions[])
+ *   POST   /api/kb/agents            — create AI agent (accepts optional actions[])
+ *   PUT    /api/kb/agents/:id        — update AI agent (accepts optional actions[])
  *   DELETE /api/kb/agents/:id        — delete AI agent
  *
  * request.tenantId is injected by resolveTenant before any handler runs.
@@ -16,8 +17,27 @@
 const kbDocumentService = require('../services/knowledgeBaseDocumentService');
 const aiAgentService    = require('../services/aiAgentService');
 const { sendSuccess, sendError } = require('../utils/response');
+const { ACTION_TYPES, MAX_ACTION_INSTRUCTIONS_LENGTH } = require('../config/constants');
 
 const VALID_SOURCE_TYPES = ['text', 'url', 'pdf'];
+
+// COMP-01: Validates the optional `actions` array of createAgent/updateAgent
+// bodies BEFORE any DB call — rejects unknown actionType or oversized
+// instructions with a 400. Returns an error message, or null when valid.
+const validateAgentActions = (actions) => {
+  if (actions === undefined) return null;
+  if (!Array.isArray(actions)) return 'El campo actions debe ser un array';
+
+  for (const action of actions) {
+    if (!ACTION_TYPES.includes(action?.actionType)) {
+      return `actionType debe ser uno de: ${ACTION_TYPES.join(', ')}`;
+    }
+    if (action.instructions && action.instructions.length > MAX_ACTION_INSTRUCTIONS_LENGTH) {
+      return `instructions no puede superar ${MAX_ACTION_INSTRUCTIONS_LENGTH} caracteres`;
+    }
+  }
+  return null;
+};
 
 // ─── Documents ────────────────────────────────────────────────────────────────
 
@@ -76,12 +96,15 @@ exports.listAgents = async (request, reply) => {
 
 exports.createAgent = async (request, reply) => {
   try {
-    const { name, systemPrompt } = request.body || {};
+    const { name, systemPrompt, isActive, actions } = request.body || {};
 
     if (!name)         return sendError(reply, 'El campo name es obligatorio', 400);
     if (!systemPrompt) return sendError(reply, 'El campo systemPrompt es obligatorio', 400);
 
-    const agent = await aiAgentService.createAgent(request.tenantId, { name, systemPrompt });
+    const actionsError = validateAgentActions(actions);
+    if (actionsError) return sendError(reply, actionsError, 400);
+
+    const agent = await aiAgentService.createAgent(request.tenantId, { name, systemPrompt, isActive, actions });
     sendSuccess(reply, { agent }, 201);
   } catch (error) {
     request.log.error({ err: error }, 'knowledgeBaseDocumentController.createAgent error');
@@ -91,11 +114,15 @@ exports.createAgent = async (request, reply) => {
 
 exports.updateAgent = async (request, reply) => {
   try {
-    const { name, systemPrompt, isActive } = request.body || {};
+    const { name, systemPrompt, isActive, actions } = request.body || {};
+
+    const actionsError = validateAgentActions(actions);
+    if (actionsError) return sendError(reply, actionsError, 400);
+
     const updated = await aiAgentService.updateAgent(
       request.tenantId,
       request.params.id,
-      { name, systemPrompt, isActive }
+      { name, systemPrompt, isActive, actions }
     );
     if (!updated) return sendError(reply, 'Agente IA no encontrado', 404);
     sendSuccess(reply, { agent: updated });
@@ -137,4 +164,14 @@ exports.deleteAgent = async (request, reply) => {
  *   curl -s -X POST -b "connex_access=<token>" -H "Content-Type: application/json" \
  *     -d '{"name":"Soporte Técnico","systemPrompt":"Eres un experto en soporte técnico..."}' \
  *     http://localhost:4000/api/kb/agents
+ *
+ * Create agent activo con acciones estructuradas (COMP-01):
+ *   curl -s -X POST -b "connex_access=<token>" -H "Content-Type: application/json" \
+ *     -d '{"name":"Soporte Técnico","systemPrompt":"Eres un experto en soporte técnico...","isActive":true,"actions":[{"actionType":"close_conversation","isEnabled":true,"instructions":"Cierra la conversación cuando el usuario confirme que su problema fue resuelto."},{"actionType":"update_tags","isEnabled":true,"instructions":"Etiqueta con soporte-tecnico cuando el tema sea técnico."}]}' \
+ *     http://localhost:4000/api/kb/agents
+ *
+ * Update agent — actualiza solo algunas acciones (las omitidas no se resetean):
+ *   curl -s -X PUT -b "connex_access=<token>" -H "Content-Type: application/json" \
+ *     -d '{"actions":[{"actionType":"assign_to_agent","isEnabled":true,"instructions":"Reasigna a un humano si el usuario lo pide explícitamente."}]}' \
+ *     http://localhost:4000/api/kb/agents/<id>
  */

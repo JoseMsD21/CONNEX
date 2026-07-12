@@ -1,10 +1,11 @@
 /**
  * kbTrainingHelpers.jsx — Shared sub-components for the trainable KB settings
- * page (Phase 6B). Mirrors the shared-helpers pattern used by
- * channels/panelHelpers.jsx (StatusBanner, FeedbackAlert).
+ * page (Phase 6B, extended by COMP-01's structured agent actions). Mirrors
+ * the shared-helpers pattern used by channels/panelHelpers.jsx (StatusBanner,
+ * FeedbackAlert).
  */
 import React from 'react';
-import { AlertTriangle, AlertCircle } from 'lucide-react';
+import { AlertTriangle, AlertCircle, Info, ShieldCheck } from 'lucide-react';
 
 /**
  * Character counter shown next to length-limited fields.
@@ -18,32 +19,48 @@ export function CharCounter({ value, max }) {
 }
 
 /**
- * Non-dismissible preview banner for the "Agentes IA" tab — these agents don't
- * execute yet. Never collapsible, never closeable: it must stay visible for as
- * long as the user is on the tab, including loading/error/empty states.
+ * Non-dismissible informational banner for the "Agentes IA" tab (COMP-01).
+ * Neutral indigo tone — not a warning: agents are fully wired to real
+ * conversations now, this just explains the single-active-agent rule so the
+ * user understands what activating one implies. Never collapsible, never
+ * closeable: it must stay visible for as long as the user is on the tab,
+ * including loading/error/empty states.
  */
-export function AgentsPreviewBanner() {
+export function AgentsInfoBanner() {
   return (
-    <div className="flex items-start gap-3 p-4 mb-4 bg-amber-500/10 border border-amber-500/30 rounded-xl">
-      <AlertTriangle size={18} className="text-amber-500 shrink-0 mt-0.5" />
-      <p className="text-amber-300 text-sm leading-relaxed">
-        <span className="font-semibold">Vista previa —</span> estos agentes todavía no responden conversaciones reales.
-        Quedan guardados para cuando se conecte el motor de ejecución.
+    <div className="flex items-start gap-3 p-4 mb-4 bg-indigo-500/10 border border-indigo-500/30 rounded-xl">
+      <Info size={18} className="text-indigo-400 shrink-0 mt-0.5" />
+      <p className="text-indigo-300 text-sm leading-relaxed">
+        Solo un agente puede estar activo a la vez. El agente activo responde conversaciones reales y ejecuta sus acciones habilitadas.
       </p>
     </div>
   );
 }
 
 /**
- * Compact repeat of the same non-dismissible warning, shown inside the agent
- * create/edit modal. Intentionally redundant with AgentsPreviewBanner above.
+ * Status banner shown inside the agent create/edit modal (COMP-01). Reacts
+ * live to the isActive checkbox in the same form — not just the initial
+ * value on open — so the user always sees the accurate consequence of the
+ * current form state before saving. Activating an agent deactivates every
+ * other agent in the tenant on the backend; this banner is what tells the
+ * user that before they click Guardar.
  */
-export function AgentsPreviewBannerCompact() {
+export function AgentStatusBanner({ isActive }) {
+  if (isActive) {
+    return (
+      <div className="flex items-start gap-2 p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg">
+        <ShieldCheck size={15} className="text-emerald-400 shrink-0 mt-0.5" />
+        <p className="text-emerald-300 text-xs leading-relaxed">
+          Este agente está activo y ejecuta sus acciones habilitadas en conversaciones reales.
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="flex items-start gap-2 p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
       <AlertTriangle size={15} className="text-amber-500 shrink-0 mt-0.5" />
       <p className="text-amber-300 text-xs leading-relaxed">
-        Vista previa: este agente no responderá conversaciones reales todavía.
+        Este agente está desactivado (borrador). No responde conversaciones ni ejecuta acciones hasta que lo actives.
       </p>
     </div>
   );

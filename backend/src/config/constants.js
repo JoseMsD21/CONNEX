@@ -33,9 +33,22 @@ const AI_DEFAULTS_BY_PLAN = {
   enterprise: { provider: 'claude',  modelName: 'claude-sonnet-4-6',       monthlyTokenLimit: 10000000, isEnabled: true },
 };
 
+// COMP-01: AI Agent structured actions — the fixed set of autonomous actions
+// an AI agent persona can be configured to trigger during a conversation.
+// Shared between aiAgentService.js (persistence + defaults) and
+// kbRoutes.js/knowledgeBaseDocumentController.js (validation) so the enum
+// only needs to change in one place. See backend/src/db/migrations/008_ai_agent_actions.sql.
+const ACTION_TYPES = ['close_conversation', 'assign_to_agent', 'update_lifecycle', 'update_tags', 'add_internal_comment'];
+
+// COMP-01: Max length for the free-text `instructions` field on an agent action.
+// Shared because both the route schema and the controller enforce this limit.
+const MAX_ACTION_INSTRUCTIONS_LENGTH = 2000;
+
 module.exports = {
   DEFAULT_TENANT_ID,
   RANGE_TO_DAYS,
   DEFAULT_RANGE_DAYS,
   AI_DEFAULTS_BY_PLAN,
+  ACTION_TYPES,
+  MAX_ACTION_INSTRUCTIONS_LENGTH,
 };

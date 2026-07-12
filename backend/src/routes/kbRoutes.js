@@ -9,6 +9,7 @@ const auth          = require('../middleware/auth');
 const resolveTenant = require('../middleware/resolveTenant');
 const requireRole   = require('../middleware/requireRole');
 const kbController  = require('../controllers/knowledgeBaseDocumentController');
+const { ACTION_TYPES, MAX_ACTION_INSTRUCTIONS_LENGTH } = require('../config/constants');
 
 // SEC-KB-01: reads stay open to every tenant member (same convention as
 // GET /api/knowledge-base and GET /api/workflows — docs/ROLES_AND_PERMISSIONS.md §3.8).
@@ -41,6 +42,29 @@ const addDocumentSchema = {
   },
 };
 
+// COMP-01: Schema for one entry of the `actions` array — actionType is a closed
+// enum (ACTION_TYPES, shared with aiAgentService.js via config/constants.js),
+// instructions is free text capped at MAX_ACTION_INSTRUCTIONS_LENGTH and may be
+// explicitly null (clears the instructions without disabling the action).
+const agentActionItemSchema = {
+  type: 'object',
+  required: ['actionType'],
+  additionalProperties: false,
+  properties: {
+    actionType:   { type: 'string', enum: ACTION_TYPES },
+    isEnabled:    { type: 'boolean' },
+    instructions: { type: ['string', 'null'], maxLength: MAX_ACTION_INSTRUCTIONS_LENGTH },
+  },
+};
+
+// COMP-01: `actions` never has more entries than ACTION_TYPES itself — the
+// controller additionally validates actionType/instructions before any DB call.
+const agentActionsSchema = {
+  type: 'array',
+  maxItems: ACTION_TYPES.length,
+  items: agentActionItemSchema,
+};
+
 // SEC-NEW-01: Schema for POST /agents — enforces required fields and max lengths.
 const createAgentSchema = {
   body: {
@@ -50,6 +74,8 @@ const createAgentSchema = {
     properties: {
       name:         { type: 'string', maxLength: MAX_AGENT_NAME_LENGTH },
       systemPrompt: { type: 'string', maxLength: MAX_SYSTEM_PROMPT_LENGTH },
+      isActive:     { type: 'boolean' },
+      actions:      agentActionsSchema,
     },
   },
 };
@@ -63,6 +89,7 @@ const updateAgentSchema = {
       name:         { type: 'string', maxLength: MAX_AGENT_NAME_LENGTH },
       systemPrompt: { type: 'string', maxLength: MAX_SYSTEM_PROMPT_LENGTH },
       isActive:     { type: 'boolean' },
+      actions:      agentActionsSchema,
     },
   },
 };
