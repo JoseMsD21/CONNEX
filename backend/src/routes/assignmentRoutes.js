@@ -2,11 +2,18 @@ const assignmentController = require('../controllers/assignmentController');
 const crmController        = require('../controllers/crmContactsController');
 const auth                 = require('../middleware/auth');
 const resolveTenant        = require('../middleware/resolveTenant');
+const requireRole          = require('../middleware/requireRole');
 
 // MT-04: all assignment and custom-field routes use [auth, resolveTenant].
 // Routes using :tenantId path param still need resolveTenant so controllers
 // can use request.tenantId consistently instead of request.params.tenantId.
 const preHandler = [auth, resolveTenant];
+
+// DEUDA-COMP05-02: writing assignment config (routing strategy, business
+// hours, new/returning-customer team lists) is tenant-wide sensitive
+// configuration — restricted to owner/admin, same convention as KB/IA
+// config writes (SEC-KB-01). Reads stay open to any tenant member.
+const adminPreHandler = [auth, resolveTenant, requireRole(['owner', 'admin'])];
 
 // Maximum field lengths — prevents oversized input from reaching the controller (SEC-NEW-01).
 const MAX_STATUS_LENGTH   = 20;
@@ -101,7 +108,7 @@ module.exports = async function assignmentRoutes(fastify) {
   );
   fastify.put(
     '/tenants/:tenantId/assignment-config',
-    { preHandler, schema: updateAssignmentConfigSchema },
+    { preHandler: adminPreHandler, schema: updateAssignmentConfigSchema },
     assignmentController.updateAssignmentConfig,
   );
   fastify.get(
