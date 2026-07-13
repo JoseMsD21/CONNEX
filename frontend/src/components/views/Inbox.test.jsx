@@ -5,6 +5,10 @@ import React from 'react';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
+// jsdom does not implement scrollIntoView — Inbox.jsx calls it on the
+// messages-end anchor whenever a conversation with messages is selected.
+Element.prototype.scrollIntoView = vi.fn();
+
 // ---------------------------------------------------------------------------
 // Module mocks — must be declared before the component import so Vitest can
 // hoist them. Each mock returns only the surface the component actually uses.
@@ -55,9 +59,12 @@ vi.mock('../../services/authService', () => ({
   },
 }));
 
+const mockTransformDraft = vi.fn().mockResolvedValue({ transformedText: null, throttled: false });
+
 vi.mock('../../services/aiSuggestionsService', () => ({
   default: {
     getSuggestions: vi.fn().mockResolvedValue({ suggestions: [] }),
+    transformDraft: (...args) => mockTransformDraft(...args),
   },
 }));
 
@@ -239,5 +246,77 @@ describe('Inbox component', () => {
     });
     expect(screen.getByText('Cliente Retry')).toBeInTheDocument();
     expect(mockGetConversations.mock.calls.length).toBeGreaterThan(callsBeforeRetry);
+  });
+
+  // COMP-04 — AI draft transform toolbar (change tone / translate / fix grammar / simplify)
+  describe('AI draft transform toolbar', () => {
+    const realConversation = {
+      id: 'conv-transform-1',
+      contactName: 'Cliente Transform',
+      lastMessage: 'Hola, necesito ayuda',
+      channel: 'whatsapp',
+      status: 'open',
+      messages: [{ senderId: 'client-1', content: 'Hola, necesito ayuda', createdAt: new Date().toISOString() }],
+      unread: 0,
+    };
+
+    // Selects the real (non-mock) conversation and returns its composer input.
+    async function selectConversationAndGetInput() {
+      mockGetConversations.mockResolvedValue({ items: [realConversation], total: 1 });
+      renderInbox();
+      await waitFor(() => {
+        expect(screen.queryByTestId('inbox-skeleton')).not.toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByText('Cliente Transform'));
+      return screen.getByRole('textbox');
+    }
+
+    beforeEach(() => {
+      mockTransformDraft.mockClear();
+      mockTransformDraft.mockResolvedValue({ transformedText: null, throttled: false });
+    });
+
+    test('does not show the toolbar when the composer draft is empty', async () => {
+      await selectConversationAndGetInput();
+
+      expect(screen.queryByRole('button', { name: 'Cambiar tono' })).not.toBeInTheDocument();
+    });
+
+    test('shows the toolbar once the composer has text', async () => {
+      const input = await selectConversationAndGetInput();
+
+      fireEvent.change(input, { target: { value: 'Borrador de prueba' } });
+
+      expect(screen.getByRole('button', { name: 'Cambiar tono' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Traducir' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Corregir gramática' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Simplificar' })).toBeInTheDocument();
+    });
+
+    test('clicking a toolbar button calls the service with the correct transformType and replaces the draft', async () => {
+      mockTransformDraft.mockResolvedValueOnce({ transformedText: 'Borrador traducido', throttled: false });
+      const input = await selectConversationAndGetInput();
+
+      fireEvent.change(input, { target: { value: 'Borrador original' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Traducir' }));
+
+      await waitFor(() => {
+        expect(input).toHaveValue('Borrador traducido');
+      });
+      expect(mockTransformDraft).toHaveBeenCalledWith('Borrador original', 'translate');
+    });
+
+    test('does not replace the draft when the endpoint returns a null transformedText', async () => {
+      mockTransformDraft.mockResolvedValueOnce({ transformedText: null, throttled: false });
+      const input = await selectConversationAndGetInput();
+
+      fireEvent.change(input, { target: { value: 'Borrador sin cambios' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Simplificar' }));
+
+      await waitFor(() => {
+        expect(mockTransformDraft).toHaveBeenCalledWith('Borrador sin cambios', 'simplify');
+      });
+      expect(input).toHaveValue('Borrador sin cambios');
+    });
   });
 });

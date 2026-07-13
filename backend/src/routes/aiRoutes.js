@@ -12,6 +12,8 @@ const MAX_KEYWORDS_COUNT           = 50;
 const MAX_MODEL_NAME_LENGTH        = 100;
 const MAX_CONVERSATION_ID_LENGTH   = 50;
 const MAX_DRAFT_LENGTH             = 2000;
+const MAX_AI_PERSONA_LENGTH        = 2000;
+const MAX_TRANSFORM_TEXT_LENGTH    = 4096;
 
 // SEC-NEW-01: Schema for PUT /config — all fields optional (partial update pattern).
 // ALLOWED_CONFIG_FIELDS in the controller filters unknown properties as an extra layer.
@@ -32,6 +34,9 @@ const updateAiConfigSchema = {
         maxItems: MAX_KEYWORDS_COUNT,
         items: { type: 'string', maxLength: MAX_KEYWORD_LENGTH },
       },
+      aiPersona:               { type: 'string', maxLength: MAX_AI_PERSONA_LENGTH },
+      allowGeneralKnowledge:   { type: 'boolean' },
+      useQuickRepliesAsSource: { type: 'boolean' },
     },
   },
 };
@@ -45,6 +50,19 @@ const suggestReplySchema = {
     properties: {
       conversationId: { type: 'string', maxLength: MAX_CONVERSATION_ID_LENGTH },
       currentDraft:   { type: 'string', maxLength: MAX_DRAFT_LENGTH },
+    },
+  },
+};
+
+// SEC-NEW-01: Schema for POST /transform-draft (COMP-04).
+const transformDraftSchema = {
+  body: {
+    type: 'object',
+    required: ['text', 'transformType'],
+    additionalProperties: false,
+    properties: {
+      text:          { type: 'string', maxLength: MAX_TRANSFORM_TEXT_LENGTH },
+      transformType: { type: 'string', enum: ['change_tone', 'translate', 'fix_grammar', 'simplify'] },
     },
   },
 };
@@ -65,4 +83,12 @@ module.exports = async (fastify) => {
     schema: suggestReplySchema,
     config: { rateLimit: SUGGEST_REPLY_RATE_LIMIT },
   }, aiController.suggestReply);
+  // COMP-04: transform-draft also calls the LLM directly (change_tone/translate/
+  // fix_grammar/simplify) — same per-call cost profile as suggest-reply, so it
+  // reuses the same rate limit budget (20/min per IP).
+  fastify.post('/transform-draft', {
+    preHandler,
+    schema: transformDraftSchema,
+    config: { rateLimit: SUGGEST_REPLY_RATE_LIMIT },
+  }, aiController.transformDraft);
 };

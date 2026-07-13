@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
-import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown, Sparkles, ChevronLeft, ChevronRight, Info } from 'lucide-react';
+import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown, Sparkles, ChevronLeft, ChevronRight, Info, Wand2, Languages, SpellCheck, Minimize2 } from 'lucide-react';
 import ContactContextPanel from './ContactContextPanel';
 import { socketService } from '../../services/socketService';
 import chatService from '../../services/chatService';
@@ -11,10 +11,12 @@ import tagsService from '../../services/tagsService';
 import quickRepliesService from '../../services/quickRepliesService';
 import conversationStatusesService from '../../services/conversationStatusesService';
 import aiSuggestionsService from '../../services/aiSuggestionsService';
+import useTransformDraft from '../../hooks/useTransformDraft';
 import { useSettings } from '../../context/SettingsContext';
 import authService from '../../services/authService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
 import SkeletonRow, { SKELETON_AVATAR_SIZE_MD } from '../ui/SkeletonRow';
+import Spinner from '../ui/Spinner';
 import { MOCK_CONVERSATIONS } from '../../data/mockConversations';
 import { getStatusConfig, CONVERSATION_STATUS_CONFIG } from '../../data/conversationStatuses';
 
@@ -409,6 +411,43 @@ function AiSuggestionsPanel({ suggestions, loading, onApply, onDismiss }) {
   );
 }
 
+// COMP-04 — draft transform toolbar button definitions. Each entry maps a
+// transformType accepted by POST /api/ai/transform-draft to its icon/label.
+const DRAFT_TRANSFORM_ACTIONS = [
+  { transformType: 'change_tone',  label: 'Cambiar tono',        Icon: Wand2 },
+  { transformType: 'translate',    label: 'Traducir',            Icon: Languages },
+  { transformType: 'fix_grammar',  label: 'Corregir gramática',  Icon: SpellCheck },
+  { transformType: 'simplify',     label: 'Simplificar',         Icon: Minimize2 },
+];
+
+// Icon-only toolbar shown above the message composer (COMP-04), only while
+// the draft has text and the composer itself is enabled. Each button sends
+// the current draft to the AI transform-draft endpoint; the caller (Inbox)
+// owns the request and decides whether to replace the draft.
+function DraftTransformToolbar({ transforming, pendingTransformType, onTransform }) {
+  return (
+    <div className="flex items-center gap-1.5 mb-2">
+      {DRAFT_TRANSFORM_ACTIONS.map(({ transformType, label, Icon }) => {
+        const isPending = transforming && pendingTransformType === transformType;
+        return (
+          <button
+            key={transformType}
+            type="button"
+            onClick={() => onTransform(transformType)}
+            disabled={transforming}
+            aria-label={label}
+            title={label}
+            className="p-1.5 rounded-lg bg-slate-700/60 hover:bg-slate-700 text-slate-300 hover:text-white
+                       transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-700/60"
+          >
+            {isPending ? <Spinner size="sm" variant="ring" /> : <Icon size={14} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
@@ -453,6 +492,10 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   // Sprint 5 — AI reply suggestions
   const [suggestions, setSuggestions] = useState([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+
+  // COMP-04 — AI draft transform toolbar (change tone / translate / fix grammar / simplify)
+  const { transforming, transformError, applyTransform } = useTransformDraft();
+  const [pendingTransformType, setPendingTransformType] = useState(null);
 
   // ARQU-03 — ContactContextPanel responsive state
   // contextPanelOpen: tablet (1024-1279px) overlay panel toggle
@@ -812,6 +855,17 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   const handleApplySuggestion = (suggestion) => {
     setMessageText(suggestion);
     setSuggestions([]);
+  };
+
+  // COMP-04 — send the current draft to the AI transform endpoint and
+  // replace the composer with the result. Silently no-ops on throttle or
+  // provider-unavailable responses (surfaced via `transformError` instead).
+  const handleTransformDraft = async (transformType) => {
+    if (!messageText.trim() || transforming) return;
+    setPendingTransformType(transformType);
+    const transformedText = await applyTransform(messageText, transformType);
+    if (transformedText) setMessageText(transformedText);
+    setPendingTransformType(null);
   };
 
   // Feature 3.4 — optimistic update for custom status change
@@ -1284,7 +1338,9 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
               {isMockData && (
                 <p className="text-xs text-indigo-400/70 mb-2">Conversación de demostración — conecta un canal real para responder.</p>
               )}
-              {error && <p className="text-red-400 text-sm mb-2">{error}</p>}
+              {(error || transformError) && (
+                <p className="text-red-400 text-sm mb-2">{error || transformError}</p>
+              )}
 
               {/* Sprint 5 — AI suggestions panel */}
               <AiSuggestionsPanel
@@ -1293,6 +1349,16 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                 onApply={handleApplySuggestion}
                 onDismiss={() => setSuggestions([])}
               />
+
+              {/* COMP-04 — AI draft transform toolbar: same visibility condition
+                  as the send button (needs a real, non-mock composer with text) */}
+              {!isMockData && messageText.trim() && (
+                <DraftTransformToolbar
+                  transforming={transforming}
+                  pendingTransformType={pendingTransformType}
+                  onTransform={handleTransformDraft}
+                />
+              )}
 
               <div className="flex gap-2 relative">
                 {showQuickReplies && !isMockData && (

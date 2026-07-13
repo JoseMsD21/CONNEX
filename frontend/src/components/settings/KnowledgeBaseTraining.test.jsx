@@ -18,6 +18,9 @@ const mockListAgents     = vi.fn();
 const mockCreateAgent    = vi.fn();
 const mockUpdateAgent    = vi.fn();
 const mockDeleteAgent    = vi.fn();
+const mockListWebsiteSources  = vi.fn();
+const mockCreateWebsiteSource = vi.fn();
+const mockDeleteWebsiteSource = vi.fn();
 
 vi.mock('../../services/knowledgeBaseTrainingService', () => ({
   kbDocumentsService: {
@@ -30,6 +33,11 @@ vi.mock('../../services/knowledgeBaseTrainingService', () => ({
     createAgent: (...args) => mockCreateAgent(...args),
     updateAgent: (...args) => mockUpdateAgent(...args),
     deleteAgent: (...args) => mockDeleteAgent(...args),
+  },
+  kbWebsiteSourcesService: {
+    listWebsiteSources:  (...args) => mockListWebsiteSources(...args),
+    createWebsiteSource: (...args) => mockCreateWebsiteSource(...args),
+    deleteWebsiteSource: (...args) => mockDeleteWebsiteSource(...args),
   },
 }));
 
@@ -102,12 +110,16 @@ beforeEach(() => {
   mockCreateAgent.mockReset();
   mockUpdateAgent.mockReset();
   mockDeleteAgent.mockReset();
+  mockListWebsiteSources.mockReset();
+  mockCreateWebsiteSource.mockReset();
+  mockDeleteWebsiteSource.mockReset();
   mockToastSuccess.mockReset();
   mockToastError.mockReset();
   mockToastInfo.mockReset();
 
   mockListDocuments.mockResolvedValue({ documents: [SAMPLE_DOCUMENT], total: 1 });
   mockListAgents.mockResolvedValue({ agents: [SAMPLE_AGENT], total: 1 });
+  mockListWebsiteSources.mockResolvedValue({ sources: [], total: 0 });
 });
 
 // ---------------------------------------------------------------------------
@@ -278,6 +290,171 @@ describe('KnowledgeBaseTraining — documents tab', () => {
 
     await waitFor(() => expect(mockAddDocument).toHaveBeenCalledTimes(2));
     await waitFor(() => screen.getByText('FAQ envíos'));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Website sources section (COMP-02) — lives inside the documents tab
+// ---------------------------------------------------------------------------
+
+const SAMPLE_WEBSITE_SOURCE = {
+  id: 'src-1',
+  tenantId: 'tenant-1',
+  sourceUrl: 'https://miempresa.com',
+  maxDepth: 3,
+  includeGlobs: [],
+  excludeGlobs: [],
+  resyncSchedule: 'never',
+  status: 'completed',
+  jobId: 'job-1',
+  lastError: null,
+  lastSyncedAt: '2026-07-05T10:00:00.000Z',
+  pagesIndexed: 12,
+  createdAt: '2026-07-01T10:00:00.000Z',
+  updatedAt: '2026-07-05T10:00:00.000Z',
+};
+
+describe('KnowledgeBaseTraining — website sources section', () => {
+  test('lists a website source with its status badge and pages indexed', async () => {
+    mockListWebsiteSources.mockResolvedValue({ sources: [SAMPLE_WEBSITE_SOURCE], total: 1 });
+    render(<KnowledgeBaseTraining />);
+    await waitFor(() => screen.getByText('https://miempresa.com'));
+    expect(screen.getByText('Completado')).toBeInTheDocument();
+    expect(screen.getByText('12')).toBeInTheDocument();
+  });
+
+  test('a failed source shows the red badge with lastError as a tooltip', async () => {
+    mockListWebsiteSources.mockResolvedValue({
+      sources: [{ ...SAMPLE_WEBSITE_SOURCE, id: 'src-4', sourceUrl: 'https://roto.com', status: 'failed', lastError: 'Timeout al conectar con el sitio' }],
+      total: 1,
+    });
+    render(<KnowledgeBaseTraining />);
+    await waitFor(() => screen.getByText('https://roto.com'));
+    expect(screen.getByText('Fallido')).toHaveAttribute('title', 'Timeout al conectar con el sitio');
+  });
+
+  test('the empty state CTA opens the modal pre-set to website mode, hiding Título/Contenido', async () => {
+    render(<KnowledgeBaseTraining />);
+    await waitFor(() => screen.getByText('Sin fuentes de sitio web'));
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Agregar fuente de sitio web' })[0]);
+
+    expect(screen.getByText('Agregar fuente de sitio web', { selector: 'h2' })).toBeInTheDocument();
+    expect(screen.getByLabelText('URL del sitio')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Título')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Contenido')).not.toBeInTheDocument();
+  });
+
+  test('the Guardar button is disabled while sourceUrl is empty in website mode', async () => {
+    render(<KnowledgeBaseTraining />);
+    await waitFor(() => screen.getByText('Sin fuentes de sitio web'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Agregar fuente de sitio web' })[0]);
+
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    expect(mockCreateWebsiteSource).not.toHaveBeenCalled();
+  });
+
+  test('adding a website source with default settings sends the expected payload and shows a success toast', async () => {
+    mockCreateWebsiteSource.mockResolvedValue({
+      ...SAMPLE_WEBSITE_SOURCE, id: 'src-2', status: 'pending', lastSyncedAt: null, pagesIndexed: 0,
+    });
+
+    render(<KnowledgeBaseTraining />);
+    await waitFor(() => screen.getByText('Sin fuentes de sitio web'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Agregar fuente de sitio web' })[0]);
+
+    fireEvent.change(screen.getByLabelText('URL del sitio'), { target: { value: 'https://miempresa.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() => {
+      expect(mockCreateWebsiteSource).toHaveBeenCalledWith({
+        sourceUrl: 'https://miempresa.com',
+        maxDepth: 3,
+        includeGlobs: [],
+        excludeGlobs: [],
+        resyncSchedule: 'never',
+      });
+    });
+    await waitFor(() => screen.getByText('https://miempresa.com'));
+    expect(mockToastSuccess).toHaveBeenCalledWith('Fuente de sitio web agregada — el rastreo comenzará en breve.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('comma-separated glob patterns are converted to trimmed arrays on submit', async () => {
+    mockCreateWebsiteSource.mockResolvedValue({
+      ...SAMPLE_WEBSITE_SOURCE, id: 'src-3', maxDepth: 5,
+      includeGlobs: ['/blog/*', '/docs/*'], excludeGlobs: ['/admin/*'], resyncSchedule: 'weekly',
+      status: 'pending', lastSyncedAt: null, pagesIndexed: 0,
+    });
+
+    render(<KnowledgeBaseTraining />);
+    await waitFor(() => screen.getByText('Sin fuentes de sitio web'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Agregar fuente de sitio web' })[0]);
+
+    fireEvent.change(screen.getByLabelText('URL del sitio'), { target: { value: 'https://miempresa.com' } });
+    fireEvent.change(screen.getByLabelText('Profundidad máxima de rastreo'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Incluir patrones (opcional)'), { target: { value: ' /blog/*, /docs/* ' } });
+    fireEvent.change(screen.getByLabelText('Excluir patrones (opcional)'), { target: { value: '/admin/*' } });
+    fireEvent.change(screen.getByLabelText('Resincronización'), { target: { value: 'weekly' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() => {
+      expect(mockCreateWebsiteSource).toHaveBeenCalledWith({
+        sourceUrl: 'https://miempresa.com',
+        maxDepth: 5,
+        includeGlobs: ['/blog/*', '/docs/*'],
+        excludeGlobs: ['/admin/*'],
+        resyncSchedule: 'weekly',
+      });
+    });
+  });
+
+  test('a 400 error on adding a website source renders under the sourceUrl field and keeps input', async () => {
+    mockCreateWebsiteSource.mockRejectedValue(make400Error('El campo sourceUrl es obligatorio'));
+
+    render(<KnowledgeBaseTraining />);
+    await waitFor(() => screen.getByText('Sin fuentes de sitio web'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Agregar fuente de sitio web' })[0]);
+
+    fireEvent.change(screen.getByLabelText('URL del sitio'), { target: { value: 'https://miempresa.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() => screen.getByText('El campo sourceUrl es obligatorio'));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByLabelText('URL del sitio')).toHaveValue('https://miempresa.com');
+  });
+
+  test('deleting a website source opens ConfirmModal, then removes the row on confirm', async () => {
+    mockListWebsiteSources.mockResolvedValue({ sources: [SAMPLE_WEBSITE_SOURCE], total: 1 });
+    mockDeleteWebsiteSource.mockResolvedValue();
+
+    render(<KnowledgeBaseTraining />);
+    await waitFor(() => screen.getByText('https://miempresa.com'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar fuente de sitio web https://miempresa.com' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(mockDeleteWebsiteSource).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+
+    await waitFor(() => expect(mockDeleteWebsiteSource).toHaveBeenCalledWith('src-1'));
+    await waitFor(() => expect(screen.queryByText('https://miempresa.com')).not.toBeInTheDocument());
+    expect(mockToastSuccess).toHaveBeenCalledWith('Fuente de sitio web eliminada correctamente.');
+  });
+
+  test('a 404 on delete removes the row and shows an info toast, not an error', async () => {
+    mockListWebsiteSources.mockResolvedValue({ sources: [SAMPLE_WEBSITE_SOURCE], total: 1 });
+    mockDeleteWebsiteSource.mockRejectedValue(make404Error('Fuente de sitio web no encontrada'));
+
+    render(<KnowledgeBaseTraining />);
+    await waitFor(() => screen.getByText('https://miempresa.com'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar fuente de sitio web https://miempresa.com' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+
+    await waitFor(() => expect(screen.queryByText('https://miempresa.com')).not.toBeInTheDocument());
+    expect(mockToastInfo).toHaveBeenCalledWith('Esta fuente ya fue eliminada.');
+    expect(mockToastError).not.toHaveBeenCalled();
   });
 });
 

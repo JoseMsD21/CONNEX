@@ -18,6 +18,9 @@ const MAX_LABEL_LENGTH       = 200;
 const MAX_FIELD_TYPE_LENGTH  = 50;
 const MAX_OPTION_LENGTH      = 100;
 const MAX_OPTIONS_COUNT      = 50; // reasonable cap for a select/multiselect field
+const MAX_STRATEGY_LENGTH    = 20;
+const MAX_MEMBER_ID_LENGTH   = 50;
+const MAX_TEAM_MEMBER_IDS_COUNT = 200; // COMP-05: cap on newCustomer/returningCustomer team lists
 
 // SEC-NEW-01: Schema for PUT /tenants/:tenantId/assignment-config.
 // All fields optional — updateAssignmentConfig merges only the provided keys (partial update).
@@ -35,6 +38,23 @@ const updateAssignmentConfigSchema = {
       queueTimeoutMessage:  { type: ['string', 'null'], maxLength: MAX_MESSAGE_LENGTH },
       businessHours:        { type: ['string', 'null'], maxLength: MAX_JSON_BLOB_LENGTH },
       timezone:             { type: 'string', maxLength: MAX_TIMEZONE_LENGTH },
+      // COMP-05 — routing strategy fields (see assignmentService.js selectAgentByStrategy)
+      assignmentStrategy:   {
+        type: 'string',
+        enum: ['load_based', 'round_robin', 'shift_based', 'customer_type', 'language_based'],
+        maxLength: MAX_STRATEGY_LENGTH,
+      },
+      roundRobinLastMemberId: { type: ['string', 'null'], maxLength: MAX_MEMBER_ID_LENGTH },
+      newCustomerTeamMemberIds: {
+        type: 'array',
+        maxItems: MAX_TEAM_MEMBER_IDS_COUNT,
+        items: { type: 'string', maxLength: MAX_MEMBER_ID_LENGTH },
+      },
+      returningCustomerTeamMemberIds: {
+        type: 'array',
+        maxItems: MAX_TEAM_MEMBER_IDS_COUNT,
+        items: { type: 'string', maxLength: MAX_MEMBER_ID_LENGTH },
+      },
     },
   },
 };

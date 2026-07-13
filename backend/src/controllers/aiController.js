@@ -24,6 +24,7 @@ const MONTHLY_RESET_DAY = 1;
 const ALLOWED_CONFIG_FIELDS = new Set([
   'isEnabled', 'autoReplyEnabled', 'escalationEnabled',
   'escalationKeywords', 'systemPrompt', 'monthlyTokenLimit',
+  'aiPersona', 'allowGeneralKnowledge', 'useQuickRepliesAsSource',
 ]);
 
 // ─── GET /api/ai/config ───────────────────────────────────────────────────────
@@ -56,6 +57,9 @@ const omitSensitiveFields = (config) => ({
   escalationKeywords: config.escalationKeywords,
   monthlyTokenLimit: config.monthlyTokenLimit,
   hasCustomKey: Boolean(config.customApiKey),
+  aiPersona: config.aiPersona,
+  allowGeneralKnowledge: config.allowGeneralKnowledge,
+  useQuickRepliesAsSource: config.useQuickRepliesAsSource,
   createdAt: config.createdAt,
   updatedAt: config.updatedAt,
 });
@@ -172,6 +176,12 @@ const buildMonthResetDate = () => {
  *     -H "Content-Type: application/json" \
  *     -d '{"conversationId":"<id>","currentDraft":"Hola"}' \
  *     http://localhost:4000/api/ai/suggest-reply
+ *
+ * POST transform-draft:
+ *   curl -s -X POST -b "connex_access=<token>" \
+ *     -H "Content-Type: application/json" \
+ *     -d '{"text":"q tal como stas","transformType":"fix_grammar"}' \
+ *     http://localhost:4000/api/ai/transform-draft
  */
 
 // ─── POST /api/ai/suggest-reply ───────────────────────────────────────────────
@@ -202,5 +212,43 @@ exports.suggestReply = async (request, reply) => {
   } catch (error) {
     request.log.error({ err: error }, 'aiController.suggestReply error');
     return sendError(reply, 'Error al generar sugerencias', 500);
+  }
+};
+
+// ─── POST /api/ai/transform-draft ─────────────────────────────────────────────
+
+const TRANSFORM_TYPES = ['change_tone', 'translate', 'fix_grammar', 'simplify'];
+// Dedicated throttle map (separate from suggestionThrottleMap) so a burst of
+// transform-draft calls never consumes/collides with the suggest-reply throttle
+// window for the same agent, and vice versa. Same 1500ms window as suggest-reply
+// since both are direct, costly LLM calls (SUGGESTION_THROTTLE_MS reused on purpose).
+const transformThrottleMap = new Map();
+
+exports.transformDraft = async (request, reply) => {
+  try {
+    const { text, transformType } = request.body || {};
+
+    if (!text || !transformType) {
+      return sendError(reply, 'text y transformType son requeridos', 400);
+    }
+    if (!TRANSFORM_TYPES.includes(transformType)) {
+      return sendError(reply, 'transformType inválido', 400);
+    }
+
+    const throttleKey = `transform:${request.tenantId}:${request.user.sub}`;
+    const lastCallTime = transformThrottleMap.get(throttleKey) || 0;
+    const now = Date.now();
+    if (now - lastCallTime < SUGGESTION_THROTTLE_MS) {
+      return sendSuccess(reply, { transformedText: null, throttled: true });
+    }
+    transformThrottleMap.set(throttleKey, now);
+
+    const tenantConfig = await aiService.getAiConfig(request.tenantId);
+    const transformedText = await aiService.transformDraftText(text, transformType, tenantConfig);
+
+    return sendSuccess(reply, { transformedText });
+  } catch (error) {
+    request.log.error({ err: error }, 'aiController.transformDraft error');
+    return sendError(reply, 'Error al transformar el borrador', 500);
   }
 };

@@ -1,11 +1,17 @@
 /**
  * KbDocumentsTab.jsx — "Documentos de Entrenamiento" tab of the trainable KB
- * page (Phase 6B). Table-only view: add (modal) and delete (ConfirmModal) —
- * there is no edit flow and no detail screen for documents.
+ * page (Phase 6B, extended by COMP-02's website crawler sources). Table-only
+ * view: add (modal) and delete (ConfirmModal) — there is no edit flow and no
+ * detail screen for documents or website sources.
  *
  * Receives all data/state from the parent (KnowledgeBaseTraining.jsx), which
- * owns the useKbDocuments() hook — this keeps the fetch alive across tab
- * switches instead of refetching every time the user comes back to this tab.
+ * owns both useKbDocuments() and useKbWebsiteSources() — this keeps both
+ * fetches alive across tab switches instead of refetching every time the
+ * user comes back to this tab.
+ *
+ * A single AddDocumentModal instance is shared by both sections — its
+ * initialSourceType prop is set by whichever "Agregar" button opened it, so
+ * the website-sources section's own CTA opens straight into "website" mode.
  */
 import React, { useState } from 'react';
 import { Plus, Trash2, FileText } from 'lucide-react';
@@ -13,6 +19,7 @@ import { useToast } from '../../hooks/useToast';
 import EmptyStateWithCTA from '../views/EmptyStateWithCTA';
 import ConfirmModal from '../views/ConfirmModal';
 import AddDocumentModal from './AddDocumentModal';
+import KbWebsiteSourcesSection from './KbWebsiteSourcesSection';
 import { KbLoadErrorBanner, TableSkeletonRows } from './kbTrainingHelpers';
 
 const DOCUMENT_TABLE_COLUMNS = 5;
@@ -90,15 +97,30 @@ function DocumentsTable({ documents, loading, onRequestDelete, deletingId }) {
   );
 }
 
-export default function KbDocumentsTab({ documents, loading, error, retry, addDocument, removeDocument }) {
+export default function KbDocumentsTab({
+  documents, loading, error, retry, addDocument, removeDocument,
+  websiteSources, websiteSourcesLoading, websiteSourcesError, retryWebsiteSources,
+  addWebsiteSource, removeWebsiteSource,
+}) {
   const { toast } = useToast();
   const [showAddModal, setShowAddModal] = useState(false);
+  const [addModalInitialType, setAddModalInitialType] = useState('text');
   const [deleteConfirm, setDeleteConfirm] = useState({ show: false, document: null });
   const [deletingId, setDeletingId] = useState(null);
 
-  const handleCreated = () => {
+  const openAddModal = (initialType) => {
+    setAddModalInitialType(initialType);
+    setShowAddModal(true);
+  };
+
+  const handleDocumentCreated = () => {
     setShowAddModal(false);
     toast.success('Documento agregado — ya disponible para el Asistente IA.');
+  };
+
+  const handleWebsiteSourceCreated = () => {
+    setShowAddModal(false);
+    toast.success('Fuente de sitio web agregada — el rastreo comenzará en breve.');
   };
 
   const handleDeleteConfirmed = async () => {
@@ -124,7 +146,7 @@ export default function KbDocumentsTab({ documents, loading, error, retry, addDo
           {documents.length} documento{documents.length !== 1 ? 's' : ''}
         </p>
         <button
-          onClick={() => setShowAddModal(true)}
+          onClick={() => openAddModal('text')}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition"
         >
           <Plus size={16} />
@@ -143,7 +165,7 @@ export default function KbDocumentsTab({ documents, loading, error, retry, addDo
             title="Sin documentos de entrenamiento"
             subtitle="Agrega políticas, preguntas frecuentes o cualquier texto que quieras que el Asistente IA use como contexto."
             ctaLabel="Agregar documento"
-            onCTA={() => setShowAddModal(true)}
+            onCTA={() => openAddModal('text')}
           />
         )
       ) : (
@@ -155,10 +177,22 @@ export default function KbDocumentsTab({ documents, loading, error, retry, addDo
         />
       )}
 
+      <KbWebsiteSourcesSection
+        sources={websiteSources}
+        loading={websiteSourcesLoading}
+        error={websiteSourcesError}
+        retry={retryWebsiteSources}
+        removeSource={removeWebsiteSource}
+        onRequestAdd={() => openAddModal('website')}
+      />
+
       {showAddModal && (
         <AddDocumentModal
-          onSubmit={addDocument}
-          onCreated={handleCreated}
+          initialSourceType={addModalInitialType}
+          onSubmitDocument={addDocument}
+          onSubmitWebsiteSource={addWebsiteSource}
+          onDocumentCreated={handleDocumentCreated}
+          onWebsiteSourceCreated={handleWebsiteSourceCreated}
           onClose={() => setShowAddModal(false)}
         />
       )}

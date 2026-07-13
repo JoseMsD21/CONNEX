@@ -37,3 +37,32 @@ describe('Settings — kb-training nav item (Phase 6B)', () => {
     expect(ids).toContain('kb-training');
   });
 });
+
+describe('Settings — assignment nav item (COMP-05)', () => {
+  test('is defined in the workspace group, adminOnly, between business-hours and team', () => {
+    const group = NAV_GROUPS.find((g) => g.id === 'workspace');
+    const ids = group.items.map((item) => item.id);
+
+    expect(ids).toContain('assignment');
+    expect(ids.indexOf('assignment')).toBeGreaterThan(ids.indexOf('business-hours'));
+    expect(ids.indexOf('assignment')).toBeLessThan(ids.indexOf('team'));
+
+    const assignmentItem = group.items.find((item) => item.id === 'assignment');
+    expect(assignmentItem.adminOnly).toBe(true);
+    expect(assignmentItem.label).toBe('Asignación');
+  });
+
+  test('buildVisibleGroups hides assignment for agent/viewer roles (isAdminOrOwner=false)', () => {
+    const visible = buildVisibleGroups(false);
+    const workspaceGroup = visible.find((g) => g.id === 'workspace');
+    const ids = workspaceGroup ? workspaceGroup.items.map((item) => item.id) : [];
+    expect(ids).not.toContain('assignment');
+  });
+
+  test('buildVisibleGroups shows assignment for admin/owner roles (isAdminOrOwner=true)', () => {
+    const visible = buildVisibleGroups(true);
+    const workspaceGroup = visible.find((g) => g.id === 'workspace');
+    const ids = workspaceGroup.items.map((item) => item.id);
+    expect(ids).toContain('assignment');
+  });
+});

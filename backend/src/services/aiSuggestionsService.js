@@ -11,10 +11,17 @@
 const { generateResponse, logInteraction, getAiConfig } = require('./aiService');
 const { searchRelevant } = require('./knowledgeBaseService');
 const chatService = require('./chatService');
+const quickRepliesService = require('./quickRepliesService');
 
 const MAX_HISTORY_MESSAGES = 5;
 const MAX_KB_ARTICLES = 3;
 const SUGGESTION_LOG_PREFIX = '[suggestion]';
+
+// COMP-03: fixed reply returned when allowGeneralKnowledge=false and no KB article matched —
+// the LLM is never called in this case, avoiding a confident-sounding but unfounded answer.
+const NO_KNOWLEDGE_FALLBACK_MESSAGE =
+  'No tengo información suficiente en la base de conocimiento para responder esto con precisión. ' +
+  'Te recomiendo derivar la consulta a un agente humano.';
 
 // ─── extractLastClientQuery ───────────────────────────────────────────────────
 
@@ -51,6 +58,40 @@ const buildHistoryLines = (messages) => {
     .join('\n');
 };
 
+// ─── buildPersonaBlock ─────────────────────────────────────────────────────────
+
+/**
+ * Returns a brand-persona preamble to prepend to the prompt.
+ * Returns '' when no persona is configured, so the prompt stays byte-identical
+ * to the pre-COMP-03 behavior — no regression for tenants that never set it.
+ * @param {string|null} aiPersona
+ * @returns {string}
+ */
+const buildPersonaBlock = (aiPersona) => {
+  if (!aiPersona || !aiPersona.trim()) return '';
+  return `Tu identidad de marca: ${aiPersona.trim()}\n\n`;
+};
+
+// ─── buildQuickRepliesBlock ────────────────────────────────────────────────────
+
+/**
+ * Formats the tenant's quick replies as an additional context block.
+ * Returns '' when the list is empty (toggle off or no quick replies saved)
+ * so the prompt shape does not change — no regression for the default case.
+ * @param {Array<{shortcut:string, content:string}>} quickReplies
+ * @returns {string}
+ */
+const buildQuickRepliesBlock = (quickReplies) => {
+  if (!quickReplies || quickReplies.length === 0) return '';
+  const lines = quickReplies.map((qr) => `${qr.shortcut}: ${qr.content}`).join('\n---\n');
+  return `
+Company quick replies (use as tone/content reference when relevant):
+<QUICK_REPLIES>
+${lines}
+</QUICK_REPLIES>
+`;
+};
+
 // ─── buildSuggestionPrompt ────────────────────────────────────────────────────
 
 /**
@@ -58,9 +99,11 @@ const buildHistoryLines = (messages) => {
  * @param {string} historyLines
  * @param {Array} kbArticles
  * @param {string} currentDraft
+ * @param {string|null} [aiPersona] - tenant brand voice, prepended when present
+ * @param {Array} [quickReplies] - tenant quick replies, appended as extra context when present
  * @returns {string}
  */
-const buildSuggestionPrompt = (historyLines, kbArticles, currentDraft) => {
+const buildSuggestionPrompt = (historyLines, kbArticles, currentDraft, aiPersona = null, quickReplies = []) => {
   const kbBlock = kbArticles.length > 0
     ? kbArticles.map((a) => a.content).join('\n---\n')
     : '(no relevant articles found)';
@@ -69,7 +112,10 @@ const buildSuggestionPrompt = (historyLines, kbArticles, currentDraft) => {
     ? currentDraft.trim()
     : '(the agent has not started typing yet)';
 
-  return `You are a customer support assistant for an omnichannel platform.
+  const personaBlock = buildPersonaBlock(aiPersona);
+  const quickRepliesBlock = buildQuickRepliesBlock(quickReplies);
+
+  return `${personaBlock}You are a customer support assistant for an omnichannel platform.
 Your task is to generate exactly 3 short reply suggestions for a support agent.
 
 Rules:
@@ -90,7 +136,7 @@ Relevant knowledge base context (use if applicable, ignore if not relevant):
 <KB>
 ${kbBlock}
 </KB>
-
+${quickRepliesBlock}
 Agent's current draft (the agent has started typing this reply — use it as direction):
 <DRAFT>
 ${draftBlock}
@@ -121,6 +167,51 @@ const parseSuggestionsFromResponse = (rawResponse) => {
   }
 };
 
+// ─── resolveQuickRepliesContext ────────────────────────────────────────────────
+
+/**
+ * Fetches the tenant's quick replies for use as extra prompt context, only when
+ * useQuickRepliesAsSource is enabled. Never throws — a lookup failure just means
+ * no quick-replies context is added, the suggestion flow always continues.
+ * @param {object} tenantConfig
+ * @param {string} tenantId
+ * @returns {Promise<Array>}
+ */
+const resolveQuickRepliesContext = async (tenantConfig, tenantId) => {
+  if (!tenantConfig.useQuickRepliesAsSource) return [];
+  try {
+    return await quickRepliesService.listQuickReplies(tenantId);
+  } catch (err) {
+    console.warn('aiSuggestionsService: quick replies lookup failed, continuing without them:', err.message);
+    return [];
+  }
+};
+
+// ─── returnNoKnowledgeFallback ─────────────────────────────────────────────────
+
+/**
+ * Handles allowGeneralKnowledge=false with zero KB matches: skips the LLM call
+ * entirely (never guess without a knowledge-base source) but still logs the
+ * interaction so it stays visible in analytics, matching every other path.
+ * @param {string} tenantId
+ * @param {string} conversationId
+ * @returns {Promise<string[]>}
+ */
+const returnNoKnowledgeFallback = async (tenantId, conversationId) => {
+  await logInteraction({
+    tenantId,
+    conversationId,
+    messageId: null,
+    prompt: `${SUGGESTION_LOG_PREFIX} (skipped — allowGeneralKnowledge=false, no KB match)`,
+    response: NO_KNOWLEDGE_FALLBACK_MESSAGE,
+    tokensUsed: 0,
+    modelUsed: null,
+    latencyMs: 0,
+    wasEscalated: false,
+  });
+  return [NO_KNOWLEDGE_FALLBACK_MESSAGE];
+};
+
 // ─── generateSuggestions ──────────────────────────────────────────────────────
 
 /**
@@ -142,16 +233,23 @@ const generateSuggestions = async (conversationId, tenantId, currentDraft = '') 
     const lastClientQuery = extractLastClientQuery(messages);
     if (!lastClientQuery) return [];
 
+    const tenantConfig = await getAiConfig(tenantId);
+
     let kbArticles = [];
     try {
       kbArticles = await searchRelevant(tenantId, lastClientQuery, MAX_KB_ARTICLES);
     } catch (kbErr) {
       console.warn('aiSuggestionsService: KB search failed, continuing without context:', kbErr.message);
     }
+    kbArticles = kbArticles || [];
 
+    if (!tenantConfig.allowGeneralKnowledge && kbArticles.length === 0) {
+      return returnNoKnowledgeFallback(tenantId, conversationId);
+    }
+
+    const quickReplies = await resolveQuickRepliesContext(tenantConfig, tenantId);
     const historyLines = buildHistoryLines(messages);
-    const prompt = buildSuggestionPrompt(historyLines, kbArticles || [], currentDraft);
-    const tenantConfig = await getAiConfig(tenantId);
+    const prompt = buildSuggestionPrompt(historyLines, kbArticles, currentDraft, tenantConfig.aiPersona, quickReplies);
 
     const startTime = Date.now();
     const rawResponse = await generateResponse(prompt, tenantConfig);

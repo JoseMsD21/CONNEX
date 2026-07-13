@@ -142,8 +142,13 @@ const slaBreachChecker = require('./jobs/slaBreachChecker');
 const campaignBlockRateChecker = require('./jobs/campaignBlockRateChecker');
 // AUDIT-DEAD-03 — Email IMAP inbox poller job
 const emailInboxPoller = require('./jobs/emailInboxPoller');
+// COMP-02 — KB website crawler resync scheduler job
+const kbResyncScheduler = require('./jobs/kbResyncScheduler');
 // Register report:generate worker by side-effect import
 require('./services/reportsService');
+// COMP-02: register kb:crawl-website worker by side-effect import — must run
+// before jobQueue.startJobWorker() below so the handler is wired in time.
+require('./services/kbWebsiteSourceService');
 
 // Routes
 const chatRoutes = require('./routes/chatRoutes');
@@ -539,6 +544,15 @@ const start = async () => {
       slaBreachChecker.startSlaBreachChecker(fastify);
     } catch (err) {
       fastify.log.warn({ err: err.message }, 'SLA breach checker failed to start');
+    }
+
+    // COMP-02: start KB website source resync scheduler — runs immediately then
+    // every hour. Re-enqueues 'kb:crawl-website' for sources whose resyncSchedule
+    // ('daily'/'weekly') is due.
+    try {
+      kbResyncScheduler.startKbResyncScheduler(fastify);
+    } catch (err) {
+      fastify.log.warn({ err: err.message }, 'KB resync scheduler failed to start');
     }
 
     // Phase 6D: start campaign block rate checker — runs immediately then every 5 minutes.

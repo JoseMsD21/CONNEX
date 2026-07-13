@@ -2,6 +2,7 @@ const { v4: uuidv4 } = require('uuid');
 const db = require('../db/sqlServer');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 const { DEFAULT_TENANT_ID } = require('../config/constants');
+const { isWithinBusinessHours } = require('../utils/businessHoursHelper');
 // Lazy require used below inside setAgentStatus to avoid circular dependency:
 // notificationsItemService -> db -> (nothing), but if another future module
 // imports assignmentService from notificationsItemService the cycle would form.
@@ -33,6 +34,12 @@ const assignmentConfigMemory = [
     queueTimeoutMessage: null,
     businessHours: null,
     timezone: 'America/Bogota',
+    // COMP-05 — routing strategy fields. 'load_based' preserves the original
+    // least-busy-agent behaviour with no change in the default case.
+    assignmentStrategy: 'load_based',
+    roundRobinLastMemberId: null,
+    newCustomerTeamMemberIds: [],
+    returningCustomerTeamMemberIds: [],
   },
 ];
 
@@ -92,7 +99,10 @@ async function getEligibleAgentsFromDb(pool, tenantId, excludeMemberIds, default
   return result.recordset;
 }
 
-function selectBestAgentFromMemory(tenantId, excludeMemberIds, defaultMax) {
+// Returns eligible agents sorted least-busy-first (the 'load_based' ordering).
+// Always returns an array (possibly empty) so strategy helpers can apply their
+// own selection logic on top of the same base pool of eligible candidates.
+function getEligibleAgentsFromMemory(tenantId, excludeMemberIds, defaultMax) {
   const candidates = agentCapacityMemory.filter(ac => {
     if (ac.tenantId !== tenantId) return false;
     if (ac.currentStatus !== ONLINE_STATUS) return false;
@@ -100,7 +110,6 @@ function selectBestAgentFromMemory(tenantId, excludeMemberIds, defaultMax) {
     const limit = ac.maxConcurrentConversations ?? defaultMax;
     return ac.activeConversations < limit;
   });
-  if (candidates.length === 0) return null;
   candidates.sort((a, b) => {
     if (a.activeConversations !== b.activeConversations) {
       return a.activeConversations - b.activeConversations;
@@ -109,7 +118,21 @@ function selectBestAgentFromMemory(tenantId, excludeMemberIds, defaultMax) {
     const bLast = b.lastAssignedAt ? new Date(b.lastAssignedAt).getTime() : 0;
     return aLast - bLast;
   });
-  return candidates[0];
+  return candidates;
+}
+
+// Best-effort JSON array parser used for languages / team-member-id lists
+// stored as NVARCHAR(MAX) JSON blobs. Never throws — invalid or missing
+// values degrade to an empty array so callers can always safely .filter()/.includes().
+function safeParseJsonArray(value) {
+  if (!value) return [];
+  if (Array.isArray(value)) return value;
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -148,6 +171,31 @@ const updateAssignmentConfigInDb = async (pool, tenantId, merged, now) => {
     `);
 };
 
+// COMP-05: persists only the 4 new routing-strategy columns via a direct UPDATE
+// (never a full-config merge/rewrite) so this write cannot race with a concurrent
+// updateAssignmentConfigInDb() call and clobber unrelated fields.
+const updateAssignmentStrategyFieldsInDb = async (pool, tenantId, merged, now) => {
+  await pool.request()
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
+    .input('assignmentStrategy', db.mssql.NVarChar(20), merged.assignmentStrategy)
+    .input('roundRobinLastMemberId', db.mssql.NVarChar(50), merged.roundRobinLastMemberId ?? null)
+    .input('newCustomerTeamMemberIds', db.mssql.NVarChar(db.mssql.MAX),
+      JSON.stringify(merged.newCustomerTeamMemberIds || []))
+    .input('returningCustomerTeamMemberIds', db.mssql.NVarChar(db.mssql.MAX),
+      JSON.stringify(merged.returningCustomerTeamMemberIds || []))
+    .input('updatedAt', db.mssql.DateTime2, new Date(now))
+    .query(`
+      UPDATE dbo.tenant_assignment_config
+      SET
+        assignmentStrategy = @assignmentStrategy,
+        roundRobinLastMemberId = @roundRobinLastMemberId,
+        newCustomerTeamMemberIds = @newCustomerTeamMemberIds,
+        returningCustomerTeamMemberIds = @returningCustomerTeamMemberIds,
+        updatedAt = @updatedAt
+      WHERE tenantId = @tenantId
+    `);
+};
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -164,17 +212,32 @@ async function getAssignmentConfig(tenantId) {
         .query(`
           SELECT id, tenantId, assignmentMode, defaultMaxConcurrent, maxQueueSize,
                  queueTimeoutMinutes, overflowMessage, afterHoursMessage,
-                 queueTimeoutMessage, businessHours, timezone, createdAt, updatedAt
+                 queueTimeoutMessage, businessHours, timezone,
+                 assignmentStrategy, roundRobinLastMemberId,
+                 newCustomerTeamMemberIds, returningCustomerTeamMemberIds,
+                 createdAt, updatedAt
           FROM dbo.tenant_assignment_config
           WHERE tenantId = @tenantId
         `);
-      if (res.recordset.length > 0) return res.recordset[0];
+      if (res.recordset.length > 0) return deserializeAssignmentConfigRow(res.recordset[0]);
     } catch (err) {
       console.warn('DB getAssignmentConfig failed, falling back to memory:', err.message);
     }
   }
   return assignmentConfigMemory.find(c => c.tenantId === tenantId)
     ?? assignmentConfigMemory[0];
+}
+
+// COMP-05: the two team-member-id lists are stored as JSON text in SQL Server
+// (NVARCHAR(MAX), same pattern as ai_configs.escalationKeywords in aiService.js)
+// but every caller in this module expects real arrays — parse them here so
+// DB rows and in-memory config objects always have the same shape.
+function deserializeAssignmentConfigRow(row) {
+  return {
+    ...row,
+    newCustomerTeamMemberIds: safeParseJsonArray(row.newCustomerTeamMemberIds),
+    returningCustomerTeamMemberIds: safeParseJsonArray(row.returningCustomerTeamMemberIds),
+  };
 }
 
 /**
@@ -186,6 +249,9 @@ async function updateAssignmentConfig(tenantId, updates) {
     'assignmentMode', 'defaultMaxConcurrent', 'maxQueueSize',
     'queueTimeoutMinutes', 'overflowMessage', 'afterHoursMessage',
     'queueTimeoutMessage', 'businessHours', 'timezone',
+    // COMP-05 — routing strategy fields (see migrateTenantAssignmentConfigStrategy in initDb.js)
+    'assignmentStrategy', 'roundRobinLastMemberId',
+    'newCustomerTeamMemberIds', 'returningCustomerTeamMemberIds',
   ];
 
   if (db.isConfigured) {
@@ -194,6 +260,7 @@ async function updateAssignmentConfig(tenantId, updates) {
       const current = await getAssignmentConfig(tenantId);
       const merged  = buildMergedAssignmentConfig(current, updates);
       await updateAssignmentConfigInDb(pool, tenantId, merged, now);
+      await updateAssignmentStrategyFieldsInDb(pool, tenantId, merged, now);
       return await getAssignmentConfig(tenantId);
     } catch (err) {
       console.warn('DB updateAssignmentConfig failed, falling back to memory:', err.message);
@@ -355,8 +422,171 @@ function updateMemoryStatus(memberId, tenantId, newStatus, now) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// COMP-05 — routing strategy selection
+//
+// All strategies operate on the same base pool of `candidates`: agents already
+// filtered as online + with free capacity (getEligibleAgentsFromDb /
+// getEligibleAgentsFromMemory), pre-sorted least-busy-first. 'load_based'
+// (default) just takes candidates[0] — i.e. the original, unchanged algorithm.
+//
+// 'customer_type' and 'language_based' need SQL joins / conversation-history
+// lookups that only make sense against real tables. In memory mode (no SQL
+// Server — dev-only fallback) there is no contact/conversation-history data
+// to inspect, so both strategies deliberately degrade to 'load_based' when
+// `ctx.pool` is null. This is documented, intentional, and safe: it never
+// leaves a conversation unassigned, it simply loses the extra targeting.
+// ---------------------------------------------------------------------------
+
+async function selectAgentByStrategy(strategy, candidates, ctx) {
+  if (candidates.length === 0) return null;
+  switch (strategy) {
+    case 'round_robin':    return selectRoundRobinAgent(candidates, ctx);
+    case 'shift_based':    return selectShiftBasedAgent(candidates, ctx);
+    case 'customer_type':  return await selectCustomerTypeAgent(candidates, ctx);
+    case 'language_based': return await selectLanguageBasedAgent(candidates, ctx);
+    case 'load_based':
+    default:               return candidates[0];
+  }
+}
+
+// Ignores load entirely and rotates through candidates ordered alphabetically
+// by memberId (deterministic tiebreak), continuing from roundRobinLastMemberId.
+function selectRoundRobinAgent(candidates, ctx) {
+  const sortedByMemberId = [...candidates].sort((a, b) => a.memberId.localeCompare(b.memberId));
+  const lastIndex = sortedByMemberId.findIndex(c => c.memberId === ctx.config.roundRobinLastMemberId);
+  const nextIndex = lastIndex === -1 ? 0 : (lastIndex + 1) % sortedByMemberId.length;
+  return sortedByMemberId[nextIndex];
+}
+
+// Outside business hours the conversation is treated as having zero eligible
+// agents (goes to the overflow queue) even if agents are online. Within hours
+// (or businessHours=null, i.e. 24/7) it behaves exactly like 'load_based'.
+function selectShiftBasedAgent(candidates, ctx) {
+  const { businessHours, timezone } = ctx.config;
+  if (!isWithinBusinessHours(businessHours, timezone)) return null;
+  return candidates[0];
+}
+
+// Fallback is deliberate: an incomplete config (empty/no-match team lists)
+// must not leave a conversation unassigned — degrade to load_based over all candidates.
+async function selectCustomerTypeAgent(candidates, ctx) {
+  if (!ctx.pool) return candidates[0]; // memory mode — see module header note above
+  const isNew = await isNewContact(ctx.pool, ctx.tenantId, ctx.conversationId);
+  const configuredIds = isNew
+    ? ctx.config.newCustomerTeamMemberIds
+    : ctx.config.returningCustomerTeamMemberIds;
+  const filtered = filterCandidatesByIds(candidates, configuredIds);
+  return filtered.length > 0 ? filtered[0] : candidates[0];
+}
+
+// Fallback is deliberate: no detected contact language or no agent match
+// must not leave a conversation unassigned — degrade to load_based over all candidates.
+async function selectLanguageBasedAgent(candidates, ctx) {
+  if (!ctx.pool) return candidates[0]; // memory mode — see module header note above
+  const language = await getContactLanguage(ctx.pool, ctx.tenantId, ctx.conversationId);
+  if (!language) return candidates[0];
+  const filtered = await filterCandidatesByLanguage(ctx.pool, ctx.tenantId, candidates, language);
+  return filtered.length > 0 ? filtered[0] : candidates[0];
+}
+
+function filterCandidatesByIds(candidates, ids) {
+  if (!Array.isArray(ids) || ids.length === 0) return [];
+  const idSet = new Set(ids);
+  return candidates.filter(c => idSet.has(c.memberId));
+}
+
+// Shared by isNewContact/getContactLanguage — both need to walk
+// conversationId -> conversations.primaryContactId first (Phase 4 column).
+async function getConversationPrimaryContactId(pool, tenantId, conversationId) {
+  const res = await pool.request()
+    .input('conversationId', db.mssql.NVarChar(50), conversationId)
+    .input('tenantId',       db.mssql.NVarChar(50), tenantId)
+    .query('SELECT primaryContactId FROM dbo.conversations WHERE id = @conversationId AND tenantId = @tenantId');
+  return res.recordset[0]?.primaryContactId ?? null;
+}
+
+// "New" = no primaryContactId, or the contact has no other conversation on record.
+async function isNewContact(pool, tenantId, conversationId) {
+  const contactId = await getConversationPrimaryContactId(pool, tenantId, conversationId);
+  if (!contactId) return true;
+  const countRes = await pool.request()
+    .input('contactId',      db.mssql.NVarChar(50), contactId)
+    .input('tenantId',       db.mssql.NVarChar(50), tenantId)
+    .input('conversationId', db.mssql.NVarChar(50), conversationId)
+    .query(`
+      SELECT COUNT(*) AS priorCount FROM dbo.conversations
+      WHERE primaryContactId = @contactId AND tenantId = @tenantId AND id != @conversationId
+    `);
+  return (countRes.recordset[0]?.priorCount ?? 0) === 0;
+}
+
+async function getContactLanguage(pool, tenantId, conversationId) {
+  const contactId = await getConversationPrimaryContactId(pool, tenantId, conversationId);
+  if (!contactId) return null;
+  const res = await pool.request()
+    .input('contactId', db.mssql.NVarChar(50), contactId)
+    .input('tenantId',  db.mssql.NVarChar(50), tenantId)
+    .query('SELECT language FROM dbo.contacts WHERE id = @contactId AND tenantId = @tenantId');
+  return res.recordset[0]?.language ?? null;
+}
+
+// Looks up tenant_members.languages for each candidate and keeps only the
+// ones whose language list includes the contact's language.
+async function filterCandidatesByLanguage(pool, tenantId, candidates, language) {
+  const request = pool.request()
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
+    .input('language', db.mssql.NVarChar(10), language);
+  const memberIdParams = candidates.map((candidate, index) => {
+    const paramName = `member${index}`;
+    request.input(paramName, db.mssql.NVarChar(50), candidate.memberId);
+    return `@${paramName}`;
+  });
+  const result = await request.query(`
+    SELECT id, languages FROM dbo.tenant_members
+    WHERE tenantId = @tenantId AND id IN (${memberIdParams.join(', ')})
+  `);
+  const matchingIds = new Set(
+    result.recordset
+      .filter(row => safeParseJsonArray(row.languages).includes(language))
+      .map(row => row.id),
+  );
+  return candidates.filter(c => matchingIds.has(c.memberId));
+}
+
+// Direct single-column UPDATE (not a config merge) so the round-robin pointer
+// write can never race with a concurrent full-config save and clobber it.
+async function persistRoundRobinPointer(tenantId, memberId) {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      await pool.request()
+        .input('tenantId', db.mssql.NVarChar(50), tenantId)
+        .input('memberId', db.mssql.NVarChar(50), memberId)
+        .query(`
+          UPDATE dbo.tenant_assignment_config
+          SET roundRobinLastMemberId = @memberId
+          WHERE tenantId = @tenantId
+        `);
+      return;
+    } catch (err) {
+      console.warn('DB persistRoundRobinPointer failed, falling back to memory:', err.message);
+    }
+  }
+  const target = assignmentConfigMemory.find(c => c.tenantId === tenantId) ?? assignmentConfigMemory[0];
+  target.roundRobinLastMemberId = memberId;
+}
+
+// Per-strategy side effects that must run only after the assignment succeeded.
+async function applyPostAssignmentStrategyEffects(strategy, tenantId, memberId) {
+  if (strategy === 'round_robin') {
+    await persistRoundRobinPointer(tenantId, memberId);
+  }
+}
+
 /**
- * Core auto-assignment algorithm: least-loaded with round-robin tiebreak.
+ * Core auto-assignment algorithm. Strategy is picked per config.assignmentStrategy
+ * (default 'load_based' — least-loaded agent, unchanged from the original algorithm).
  * Returns the assigned memberId or null if the conversation went to the overflow queue.
  */
 async function autoAssignConversation(conversationId, tenantId, server) {
@@ -364,6 +594,7 @@ async function autoAssignConversation(conversationId, tenantId, server) {
   if (config.assignmentMode !== 'automatic') return null;
 
   const excludeMemberIds = [];
+  const strategy = config.assignmentStrategy || 'load_based';
 
   if (db.isConfigured) {
     try {
@@ -372,28 +603,38 @@ async function autoAssignConversation(conversationId, tenantId, server) {
         pool, tenantId, excludeMemberIds, config.defaultMaxConcurrent,
       );
 
-      if (candidates.length === 0) {
+      const selected = await selectAgentByStrategy(strategy, candidates, { tenantId, config, conversationId, pool });
+      if (!selected) {
         await handleOverflow(conversationId, tenantId, config, pool, server);
         return null;
       }
 
-      const best = candidates[0];
-      await performAssignment(pool, conversationId, best.memberId, tenantId, config, server);
-      return best.memberId;
+      await performAssignment(pool, conversationId, selected.memberId, tenantId, config, server);
+      await applyPostAssignmentStrategyEffects(strategy, tenantId, selected.memberId);
+      return selected.memberId;
     } catch (err) {
       console.warn('DB autoAssignConversation failed, falling back to memory:', err.message);
     }
   }
 
-  const best = selectBestAgentFromMemory(tenantId, excludeMemberIds, config.defaultMaxConcurrent);
-  if (!best) return null;
-  updateMemoryAfterAssignment(best.memberId, config);
+  return autoAssignFromMemory(conversationId, tenantId, server, config, strategy, excludeMemberIds);
+}
+
+// Memory-mode counterpart of the DB branch above — same strategy dispatch,
+// same post-assignment hook, same broadcast event.
+async function autoAssignFromMemory(conversationId, tenantId, server, config, strategy, excludeMemberIds) {
+  const candidates = getEligibleAgentsFromMemory(tenantId, excludeMemberIds, config.defaultMaxConcurrent);
+  const selected = await selectAgentByStrategy(strategy, candidates, { tenantId, config, conversationId, pool: null });
+  if (!selected) return null;
+
+  updateMemoryAfterAssignment(selected.memberId, config);
+  await applyPostAssignmentStrategyEffects(strategy, tenantId, selected.memberId);
   if (server?.io) {
     emitBroadcast(server, 'conversationAutoAssigned', {
-      conversationId, memberId: best.memberId, assignedAt: new Date().toISOString(),
+      conversationId, memberId: selected.memberId, assignedAt: new Date().toISOString(),
     });
   }
-  return best.memberId;
+  return selected.memberId;
 }
 
 async function performAssignment(pool, conversationId, memberId, tenantId, config, server) {

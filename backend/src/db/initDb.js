@@ -1942,6 +1942,145 @@ async function createCampaignRecipientsTable(pool) {
   `);
 }
 
+// ---------------------------------------------------------------------------
+// Phase 6E — Competitive parity: COMP-02, COMP-03, COMP-05
+// ---------------------------------------------------------------------------
+
+// COMP-02: kb_website_sources — configuration/"parent job" for a website crawl.
+// One row per crawl job the tenant configured; N crawled pages are stored as
+// individual dbo.kb_documents rows (sourceType = 'website') linked back to this
+// row via kb_documents.websiteSourceId (see migrateKbDocumentsWebsiteSource below).
+// jobId references the ephemeral jobId issued by jobQueue.js — not a real FK,
+// jobs are not persisted once finished.
+// No FK constraints to kb_documents on purpose: cascade delete/resync is handled
+// by the service in a transaction, same pattern as deleteDocumentAndChunksInDb.
+async function createKbWebsiteSourcesTable(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[kb_website_sources]') AND type = N'U')
+    BEGIN
+      CREATE TABLE [dbo].[kb_website_sources] (
+        id             NVARCHAR(36)   NOT NULL PRIMARY KEY,
+        tenantId       NVARCHAR(50)   NOT NULL,
+        sourceUrl      NVARCHAR(MAX)  NOT NULL,
+        maxDepth       INT            NOT NULL DEFAULT 3,
+        includeGlobs   NVARCHAR(MAX)  NULL,
+        excludeGlobs   NVARCHAR(MAX)  NULL,
+        resyncSchedule NVARCHAR(20)   NOT NULL DEFAULT 'never',
+                                      -- 'never' | 'daily' | 'weekly'
+        status         NVARCHAR(20)   NOT NULL DEFAULT 'pending',
+                                      -- 'pending' | 'in_progress' | 'completed' | 'failed'
+        jobId          NVARCHAR(50)   NULL,
+        lastError      NVARCHAR(MAX)  NULL,
+        lastSyncedAt   DATETIME2      NULL,
+        pagesIndexed   INT            NOT NULL DEFAULT 0,
+        createdAt      DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        updatedAt      DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME()
+      )
+    END
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.kb_website_sources') AND name = 'IX_KbWebsiteSources_Tenant')
+      CREATE INDEX IX_KbWebsiteSources_Tenant ON dbo.kb_website_sources(tenantId, status)
+  `);
+}
+
+// COMP-02: links each crawled page (dbo.kb_documents row) back to the
+// kb_website_sources job that created it. NULL for documents ingested via
+// sourceType 'text' | 'url' | 'pdf'. sourceType now also accepts 'website'
+// for individually crawled pages (enum enforced in the controller, not here —
+// same convention as every other enum column in this project).
+// No FK constraint on purpose (see createKbWebsiteSourcesTable comment above) —
+// the service manages cascade delete/resync manually in a transaction.
+async function migrateKbDocumentsWebsiteSource(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.kb_documents') AND name = 'websiteSourceId')
+      ALTER TABLE dbo.kb_documents ADD websiteSourceId NVARCHAR(36) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE object_id = OBJECT_ID('dbo.kb_documents') AND name = 'IX_KbDocuments_WebsiteSource')
+      CREATE INDEX IX_KbDocuments_WebsiteSource ON dbo.kb_documents(websiteSourceId)
+  `);
+}
+
+// COMP-03: "AI Suggestions — Persona + fallback a conocimiento general".
+// aiPersona: free-text brand voice, prepended to systemPrompt by the AI service.
+// allowGeneralKnowledge: 1 (default) keeps today's behaviour (model may answer
+// from general knowledge); 0 restricts replies to knowledge_base / kb_documents content only.
+// useQuickRepliesAsSource: 0 (default) — when 1, quick_replies content is also
+// injected as retrievable context alongside the knowledge base.
+async function migrateAiConfigsPersonaAndKnowledge(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.ai_configs') AND name = 'aiPersona')
+      ALTER TABLE dbo.ai_configs ADD aiPersona NVARCHAR(2000) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.ai_configs') AND name = 'allowGeneralKnowledge')
+      ALTER TABLE dbo.ai_configs ADD allowGeneralKnowledge BIT NOT NULL DEFAULT 1
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.ai_configs') AND name = 'useQuickRepliesAsSource')
+      ALTER TABLE dbo.ai_configs ADD useQuickRepliesAsSource BIT NOT NULL DEFAULT 0
+  `);
+}
+
+// COMP-05: "Asignación — nuevas estrategias de ruteo".
+// assignmentStrategy is orthogonal to tenant_assignment_config.assignmentMode:
+// assignmentMode decides WHETHER a conversation is auto-assigned (manual vs
+// automatic); assignmentStrategy decides HOW the agent is picked when
+// assignmentMode = 'automatic'. Default 'load_based' preserves current behaviour
+// (least-busy agent — see agent_capacity.activeConversations).
+// roundRobinLastMemberId: pointer to the last tenant_members.id assigned by the
+// 'round_robin' strategy, so the next pick continues where it left off.
+// newCustomerTeamMemberIds / returningCustomerTeamMemberIds: JSON arrays of
+// tenant_members.id used by the 'customer_type' strategy — see
+// migrateContactsLanguage / contacts.status below for how "new" vs "returning"
+// is determined (status lifecycle + prior conversation history, service-layer logic).
+async function migrateTenantAssignmentConfigStrategy(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenant_assignment_config') AND name = 'assignmentStrategy')
+      ALTER TABLE dbo.tenant_assignment_config ADD assignmentStrategy NVARCHAR(20) NOT NULL DEFAULT 'load_based'
+        -- 'load_based' | 'round_robin' | 'shift_based' | 'customer_type' | 'language_based'
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenant_assignment_config') AND name = 'roundRobinLastMemberId')
+      ALTER TABLE dbo.tenant_assignment_config ADD roundRobinLastMemberId NVARCHAR(50) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenant_assignment_config') AND name = 'newCustomerTeamMemberIds')
+      ALTER TABLE dbo.tenant_assignment_config ADD newCustomerTeamMemberIds NVARCHAR(MAX) NULL
+  `);
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenant_assignment_config') AND name = 'returningCustomerTeamMemberIds')
+      ALTER TABLE dbo.tenant_assignment_config ADD returningCustomerTeamMemberIds NVARCHAR(MAX) NULL
+  `);
+}
+
+// COMP-05: agent profile field consumed by the 'language_based' assignment
+// strategy. JSON array of ISO 639-1 codes the agent can attend in, e.g. ["es","en"].
+// NULL = no language restriction configured for this member.
+async function migrateTenantMembersLanguages(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tenant_members') AND name = 'languages')
+      ALTER TABLE dbo.tenant_members ADD languages NVARCHAR(MAX) NULL
+  `);
+}
+
+// COMP-05: contact's detected/declared language (e.g. 'es', 'en', 'pt'), matched
+// against tenant_members.languages by the 'language_based' assignment strategy.
+// No prior column covered this on dbo.contacts.
+// Existing contacts.status values (unchanged by this migration, documented here
+// for the 'customer_type' strategy that reads them): 'lead' | 'customer' |
+// 'churned' | 'blocked' (default 'lead' — see docs/architecture/CRM_CONTACT_MODEL.md).
+// "New" vs "returning" customer for 'customer_type' is NOT derived from status
+// alone — the service layer combines it with prior conversation history
+// (conversations.primaryContactId) to tell a first-time contact from a repeat one.
+async function migrateContactsLanguage(pool) {
+  await pool.request().query(`
+    IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.contacts') AND name = 'language')
+      ALTER TABLE dbo.contacts ADD language NVARCHAR(10) NULL
+  `);
+}
+
 // DB-BALA-01: one-time idempotent backfill — migrate legacy channel identity
 // columns (contacts.channel + contacts.channelUserId) into the contact_channels
 // table introduced in Phase 4.  Rows that already have a matching entry in
@@ -2103,6 +2242,15 @@ async function initDb() {
     // Phase 6D — FlowBuilder: stepsMetadata column on workflows for round-trip
     // reconstruction of the visual builder state. NULL = predates FlowBuilder.
     await migrateWorkflowsStepsMetadata(pool);
+
+    // Phase 6E — Competitive parity: COMP-02 (website crawler KB), COMP-03
+    // (AI persona + general-knowledge fallback), COMP-05 (assignment strategies)
+    await createKbWebsiteSourcesTable(pool);
+    await migrateKbDocumentsWebsiteSource(pool);
+    await migrateAiConfigsPersonaAndKnowledge(pool);
+    await migrateTenantAssignmentConfigStrategy(pool);
+    await migrateTenantMembersLanguages(pool);
+    await migrateContactsLanguage(pool);
 
     // DB-BALA-01: backfill legacy contacts.channel/channelUserId into contact_channels.
     // Must run after both contacts and contact_channels tables exist, but BEFORE

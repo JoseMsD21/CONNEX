@@ -17,6 +17,7 @@
 import React, { useState } from 'react';
 import { Library, FileText, Bot } from 'lucide-react';
 import { useKbDocuments } from '../../hooks/useKbDocuments';
+import { useKbWebsiteSources } from '../../hooks/useKbWebsiteSources';
 import { useKbAgents } from '../../hooks/useKbAgents';
 import KbDocumentsTab from './KbDocumentsTab';
 import KbAgentsTab from './KbAgentsTab';
@@ -28,8 +29,9 @@ const TABS = [
 
 export default function KnowledgeBaseTraining() {
   const [activeTab, setActiveTab] = useState('documents');
-  const documentsState = useKbDocuments();
-  const agentsState    = useKbAgents();
+  const documentsState      = useKbDocuments();
+  const websiteSourcesState = useKbWebsiteSources();
+  const agentsState         = useKbAgents();
 
   const badgeCount = activeTab === 'documents' ? documentsState.documents.length : agentsState.agents.length;
 
@@ -71,7 +73,17 @@ export default function KnowledgeBaseTraining() {
       </div>
 
       <div className="flex-1 overflow-y-auto p-6">
-        {activeTab === 'documents' && <KbDocumentsTab {...documentsState} />}
+        {activeTab === 'documents' && (
+          <KbDocumentsTab
+            {...documentsState}
+            websiteSources={websiteSourcesState.sources}
+            websiteSourcesLoading={websiteSourcesState.loading}
+            websiteSourcesError={websiteSourcesState.error}
+            retryWebsiteSources={websiteSourcesState.retry}
+            addWebsiteSource={websiteSourcesState.addSource}
+            removeWebsiteSource={websiteSourcesState.removeSource}
+          />
+        )}
         {activeTab === 'agents' && <KbAgentsTab {...agentsState} />}
       </div>
     </div>

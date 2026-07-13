@@ -8,13 +8,17 @@ import { useState, useEffect, useCallback } from 'react';
 import { getAiConfig, updateAiConfig, getAiUsage } from '../services/aiService.js';
 
 const DEFAULT_CONFIG = {
-  isEnabled:           false,
-  autoReplyEnabled:    false,
-  systemPrompt:        '',
-  escalationEnabled:   true,
-  escalationKeywords:  [],
-  monthlyTokenLimit:   100000,
-  apiKeyConfigured:    false,
+  isEnabled:                false,
+  autoReplyEnabled:         false,
+  systemPrompt:             '',
+  escalationEnabled:        true,
+  escalationKeywords:       [],
+  monthlyTokenLimit:        100000,
+  apiKeyConfigured:         false,
+  // COMP-03 — brand persona + knowledge-source toggles
+  aiPersona:                '',
+  allowGeneralKnowledge:    true,
+  useQuickRepliesAsSource:  false,
 };
 
 const DEFAULT_USAGE = {

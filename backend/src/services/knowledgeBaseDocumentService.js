@@ -77,15 +77,16 @@ const buildChunkObjects = (documentId, tenantId, textWindows) =>
 
 const insertDocumentInDb = async (pool, doc) => {
   await pool.request()
-    .input('id',         db.mssql.NVarChar(36),         doc.id)
-    .input('tenantId',   db.mssql.NVarChar(36),         doc.tenantId)
-    .input('title',      db.mssql.NVarChar(500),        doc.title)
-    .input('sourceType', db.mssql.NVarChar(50),         doc.sourceType)
-    .input('sourceUrl',  db.mssql.NVarChar(db.mssql.MAX), doc.sourceUrl || null)
-    .input('content',    db.mssql.NVarChar(db.mssql.MAX), doc.content)
+    .input('id',              db.mssql.NVarChar(36),         doc.id)
+    .input('tenantId',        db.mssql.NVarChar(36),         doc.tenantId)
+    .input('title',           db.mssql.NVarChar(500),        doc.title)
+    .input('sourceType',      db.mssql.NVarChar(50),         doc.sourceType)
+    .input('sourceUrl',       db.mssql.NVarChar(db.mssql.MAX), doc.sourceUrl || null)
+    .input('content',         db.mssql.NVarChar(db.mssql.MAX), doc.content)
+    .input('websiteSourceId', db.mssql.NVarChar(36),         doc.websiteSourceId || null)
     .query(`
-      INSERT INTO dbo.kb_documents (id, tenantId, title, sourceType, sourceUrl, content)
-      VALUES (@id, @tenantId, @title, @sourceType, @sourceUrl, @content)
+      INSERT INTO dbo.kb_documents (id, tenantId, title, sourceType, sourceUrl, content, websiteSourceId)
+      VALUES (@id, @tenantId, @title, @sourceType, @sourceUrl, @content, @websiteSourceId)
     `);
 };
 
@@ -165,10 +166,13 @@ const indexKbDocumentForSearch = (doc) => {
  * Stores a document and its derived text chunks.
  *
  * @param {string} tenantId
- * @param {{ title: string, sourceType: string, sourceUrl?: string, content: string }} data
+ * @param {{ title: string, sourceType: string, sourceUrl?: string, content: string, websiteSourceId?: string }} data
+ * @param websiteSourceId - COMP-02: optional link back to the kb_website_sources row that
+ *   crawled this page. Optional/undefined for the pre-existing 'text' | 'url' | 'pdf' callers —
+ *   none of them pass it, so it defaults to null and their behavior is unchanged.
  * @returns {Promise<object>} Saved document with chunk count
  */
-const addDocument = async (tenantId, { title, sourceType, sourceUrl, content }) => {
+const addDocument = async (tenantId, { title, sourceType, sourceUrl, content, websiteSourceId }) => {
   const doc = {
     id: uuidv4(),
     tenantId,
@@ -176,6 +180,7 @@ const addDocument = async (tenantId, { title, sourceType, sourceUrl, content }) 
     sourceType,
     sourceUrl: sourceUrl || null,
     content,
+    websiteSourceId: websiteSourceId || null,
     createdAt: new Date().toISOString(),
   };
 
@@ -214,7 +219,7 @@ const getDocuments = async (tenantId) => {
       const result = await pool.request()
         .input('tenantId', db.mssql.NVarChar(36), tenantId)
         .query(`
-          SELECT id, tenantId, title, sourceType, sourceUrl, createdAt
+          SELECT id, tenantId, title, sourceType, sourceUrl, websiteSourceId, createdAt
           FROM dbo.kb_documents
           WHERE tenantId = @tenantId
           ORDER BY createdAt DESC
@@ -281,6 +286,35 @@ const deleteDocument = async (tenantId, documentId) => {
     if (c.documentId === documentId) chunksMemory.delete(id);
   }
   return true;
+};
+
+// ─── deleteDocumentsByWebsiteSourceId (COMP-02) ───────────────────────────────
+
+/**
+ * Deletes every in-memory document (and its chunks) linked to a website source.
+ *
+ * DB mode does NOT use this — kbWebsiteSourceService.deleteWebsiteSource handles
+ * the DB cascade directly in its own transaction (chunks → documents → source
+ * row), mirroring deleteDocumentAndChunksInDb above. This function only covers
+ * the in-memory fallback, since documentsMemory/chunksMemory are private to this
+ * module and kbWebsiteSourceService cannot reach into them directly.
+ *
+ * @param {string} tenantId
+ * @param {string} websiteSourceId
+ * @returns {number} number of documents deleted
+ */
+const deleteDocumentsByWebsiteSourceId = (tenantId, websiteSourceId) => {
+  const toDelete = Array.from(documentsMemory.values())
+    .filter((d) => d.tenantId === tenantId && d.websiteSourceId === websiteSourceId);
+
+  toDelete.forEach((doc) => {
+    documentsMemory.delete(doc.id);
+    for (const [chunkId, chunk] of chunksMemory.entries()) {
+      if (chunk.documentId === doc.id) chunksMemory.delete(chunkId);
+    }
+  });
+
+  return toDelete.length;
 };
 
 // ─── searchRelevantChunks ─────────────────────────────────────────────────────
@@ -355,6 +389,7 @@ const serializeDocument = (row) => ({
   title: row.title,
   sourceType: row.sourceType,
   sourceUrl: row.sourceUrl || null,
+  websiteSourceId: row.websiteSourceId || null,
   createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt,
 });
 
@@ -364,6 +399,7 @@ module.exports = {
   addDocument,
   getDocuments,
   deleteDocument,
+  deleteDocumentsByWebsiteSourceId,
   searchRelevantChunks,
   buildKnowledgeContext,
 };

@@ -54,6 +54,9 @@ const DEFAULT_AI_CONFIG = {
   escalationKeywords: [],
   monthlyTokenLimit: DEFAULT_MONTHLY_TOKEN_LIMIT,
   customApiKey: null,
+  aiPersona: null,
+  allowGeneralKnowledge: true,
+  useQuickRepliesAsSource: false,
 };
 
 // Map<tenantId, configObject>
@@ -371,6 +374,40 @@ const generateResponse = async (prompt, tenantConfig) => {
   }
 };
 
+// ─── transformDraftText ───────────────────────────────────────────────────────
+
+/**
+ * Transformation prompt templates keyed by transformType. Each instructs the LLM
+ * to return only the transformed text, without explanations or quotes, so the
+ * response can be used directly as the new draft in the chat composer.
+ */
+const TRANSFORM_PROMPTS = {
+  change_tone: 'Reescribe el siguiente texto con un tono más profesional y cordial, sin cambiar su significado ni agregar información nueva. Responde SOLO con el texto reescrito, sin explicaciones ni comillas.',
+  translate: 'Traduce el siguiente texto al inglés si está en español, o al español si está en otro idioma. Responde SOLO con la traducción, sin explicaciones ni comillas.',
+  fix_grammar: 'Corrige la ortografía y gramática del siguiente texto sin cambiar su significado ni tono. Responde SOLO con el texto corregido, sin explicaciones ni comillas.',
+  simplify: 'Simplifica el siguiente texto para que sea más breve y fácil de entender, sin perder la información esencial. Responde SOLO con el texto simplificado, sin explicaciones ni comillas.',
+};
+
+/**
+ * Applies an AI transformation (tone, translation, grammar, simplification) to a
+ * chat composer draft. Reuses generateResponse — the unified multi-provider
+ * interface — so it inherits provider fallback, timeout, and budget checks.
+ * Never throws: returns null when the transformType is unknown or when
+ * generateResponse itself resolves to null (provider unavailable/demo mode/error).
+ *
+ * @param {string} text - Draft text from the chat composer
+ * @param {string} transformType - One of TRANSFORM_PROMPTS keys
+ * @param {object} tenantConfig - ai_configs record ({ provider, modelName, tenantId, ... })
+ * @returns {Promise<string|null>}
+ */
+const transformDraftText = async (text, transformType, tenantConfig) => {
+  const template = TRANSFORM_PROMPTS[transformType];
+  if (!template) return null;
+
+  const prompt = `${template}\n\nTexto:\n${text}`;
+  return generateResponse(prompt, tenantConfig);
+};
+
 // ─── generateReply (legacy — used by aiPipeline.js) ──────────────────────────
 
 /**
@@ -504,7 +541,8 @@ const getAiConfig = async (tenantId) => {
         .query(`
           SELECT id, tenantId, isEnabled, provider, modelName, systemPrompt,
                  autoReplyEnabled, escalationEnabled, escalationKeywords,
-                 monthlyTokenLimit, customApiKey, createdAt, updatedAt
+                 monthlyTokenLimit, customApiKey, aiPersona, allowGeneralKnowledge,
+                 useQuickRepliesAsSource, createdAt, updatedAt
           FROM dbo.ai_configs
           WHERE tenantId = @tenantId
         `);
@@ -574,6 +612,9 @@ const buildMergedConfig = (existing, data, tenantId, isNew) => {
     escalationKeywords: data.escalationKeywords !== undefined ? data.escalationKeywords : existing.escalationKeywords,
     monthlyTokenLimit: data.monthlyTokenLimit !== undefined ? Number(data.monthlyTokenLimit) : existing.monthlyTokenLimit,
     customApiKey: data.customApiKey !== undefined ? data.customApiKey : existing.customApiKey,
+    aiPersona: data.aiPersona !== undefined ? data.aiPersona : existing.aiPersona,
+    allowGeneralKnowledge: data.allowGeneralKnowledge !== undefined ? Boolean(data.allowGeneralKnowledge) : existing.allowGeneralKnowledge,
+    useQuickRepliesAsSource: data.useQuickRepliesAsSource !== undefined ? Boolean(data.useQuickRepliesAsSource) : existing.useQuickRepliesAsSource,
     createdAt: existing.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -593,6 +634,9 @@ const upsertAiConfigInDb = async (pool, config) => {
     .input('escalationKeywords', db.mssql.NVarChar(db.mssql.MAX), keywordsJson)
     .input('monthlyTokenLimit', db.mssql.Int, config.monthlyTokenLimit)
     .input('customApiKey', db.mssql.NVarChar(500), config.customApiKey || null)
+    .input('aiPersona', db.mssql.NVarChar(2000), config.aiPersona || null)
+    .input('allowGeneralKnowledge', db.mssql.Bit, config.allowGeneralKnowledge ? 1 : 0)
+    .input('useQuickRepliesAsSource', db.mssql.Bit, config.useQuickRepliesAsSource ? 1 : 0)
     .input('updatedAt', db.mssql.DateTime2, new Date())
     .query(`
       IF EXISTS (SELECT 1 FROM dbo.ai_configs WHERE tenantId = @tenantId)
@@ -601,13 +645,17 @@ const upsertAiConfigInDb = async (pool, config) => {
             systemPrompt = @systemPrompt, autoReplyEnabled = @autoReplyEnabled,
             escalationEnabled = @escalationEnabled, escalationKeywords = @escalationKeywords,
             monthlyTokenLimit = @monthlyTokenLimit, customApiKey = @customApiKey,
+            aiPersona = @aiPersona, allowGeneralKnowledge = @allowGeneralKnowledge,
+            useQuickRepliesAsSource = @useQuickRepliesAsSource,
             updatedAt = @updatedAt
         WHERE tenantId = @tenantId
       ELSE
         INSERT INTO dbo.ai_configs (id, tenantId, isEnabled, provider, modelName, systemPrompt,
-            autoReplyEnabled, escalationEnabled, escalationKeywords, monthlyTokenLimit, customApiKey)
+            autoReplyEnabled, escalationEnabled, escalationKeywords, monthlyTokenLimit, customApiKey,
+            aiPersona, allowGeneralKnowledge, useQuickRepliesAsSource)
         VALUES (@id, @tenantId, @isEnabled, @provider, @modelName, @systemPrompt,
-            @autoReplyEnabled, @escalationEnabled, @escalationKeywords, @monthlyTokenLimit, @customApiKey)
+            @autoReplyEnabled, @escalationEnabled, @escalationKeywords, @monthlyTokenLimit, @customApiKey,
+            @aiPersona, @allowGeneralKnowledge, @useQuickRepliesAsSource)
     `);
 };
 
@@ -718,6 +766,9 @@ const deserializeAiConfig = (row) => ({
   escalationKeywords: safeParseJson(row.escalationKeywords, []),
   monthlyTokenLimit: row.monthlyTokenLimit,
   customApiKey: row.customApiKey || null,
+  aiPersona: row.aiPersona || null,
+  allowGeneralKnowledge: Boolean(row.allowGeneralKnowledge),
+  useQuickRepliesAsSource: Boolean(row.useQuickRepliesAsSource),
   createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt,
   updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString() : row.updatedAt,
 });
@@ -756,6 +807,7 @@ const upsertAiConfigForPlan = async (tenantId, plan) => {
 module.exports = {
   generateResponse,
   generateReply,
+  transformDraftText,
   getAiConfig,
   saveAiConfig,
   upsertAiConfigForPlan,

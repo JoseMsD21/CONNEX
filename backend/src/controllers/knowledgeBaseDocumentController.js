@@ -1,21 +1,26 @@
 /**
  * knowledgeBaseDocumentController.js — REST handlers for documents and AI agents (Phase 6B),
- * extended with structured actions per agent (COMP-01).
+ * extended with structured actions per agent (COMP-01) and website crawler ingestion (COMP-02).
  *
  * Routes (prefix /api/kb, all require JWT + resolveTenant):
- *   GET    /api/kb/documents         — list tenant documents
- *   POST   /api/kb/documents         — add document with auto-chunking
- *   DELETE /api/kb/documents/:id     — delete document and its chunks
- *   GET    /api/kb/agents            — list AI agents for tenant (includes actions[])
- *   POST   /api/kb/agents            — create AI agent (accepts optional actions[])
- *   PUT    /api/kb/agents/:id        — update AI agent (accepts optional actions[])
- *   DELETE /api/kb/agents/:id        — delete AI agent
+ *   GET    /api/kb/documents           — list tenant documents
+ *   POST   /api/kb/documents           — add document with auto-chunking
+ *   DELETE /api/kb/documents/:id       — delete document and its chunks
+ *   GET    /api/kb/agents              — list AI agents for tenant (includes actions[])
+ *   POST   /api/kb/agents              — create AI agent (accepts optional actions[])
+ *   PUT    /api/kb/agents/:id          — update AI agent (accepts optional actions[])
+ *   DELETE /api/kb/agents/:id          — delete AI agent
+ *   GET    /api/kb/website-sources     — list tenant website crawl sources
+ *   POST   /api/kb/website-sources     — create source + enqueue 'kb:crawl-website' job
+ *   DELETE /api/kb/website-sources/:id — delete source + its crawled documents/chunks
  *
  * request.tenantId is injected by resolveTenant before any handler runs.
  */
 
-const kbDocumentService = require('../services/knowledgeBaseDocumentService');
-const aiAgentService    = require('../services/aiAgentService');
+const kbDocumentService      = require('../services/knowledgeBaseDocumentService');
+const aiAgentService         = require('../services/aiAgentService');
+const kbWebsiteSourceService = require('../services/kbWebsiteSourceService');
+const jobQueue                = require('../queues/jobQueue');
 const { sendSuccess, sendError } = require('../utils/response');
 const { ACTION_TYPES, MAX_ACTION_INSTRUCTIONS_LENGTH } = require('../config/constants');
 
@@ -143,6 +148,58 @@ exports.deleteAgent = async (request, reply) => {
   }
 };
 
+// ─── Website Sources (COMP-02) ─────────────────────────────────────────────────
+
+exports.listWebsiteSources = async (request, reply) => {
+  try {
+    const sources = await kbWebsiteSourceService.getWebsiteSources(request.tenantId);
+    sendSuccess(reply, { sources, total: sources.length });
+  } catch (error) {
+    request.log.error({ err: error }, 'knowledgeBaseDocumentController.listWebsiteSources error');
+    sendError(reply, 'Error al listar fuentes de sitio web', 500);
+  }
+};
+
+// Creates the source row first, then enqueues the crawl job and persists the
+// jobId back onto the row — split in two steps so a jobQueue failure never
+// leaves a source referencing a jobId that was never actually created.
+exports.createWebsiteSource = async (request, reply) => {
+  try {
+    const { sourceUrl, maxDepth, includeGlobs, excludeGlobs, resyncSchedule } = request.body || {};
+    if (!sourceUrl) return sendError(reply, 'El campo sourceUrl es obligatorio', 400);
+
+    const source = await kbWebsiteSourceService.createWebsiteSource(request.tenantId, {
+      sourceUrl, maxDepth, includeGlobs, excludeGlobs, resyncSchedule,
+    });
+
+    const { jobId } = await jobQueue.enqueueJob('kb:crawl-website', {
+      tenantId: request.tenantId,
+      websiteSourceId: source.id,
+      sourceUrl: source.sourceUrl,
+      maxDepth: source.maxDepth,
+      includeGlobs: source.includeGlobs,
+      excludeGlobs: source.excludeGlobs,
+    });
+    await kbWebsiteSourceService.updateWebsiteSourceStatus(source.id, { jobId });
+
+    sendSuccess(reply, { source: { ...source, jobId }, jobId }, 201);
+  } catch (error) {
+    request.log.error({ err: error }, 'knowledgeBaseDocumentController.createWebsiteSource error');
+    sendError(reply, 'Error al crear fuente de sitio web', 500);
+  }
+};
+
+exports.deleteWebsiteSource = async (request, reply) => {
+  try {
+    const deleted = await kbWebsiteSourceService.deleteWebsiteSource(request.tenantId, request.params.id);
+    if (!deleted) return sendError(reply, 'Fuente de sitio web no encontrada', 404);
+    sendSuccess(reply, { message: 'Fuente de sitio web eliminada correctamente' });
+  } catch (error) {
+    request.log.error({ err: error }, 'knowledgeBaseDocumentController.deleteWebsiteSource error');
+    sendError(reply, 'Error al eliminar fuente de sitio web', 500);
+  }
+};
+
 /*
  * curl examples:
  *
@@ -174,4 +231,21 @@ exports.deleteAgent = async (request, reply) => {
  *   curl -s -X PUT -b "connex_access=<token>" -H "Content-Type: application/json" \
  *     -d '{"actions":[{"actionType":"assign_to_agent","isEnabled":true,"instructions":"Reasigna a un humano si el usuario lo pide explícitamente."}]}' \
  *     http://localhost:4000/api/kb/agents/<id>
+ *
+ * List website sources (COMP-02):
+ *   curl -s -b "connex_access=<token>" http://localhost:4000/api/kb/website-sources
+ *
+ * Create website source — encola el crawl como job async, responde con jobId
+ * para consultar progreso en GET /api/jobs/<jobId>/status:
+ *   curl -s -X POST -b "connex_access=<token>" -H "Content-Type: application/json" \
+ *     -d '{"sourceUrl":"https://ejemplo.com","maxDepth":2,"includeGlobs":["/blog/*","/docs/*"],"excludeGlobs":["/blog/tag/*"],"resyncSchedule":"weekly"}' \
+ *     http://localhost:4000/api/kb/website-sources
+ *
+ * Create website source desde un sitemap.xml (usa fetchSitemapUrls en lugar de crawling real):
+ *   curl -s -X POST -b "connex_access=<token>" -H "Content-Type: application/json" \
+ *     -d '{"sourceUrl":"https://ejemplo.com/sitemap.xml"}' \
+ *     http://localhost:4000/api/kb/website-sources
+ *
+ * Delete website source — borra la fuente y todos los documentos/chunks que generó:
+ *   curl -s -X DELETE -b "connex_access=<token>" http://localhost:4000/api/kb/website-sources/<id>
  */

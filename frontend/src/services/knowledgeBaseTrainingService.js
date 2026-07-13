@@ -65,3 +65,27 @@ const deleteAgent = async (id) => {
 };
 
 export const kbAgentsService = { listAgents, createAgent, updateAgent, deleteAgent };
+
+// ─── Website Sources (COMP-02 — website crawler ingestion) ────────────────────
+// GET /api/kb/website-sources -> { success, sources, total, timestamp }
+
+const listWebsiteSources = async () => {
+  const res = await apiClient.get('/kb/website-sources');
+  return { sources: res.sources || [], total: res.total || 0 };
+};
+
+// POST /api/kb/website-sources -> { success, source, jobId, timestamp } (201)
+// payload: { sourceUrl, maxDepth?, includeGlobs?, excludeGlobs?, resyncSchedule? }
+// Requires role owner/admin on the backend (403 otherwise).
+const createWebsiteSource = async (payload) => {
+  const res = await apiClient.post('/kb/website-sources', payload);
+  return res.source;
+};
+
+// DELETE /api/kb/website-sources/:id -> { success, message } (200) | 404
+// Requires role owner/admin on the backend (403 otherwise).
+const deleteWebsiteSource = async (id) => {
+  await apiClient.delete(`/kb/website-sources/${id}`);
+};
+
+export const kbWebsiteSourcesService = { listWebsiteSources, createWebsiteSource, deleteWebsiteSource };

@@ -23,6 +23,7 @@ import { FeedbackAlert } from '../channels/panelHelpers';
 import ChannelCatalogPage from '../channels/ChannelCatalogPage';
 import ConfirmModal from './ConfirmModal';
 import KnowledgeBaseTraining from '../settings/KnowledgeBaseTraining';
+import AssignmentStrategyTab from '../settings/AssignmentStrategyTab';
 import Spinner from '../ui/Spinner';
 
 // Notification fields that are persisted in the backend
@@ -56,6 +57,9 @@ const DAY_LABELS = {
 
 // Maximum length for afterHoursMessage — mirrors the DB column limit
 const MAX_AFTER_HOURS_MSG_LENGTH = 500;
+
+// Maximum length for aiPersona — mirrors MAX_AI_PERSONA_LENGTH in backend/src/routes/aiRoutes.js
+const MAX_AI_PERSONA_LENGTH = 2000;
 
 // Visual length of token IDs shown in the table
 const TOKEN_VISUAL_ID_LENGTH = 8;
@@ -92,9 +96,10 @@ export const NAV_GROUPS = [
     label: 'Workspace',
     adminOnly: false,
     items: [
-      { id: 'integrations',   icon: Zap,     label: 'Canales',  adminOnly: true },
-      { id: 'business-hours', icon: Clock,   label: 'Horario',  adminOnly: true },
-      { id: 'team',           icon: Users,   label: 'Equipo',   adminOnly: false },
+      { id: 'integrations',   icon: Zap,       label: 'Canales',    adminOnly: true },
+      { id: 'business-hours', icon: Clock,     label: 'Horario',    adminOnly: true },
+      { id: 'assignment',     icon: GitBranch, label: 'Asignación', adminOnly: true },
+      { id: 'team',           icon: Users,     label: 'Equipo',     adminOnly: false },
     ],
   },
   {
@@ -558,6 +563,44 @@ function AiConfigPanel({ config, usage, loading, saving, saved, error, onSave })
             </div>
             <input type="checkbox" checked={!!form.autoReplyEnabled} onChange={() => handleToggle('autoReplyEnabled')}
               className="w-5 h-5 rounded accent-indigo-500 cursor-pointer" />
+          </div>
+
+          {/* Allow general knowledge — COMP-03 */}
+          <div className="flex items-center justify-between p-4 bg-slate-700 rounded-lg">
+            <div>
+              <p className="text-white font-semibold text-sm">Permitir conocimiento general</p>
+              <p className="text-slate-400 text-xs mt-0.5">
+                Si está desactivado, la IA solo responde con información de tu Base de Conocimiento —
+                si no encuentra nada relevante, indica que no tiene información en vez de inventar una respuesta.
+              </p>
+            </div>
+            <input type="checkbox" checked={!!form.allowGeneralKnowledge} onChange={() => handleToggle('allowGeneralKnowledge')}
+              className="w-5 h-5 rounded accent-indigo-500 cursor-pointer shrink-0 ml-4" />
+          </div>
+
+          {/* Use Quick Replies as source — COMP-03 */}
+          <div className="flex items-center justify-between p-4 bg-slate-700 rounded-lg">
+            <div>
+              <p className="text-white font-semibold text-sm">Usar Respuestas Rápidas como contexto</p>
+              <p className="text-slate-400 text-xs mt-0.5">
+                Incluye el contenido de tus Respuestas Rápidas guardadas como contexto adicional al generar sugerencias de respuesta.
+              </p>
+            </div>
+            <input type="checkbox" checked={!!form.useQuickRepliesAsSource} onChange={() => handleToggle('useQuickRepliesAsSource')}
+              className="w-5 h-5 rounded accent-indigo-500 cursor-pointer shrink-0 ml-4" />
+          </div>
+
+          {/* Brand persona — COMP-03 */}
+          <div>
+            <label className="block text-sm text-slate-300 mb-1.5">Identidad de marca (opcional)</label>
+            <textarea rows={3} maxLength={MAX_AI_PERSONA_LENGTH} value={form.aiPersona || ''}
+              onChange={(e) => setForm((p) => ({ ...p, aiPersona: e.target.value }))}
+              placeholder="Somos una empresa cercana y directa, evitamos tecnicismos..."
+              className="w-full px-4 py-2.5 bg-slate-700 border border-slate-600 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 text-sm resize-none" />
+            <div className="flex justify-between items-start mt-1">
+              <p className="text-xs text-slate-500">Se antepone al prompt del sistema para darle personalidad de marca a las respuestas de la IA.</p>
+              <p className="text-xs text-slate-500 shrink-0 ml-3">{(form.aiPersona || '').length}/{MAX_AI_PERSONA_LENGTH}</p>
+            </div>
           </div>
 
           {/* System prompt */}
@@ -2088,6 +2131,11 @@ export default function Settings() {
           {/* HORARIO COMERCIAL — admin/owner only */}
           {activeSection === 'business-hours' && isAdminOrOwner && (
             <BusinessHoursTab />
+          )}
+
+          {/* ASIGNACIÓN — admin/owner only */}
+          {activeSection === 'assignment' && isAdminOrOwner && (
+            <AssignmentStrategyTab />
           )}
 
           {/* EQUIPO */}

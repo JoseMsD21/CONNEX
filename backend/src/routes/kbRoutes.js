@@ -1,5 +1,5 @@
 /**
- * kbRoutes.js — Routes for the trainable KB (documents + AI agents).
+ * kbRoutes.js — Routes for the trainable KB (documents + AI agents + website crawler sources).
  *
  * Registered under prefix /api/kb in index.js.
  * All routes require JWT authentication and tenant resolution.
@@ -94,6 +94,36 @@ const updateAgentSchema = {
   },
 };
 
+// COMP-02: website crawler source config — maxItems/maxLength on the glob
+// arrays prevents an oversized body from reaching the controller (SEC-NEW-01).
+const MAX_GLOB_LENGTH  = 200;
+const MAX_GLOBS_ITEMS  = 20;
+const MAX_CRAWL_DEPTH  = 10;
+const RESYNC_SCHEDULES = ['never', 'daily', 'weekly'];
+
+const globArraySchema = {
+  type: 'array',
+  maxItems: MAX_GLOBS_ITEMS,
+  items: { type: 'string', maxLength: MAX_GLOB_LENGTH },
+};
+
+// SEC-NEW-01: Schema for POST /website-sources — only sourceUrl is required,
+// everything else falls back to kbWebsiteSourceService defaults.
+const createWebsiteSourceSchema = {
+  body: {
+    type: 'object',
+    required: ['sourceUrl'],
+    additionalProperties: false,
+    properties: {
+      sourceUrl:      { type: 'string', maxLength: MAX_SOURCE_URL_LENGTH },
+      maxDepth:       { type: 'integer', minimum: 0, maximum: MAX_CRAWL_DEPTH },
+      includeGlobs:   globArraySchema,
+      excludeGlobs:   globArraySchema,
+      resyncSchedule: { type: 'string', enum: RESYNC_SCHEDULES },
+    },
+  },
+};
+
 module.exports = async (fastify) => {
   // Documents — read: any tenant member. Write: owner/admin only (SEC-KB-01).
   fastify.get('/documents',        { preHandler },                                    kbController.listDocuments);
@@ -105,4 +135,9 @@ module.exports = async (fastify) => {
   fastify.post('/agents',       { preHandler: adminHandler, schema: createAgentSchema }, kbController.createAgent);
   fastify.put('/agents/:id',    { preHandler: adminHandler, schema: updateAgentSchema }, kbController.updateAgent);
   fastify.delete('/agents/:id', { preHandler: adminHandler },                          kbController.deleteAgent);
+
+  // Website Sources (COMP-02) — read: any tenant member. Write: owner/admin only (SEC-KB-01).
+  fastify.get('/website-sources',        { preHandler },                                                 kbController.listWebsiteSources);
+  fastify.post('/website-sources',       { preHandler: adminHandler, schema: createWebsiteSourceSchema }, kbController.createWebsiteSource);
+  fastify.delete('/website-sources/:id', { preHandler: adminHandler },                                    kbController.deleteWebsiteSource);
 };
