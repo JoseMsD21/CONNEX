@@ -9,9 +9,82 @@
  * isolation and is skipped — one broken page must never abort the whole crawl.
  */
 
+const dns = require('dns').promises;
+const net = require('net');
+
 const MAX_PAGES_PER_CRAWL = 50;
 const CRAWL_FETCH_TIMEOUT_MS = 10000;
 const DEFAULT_MAX_DEPTH = 3;
+
+// ─── SSRF guard ─────────────────────────────────────────────────────────────
+
+// sourceUrl (and every same-domain link discovered during the crawl) is
+// fetched server-side with no user-facing response body returned to the
+// caller — a classic SSRF vector. An owner/admin (SEC-KB-01 already restricts
+// this endpoint to that role, but a compromised/malicious admin session is
+// still a realistic threat model) could otherwise point the crawler at
+// internal services or the cloud metadata endpoint (169.254.169.254, which
+// leaks IAM credentials on AWS/Azure/GCP) and have the backend fetch it.
+const isPrivateIPv4 = (ip) => {
+  const parts = ip.split('.').map(Number);
+  if (parts.length !== 4 || parts.some((part) => Number.isNaN(part))) return false;
+  const [a, b] = parts;
+  if (a === 10) return true;                        // 10.0.0.0/8
+  if (a === 172 && b >= 16 && b <= 31) return true;  // 172.16.0.0/12
+  if (a === 192 && b === 168) return true;           // 192.168.0.0/16
+  if (a === 127) return true;                        // 127.0.0.0/8 — loopback
+  if (a === 169 && b === 254) return true;           // 169.254.0.0/16 — link-local + cloud metadata
+  if (a === 0) return true;                          // 0.0.0.0/8
+  return false;
+};
+
+const isPrivateIPv6 = (ip) => {
+  const normalized = ip.toLowerCase();
+  return normalized === '::1'                 // loopback
+    || normalized.startsWith('fe80:')          // link-local
+    || normalized.startsWith('fc')             // unique local — fc00::/7
+    || normalized.startsWith('fd');            // unique local — fc00::/7
+};
+
+// Rejects any resolved IPv4/IPv6 address that is private/loopback/link-local.
+const assertResolvedAddressIsSafe = (address, family) => {
+  const isUnsafe = family === 4 ? isPrivateIPv4(address) : isPrivateIPv6(address);
+  if (isUnsafe) throw new Error(`Refusing to fetch private/internal address: ${address}`);
+};
+
+/**
+ * SSRF guard: only http(s) is allowed, and the hostname must not resolve to a
+ * private, loopback or link-local address (including the 169.254.169.254 cloud
+ * metadata endpoint). Best-effort — DNS is resolved here at check-time, which
+ * can differ from what Node's fetch resolves at request-time (DNS rebinding),
+ * and automatic redirect-following is not re-validated per hop. Acceptable
+ * residual risk for this owner/admin-only feature; closing it fully would
+ * require pinning the resolved IP into the actual socket connection.
+ *
+ * @param {string} url
+ * @throws {Error} when the URL must not be fetched
+ */
+const assertSafeToFetch = async (url) => {
+  const parsed = new URL(url);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Refusing to fetch unsafe protocol: ${parsed.protocol}`);
+  }
+
+  const hostname = parsed.hostname;
+  if (hostname === 'localhost') throw new Error('Refusing to fetch localhost');
+
+  const ipVersion = net.isIP(hostname);
+  if (ipVersion === 4 || ipVersion === 6) {
+    assertResolvedAddressIsSafe(hostname, ipVersion);
+    return;
+  }
+
+  // Not an IP literal — resolve via DNS and check every address it maps to.
+  const records = await dns.lookup(hostname, { all: true });
+  for (const record of records) {
+    assertResolvedAddressIsSafe(record.address, record.family);
+  }
+};
 
 // ─── Fetch helper with timeout ────────────────────────────────────────────────
 
@@ -19,6 +92,7 @@ const DEFAULT_MAX_DEPTH = 3;
 // server accepts the connection but never responds, which would stall the
 // whole crawl job (and its jobQueue worker slot) indefinitely without this.
 const fetchWithTimeout = async (url, timeoutMs = CRAWL_FETCH_TIMEOUT_MS) => {
+  await assertSafeToFetch(url);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -215,4 +289,5 @@ module.exports = {
   extractPageTitle,
   isPathAllowed,
   extractLinks,
+  assertSafeToFetch,
 };

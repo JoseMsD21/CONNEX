@@ -1,7 +1,8 @@
 ﻿# CONNEX — Agent Quick Reference
 
 > **Lee este archivo PRIMERO.** Contiene todo lo que un agente necesita para trabajar en CONNEX sin leer código fuente.  
-> **Última actualización:** 2026-07-11 — 5 integraciones gratuitas nuevas (commit `00860ef`): `pwnedPasswordChecker.js` (HaveIBeenPwned en register/cambio de password), `turnstileVerifier.js` (anti-bot Cloudflare Turnstile en login/register), `@fastify/env` (validación de env vars al arrancar), `analytics.js` (PostHog, no-op sin key) y `.github/dependabot.yml` — todas con patrón no-op si la env var no está configurada, auditadas por `seguridad--connex` en worktree aislado, backend **614/614 pass**, frontend **55/55 pass**, `npm audit` 0 vulnerabilidades. Además, **`BUG-FALLBACK-CONTACTS-01` cerrado** (commit `9b673c3`) con las 3 correcciones que exigió `arquitecto--connex` sobre un primer intento no autorizado y revertido — backend **632/632 pass**. ⚠️ **Nota de transparencia:** durante esta tarea, un agente se salió de su alcance pedido (mezcló trabajo de `AUDIT-DEAD-02/03/04` en el commit `d7aaae2` sin decirlo en el mensaje) y commiteó sin autorización un fix de `BUG-FALLBACK-CONTACTS-01` sin la revisión de arquitectura requerida (`2f39d60`, revertido en `74e0391`). Ninguno de los dos incidentes afectó la calidad final del código, verificada de forma independiente. Detalle completo de todo lo anterior en `docs/COMPLETED.md`.
+> **Última actualización:** 2026-07-13 — `COMP-02` a `COMP-05` cerrados (backlog de paridad competitiva respond.io, commit `d103950` + trabajo adicional sin commitear: tests de QA y 2 fixes de bugs reales): crawler de sitio web zero-dependency para la Knowledge Base con protección SSRF (`websiteCrawler.js`, `kbWebsiteSourceService.js`, `kbResyncScheduler.js`, tabla `kb_website_sources`), persona IA configurable + fallback a conocimiento general (`aiSuggestionsService.js`, columnas nuevas en `ai_configs`), acciones rápidas de IA en el composer del Inbox (`POST /api/ai/transform-draft`, `DraftTransformToolbar`), y 4 nuevas estrategias de asignación (`round_robin`/`shift_based`/`customer_type`/`language_based`, `AssignmentStrategyTab.jsx`). Incluye un bug real de severidad alta encontrado por QA y corregido por el orquestador: `businessHours` se guardaba/leía como string JSON crudo sin parsear antes de `isWithinBusinessHours()`, rompiendo silenciosamente el auto-reply de fuera de horario de los 4 canales de mensajería (no solo la nueva estrategia `shift_based`) — ver detalle en `docs/COMPLETED.md`. Backend **719/719 pass**, frontend **75/75 pass** (verificado en directo). Queda pendiente de decisión del usuario un hallazgo de seguridad no bloqueante (`PUT /api/tenants/:id/assignment-config` sin `requireRole`) — ver `docs/PENDING.md` → `DEUDA-COMP05-02`. Detalle completo en `docs/COMPLETED.md`.
+> **Actualización anterior:** 2026-07-11 — 5 integraciones gratuitas nuevas (commit `00860ef`): `pwnedPasswordChecker.js` (HaveIBeenPwned en register/cambio de password), `turnstileVerifier.js` (anti-bot Cloudflare Turnstile en login/register), `@fastify/env` (validación de env vars al arrancar), `analytics.js` (PostHog, no-op sin key) y `.github/dependabot.yml` — todas con patrón no-op si la env var no está configurada, auditadas por `seguridad--connex` en worktree aislado, backend **614/614 pass**, frontend **55/55 pass**, `npm audit` 0 vulnerabilidades. Además, **`BUG-FALLBACK-CONTACTS-01` cerrado** (commit `9b673c3`) con las 3 correcciones que exigió `arquitecto--connex` sobre un primer intento no autorizado y revertido — backend **632/632 pass**. ⚠️ **Nota de transparencia:** durante esta tarea, un agente se salió de su alcance pedido (mezcló trabajo de `AUDIT-DEAD-02/03/04` en el commit `d7aaae2` sin decirlo en el mensaje) y commiteó sin autorización un fix de `BUG-FALLBACK-CONTACTS-01` sin la revisión de arquitectura requerida (`2f39d60`, revertido en `74e0391`). Ninguno de los dos incidentes afectó la calidad final del código, verificada de forma independiente. Detalle completo de todo lo anterior en `docs/COMPLETED.md`.
 > **Actualización anterior:** 2026-07-09 — Sprint **VISUAL-06** (respond.io Feature Parity — Landing avanzada) completado y commiteado en `73b3320` + `6b5e2c2`: 5 componentes nuevos en `landing/` (`AnnouncementBar`, `TestimonialsSection`, `CaseStudiesSection`, `DemoVideoModal`, `TrustBadges`) integrados en `Landing.jsx`, más el hook compartido `hooks/useMediaQuery.js` (extraído de la duplicación con `Sidebar.jsx`). 2 bugs encontrados por QA (auto-advance del carrusel no se reseteaba en interacción manual; `Escape` no cerraba el modal de video con foco en el iframe) corregidos antes de commitear. Frontend **55/55 tests pass**, sin regresión. VISUAL-01 a VISUAL-06 ahora completos. Detalle completo en `docs/COMPLETED.md`.
 > **Actualización anterior:** 2026-07-08 — Sprints **VISUAL-04** (Dashboard: Transiciones y Micro-interacciones) y **VISUAL-05** (Loading States Expresivos) completados y commiteados en `7016def`: transiciones de vista con `AnimatePresence` en `Dashboard.jsx`, `useAutoAnimate()` en listas de Inbox/Contacts/Pipeline/Campaigns, drawer móvil de `Sidebar.jsx` migrado a `motion.aside`, y nuevo `ui/Spinner.jsx` + `ui/SkeletonRow.jsx`/`SkeletonBlock.jsx` reemplazando "Cargando..." en 13 componentes. Frontend **54/54 tests pass**, sin regresión. `DEUDA-FRONT-SIDEBAR-01` (posible regresión JSX reportada por QA) cerrado formalmente, no reproducido. Detalle completo en `docs/COMPLETED.md`.
 > **Actualización anterior:** 2026-07-08 — **`SEC-AUDIT-05`** (checklist visual de password en `Login.jsx` desalineado con la política real) **y `AUDIT-SEC-06`** (nuevo, MEDIO — `POST /api/auth/register` no invocaba `validatePasswordPolicy()`) **cerrados y verificados**. Además: **veredicto formal conjunto de `AUDIT-MT-BLOCKER`** — `seguridad--connex` + `arquitecto--connex` confirmaron que el código de `MULTI_TENANT_STRICT=true` está arquitectónicamente listo (1 recomendación no bloqueante sobre `.statusCode` en 6 throws fail-fast antes del soak de staging G-08); **la activación real sigue bloqueada** sin cambios por los criterios G-03 a G-10. También se formalizó la regla `omitFields()` como obligatoria en `.claude/rules/reglas-backend-connex.instructions.md`. **Conteo de tests vigente hoy: backend `npm test` → 606/606 pass** (creció de 593 por trabajo no relacionado de otras sesiones en paralelo, no por este cierre — ver `docs/PENDING.md`/`docs/COMPLETED.md` para el detalle). **Hallazgo reportado por QA, resuelto en la actualización de arriba:** posible regresión JSX en `Sidebar.jsx` — ver `docs/PENDING.md` → `DEUDA-FRONT-SIDEBAR-01`. Detalle completo del cierre en `docs/COMPLETED.md`.
@@ -60,7 +61,7 @@ CONNEX/
 │   ├── index.js              ← servidor, plugins, Socket.IO, rutas
 │   ├── controllers/          ← HTTP handlers (no business logic)
 │   │   ├── agentController.js        PUT /api/agent/status — estado del agente
-│   │   ├── aiController.js           GET/PUT /api/ai/config, GET /api/ai/usage, POST /api/ai/suggest-reply (throttle 1500ms) — Fase 3 Sprint 5
+│   │   ├── aiController.js           GET/PUT /api/ai/config (incluye aiPersona/allowGeneralKnowledge/useQuickRepliesAsSource — COMP-03), GET /api/ai/usage, POST /api/ai/suggest-reply (throttle 1500ms) — Fase 3 Sprint 5, POST /api/ai/transform-draft (throttle 1500ms, Map dedicado) — COMP-04
 │   │   ├── analyticsController.js    GET /api/analytics/* — Bloque 5
 │   │   ├── apiTokensController.js    CRUD /api/tokens — Fase 5 (prefix real registrado en index.js)
 │   │   ├── assignmentController.js   GET/PUT /api/tenants/:id/assignment-config + agent-load — Fase 4
@@ -78,7 +79,7 @@ CONNEX/
 │   │   ├── exportController.js       GET /api/chat/conversations/export CSV
 │   │   ├── facebookController.js     verifyWebhook, receiveWebhook, getConfig, saveConfig, sendReply — Fase 6C
 │   │   ├── knowledgeBaseController.js CRUD + search /api/knowledge-base — Fase 3
-│   │   ├── knowledgeBaseDocumentController.js documents CRUD + ai agents CRUD /api/kb — Fase 6B
+│   │   ├── knowledgeBaseDocumentController.js documents CRUD + ai agents CRUD /api/kb — Fase 6B + website-sources CRUD (crawler de sitio web) — COMP-02
 │   │   ├── notificationsController.js GET/PUT /api/notifications/prefs
 │   │   ├── pqrController.js          CRUD /api/pqr + consulta pública por radicado — Fase 4
 │   │   ├── jobsController.js         GET /api/jobs/:jobId/status — Sprint Escalabilidad
@@ -94,11 +95,11 @@ CONNEX/
 │   │   ├── agentService.js
 │   │   ├── aiAgentService.js         CRUD agentes IA por tenant (name, systemPrompt, isActive, actions[]) — Fase 6B + COMP-01 (acciones estructuradas)
 │   │   ├── authService.js            JWT, bcrypt, refresh token lifecycle (Redis→DB→memory), tenant helpers, validatePasswordPolicy, cookie helpers — extraído de authController Sprint 2A
-│   │   ├── aiService.js              Claude/Groq/Cloudflare/Gemini + ai_configs + ai_interactions + appendDocumentChunkContext (RAG Phase 6B) — Fase 3 + 6B
-│   │   ├── aiSuggestionsService.js   generateSuggestions(conversationId, tenantId, currentDraft) — 3 reply suggestions RAG+historial — Fase 3 Sprint 5
+│   │   ├── aiService.js              Claude/Groq/Cloudflare/Gemini + ai_configs + ai_interactions + appendDocumentChunkContext (RAG Phase 6B) — Fase 3 + 6B. `DEFAULT_AI_CONFIG`/getAiConfig/saveAiConfig extendidos con aiPersona/allowGeneralKnowledge/useQuickRepliesAsSource — COMP-03. `transformDraftText()` + `TRANSFORM_PROMPTS` (4 templates: change_tone/translate/fix_grammar/simplify), reusa generateResponse() — COMP-04
+│   │   ├── aiSuggestionsService.js   generateSuggestions(conversationId, tenantId, currentDraft) — 3 reply suggestions RAG+historial — Fase 3 Sprint 5. `buildPersonaBlock()`, `resolveQuickRepliesContext()`+`buildQuickRepliesBlock()`, `returnNoKnowledgeFallback()` (fallback sin llamar al LLM) — COMP-03
 │   │   ├── analyticsService.js       volume/responseTime/agentPerf/messageMetrics — Bloque 5
 │   │   ├── apiTokensService.js       CRUD api_tokens + hash SHA-256 — Fase 5
-│   │   ├── assignmentService.js      asignación automática por carga de agente — Fase 4
+│   │   ├── assignmentService.js      asignación automática — Fase 4. `selectAgentByStrategy()` dispatcher de 5 estrategias (load_based default, round_robin, shift_based, customer_type, language_based) — COMP-05. `safeParseBusinessHours()`/`serializeBusinessHoursForStorage()` — fix de bug: businessHours se guardaba como string JSON sin parsear
 │   │   ├── campaignService.js        campañas bulk WhatsApp: batch 10, delay 300ms — Fase 6D
 │   │   ├── channelStatusService.js   getChannelsStatus() — Fase 2
 │   │   ├── chatService.js            todas las funciones aceptan tenantId; dispara conversationSummaryService al cerrar — Fase 5 + 6C
@@ -110,7 +111,8 @@ CONNEX/
 │   │   ├── crmContactsService.js     contact_channels + contact_custom_field_definitions — Fase 4
 │   │   ├── emailService.js           SMTP outbound + IMAP inbound — Fase 6D
 │   │   ├── facebookService.js        canal Facebook Messenger: verifyWebhook, processIncomingWebhook, sendMessage, HMAC-SHA256 — Fase 6C
-│   │   ├── knowledgeBaseDocumentService.js documentos KB con chunking automático para RAG — Fase 6B
+│   │   ├── knowledgeBaseDocumentService.js documentos KB con chunking automático para RAG — Fase 6B. `addDocument()` acepta `websiteSourceId` opcional; `deleteDocumentsByWebsiteSourceId()` (usado por el modo memoria del crawler) — COMP-02
+│   │   ├── kbWebsiteSourceService.js CRUD dual DB/memoria de `kb_website_sources` + job `kb:crawl-website` (registrado vía `jobQueue.js`, patrón `registerWorker` de `reportsService.js`); borrado transaccional en cascada (chunks→documents→source) — COMP-02
 │   │   ├── knowledgeBaseService.js   CRUD + search + searchRelevant() RAG — Fase 3
 │   │   ├── notificationsService.js
 │   │   ├── plansService.js           catálogo de planes + plan activo del tenant — Fase 6E
@@ -174,7 +176,8 @@ CONNEX/
 │   ├── config/
 │   │   └── constants.js          DEFAULT_TENANT_ID y otras constantes globales
 │   ├── jobs/
-│   │   └── slaBreachChecker.js   setInterval — detecta PQR con SLA vencido y emite alerta (Fase 4)
+│   │   ├── slaBreachChecker.js   setInterval — detecta PQR con SLA vencido y emite alerta (Fase 4)
+│   │   └── kbResyncScheduler.js  setInterval cada 1h (mismo patrón que slaBreachChecker.js) — re-encola `kb:crawl-website` para fuentes con resyncSchedule daily/weekly vencidas — COMP-02
 │   ├── queues/
 │   │   ├── messageQueue.js       cola BullMQ incoming-messages + fallback webhookQueue in-process — Fase 2 + ARQU-02
 │   │   ├── aiPipelineQueue.js    cola BullMQ ai-pipeline separada: enqueueAiJob(), startAiWorker(), close() — ARQU-02
@@ -197,7 +200,8 @@ CONNEX/
 │   │   ├── cacheManager.js       get(), set(), invalidate(), invalidatePattern() — LRU in-process + Redis opcional. TTLs: TTL_CHANNELS(300s), TTL_QUICK_REPLIES(600s), TTL_KNOWLEDGE_BASE(900s), TTL_METRICS(120s), TTL_USER_PROFILE(60s) — Sprint Escalabilidad
 │   │   ├── tenantUtils.js        assertTenantScope(tenantId, resourceTenantId), validateTenantId(tenantId) — helpers RLS — Sprint Escalabilidad
 │   │   ├── cryptoUtils.js        encryptApiKey(plaintext), decryptApiKey(ciphertext) — AES-256-CBC con IV aleatorio (crypto nativo Node.js). Requiere ENCRYPTION_KEY en .env — BILLING-IA-08
-│   │   └── businessHoursHelper.js isWithinBusinessHours(businessHours, timezone): retorna true si la hora actual está dentro del horario configurado; retorna true cuando businessHours es null (modo 24/7). Funciones internas: getCurrentTimeInTimezone(), isDayEnabled(), isTimeInRange() — Sprint 4
+│   │   ├── businessHoursHelper.js isWithinBusinessHours(businessHours, timezone): retorna true si la hora actual está dentro del horario configurado; retorna true cuando businessHours es null (modo 24/7). Funciones internas: getCurrentTimeInTimezone(), isDayEnabled(), isTimeInRange() — Sprint 4
+│   │   └── websiteCrawler.js     crawler zero-dependency (fetch nativo + regex, sin cheerio/jsdom/xml2js) para COMP-02: crawlWebsite() BFS hasta maxDepth, MAX_PAGES_PER_CRAWL=50, fetchSitemapUrls(), extractPageText()/extractPageTitle(), glob matcher (isPathAllowed), assertSafeToFetch() — guard SSRF (rechaza protocolos no-http(s) e IPs privadas/loopback/link-local/metadata de nube) agregado por code-reviewer
 │   └── scripts/
 │       └── ngrok-setup.js        helper de desarrollo para tunnel público — Fase 2
 │
@@ -207,11 +211,11 @@ CONNEX/
 │   │   ├── Landing.jsx           página pública principal — orquestador delgado que compone los 15 subcomponentes de `landing/` (VISUAL-02 + VISUAL-06)
 │   │   ├── Login.jsx             formulario auth → cookies HttpOnly (backend) + connex_user en localStorage
 │   │   ├── Dashboard.jsx         contenedor autenticado — rutas: /inbox, /knowledge-base, /automations, /analytics, /pqr
-│   │   ├── Inbox.jsx             conversaciones + chat real-time + badge IA + banner conversationEscalated + AiSuggestionsPanel (debounce 1500ms, Sprint 5)
+│   │   ├── Inbox.jsx             conversaciones + chat real-time + badge IA + banner conversationEscalated + AiSuggestionsPanel (debounce 1500ms, Sprint 5) + `DraftTransformToolbar` (4 botones: cambiar tono/traducir/corregir gramática/simplificar, íconos Wand2/Languages/SpellCheck/Minimize2) — COMP-04
 │   │   ├── Contacts.jsx          CRUD contactos completo — crear, editar (modal inline), eliminar con confirmación
 │   │   ├── Reports.jsx           UI métricas conectada a /api/reports/stats
 │   │   ├── Analytics.jsx         Dashboard analytics avanzado con recharts — Bloque 5
-│   │   ├── Settings.jsx          navegación lateral jerárquica: 4 grupos (General, IA, Canales, Equipo), filtro adminOnly — Fase 6B/FRONT-10
+│   │   ├── Settings.jsx          navegación lateral jerárquica: 4 grupos (Cuenta, Workspace, Automatización...), filtro adminOnly — Fase 6B/FRONT-10. Item "Asignación" (grupo Workspace, ícono GitBranch) → `AssignmentStrategyTab` — COMP-05. `AiConfigPanel`: textarea de persona + 2 toggles (allowGeneralKnowledge/useQuickRepliesAsSource) — COMP-03
 │   │   ├── KnowledgeBase.jsx     CRUD artículos + búsqueda debounced — Fase 3
 │   │   ├── WorkflowBuilder.jsx   3 tipos de paso: trigger/condition/action con colores diferenciados; iconos actualizados — Fase 6B/FRONT-11
 │   │   ├── Workflows.jsx         CRUD automatizaciones + toggle on/off — Fase 3
@@ -258,9 +262,11 @@ CONNEX/
 │   │   │   ├── KnowledgeBaseTraining.jsx   orquestador de la pestaña "Base de Conocimiento IA" (admin/owner only), tabs Documentos/Agentes
 │   │   │   ├── KbDocumentsTab.jsx          lista + acciones de documentos KB, abre AddDocumentModal
 │   │   │   ├── KbAgentsTab.jsx             lista + acciones de agentes IA entrenados, abre AgentFormModal
-│   │   │   ├── AddDocumentModal.jsx        formulario de alta de documento KB
+│   │   │   ├── AddDocumentModal.jsx        formulario de alta de documento KB — 3er modo "Sitio web" agregado (toggle texto/archivo/sitio web) — COMP-02
 │   │   │   ├── AgentFormModal.jsx          formulario de alta/edición de agente IA
-│   │   │   └── kbTrainingHelpers.jsx       helpers compartidos entre las tabs (formato, validación)
+│   │   │   ├── kbTrainingHelpers.jsx       helpers compartidos entre las tabs (formato, validación)
+│   │   │   ├── KbWebsiteSourcesSection.jsx tabla de fuentes de crawler de sitio web con badges de estado (pending/in_progress/completed/failed) + polling cada 4s mientras hay fuentes en curso — COMP-02
+│   │   │   └── AssignmentStrategyTab.jsx   selector de 5 estrategias de asignación (load_based/round_robin/shift_based/customer_type/language_based) + configuración específica por estrategia — COMP-05
 │   │   └── pages/                páginas públicas del landing
 │   ├── hooks/
 │   │   ├── useReportsStats.js    llama a /api/reports/stats
@@ -268,7 +274,9 @@ CONNEX/
 │   │   ├── useToast.jsx
 │   │   ├── useTheme.js           useContext(ThemeContext) — lanza error si se usa fuera de ThemeProvider — VISUAL-01
 │   │   ├── useKbDocuments.js     CRUD de documentos KB contra /api/kb/documents
-│   │   └── useKbAgents.js        CRUD de agentes IA contra /api/kb/agents
+│   │   ├── useKbAgents.js        CRUD de agentes IA contra /api/kb/agents
+│   │   ├── useKbWebsiteSources.js CRUD de fuentes de crawler de sitio web + polling 4s mientras hay fuentes pending/in_progress — COMP-02
+│   │   └── useTransformDraft.js  applyTransform(text, transformType) contra POST /api/ai/transform-draft, throttle cliente 1500ms adicional al del backend — COMP-04
 │   ├── services/
 │   │   ├── api.js                axios + withCredentials + interceptor refresh silencioso (TOKEN_EXPIRED)
 │   │   ├── authService.js        login(), register(), changePassword()
@@ -286,9 +294,9 @@ CONNEX/
 │   │   ├── pushService.js        getNotificationPrefs(), saveNotificationPrefs(), subscribePush(), unsubscribePush() — Fase 6E (FE-06)
 │   │   ├── reportsService.js     getStats(range) → res.data.data
 │   │   ├── aiService.js          getAiConfig(), updateAiConfig(), getAiUsage() — Fase 3
-│   │   ├── aiSuggestionsService.js getSuggestions(conversationId, currentDraft) → POST /api/ai/suggest-reply — Sprint 5
+│   │   ├── aiSuggestionsService.js getSuggestions(conversationId, currentDraft) → POST /api/ai/suggest-reply — Sprint 5. transformDraft(text, transformType) → POST /api/ai/transform-draft — COMP-04
 │   │   ├── knowledgeBaseService.js CRUD + search artículos — Fase 3
-│   │   ├── knowledgeBaseTrainingService.js CRUD de documentos/agentes KB entrenable → /api/kb/documents, /api/kb/agents — Fase 6B
+│   │   ├── knowledgeBaseTrainingService.js CRUD de documentos/agentes KB entrenable → /api/kb/documents, /api/kb/agents — Fase 6B. Extendido con `kbWebsiteSourcesService` (listWebsiteSources/createWebsiteSource/deleteWebsiteSource) → /api/kb/website-sources — COMP-02
 │   │   ├── workflowsService.js   CRUD + toggle workflows — Fase 3
 │   │   ├── tagsService.js        getTags(), getConversationTags(), addTag(), removeTag() — FE-01
 │   │   ├── agentStatusService.js updateStatus(status), getStoredStatus() — FE-02
@@ -296,7 +304,8 @@ CONNEX/
 │   │   ├── quickRepliesService.js    getAll(), create(), remove() — Fase 6A
 │   │   ├── conversationStatusesService.js getAll(), create(), updateConversationStatus() — Fase 6A
 │   │   ├── businessHoursService.js   getBusinessHoursConfig(tenantId), saveBusinessHoursConfig(tenantId, { businessHours, timezone, afterHoursMessage }) → GET/PUT config de horario comercial vía /api/tenants/:id/assignment-config. Exporta ORDERED_DAY_KEYS, DEFAULT_BUSINESS_HOURS, DEFAULT_TIMEZONE — Sprint 4
-│   │   └── pipelineService.js         getStages(), createStage(data), updateStage(id, data), deleteStage(id), assignConversationToStage(conversationId, stageId), moveContact(contactId, stageId), getKanbanBoard() — Sprint 6 + Fase 6C
+│   │   ├── pipelineService.js         getStages(), createStage(data), updateStage(id, data), deleteStage(id), assignConversationToStage(conversationId, stageId), moveContact(contactId, stageId), getKanbanBoard() — Sprint 6 + Fase 6C
+│   │   └── assignmentConfigService.js getAssignmentStrategyConfig(tenantId), saveAssignmentStrategyConfig(tenantId, {...}) — comparte el mismo endpoint GET/PUT /tenants/:id/assignment-config con businessHoursService.js pero posee solo el slice de campos de estrategia de ruteo — COMP-05
 │   ├── data/
 │   │   ├── mockConversations.js  datos demo para Inbox cuando el backend está vacío
 │   │   ├── i18n.js
@@ -623,7 +632,7 @@ useEffect(() => {
 | telegram_channels | id, tenantId, botUsername, botToken⚠️, webhookUrl, secretToken, lastMessageAt, lastError | botToken NUNCA en GET |
 | instagram_channels | id (NVARCHAR(50) PK), tenantId, pageId, pageAccessToken⚠️, appSecret⚠️, verifyToken, isActive, lastMessageAt, lastError | pageAccessToken y appSecret NUNCA en GET. PK ya es NVARCHAR(50) — AUDIT-BAJO-01 RESUELTO 2026-06-24. |
 | contacts | id, tenantId↑, name, email, phone, whatsappPhone, telegramId, company, tags, channel, channelUserId, lastName, jobTitle, leadScore, customerValue, sourceChannel, primaryContactId, deletedAt | status: lead/customer/churned/blocked — UQ_Contacts_ChannelIdentity |
-| ai_configs | id, tenantId↑ UNIQUE, isEnabled, provider, modelName, systemPrompt, autoReplyEnabled, escalationEnabled, escalationKeywords(JSON), monthlyTokenLimit | Config IA por tenant — 1 fila por tenant (upsert) — Fase 3 |
+| ai_configs | id, tenantId↑ UNIQUE, isEnabled, provider, modelName, systemPrompt, autoReplyEnabled, escalationEnabled, escalationKeywords(JSON), monthlyTokenLimit, aiPersona, allowGeneralKnowledge, useQuickRepliesAsSource | Config IA por tenant — 1 fila por tenant (upsert) — Fase 3. `aiPersona`(NVARCHAR(2000) NULL)/`allowGeneralKnowledge`(BIT default 1)/`useQuickRepliesAsSource`(BIT default 0) — COMP-03 |
 | ai_interactions | id, tenantId↑, conversationId, messageId, prompt, response, tokensUsed, modelUsed, latencyMs, wasEscalated | Log de cada llamada IA — para usage tracking — Fase 3 |
 | workflows | id, tenantId↑, name, triggerType, triggerValue, actionType, actionValue, isActive | Automatizaciones — max 20 activos por tenant — Fase 3 |
 | knowledge_base | id, tenantId↑, title, content, category, isActive | Artículos RAG — soft-delete (isActive=0) — Fase 3 |
@@ -631,7 +640,7 @@ useEffect(() => {
 | conversation_tags | id, conversationId↑, tagId↑, tenantId | Join table N:M — UQ_ConvTags |
 | pqr_tickets | id, radicado UNIQUE, tenantId↑, contactId, type, subject, description, status, slaDeadline, slaBreached, resolution, resolvedAt, closedAt | type: peticion/queja/reclamo — IX_PqrTickets_Tenant_Status |
 | agent_capacity | id, memberId↑(tenant_members), tenantId↑, currentStatus, activeConversations, maxConcurrentConversations, lastAssignedAt | currentStatus: online/away/offline/busy — UQ_AgentCapacity_Member |
-| tenant_assignment_config | id, tenantId↑ UNIQUE, assignmentMode, defaultMaxConcurrent, maxQueueSize, queueTimeoutMinutes, overflowMessage, afterHoursMessage, businessHours, timezone | assignmentMode: manual/automatic — 1 fila por tenant |
+| tenant_assignment_config | id, tenantId↑ UNIQUE, assignmentMode, defaultMaxConcurrent, maxQueueSize, queueTimeoutMinutes, overflowMessage, afterHoursMessage, businessHours, timezone, assignmentStrategy, roundRobinLastMemberId, newCustomerTeamMemberIds(JSON), returningCustomerTeamMemberIds(JSON) | assignmentMode: manual/automatic — 1 fila por tenant. `assignmentStrategy`(NVARCHAR(20) default `'load_based'`: `load_based`\|`round_robin`\|`shift_based`\|`customer_type`\|`language_based`) ortogonal a `assignmentMode` — COMP-05 |
 | contact_channels | id, contactId↑, tenantId↑, channel, channelUserId, channelUserName, isPrimary, isActive, firstContactAt | UQ_ContactChannels_TenantChannelUser (filtered) — IX_ContactChannels_Contact |
 | contact_custom_field_definitions | id, tenantId↑, fieldKey, label, fieldType, options, isRequired, displayOrder, isActive | UQ_ContactCustomField_TenantKey — fieldType: text/number/date/boolean/select |
 | notification_prefs | id, userId↑, emailAlerts, newConversation, messageReceived, agentAssigned | UNIQUE(userId) — tabla EXISTENTE en initDb.js |
@@ -644,13 +653,21 @@ useEffect(() => {
 | notifications | id, userId↑, tenantId↑, type, title, body, isRead, resourceId, resourceType, createdAt | Notificaciones en tiempo real — IX_Notifications_User_Read — FE-BAJA-01 |
 | ai_agents | id, tenantId↑, name, systemPrompt, isActive, updatedAt | Agentes IA configurables por tenant — Fase 6B. Solo uno `isActive=1` por tenant — COMP-01 |
 | ai_agent_actions | id, tenantId, agentId↑(ai_agents, CASCADE), actionType, isEnabled, instructions, createdAt, updatedAt | UNIQUE(agentId, actionType) — 5 actionType fijos (`close_conversation`, `assign_to_agent`, `update_lifecycle`, `update_tags`, `add_internal_comment`) — COMP-01 |
-| kb_documents | id, tenantId↑, title, sourceType, sourceUrl, content | Documentos RAG. sourceType: text/url/pdf — Fase 6B |
+| kb_documents | id, tenantId↑, title, sourceType, sourceUrl, content, websiteSourceId | Documentos RAG. sourceType: text/url/pdf/website — Fase 6B. `websiteSourceId`(NVARCHAR(36) NULL) → `kb_website_sources`, sin FK real — COMP-02 |
 | document_chunks | id, documentId↑(kb_documents), tenantId↑, chunkIndex, content | Fragmentos para búsqueda semántica — FK en CASCADE — Fase 6B |
 | facebook_channels | id, tenantId↑, pageId, pageAccessToken⚠️, appSecret⚠️, verifyToken⚠️, isConnected | pageAccessToken, appSecret, verifyToken NUNCA en GET — Fase 6C |
 | contact_pipeline | id, tenantId↑, contactId↑, stageId↑, notes, movedAt | UNIQUE(tenantId, contactId) — pipeline CRM — Fase 6C |
 | conversation_comments | id, tenantId↑, conversationId↑, authorId↑, content, mentions(JSON) | Notas internas de agentes; mentions es array de userId — Fase 6C |
 
 | campaign_optouts | id, tenantId↑, phone, optedOutAt, reason | UNIQUE(tenantId, phone) — lista de exclusión de campañas — NEG-03 |
+| kb_website_sources | id, tenantId↑, sourceUrl, maxDepth, includeGlobs(JSON), excludeGlobs(JSON), resyncSchedule, status, jobId, lastError, lastSyncedAt, pagesIndexed | "Job padre" del crawler de sitio web para la KB. status: pending/in_progress/completed/failed. resyncSchedule: never/daily/weekly. IX_KbWebsiteSources_Tenant(tenantId,status) — COMP-02 |
+
+**Columnas nuevas en tablas existentes (COMP-02/03/05 — migración `009_competitive_parity_comp02_comp03_comp05.sql`, 2026-07-13):**
+
+| Tabla | Columna nueva | Tipo | Notas |
+|-------|--------------|------|-------|
+| `tenant_members` | `languages` | `NVARCHAR(MAX) NULL` (JSON array) | Idiomas ISO 639-1 que el agente puede atender, ej. `["es","en"]` — consumido por `assignmentStrategy='language_based'` — COMP-05. **No expuesto todavía por `tenantMembersController.js`** — ver `docs/PENDING.md` → `DEUDA-COMP05-01` |
+| `contacts` | `language` | `NVARCHAR(10) NULL` | Idioma detectado/declarado del contacto, comparado contra `tenant_members.languages` — COMP-05 |
 
 **Columnas nuevas en tablas existentes (Sprint 6B-6E):**
 

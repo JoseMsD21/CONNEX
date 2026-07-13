@@ -21,6 +21,7 @@ const kbDocumentService      = require('../services/knowledgeBaseDocumentService
 const aiAgentService         = require('../services/aiAgentService');
 const kbWebsiteSourceService = require('../services/kbWebsiteSourceService');
 const jobQueue                = require('../queues/jobQueue');
+const { assertSafeToFetch }  = require('../utils/websiteCrawler');
 const { sendSuccess, sendError } = require('../utils/response');
 const { ACTION_TYPES, MAX_ACTION_INSTRUCTIONS_LENGTH } = require('../config/constants');
 
@@ -167,6 +168,16 @@ exports.createWebsiteSource = async (request, reply) => {
   try {
     const { sourceUrl, maxDepth, includeGlobs, excludeGlobs, resyncSchedule } = request.body || {};
     if (!sourceUrl) return sendError(reply, 'El campo sourceUrl es obligatorio', 400);
+
+    // SSRF guard (see websiteCrawler.js assertSafeToFetch): reject upfront with
+    // a clear 400 instead of silently producing a 0-pages-indexed crawl job —
+    // the same check also runs per-fetch inside the crawler itself for every
+    // link discovered mid-crawl, this is just the fast, user-facing rejection.
+    try {
+      await assertSafeToFetch(sourceUrl);
+    } catch (unsafeUrlErr) {
+      return sendError(reply, `sourceUrl no es una URL válida para crawlear: ${unsafeUrlErr.message}`, 400);
+    }
 
     const source = await kbWebsiteSourceService.createWebsiteSource(request.tenantId, {
       sourceUrl, maxDepth, includeGlobs, excludeGlobs, resyncSchedule,

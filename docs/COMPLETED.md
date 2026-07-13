@@ -2,7 +2,7 @@
 
 > **Propósito:** Archivo de historial. Contiene features ya implementadas, bugs ya resueltos y decisiones de arquitectura ya tomadas.
 > No confundir con `docs/PENDING.md` (tareas futuras) ni con `docs/AGENTS_QUICK_REF.md` (estado actual).
-> **Última actualización:** 2026-07-11 — `COMP-01` ("AI Agent: Acciones estructuradas configurables") cerrado — ver detalle abajo. `npm test` backend → **661/661 pass**, frontend → **59/59 pass** (verificado en directo). Anteriormente (2026-07-10): Cierre de `GAP-CAMPAIGNS-01`, `AUDIT-DEAD-02/03/04` y `DEUDA-CLEANUP-01` (detalle abajo). `npm test` backend → **606/606 pass**, frontend → **55/55 pass**. Anteriormente (2026-07-09): Sprint **VISUAL-06** (respond.io Feature Parity — Landing avanzada) completado y commiteado en 2 commits (`73b3320` refactor + `6b5e2c2` feat). `npx vitest run` frontend → **55/55 pass**. 2 bugs encontrados por `qa--tester--connex` (auto-advance del carrusel de testimonios no se reseteaba en interacción manual; `Escape` no cerraba el modal de video con foco en el iframe) corregidos antes de commitear. Detalle completo en `docs/COMPLETED.md`. Anteriormente (2026-07-08): Sprints **VISUAL-04** (Dashboard: Transiciones y Micro-interacciones) y **VISUAL-05** (Loading States Expresivos) completados y commiteados en `7016def`. `npx vitest run` frontend → **54/54 pass**. `DEUDA-FRONT-SIDEBAR-01` (posible regresión JSX reportada por QA) cerrado formalmente, no reproducido. Anteriormente (2026-07-08): `SEC-AUDIT-05` y `AUDIT-SEC-06` cerrados (checklist visual de password en `Login.jsx` + `POST /api/auth/register` sin validar la política de contraseña), **veredicto formal conjunto de `AUDIT-MT-BLOCKER`** (código de `MULTI_TENANT_STRICT=true` confirmado listo por `seguridad--connex` + `arquitecto--connex`; activación real sigue bloqueada) y **regla `omitFields()` formalizada** como obligatoria en `.claude/rules/reglas-backend-connex.instructions.md`. `npm test` backend → **606/606 pass**. Anteriormente (2026-07-07): Conocimiento Base Entrenable (Fase 6B) cerrada formalmente: UI de frontend completa, `SEC-KB-01` (rutas de escritura sin control de rol) resuelto, fix de aislamiento cross-tenant en `deleteDocument`, gap de `buildApp.js` corregido. Verificado en directo (no de segunda mano): `npm test` backend → **593/593 pass**, `npm test` frontend → **54/54 pass**, `npm audit --production` → **0 vulnerabilidades**. Anteriormente: `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito) cerrados y verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. Anteriormente: `AUDIT-DEAD-01` cerrado: revisión caso por caso de las 8 funciones candidatas restantes a código muerto. Anteriormente: `AUDIT-MT-02` cerrado: ADR-013 agregado a `docs/ARCHITECTURE.md` (recomendación de endurecimiento de `tenantUtils.assertTenantScope()`). Anteriormente: `FE-02` cerrado: corrección de accesibilidad en `SettingsMobileNav` (`frontend/src/components/Settings.jsx`). Anteriormente: `DOC-04` cerrado: 4 ADRs formales agregados a `docs/ARCHITECTURE.md` (cacheManager, jobQueue, cryptoUtils, tenantUtils). Anteriormente: cierre de los 4 hallazgos BAJO restantes de la Auditoría Integral CONNEX 2026-07-03 (N+1 campañas, bulk insert KB, transacción `deleteDocument`, `getActiveAgent` eliminada) + evaluación de PQR (riesgo aceptado) y KB Entrenable (diferida). Anteriormente: cierre del CRÍTICO `AUDIT-SEC-01` y las 14 tareas MEDIO de la misma auditoría.
+> **Última actualización:** 2026-07-13 — `COMP-02` a `COMP-05` (backlog de paridad competitiva respond.io: crawler de sitio web para la Knowledge Base, persona IA + fallback a conocimiento general, acciones rápidas de IA en el composer, nuevas estrategias de asignación) cerrados — ver detalle abajo. Incluye un bug real encontrado por QA y corregido por el orquestador (`businessHours` guardado como string JSON crudo, nunca parseado antes de `isWithinBusinessHours()` — rompía silenciosamente el auto-reply de fuera de horario de los 4 canales y la nueva estrategia `shift_based`) y una protección SSRF agregada por `code--reviewer--connex` en el crawler de sitio web. `npm test` backend → **719/719 pass**, frontend → **75/75 pass** (verificado en directo). Un hallazgo de seguridad no bloqueante (`PUT /api/tenants/:id/assignment-config` sin `requireRole`) queda pendiente de decisión del usuario — ver `docs/PENDING.md`. Anteriormente (2026-07-11): `COMP-01` ("AI Agent: Acciones estructuradas configurables") cerrado — ver detalle abajo. `npm test` backend → **661/661 pass**, frontend → **59/59 pass** (verificado en directo). Anteriormente (2026-07-10): Cierre de `GAP-CAMPAIGNS-01`, `AUDIT-DEAD-02/03/04` y `DEUDA-CLEANUP-01` (detalle abajo). `npm test` backend → **606/606 pass**, frontend → **55/55 pass**. Anteriormente (2026-07-09): Sprint **VISUAL-06** (respond.io Feature Parity — Landing avanzada) completado y commiteado en 2 commits (`73b3320` refactor + `6b5e2c2` feat). `npx vitest run` frontend → **55/55 pass**. 2 bugs encontrados por `qa--tester--connex` (auto-advance del carrusel de testimonios no se reseteaba en interacción manual; `Escape` no cerraba el modal de video con foco en el iframe) corregidos antes de commitear. Detalle completo en `docs/COMPLETED.md`. Anteriormente (2026-07-08): Sprints **VISUAL-04** (Dashboard: Transiciones y Micro-interacciones) y **VISUAL-05** (Loading States Expresivos) completados y commiteados en `7016def`. `npx vitest run` frontend → **54/54 pass**. `DEUDA-FRONT-SIDEBAR-01` (posible regresión JSX reportada por QA) cerrado formalmente, no reproducido. Anteriormente (2026-07-08): `SEC-AUDIT-05` y `AUDIT-SEC-06` cerrados (checklist visual de password en `Login.jsx` + `POST /api/auth/register` sin validar la política de contraseña), **veredicto formal conjunto de `AUDIT-MT-BLOCKER`** (código de `MULTI_TENANT_STRICT=true` confirmado listo por `seguridad--connex` + `arquitecto--connex`; activación real sigue bloqueada) y **regla `omitFields()` formalizada** como obligatoria en `.claude/rules/reglas-backend-connex.instructions.md`. `npm test` backend → **606/606 pass**. Anteriormente (2026-07-07): Conocimiento Base Entrenable (Fase 6B) cerrada formalmente: UI de frontend completa, `SEC-KB-01` (rutas de escritura sin control de rol) resuelto, fix de aislamiento cross-tenant en `deleteDocument`, gap de `buildApp.js` corregido. Verificado en directo (no de segunda mano): `npm test` backend → **593/593 pass**, `npm test` frontend → **54/54 pass**, `npm audit --production` → **0 vulnerabilidades**. Anteriormente: `AUDIT-SEC-02` (nodemailer con CVEs de SSRF/CRLF injection, ALTO) y `SEC-AUDIT-04` (falta HSTS explícito) cerrados y verificados en cadena por `backend--dev--connex` → `devops--connex` → `seguridad--connex`. Anteriormente: `AUDIT-DEAD-01` cerrado: revisión caso por caso de las 8 funciones candidatas restantes a código muerto. Anteriormente: `AUDIT-MT-02` cerrado: ADR-013 agregado a `docs/ARCHITECTURE.md` (recomendación de endurecimiento de `tenantUtils.assertTenantScope()`). Anteriormente: `FE-02` cerrado: corrección de accesibilidad en `SettingsMobileNav` (`frontend/src/components/Settings.jsx`). Anteriormente: `DOC-04` cerrado: 4 ADRs formales agregados a `docs/ARCHITECTURE.md` (cacheManager, jobQueue, cryptoUtils, tenantUtils). Anteriormente: cierre de los 4 hallazgos BAJO restantes de la Auditoría Integral CONNEX 2026-07-03 (N+1 campañas, bulk insert KB, transacción `deleteDocument`, `getActiveAgent` eliminada) + evaluación de PQR (riesgo aceptado) y KB Entrenable (diferida). Anteriormente: cierre del CRÍTICO `AUDIT-SEC-01` y las 14 tareas MEDIO de la misma auditoría.
 
 ---
 
@@ -1729,5 +1729,129 @@ En `createAgent`/`updateAgent` de `aiAgentService.js`, el `return` del bloque `t
 ### Decisión de diseño
 
 El `systemPrompt` del agente activo **reemplaza** (no concatena) el de `ai_configs` — un agente publicado es una persona completa, no un añadido al prompt general del tenant. La decisión de qué acción ejecutar usa una llamada LLM separada de la de generación de respuesta, con su propio prompt cerrado a JSON — evita que el modelo mezcle texto de cara al cliente con la decisión de acción.
+
+---
+
+## COMP-02 — Knowledge Base: Ingesta por crawler de sitio web (Completado 2026-07-13)
+
+**Origen:** `docs/PENDING.md` → Backlog de Sprints — Paridad Competitiva respond.io, orquestado por `pm--orchestrator--connex` con `db--admin--connex`, `backend--dev--connex`, `frontend--dev--connex`, `code--reviewer--connex` (hallazgo SSRF) y `qa--tester--connex`.
+
+**Commit:** `d103950` — "feat: agregar crawler de sitio web, persona IA, transformacion de borrador y estrategias de asignacion (COMP-02 a COMP-05)" (commit conjunto con COMP-03/04/05) + trabajo adicional sin commitear en el working directory al momento de este cierre: extensión de `backend/test/kbRoutes.test.js` y `backend/test/websiteCrawler.test.js` por `qa--tester--connex`, y el fix de SSRF en `websiteCrawler.js` por `code--reviewer--connex`.
+
+### Qué se implementó
+
+Nueva fuente de tipo `website` para la Knowledge Base: el owner/admin da una URL raíz (o un `sitemap.xml`), el backend la crawlea de forma asíncrona hasta `maxDepth` páginas de profundidad respetando include/exclude globs, y cada página encontrada se indexa como un `kb_documents` normal (mismo chunking RAG que ya usa la ingesta manual).
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/db/migrations/009_competitive_parity_comp02_comp03_comp05.sql`, `backend/src/db/initDb.js` | **Nuevo.** Tabla `dbo.kb_website_sources` (`id`, `tenantId`, `sourceUrl`, `maxDepth` default 3, `includeGlobs`/`excludeGlobs` JSON, `resyncSchedule` `'never'\|'daily'\|'weekly'`, `status` `'pending'\|'in_progress'\|'completed'\|'failed'`, `jobId`, `lastError`, `lastSyncedAt`, `pagesIndexed`) + columna `kb_documents.websiteSourceId` (NULL para documentos `'text'\|'url'\|'pdf'`). Sin FK real en ninguna dirección — el borrado/resincronización en cascada lo maneja el service en transacción manual, mismo criterio que `document_chunks`. |
+| `backend/src/utils/websiteCrawler.js` | **Nuevo.** Crawler zero-dependency (fetch nativo de Node 18+ + regex, sin cheerio/jsdom/xml2js — mantiene la convención de cero dependencias nuevas en `utils/`). `MAX_PAGES_PER_CRAWL=50`, BFS con control de `maxDepth` y set de visitados, glob matcher propio (`globToRegex`) para include/exclude, parseo de `sitemap.xml` por regex (`<loc>` tags), extracción de texto/título también por regex. Fault-isolation por página: una página rota nunca aborta el crawl completo. |
+| `backend/src/utils/websiteCrawler.js` — `assertSafeToFetch()` | **Protección SSRF agregada por `code--reviewer--connex`.** Antes de cualquier `fetch` (creación de la fuente y cada hop del crawl) rechaza protocolos distintos de `http(s)`, `localhost`, e IPs privadas/loopback/link-local/metadata de nube (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `169.254.0.0/16` — incluye `169.254.169.254`, el endpoint de metadata que filtra credenciales IAM en AWS/Azure/GCP) tanto para IPs literales como resueltas por DNS. Riesgo residual documentado: no protege contra DNS rebinding entre el check y el fetch real, ni re-valida redirects por hop — aceptado como riesgo residual para una feature restringida a owner/admin. |
+| `backend/src/services/kbWebsiteSourceService.js` | **Nuevo.** CRUD dual DB/memoria de `kb_website_sources`. Borrado transaccional en cascada (chunks → documents → source row) en modo DB, mismo patrón que `deleteDocumentAndChunksInDb`. Registra el job `kb:crawl-website` vía `jobQueue.js` (`registerWorker`, mismo patrón que `reportsService.js`'s `report:generate`) — el handler crawlea, indexa cada página encontrada como `kb_documents` y actualiza `status`/`pagesIndexed`/`lastSyncedAt`/`lastError` en la fuente. |
+| `backend/src/jobs/kbResyncScheduler.js` | **Nuevo.** Scheduler horario (`setInterval`, mismo patrón que `slaBreachChecker.js`) que re-encola `kb:crawl-website` para fuentes con `resyncSchedule` `daily`/`weekly` cuyo `lastSyncedAt` superó el umbral (24h/7 días) o nunca se sincronizaron. Skip con warning si `db.isConfigured=false` — feature cross-tenant DB-backed sin equivalente en memoria, la siguiente ejecución reintenta sola. Registrado en `backend/src/index.js`. |
+| `backend/src/services/knowledgeBaseDocumentService.js` | `addDocument()` acepta `websiteSourceId` opcional (NULL por defecto, sin cambio de comportamiento para la ingesta manual existente); `deleteDocumentsByWebsiteSourceId()` nuevo, usado por el modo memoria de `kbWebsiteSourceService.deleteWebsiteSource()`. |
+| `backend/src/routes/kbRoutes.js`, `backend/src/controllers/knowledgeBaseDocumentController.js` | Endpoints nuevos: `GET /api/kb/website-sources`, `POST /api/kb/website-sources`, `DELETE /api/kb/website-sources/:id` — lectura abierta a todo miembro del tenant, escritura solo owner/admin (`requireRole`, SEC-KB-01, mismo criterio que documents/agents). Schema Fastify valida `maxDepth` (0-10), `includeGlobs`/`excludeGlobs` (máx 20 items, 200 chars c/u), `resyncSchedule` (enum cerrado). |
+| `frontend/src/components/settings/AddDocumentModal.jsx` | Extendido con un tercer modo "Sitio web" (toggle de 3 opciones: texto / archivo / sitio web). |
+| `frontend/src/components/settings/KbWebsiteSourcesSection.jsx` | **Nuevo.** Tabla de fuentes con badges de estado (`pending`/`in_progress`/`completed`/`failed`) y polling cada 4s mientras haya al menos una fuente `pending`/`in_progress`. |
+| `frontend/src/hooks/useKbWebsiteSources.js` | **Nuevo.** CRUD + polling condicional, mismo patrón de `isMountedRef` que `useKbDocuments.js`. |
+| `frontend/src/services/knowledgeBaseTrainingService.js` | Extendido con `kbWebsiteSourcesService` (`listWebsiteSources`, `createWebsiteSource`, `deleteWebsiteSource`). |
+
+### Bug encontrado y corregido en el mismo commit
+
+`extractLinks()` de `websiteCrawler.js` no rechazaba hrefs con esquema vacío (ej. `"://foo"`) — `new URL(href, baseUrl)` los resuelve silenciosamente como ruta relativa del mismo dominio en vez de lanzar, dejando que un href malformado entrara a la cola de crawl como una URL falsa del mismo dominio. Corregido con el patrón `HAS_EMPTY_SCHEME` que descarta esos hrefs antes de intentar resolverlos.
+
+### Tests
+
+`backend/test/websiteCrawler.test.js` — 33 tests (incluye los 10 nuevos de `assertSafeToFetch()` agregados por `code--reviewer--connex`: protocolos no-http(s), IPs privadas/loopback/link-local/metadata por literal e IPv4/IPv6 resuelta por DNS). `backend/test/kbRoutes.test.js` extendido por `qa--tester--connex` a 23 tests para cubrir `website-sources` (aislamiento multi-tenant, 403 para rol `agent` en escritura, 404 en doble delete). Verificado en directo: `npm test` backend → **719/719 pass**.
+
+---
+
+## COMP-03 — AI Suggestions: Persona configurable + fallback a conocimiento general (Completado 2026-07-13)
+
+**Origen:** `docs/PENDING.md` → Backlog de Sprints — Paridad Competitiva respond.io, orquestado por `pm--orchestrator--connex` con `db--admin--connex`, `ia--specialist--connex`, `frontend--dev--connex` y `qa--tester--connex`.
+
+**Commit:** `d103950` (commit conjunto con COMP-02/04/05) + tests de QA (`backend/test/aiPersonaAndFallback.test.js`) sin commitear al momento de este cierre.
+
+### Qué se implementó
+
+`aiSuggestionsService.js` (ya generaba 3 sugerencias de respuesta con RAG + historial desde Fase 3 Sprint 5) gana 3 controles configurables por tenant: una "persona" de marca en texto libre antepuesta al prompt, un toggle para permitir que la IA responda con conocimiento general cuando no hay match en la KB (en vez de negarse), y un toggle para usar las respuestas rápidas del tenant como fuente adicional de contexto.
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/db/migrations/009_competitive_parity_comp02_comp03_comp05.sql` | 3 columnas nuevas en `dbo.ai_configs`: `aiPersona NVARCHAR(2000) NULL`, `allowGeneralKnowledge BIT NOT NULL DEFAULT 1`, `useQuickRepliesAsSource BIT NOT NULL DEFAULT 0`. |
+| `backend/src/services/aiService.js` | `DEFAULT_AI_CONFIG`, `getAiConfig`, `saveAiConfig`, la deserialización de filas DB y `upsertAiConfigInDb` (UPDATE + INSERT) extendidos con los 3 campos nuevos. |
+| `backend/src/controllers/aiController.js`, `backend/src/routes/aiRoutes.js` | `ALLOWED_CONFIG_FIELDS` (controller) y el schema Fastify de `PUT /api/ai/config` (`aiPersona` maxLength 2000, `allowGeneralKnowledge`/`useQuickRepliesAsSource` boolean) extendidos. `omitSensitiveFields()` del `GET` también expone los 3 campos. |
+| `backend/src/services/aiSuggestionsService.js` | `buildPersonaBlock(aiPersona)` antepone la persona al prompt del sistema si existe (retorna `''` si no hay persona configurada — sin cambio de prompt para tenants que nunca la usaron). `resolveQuickRepliesContext()` + `buildQuickRepliesBlock()` inyectan las quick replies del tenant como bloque `<QUICK_REPLIES>` adicional cuando `useQuickRepliesAsSource=true` (lookup nunca lanza — un fallo continúa sin ese contexto). `returnNoKnowledgeFallback()` devuelve la sugerencia fija `NO_KNOWLEDGE_FALLBACK_MESSAGE` ("no tengo información suficiente...") **sin llamar al LLM** cuando `allowGeneralKnowledge=false` y no hay match en la KB — el intento se sigue registrando en `ai_interactions` para no perder visibilidad en analytics. |
+| `frontend/src/components/views/Settings.jsx` (`AiConfigPanel`) | Textarea de persona + 2 toggles nuevos, reutilizando el `handleToggle` genérico ya existente en el panel. |
+
+### Tests
+
+`backend/test/aiPersonaAndFallback.test.js` — 7 tests nuevos de `qa--tester--connex` (persona antepuesta al prompt, quick replies inyectadas solo con el toggle activo, fallback sin llamada al LLM cuando `allowGeneralKnowledge=false` y KB vacía, comportamiento default sin cambios). Verificado en directo: `npm test` backend → **719/719 pass**.
+
+### Decisión de diseño
+
+Con los 3 campos en su valor default (`aiPersona=null`, `allowGeneralKnowledge=true`, `useQuickRepliesAsSource=false`) el prompt generado es **idéntico byte-por-byte** al de antes de COMP-03 — verificado por el implementador con comparación de strings. Ningún tenant existente cambia de comportamiento sin acción explícita.
+
+---
+
+## COMP-04 — Composer: Acciones rápidas de IA (AI Prompts) (Completado 2026-07-13)
+
+**Origen:** `docs/PENDING.md` → Backlog de Sprints — Paridad Competitiva respond.io, orquestado por `pm--orchestrator--connex` con `backend--dev--connex`, `frontend--dev--connex` y `qa--tester--connex`.
+
+**Commit:** `d103950` (commit conjunto con COMP-02/03/05) + tests de QA (`backend/test/aiTransformDraft.test.js`, 4 tests nuevos en `Inbox.test.jsx`) sin commitear al momento de este cierre.
+
+### Qué se implementó
+
+4 botones inline en el compositor del chat que aplican una transformación de IA al borrador actual: cambiar tono, traducir, corregir gramática, simplificar — igual que el equivalente de respond.io, operando sobre el texto antes de enviarlo, por lo que aplica a cualquier canal ya conectado (WhatsApp, Telegram, Instagram, Facebook, Email).
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/routes/aiRoutes.js`, `backend/src/controllers/aiController.js` | Endpoint nuevo `POST /api/ai/transform-draft` — body `{ text, transformType }`, `transformType` es un enum cerrado (`change_tone`\|`translate`\|`fix_grammar`\|`simplify`) validado tanto por el schema Fastify como por el controller. Throttle de 1500ms con un `Map` dedicado (`transformThrottleMap`, separado del `suggestionThrottleMap` de `suggest-reply` para que no compitan por la misma ventana). Rate limit reutilizado del de `suggest-reply` (20 req/IP/min) por el mismo perfil de costo (llamada directa al LLM). |
+| `backend/src/services/aiService.js` | `transformDraftText(text, transformType, tenantConfig)` nueva — reusa `generateResponse()` ya existente (sin reimplementar proveedores) con `TRANSFORM_PROMPTS`, un mapa de 4 templates cortos, uno por `transformType`. |
+| — | Respuesta: `{ success, transformedText, timestamp }` a nivel superior (`timestamp` lo agrega `sendSuccess()` automáticamente — convención del proyecto, nunca anidado bajo `data`), con `throttled: true` agregado solo cuando la llamada cae dentro de la ventana de throttle (en ese caso `transformedText: null`). |
+| `frontend/src/components/views/Inbox.jsx` | Toolbar `DraftTransformToolbar` — 4 botones icon-only (`Wand2`/`Languages`/`SpellCheck`/`Minimize2` de lucide-react) sobre el input del compositor. |
+| `frontend/src/hooks/useTransformDraft.js` | **Nuevo.** Throttle cliente adicional de 1500ms (`TRANSFORM_CLIENT_THROTTLE_MS`) para no golpear la red en clic-spam antes de que el request salga; expone `{ transforming, transformError, applyTransform }`. |
+| `frontend/src/services/aiSuggestionsService.js` (frontend) | Extendido con `transformDraft(text, transformType)` → `POST /api/ai/transform-draft`. |
+
+### Tests
+
+`backend/test/aiTransformDraft.test.js` — 10 tests en runtime (6 fijos de auth/validación/happy-path + 4 generados por loop, uno por cada `transformType` válido) de `qa--tester--connex`. 4 tests nuevos en `frontend/src/components/views/Inbox.test.jsx`. Verificado en directo: `npm test` backend → **719/719 pass**, frontend → **75/75 pass**.
+
+---
+
+## COMP-05 — Asignación: Nuevas estrategias de ruteo (Completado 2026-07-13)
+
+**Origen:** `docs/PENDING.md` → Backlog de Sprints — Paridad Competitiva respond.io, orquestado por `pm--orchestrator--connex` con `db--admin--connex`, `backend--dev--connex`, `frontend--dev--connex` y `qa--tester--connex`.
+
+**Commit:** `d103950` (commit conjunto con COMP-02/03/04) + tests de QA (`backend/test/assignmentStrategies.test.js`) y el fix del bug de `businessHours` descrito abajo, sin commitear al momento de este cierre.
+
+### Qué se implementó
+
+`assignmentService.js` solo asignaba por carga del agente (menos conversaciones abiertas). Se agrega `assignmentStrategy` configurable por tenant, ortogonal a `assignmentMode` existente (`assignmentMode` decide SI se auto-asigna; `assignmentStrategy` decide CÓMO se elige el agente cuando es automático).
+
+| Archivo | Cambio |
+|---------|--------|
+| `backend/src/db/migrations/009_competitive_parity_comp02_comp03_comp05.sql` | 4 columnas nuevas en `dbo.tenant_assignment_config`: `assignmentStrategy NVARCHAR(20) NOT NULL DEFAULT 'load_based'` (`'load_based'\|'round_robin'\|'shift_based'\|'customer_type'\|'language_based'`), `roundRobinLastMemberId`, `newCustomerTeamMemberIds`, `returningCustomerTeamMemberIds` (JSON arrays). Además `tenant_members.languages` (JSON array de códigos ISO 639-1, ej. `["es","en"]`) y `contacts.language` (`NVARCHAR(10)`, no existía ninguna columna de idioma en `contacts` hasta esta migración). |
+| `backend/src/services/assignmentService.js` | `selectAgentByStrategy()` — dispatcher + un helper por estrategia: `selectRoundRobinAgent` (rota alfabéticamente por `memberId` desde `roundRobinLastMemberId`) + `persistRoundRobinPointer` (UPDATE de una sola columna, nunca compite con un guardado de config completo); `selectShiftBasedAgent` vía `isWithinBusinessHours()` de `businessHoursHelper.js` (fuera de horario, la conversación va a la cola de espera aunque haya agentes online); `isNewContact`/`getConversationPrimaryContactId` para `customer_type` (nuevo = sin `primaryContactId` o sin otra conversación previa); `filterCandidatesByLanguage`/`getContactLanguage` para `language_based`. `load_based` (default) sigue siendo exactamente el algoritmo original, sin cambio de comportamiento. `customer_type` y `language_based` degradan intencionalmente a `load_based` en modo memoria (documentado en código) — sin SQL Server no hay historial de conversaciones ni idioma de contacto que inspeccionar; nunca deja una conversación sin asignar. |
+| `frontend/src/components/views/Settings.jsx` | Nuevo item de navegación "Asignación" (grupo `workspace`, `adminOnly: true`, ícono `GitBranch`). |
+| `frontend/src/components/settings/AssignmentStrategyTab.jsx` | **Nuevo.** Selector de las 5 estrategias con descripción de cada una + configuración específica (equipos de nuevos/recurrentes para `customer_type`; aviso "próximamente" para `language_based`, ver deuda técnica abajo). |
+| `frontend/src/services/assignmentConfigService.js` | **Nuevo.** `getAssignmentStrategyConfig`/`saveAssignmentStrategyConfig` contra el endpoint ya existente `GET/PUT /api/tenants/:id/assignment-config` — archivo separado de `businessHoursService.js` a propósito: cada uno posee su propio slice de esa config sin conocer los campos del otro. |
+
+### Bug real encontrado por QA y corregido por el orquestador
+
+`businessHours` se guardaba/leía como **string JSON crudo** en `tenant_assignment_config` sin parsear a objeto antes de pasarlo a `isWithinBusinessHours()`. Como esa función indexa por nombre de día (`businessHours['monday']`), un string siempre devolvía `undefined` → `isWithinBusinessHours()` devolvía **siempre `false`** para cualquier tenant con horario real configurado. Esto rompía silenciosamente dos cosas:
+
+1. El auto-reply "fuera de horario" **ya existente** en los 4 controllers de canal (whatsapp/telegram/instagram/facebook) — el mensaje de fuera de horario se enviaba 24/7 en vez de solo fuera de horario.
+2. La nueva estrategia `shift_based` de COMP-05, que quedaba inservible (nunca asignaba dentro de horario).
+
+**Fix:** `safeParseBusinessHours()`/`serializeBusinessHoursForStorage()` nuevas en `assignmentService.js`, aplicadas en `deserializeAssignmentConfigRow`, en el branch de memoria de `getAssignmentConfig`, y en `updateAssignmentConfigInDb`. Verificado end-to-end por el orquestador (script de verificación manual en modo memoria forzado, confirmando que `isWithinBusinessHours` pasó de `true` incorrecto a `false` correcto con todos los días deshabilitados, y que una actualización parcial no relacionada no corrompe el valor). Backend 709/709 → **719/719** tras este fix + los tests de `code--reviewer--connex`.
+
+### Tests
+
+`backend/test/assignmentStrategies.test.js` — 8 tests nuevos de `qa--tester--connex`. Verificado en directo: `npm test` backend → **719/719 pass**.
+
+### Deuda técnica registrada (no bloqueante)
+
+El endpoint de `tenant_members` (`tenantMembersController.js`) todavía no expone/acepta `languages[]` en lectura/escritura — la columna ya existe en el schema y `assignmentService.js` ya la usa internamente para `language_based`, pero `AssignmentStrategyTab.jsx` solo muestra un aviso "próximamente" en vez de un selector funcional de idiomas por agente. Registrado en `docs/PENDING.md` → "Deuda Técnica Activa". Ver también ahí el hallazgo de `code--reviewer--connex` sobre `PUT /api/tenants/:id/assignment-config` (endpoint preexistente, no modificado en este trabajo, sin `requireRole`) — pendiente de decisión del usuario, no cerrado.
 
 ---

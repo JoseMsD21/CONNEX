@@ -135,6 +135,45 @@ function safeParseJsonArray(value) {
   }
 }
 
+// BUG FIX (found by QA while testing COMP-05 shift_based): businessHours is
+// persisted as a JSON string (both in SQL Server NVARCHAR(MAX) and, historically,
+// in the in-memory fallback — see businessHoursService.js on the frontend, which
+// always sends JSON.stringify(businessHours)) but was never parsed back into an
+// object before reaching isWithinBusinessHours(). Indexing a string by day name
+// (businessHours['monday']) always yields undefined, so isWithinBusinessHours()
+// silently returned false for every tenant with a real schedule configured —
+// breaking both the pre-existing after-hours auto-reply (whatsapp/telegram/
+// instagram/facebook controllers) and the new shift_based routing strategy.
+// Never throws — invalid/missing/already-parsed values degrade to null (24/7 mode,
+// the same safe default isWithinBusinessHours() already applies to null).
+function safeParseBusinessHours(value) {
+  if (!value) return null;
+  if (typeof value === 'object') return value;
+  try {
+    return JSON.parse(value);
+  } catch (err) {
+    console.warn('assignmentService: invalid businessHours JSON, treating as null:', err.message);
+    return null;
+  }
+}
+
+// Inverse of safeParseBusinessHours — since getAssignmentConfig() now always
+// returns businessHours as a parsed object (or null), and updateAssignmentConfig()
+// merges that returned config with the caller's updates before writing it back
+// (buildMergedAssignmentConfig), the DB write must re-serialize it to a JSON
+// string for the NVARCHAR(MAX) column. Accepts a string too (a caller may pass
+// an already-serialized value directly) so this is safe regardless of shape.
+function serializeBusinessHoursForStorage(value) {
+  if (value == null) return null;
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value);
+  } catch (err) {
+    console.warn('assignmentService: failed to serialize businessHours, storing null:', err.message);
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Private helpers — assignment config persistence
 // ---------------------------------------------------------------------------
@@ -151,7 +190,7 @@ const updateAssignmentConfigInDb = async (pool, tenantId, merged, now) => {
     .input('overflowMessage',      db.mssql.NVarChar(500), merged.overflowMessage ?? null)
     .input('afterHoursMessage',    db.mssql.NVarChar(500), merged.afterHoursMessage ?? null)
     .input('queueTimeoutMessage',  db.mssql.NVarChar(500), merged.queueTimeoutMessage ?? null)
-    .input('businessHours',        db.mssql.NVarChar(db.mssql.MAX), merged.businessHours ?? null)
+    .input('businessHours',        db.mssql.NVarChar(db.mssql.MAX), serializeBusinessHoursForStorage(merged.businessHours))
     .input('timezone',             db.mssql.NVarChar(100), merged.timezone)
     .input('updatedAt',            db.mssql.DateTime2,     new Date(now))
     .query(`
@@ -224,8 +263,12 @@ async function getAssignmentConfig(tenantId) {
       console.warn('DB getAssignmentConfig failed, falling back to memory:', err.message);
     }
   }
-  return assignmentConfigMemory.find(c => c.tenantId === tenantId)
+  // Memory fallback: businessHours may have been stored as the raw JSON string
+  // the frontend sends (same shape as a DB row) — normalize it here too, on a
+  // shallow copy so the stored record itself stays untouched (idempotent reads).
+  const memoryConfig = assignmentConfigMemory.find(c => c.tenantId === tenantId)
     ?? assignmentConfigMemory[0];
+  return { ...memoryConfig, businessHours: safeParseBusinessHours(memoryConfig.businessHours) };
 }
 
 // COMP-05: the two team-member-id lists are stored as JSON text in SQL Server
@@ -235,6 +278,7 @@ async function getAssignmentConfig(tenantId) {
 function deserializeAssignmentConfigRow(row) {
   return {
     ...row,
+    businessHours: safeParseBusinessHours(row.businessHours),
     newCustomerTeamMemberIds: safeParseJsonArray(row.newCustomerTeamMemberIds),
     returningCustomerTeamMemberIds: safeParseJsonArray(row.returningCustomerTeamMemberIds),
   };

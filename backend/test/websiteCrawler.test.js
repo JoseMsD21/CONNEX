@@ -23,7 +23,55 @@ const {
   extractPageTitle,
   isPathAllowed,
   extractLinks,
+  assertSafeToFetch,
 } = require('../src/utils/websiteCrawler');
+
+// ─── assertSafeToFetch — SSRF guard ────────────────────────────────────────────
+// No mocking needed: every case here is rejected before any network call is
+// made (protocol check or IP-literal check both run synchronously against the
+// parsed URL, before the DNS-lookup branch that only runs for hostnames).
+
+describe('assertSafeToFetch', () => {
+  test('protocolo no-http(s) (file://) → rechaza', async () => {
+    await assert.rejects(() => assertSafeToFetch('file:///etc/passwd'));
+  });
+
+  test('localhost → rechaza', async () => {
+    await assert.rejects(() => assertSafeToFetch('http://localhost:6379'));
+  });
+
+  test('IP literal 169.254.169.254 (cloud metadata endpoint) → rechaza', async () => {
+    await assert.rejects(() => assertSafeToFetch('http://169.254.169.254/latest/meta-data/'));
+  });
+
+  test('IP literal 127.0.0.1 (loopback) → rechaza', async () => {
+    await assert.rejects(() => assertSafeToFetch('http://127.0.0.1:8080'));
+  });
+
+  test('IP literal 10.x (rango privado RFC1918) → rechaza', async () => {
+    await assert.rejects(() => assertSafeToFetch('http://10.0.0.5/internal'));
+  });
+
+  test('IP literal 192.168.x (rango privado RFC1918) → rechaza', async () => {
+    await assert.rejects(() => assertSafeToFetch('http://192.168.1.1/'));
+  });
+
+  test('IP literal 172.16.x (rango privado RFC1918) → rechaza', async () => {
+    await assert.rejects(() => assertSafeToFetch('http://172.16.0.1/'));
+  });
+
+  test('IP literal pública (8.8.8.8) → no rechaza por ser privada', async () => {
+    await assert.doesNotReject(() => assertSafeToFetch('http://8.8.8.8/'));
+  });
+
+  test('IPv6 loopback (::1) → rechaza', async () => {
+    await assert.rejects(() => assertSafeToFetch('http://[::1]:8080/'));
+  });
+
+  test('URL malformada → rechaza (new URL lanza)', async () => {
+    await assert.rejects(() => assertSafeToFetch('no-es-una-url'));
+  });
+});
 
 // ─── isPathAllowed — glob matcher (SEC-KB-01 scope control) ───────────────────
 

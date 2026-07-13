@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-11 — `COMP-01` ("AI Agent: Acciones estructuradas configurables") implementado, revisado y cerrado — eliminado de este archivo, detalle completo del cierre en `docs/COMPLETED.md`. Backend `npm test` → **661/661 pass**, frontend → **59/59 pass** (verificado en directo). No quedó deuda técnica bloqueante ni no-bloqueante identificada tras revisión de código. Anteriormente (2026-07-11): 5 integraciones gratuitas nuevas (HaveIBeenPwned, Turnstile, `@fastify/env`, Dependabot, PostHog — commit `00860ef`) y cierre de `BUG-FALLBACK-CONTACTS-01` (commit `9b673c3`) — la nota previa de esta misma línea lo listaba como "sin resolver"; ya está cerrado, ver `docs/COMPLETED.md`. Anteriormente (2026-07-10): `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04` y `GAP-CAMPAIGNS-01` cerrados y trasladados a `docs/COMPLETED.md` (3 commits: `5b300b8`, `d7aaae2`, `5ee0c3c`). Anteriormente (2026-07-09): Reorganización de `docs/`: los 29 archivos que vivían sueltos en la raíz se movieron a subcarpetas temáticas (`architecture/`, `guides/`, `reference/`, `security/`, `deployment/`, `channel-setup/`, `business/`, `roadmap/`, `ux-specs/` — ver `docs/AGENTS_QUICK_REF.md` para el mapa completo de rutas). Los sprints **VISUAL-01 a VISUAL-06** (todos ✅ completos) se trasladaron de este archivo a `docs/COMPLETED.md`. Este archivo se reordenó en 4 secciones: Estado del Proyecto, Deuda Técnica Activa, Backlog de Sprints — Próximos, y Revisión Humana / Pendiente de Confirmación (que ahora consolida en un solo lugar los cambios temporales de la fase de pruebas, las acciones manuales — antes repetidas en dos secciones distintas—, las decisiones pendientes de aprobación humana y la revisión de infraestructura de deploy, antes dispersas en 5 secciones separadas de este mismo archivo).
+> **Última actualización:** 2026-07-13 — `COMP-02` a `COMP-05` (crawler de sitio web para la Knowledge Base, persona IA + fallback a conocimiento general, acciones rápidas de IA en el composer, nuevas estrategias de asignación) implementados, revisados y cerrados — eliminados de este archivo, detalle completo del cierre en `docs/COMPLETED.md`. Backend `npm test` → **719/719 pass**, frontend → **75/75 pass** (verificado en directo). Quedan 2 items nuevos de deuda técnica no bloqueante (ver "Deuda Técnica Activa" arriba): `DEUDA-COMP05-01` (`tenant_members.languages` no expuesto por la API de miembros, bloquea que `language_based` sea usable desde la UI) y `DEUDA-COMP05-02` (hallazgo de seguridad en `PUT /api/tenants/:id/assignment-config` sin `requireRole`, pendiente de decisión del usuario, no cerrado como bug). Anteriormente (2026-07-11): `COMP-01` ("AI Agent: Acciones estructuradas configurables") implementado, revisado y cerrado — eliminado de este archivo, detalle completo del cierre en `docs/COMPLETED.md`. Backend `npm test` → **661/661 pass**, frontend → **59/59 pass** (verificado en directo). No quedó deuda técnica bloqueante ni no-bloqueante identificada tras revisión de código. Anteriormente (2026-07-11): 5 integraciones gratuitas nuevas (HaveIBeenPwned, Turnstile, `@fastify/env`, Dependabot, PostHog — commit `00860ef`) y cierre de `BUG-FALLBACK-CONTACTS-01` (commit `9b673c3`) — la nota previa de esta misma línea lo listaba como "sin resolver"; ya está cerrado, ver `docs/COMPLETED.md`. Anteriormente (2026-07-10): `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04` y `GAP-CAMPAIGNS-01` cerrados y trasladados a `docs/COMPLETED.md` (3 commits: `5b300b8`, `d7aaae2`, `5ee0c3c`). Anteriormente (2026-07-09): Reorganización de `docs/`: los 29 archivos que vivían sueltos en la raíz se movieron a subcarpetas temáticas (`architecture/`, `guides/`, `reference/`, `security/`, `deployment/`, `channel-setup/`, `business/`, `roadmap/`, `ux-specs/` — ver `docs/AGENTS_QUICK_REF.md` para el mapa completo de rutas). Los sprints **VISUAL-01 a VISUAL-06** (todos ✅ completos) se trasladaron de este archivo a `docs/COMPLETED.md`. Este archivo se reordenó en 4 secciones: Estado del Proyecto, Deuda Técnica Activa, Backlog de Sprints — Próximos, y Revisión Humana / Pendiente de Confirmación (que ahora consolida en un solo lugar los cambios temporales de la fase de pruebas, las acciones manuales — antes repetidas en dos secciones distintas—, las decisiones pendientes de aprobación humana y la revisión de infraestructura de deploy, antes dispersas en 5 secciones separadas de este mismo archivo).
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 + VISUAL-01 a VISUAL-06 completados.
 
 ---
@@ -17,9 +17,23 @@ Fases 1-5, Sprint Escalabilidad y Seguridad, Fases 6A-6E y los 6 sprints de Iden
 
 ## Deuda Técnica Activa
 
-> Todos los hallazgos de severidad CRÍTICA, ALTA y MEDIA de la Auditoría Integral CONNEX (2026-07-03 a 2026-07-08) están cerrados y verificados — detalle completo en `docs/COMPLETED.md`. `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04`, `GAP-CAMPAIGNS-01` y `BUG-FALLBACK-CONTACTS-01` están cerrados — ver `docs/COMPLETED.md`. No queda deuda técnica activa registrada en esta sección a la fecha.
+> Todos los hallazgos de severidad CRÍTICA, ALTA y MEDIA de la Auditoría Integral CONNEX (2026-07-03 a 2026-07-08) están cerrados y verificados — detalle completo en `docs/COMPLETED.md`. `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04`, `GAP-CAMPAIGNS-01` y `BUG-FALLBACK-CONTACTS-01` están cerrados — ver `docs/COMPLETED.md`.
 
 > **Nota:** verificado de forma independiente por 3 agentes distintos (backend, calidad, contrato API↔frontend) que no hay más TODOs/FIXMEs ocultos en el código además de los 2 ya documentados: `backend/src/jobs/slaBreachChecker.js:55` y `backend/src/services/trialService.js:81`.
+
+### DEUDA-COMP05-01 — `tenant_members.languages` no expuesto por la API de miembros
+
+**Origen:** `COMP-05` (cerrado 2026-07-13, ver `docs/COMPLETED.md`). La columna `tenant_members.languages` (JSON array de códigos ISO 639-1, ej. `["es","en"]`) ya existe en el schema (migración `009_competitive_parity_comp02_comp03_comp05.sql`) y `assignmentService.js` ya la consume internamente para la estrategia `language_based` (`filterCandidatesByLanguage`). Pero `tenantMembersController.js`/`tenantMembersService.js` todavía no la expone ni la acepta en lectura/escritura — no hay forma de que un owner/admin configure el idioma de un agente desde la UI.
+
+**Efecto:** `AssignmentStrategyTab.jsx` solo muestra un aviso "próximamente" para `language_based` en vez de un selector funcional de idiomas por agente. La estrategia funciona en el backend (con `pool` disponible, es decir en modo SQL Server) pero es inalcanzable en la práctica sin este endpoint.
+
+**Tarea pendiente:** extender `GET/PUT` de miembros (`tenantMembersController.js`/`tenantMembersService.js`) para leer/escribir `languages[]`, y reemplazar el aviso de `AssignmentStrategyTab.jsx` por un selector real (multiselect de idiomas por agente).
+
+### DEUDA-COMP05-02 — `PUT /api/tenants/:id/assignment-config` sin `requireRole`, pendiente de decisión
+
+**Origen:** hallazgo de `code--reviewer--connex` durante el cierre de `COMP-05` (2026-07-13). `backend/src/routes/assignmentRoutes.js` es un archivo **preexistente, no modificado** por este trabajo — usa `preHandler: [auth, resolveTenant]` sin `requireRole(['owner','admin'])` en el `PUT` de `/api/tenants/:id/assignment-config`. Antes de COMP-05 esto ya permitía que cualquier miembro autenticado del tenant (incluido el rol `agent`) reconfigurara el horario comercial; COMP-05 le agregó más poder de configuración al mismo endpoint sin permisos reforzados: `assignmentStrategy` y las listas `newCustomerTeamMemberIds`/`returningCustomerTeamMemberIds`.
+
+**Estado:** no cerrado como bug — es una decisión de producto pendiente de confirmación del usuario sobre si este endpoint debe restringirse a `owner`/`admin` (como el resto de configuración de asignación/IA/KB en el proyecto, ver SEC-KB-01) o si se acepta que cualquier `agent` pueda tocarlo. **No modificar sin esa decisión explícita.**
 
 ---
 
@@ -32,73 +46,6 @@ Fases 1-5, Sprint Escalabilidad y Seguridad, Fases 6A-6E y los 6 sprints de Iden
 > **Alcance deliberado:** estas tareas solo cubren (a) mejoras a canales que CONNEX **ya tiene** — WhatsApp, Telegram, Instagram, Facebook Messenger, Email — y (b) funciones transversales (IA, asignación, CRM, reportes, campañas, seguridad) que no dependen de canales nuevos.
 > **Explícitamente fuera de alcance:** no agregar TikTok, Viber, LINE, WeChat, SMS (Twilio/MessageBird/Vonage), Calls/VoIP (Telnyx), Salesforce/HubSpot nativos, SSO ni multi-workspace — son canales/integraciones que CONNEX no tiene implementados hoy.
 > **Agente responsable por defecto:** `backend--dev--connex` · `ia--specialist--connex` para los ítems de IA · `db--admin--connex` para cambios de schema.
-
----
-
-#### COMP-02 — Knowledge Base: Ingesta por crawler de sitio web
-
-**Prioridad:** 🟡 Media
-**Esfuerzo estimado:** 2-3 días
-**Dependencias:** Ninguna (extiende `knowledgeBaseDocumentService.js`)
-
-**Contexto:** Hoy la Knowledge Base solo acepta documentos subidos manualmente. respond.io permite dar una URL con opción "cargar desde sitemap", profundidad máxima de crawling (default 3) e include/exclude URL globs, con resync programado.
-
-**Tareas:**
-- Nuevo tipo de fuente `website` en `knowledge_base` (junto al tipo documento existente)
-- Job async (reusar `jobQueue.js`) que descarga el sitemap (o crawlea enlaces hasta `maxDepth`), extrae texto de cada página y lo pasa por el mismo chunking que ya usa `knowledgeBaseDocumentService.js` para RAG
-- Campos: `sourceUrl`, `maxDepth` (default 3), `includeGlobs[]`, `excludeGlobs[]`, `resyncSchedule` (never/daily/weekly)
-- Estado visible: `pending` / `in_progress` / `completed` / `failed` (mismo patrón que `jobsController.js`)
-- UI: formulario "Agregar fuente" con las dos opciones (archivo / sitio web)
-
----
-
-#### COMP-03 — AI Suggestions: Persona configurable + fallback a conocimiento general
-
-**Prioridad:** 🟡 Media
-**Esfuerzo estimado:** 1 día
-**Dependencias:** Ninguna (extiende `aiSuggestionsService.js`)
-
-**Contexto:** `aiSuggestionsService.js` ya genera 3 sugerencias de respuesta con RAG + historial (Fase 3 Sprint 5). respond.io agrega 3 controles que faltan: una "persona" de marca en texto libre que se antepone al prompt, un toggle para permitir que la IA responda con conocimiento general cuando no hay match en la KB (vs. negarse), y un toggle para usar las respuestas rápidas (`quickRepliesService.js`) como fuente adicional de contexto.
-
-**Tareas:**
-- Agregar `aiPersona` (texto libre) y `allowGeneralKnowledge` (boolean) a `ai_configs`
-- `aiSuggestionsService.js`: anteponer `aiPersona` al prompt del sistema; si `allowGeneralKnowledge=false` y no hay match en KB, devolver sugerencia de "no tengo información" en vez de inventar
-- Toggle `useQuickRepliesAsSource`: al generar sugerencias, incluir el texto de los quick replies del tenant como contexto adicional para el RAG
-- UI en Settings → IA: textarea de persona + 2 toggles
-
----
-
-#### COMP-04 — Composer: Acciones rápidas de IA (AI Prompts)
-
-**Prioridad:** 🔵 Backlog
-**Esfuerzo estimado:** 2 días
-**Dependencias:** UX-APP-12 (Input Enriquecido, recomendado hacerlo junto)
-
-**Contexto:** respond.io tiene 4 botones inline en el compositor del chat que aplican una transformación de IA al borrador actual: cambiar tono, traducir, corregir gramática, simplificar. Aplica igual sobre cualquier canal que CONNEX ya tenga conectado (WhatsApp, Telegram, Instagram, Facebook, Email) porque opera sobre el texto antes de enviarlo, no sobre el canal.
-
-**Tareas:**
-- Nuevo endpoint `POST /api/ai/transform-draft` — body `{ text, transformType }`, `transformType`: `change_tone` | `translate` | `fix_grammar` | `simplify`
-- Reutilizar el cliente Claude/proveedor ya configurado en `aiService.js` con un prompt corto por tipo de transformación
-- Toolbar en el input del chat (`Inbox.jsx`) con 4 botones que llaman al endpoint y reemplazan el borrador
-- Throttle igual al de `suggest-reply` (1500ms) para evitar spam de requests
-
----
-
-#### COMP-05 — Asignación: Nuevas estrategias de ruteo
-
-**Prioridad:** 🟡 Media
-**Esfuerzo estimado:** 2-3 días
-**Dependencias:** Ninguna (extiende `assignmentService.js`)
-
-**Contexto:** `assignmentService.js` solo asigna por carga del agente (menos conversaciones abiertas). respond.io ofrece, además: round robin puro, por turno/horario (ya existe `businessHoursHelper.js` — reutilizable), por tipo de cliente (nuevo vs. recurrente, usando `lifecycle stage`), y por idioma (usando el campo de idioma del contacto). Skill-based ya está deliberadamente diferido a Fase 5 en `docs/architecture/BUSINESS_RULES_ASSIGNMENT.md` — no tocar esa decisión aquí.
-
-**Tareas:**
-- Config por tenant: `assignmentStrategy` = `load_based` (actual, default) | `round_robin` | `shift_based` | `customer_type` | `language_based`
-- `round_robin`: mantener puntero del último agente asignado por tenant, rotar al siguiente disponible
-- `shift_based`: usar `isWithinBusinessHours()` de `businessHoursHelper.js` para filtrar agentes en turno antes de aplicar `load_based` entre ellos
-- `customer_type`: si el contacto es nuevo (sin conversaciones previas) → equipo/agente configurado para "nuevos"; si ya es cliente (lifecycle stage avanzado) → agente configurado para "recurrentes"
-- `language_based`: match entre el campo idioma del contacto y el/los idiomas configurados por agente (requiere nuevo campo `languages[]` en el perfil de agente)
-- UI en Settings → Asignación: selector de estrategia + configuración específica de la elegida
 
 ---
 
