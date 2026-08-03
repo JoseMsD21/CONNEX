@@ -13,9 +13,20 @@ export default function Toast({ toast, onRemove }) {
   const variant = VARIANT_STYLES[toast.type] || VARIANT_STYLES.info;
   const Icon = variant.icon;
   const animationClass = toast.exiting ? 'toast-exit' : 'toast-enter';
+  const isError = toast.type === 'error';
+
+  // Error toasts use role="alert" (implicit aria-live="assertive") so screen
+  // readers interrupt and announce them immediately — failures need attention.
+  // Every other type uses role="status" + explicit aria-live="polite" so
+  // success/info/warning confirmations queue politely instead of cutting off
+  // whatever the user is currently doing.
+  const liveRegionProps = isError
+    ? { role: 'alert' }
+    : { role: 'status', 'aria-live': 'polite' };
 
   return (
     <div
+      {...liveRegionProps}
       className={`
         ${animationClass}
         w-80 max-w-[calc(100vw-2rem)]

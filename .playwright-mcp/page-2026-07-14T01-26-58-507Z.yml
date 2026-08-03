@@ -1,0 +1,77 @@
+- generic [ref=f2e1]:
+  - generic [ref=f2e2]:
+    - link "Saltar al contenido principal" [ref=f2e77] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f2e78]:
+      - complementary [ref=f2e79]:
+        - generic [ref=f2e80]: CONNEX
+        - navigation [ref=f2e90]:
+          - button "Bandeja de Entrada" [ref=f2e91] [cursor=pointer]
+          - button "Contactos" [ref=f2e95] [cursor=pointer]
+          - button "PQR" [ref=f2e102] [cursor=pointer]
+          - button "Pipeline" [ref=f2e107] [cursor=pointer]
+          - button "Campanas" [active] [ref=f2e112] [cursor=pointer]
+          - button "Reportes" [ref=f2e117] [cursor=pointer]
+          - button "Analytics" [ref=f2e121] [cursor=pointer]
+          - button "Conocimiento" [ref=f2e126] [cursor=pointer]
+          - button "Automatizaciones" [ref=f2e130] [cursor=pointer]
+          - button "Configuración" [ref=f2e134] [cursor=pointer]
+          - generic [ref=f2e139]:
+            - heading "Canales" [level=3] [ref=f2e140]
+            - generic [ref=f2e141]:
+              - button "WhatsApp" [ref=f2e142] [cursor=pointer]
+              - button "Telegram" [ref=f2e144] [cursor=pointer]
+              - button "Facebook Próximamente" [disabled] [ref=f2e146]:
+                - generic [ref=f2e148]: Facebook
+                - generic [ref=f2e149]: Próximamente
+              - button "Email Próximamente" [disabled] [ref=f2e150]:
+                - generic [ref=f2e152]: Email
+                - generic [ref=f2e153]: Próximamente
+            - button "Añadir Canal" [ref=f2e154] [cursor=pointer]
+          - generic [ref=f2e156]:
+            - heading "Estados" [level=3] [ref=f2e157]
+            - generic [ref=f2e158]:
+              - generic [ref=f2e159] [cursor=pointer]: Nuevos
+              - generic [ref=f2e162] [cursor=pointer]: En progreso
+              - generic [ref=f2e165] [cursor=pointer]: Resueltos
+        - generic [ref=f2e168]:
+          - generic [ref=f2e169]:
+            - paragraph [ref=f2e170]: Mi Empresa
+            - paragraph [ref=f2e171]: Plan Free
+          - button "Atajos de teclado" [ref=f2e172] [cursor=pointer]
+          - button "Cerrar Sesión" [ref=f2e176] [cursor=pointer]
+      - main [ref=f2e180]:
+        - generic [ref=f2e181]:
+          - generic [ref=f2e183]:
+            - heading "Bandeja de Entrada" [level=1] [ref=f2e636]
+            - generic [ref=f2e186]:
+              - button "Abrir buscador de comandos" [ref=f2e187] [cursor=pointer]
+              - button "Estado del agente" [ref=f2e192] [cursor=pointer]:
+                - generic [ref=f2e195]: Disponible
+              - button "Cambiar a tema oscuro" [ref=f2e196] [cursor=pointer]
+              - button "Notificaciones" [ref=f2e200] [cursor=pointer]:
+                - generic [ref=f2e204]: "1"
+                - generic [ref=f2e205]: 1 notificación sin leer
+              - button "Tenant activo" [ref=f2e207] [cursor=pointer]:
+                - generic [ref=f2e212]: CONNEX
+                - generic [ref=f2e213]: owner
+              - button "Menú de usuario" [ref=f2e217] [cursor=pointer]:
+                - generic [ref=f2e218]: AD
+          - generic [ref=f2e714]:
+            - generic [ref=f2e715]:
+              - generic [ref=f2e721]:
+                - heading "Campanas" [level=1] [ref=f2e722]
+                - paragraph [ref=f2e723]: Envios masivos por WhatsApp
+              - navigation "Secciones de campanas" [ref=f2e724]:
+                - button "Campanas" [ref=f2e725] [cursor=pointer]
+                - button "Opt-outs" [ref=f2e729] [cursor=pointer]
+                - button "Anti-spam" [ref=f2e734] [cursor=pointer]
+            - generic [ref=f2e739]:
+              - generic [ref=f2e740]:
+                - paragraph [ref=f2e741]: 0 campañas
+                - button "Nueva campaña" [ref=f2e742] [cursor=pointer]
+              - generic [ref=f2e744]:
+                - heading "Aún no hay campañas" [level=3] [ref=f2e749]
+                - paragraph [ref=f2e750]: Crea tu primera campaña para enviar mensajes masivos por WhatsApp a tus contactos.
+                - button "Nueva campaña" [ref=f2e752] [cursor=pointer]
+  - generic [ref=f2e594]: "0"

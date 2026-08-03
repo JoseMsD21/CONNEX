@@ -50,3 +50,19 @@ exports.markAllRead = async (request, reply) => {
     sendError(reply, 'Error al marcar todas las notificaciones como leídas', 500);
   }
 };
+
+// DELETE /api/notifications/:id — permanently removes a notification.
+// Returns 404 both when the id does not exist and when it belongs to another
+// user — the service never distinguishes the two cases, preventing enumeration.
+exports.deleteNotification = async (request, reply) => {
+  try {
+    const userId = request.user?.sub ?? request.user?.id;
+    const { id } = request.params;
+    const deleted = await notificationsItemService.deleteNotification(id, userId);
+    if (!deleted) return sendError(reply, 'Notificación no encontrada', 404);
+    sendSuccess(reply, { id }, 200);
+  } catch (err) {
+    request.log.error({ err }, 'deleteNotification error');
+    sendError(reply, 'Error al eliminar notificación', 500);
+  }
+};

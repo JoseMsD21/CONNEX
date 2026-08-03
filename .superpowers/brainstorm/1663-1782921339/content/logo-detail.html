@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CONNEX — Logo Detallado</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  padding: 40px 32px;
+}
+h2 { font-size: 1.5rem; font-weight: 700; color: #fff; margin-bottom: 6px; }
+.subtitle { color: #94a3b8; font-size: 0.88rem; margin-bottom: 36px; }
+.section-title { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #6366f1; margin-bottom: 14px; }
+
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; max-width: 900px; }
+.panel {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 14px;
+  padding: 28px;
+}
+.panel.full { grid-column: 1 / -1; }
+.panel-title { font-size: 0.82rem; font-weight: 600; color: #94a3b8; margin-bottom: 20px; }
+
+/* ── Logo grande centrado ── */
+.logo-stage {
+  display: flex; align-items: center; justify-content: center;
+  padding: 32px 0;
+}
+
+/* ── Animación del símbolo ── */
+.node { transition: r 0.3s; }
+.logo-symbol:hover .node { animation: node-pulse 1.5s ease-in-out infinite; }
+.logo-symbol:hover .node:nth-child(2) { animation-delay: 0.3s; }
+.logo-symbol:hover .node:nth-child(3) { animation-delay: 0.6s; }
+@keyframes node-pulse {
+  0%, 100% { r: 5; opacity: 1; }
+  50% { r: 7; opacity: 0.8; }
+}
+
+/* ── Usos en contexto ── */
+.context-row {
+  display: flex; align-items: center; gap: 24px;
+  flex-wrap: wrap;
+}
+.context-item {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  flex: 1; min-width: 100px;
+}
+.context-bg {
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px;
+}
+.context-label { font-size: 0.7rem; color: #64748b; }
+
+/* ── Dark / Light previews ── */
+.bg-dark { background: #0f172a; }
+.bg-sidebar { background: #1e293b; }
+.bg-white { background: #ffffff; }
+
+/* ── Tamaños ── */
+.sizes-row { display: flex; align-items: flex-end; gap: 28px; }
+.size-item { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.size-label { font-size: 0.68rem; color: #64748b; }
+
+/* ── Color tokens ── */
+.tokens { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+.token { display: flex; align-items: center; gap: 8px; }
+.swatch { width: 28px; height: 28px; border-radius: 6px; }
+.token-name { font-size: 0.75rem; color: #94a3b8; }
+.token-val { font-size: 0.68rem; color: #64748b; }
+</style>
+</head>
+<body>
+
+<h2>Diseño del Logo CONNEX — Opción A detallada</h2>
+<p class="subtitle">Sección 1 de 6 — El componente ConnexLogo.jsx que reemplaza el MessageCircle actual</p>
+
+<div class="grid">
+
+  <!-- Logo principal -->
+  <div class="panel full">
+    <div class="panel-title">Logo principal — hover para ver animación de nodos</div>
+    <div class="logo-stage">
+      <svg class="logo-symbol" viewBox="0 0 280 72" width="280" height="72" fill="none" xmlns="http://www.w3.org/2000/svg" style="cursor:pointer">
+        <defs>
+          <linearGradient id="lnGrad" x1="0" y1="0" x2="280" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#a5b4fc"/>
+            <stop offset="100%" stop-color="#6366f1"/>
+          </linearGradient>
+          <linearGradient id="symGrad" x1="0" y1="0" x2="50" y2="60" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#818cf8"/>
+            <stop offset="100%" stop-color="#4f46e5"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Símbolo nodos (46x60 bounding) -->
+        <!-- Nodo izquierdo (hub) -->
+        <circle class="node" cx="14" cy="36" r="5" fill="#6366f1"/>
+        <!-- Nodo arriba-derecha -->
+        <circle class="node" cx="38" cy="14" r="5" fill="#818cf8"/>
+        <!-- Nodo abajo-derecha -->
+        <circle class="node" cx="38" cy="58" r="5" fill="#818cf8"/>
+        <!-- Nodo centro-derecha extra -->
+        <circle class="node" cx="50" cy="36" r="4" fill="#a5b4fc" opacity="0.7"/>
+
+        <!-- Líneas de conexión -->
+        <line x1="14" y1="36" x2="38" y2="14" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/>
+        <line x1="14" y1="36" x2="38" y2="58" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/>
+        <line x1="14" y1="36" x2="50" y2="36" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="38" y1="14" x2="50" y2="36" stroke="#334155" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="3,3"/>
+        <line x1="38" y1="58" x2="50" y2="36" stroke="#334155" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="3,3"/>
+
+        <!-- Wordmark -->
+        <text x="68" y="47" font-family="'Segoe UI', system-ui, sans-serif" font-weight="800" font-size="34" fill="url(#lnGrad)" letter-spacing="1.5">CONNEX</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Usos en contexto -->
+  <div class="panel">
+    <div class="panel-title">Uso en contexto</div>
+    <div class="context-row">
+      <div class="context-item">
+        <div class="context-bg bg-dark">
+          <svg viewBox="0 0 160 42" width="160" height="42" fill="none">
+            <defs><linearGradient id="g1" x1="0" y1="0" x2="160" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#a5b4fc"/><stop offset="100%" stop-color="#6366f1"/></linearGradient></defs>
+            <circle cx="8" cy="21" r="4" fill="#6366f1"/>
+            <circle cx="22" cy="10" r="4" fill="#818cf8"/>
+            <circle cx="22" cy="32" r="4" fill="#818cf8"/>
+            <circle cx="30" cy="21" r="3" fill="#a5b4fc" opacity="0.7"/>
+            <line x1="8" y1="21" x2="22" y2="10" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+            <line x1="8" y1="21" x2="22" y2="32" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+            <line x1="8" y1="21" x2="30" y2="21" stroke="#4f46e5" stroke-width="1.2" stroke-linecap="round"/>
+            <text x="40" y="28" font-family="system-ui" font-weight="800" font-size="20" fill="url(#g1)" letter-spacing="1">CONNEX</text>
+          </svg>
+        </div>
+        <span class="context-label">Landing / Header</span>
+      </div>
+      <div class="context-item">
+        <div class="context-bg bg-sidebar">
+          <svg viewBox="0 0 160 42" width="160" height="42" fill="none">
+            <defs><linearGradient id="g2" x1="0" y1="0" x2="160" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#a5b4fc"/><stop offset="100%" stop-color="#6366f1"/></linearGradient></defs>
+            <circle cx="8" cy="21" r="4" fill="#6366f1"/>
+            <circle cx="22" cy="10" r="4" fill="#818cf8"/>
+            <circle cx="22" cy="32" r="4" fill="#818cf8"/>
+            <circle cx="30" cy="21" r="3" fill="#a5b4fc" opacity="0.7"/>
+            <line x1="8" y1="21" x2="22" y2="10" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+            <line x1="8" y1="21" x2="22" y2="32" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+            <line x1="8" y1="21" x2="30" y2="21" stroke="#4f46e5" stroke-width="1.2" stroke-linecap="round"/>
+            <text x="40" y="28" font-family="system-ui" font-weight="800" font-size="20" fill="url(#g2)" letter-spacing="1">CONNEX</text>
+          </svg>
+        </div>
+        <span class="context-label">Sidebar</span>
+      </div>
+      <div class="context-item">
+        <div class="context-bg bg-white">
+          <svg viewBox="0 0 44 44" width="44" height="44" fill="none">
+            <rect width="44" height="44" rx="10" fill="#4f46e5"/>
+            <circle cx="11" cy="22" r="4" fill="white"/>
+            <circle cx="25" cy="12" r="4" fill="white" opacity="0.8"/>
+            <circle cx="25" cy="32" r="4" fill="white" opacity="0.8"/>
+            <circle cx="33" cy="22" r="3" fill="white" opacity="0.5"/>
+            <line x1="11" y1="22" x2="25" y2="12" stroke="white" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
+            <line x1="11" y1="22" x2="25" y2="32" stroke="white" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
+            <line x1="11" y1="22" x2="33" y2="22" stroke="white" stroke-width="1.2" stroke-linecap="round" opacity="0.4"/>
+          </svg>
+        </div>
+        <span class="context-label">Favicon / App icon</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tamaños -->
+  <div class="panel">
+    <div class="panel-title">Tamaños — el símbolo solo</div>
+    <div class="sizes-row">
+      <div class="size-item">
+        <svg viewBox="0 0 48 48" width="48" height="48" fill="none">
+          <circle cx="10" cy="24" r="5" fill="#6366f1"/>
+          <circle cx="26" cy="10" r="5" fill="#818cf8"/>
+          <circle cx="26" cy="38" r="5" fill="#818cf8"/>
+          <circle cx="36" cy="24" r="4" fill="#a5b4fc" opacity="0.7"/>
+          <line x1="10" y1="24" x2="26" y2="10" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/>
+          <line x1="10" y1="24" x2="26" y2="38" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/>
+          <line x1="10" y1="24" x2="36" y2="24" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <span class="size-label">48px — Sidebar</span>
+      </div>
+      <div class="size-item">
+        <svg viewBox="0 0 32 32" width="32" height="32" fill="none">
+          <circle cx="7" cy="16" r="4" fill="#6366f1"/>
+          <circle cx="18" cy="7" r="4" fill="#818cf8"/>
+          <circle cx="18" cy="25" r="4" fill="#818cf8"/>
+          <circle cx="26" cy="16" r="3" fill="#a5b4fc" opacity="0.7"/>
+          <line x1="7" y1="16" x2="18" y2="7" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="7" y1="16" x2="18" y2="25" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="7" y1="16" x2="26" y2="16" stroke="#4f46e5" stroke-width="1.2" stroke-linecap="round"/>
+        </svg>
+        <span class="size-label">32px — Header</span>
+      </div>
+      <div class="size-item">
+        <svg viewBox="0 0 20 20" width="20" height="20" fill="none">
+          <circle cx="5" cy="10" r="3" fill="#6366f1"/>
+          <circle cx="13" cy="5" r="3" fill="#818cf8"/>
+          <circle cx="13" cy="15" r="3" fill="#818cf8"/>
+          <line x1="5" y1="10" x2="13" y2="5" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="5" y1="10" x2="13" y2="15" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <span class="size-label">20px — Favicon</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Colores del logo -->
+  <div class="panel full">
+    <div class="panel-title">Tokens de color del logo</div>
+    <div class="tokens">
+      <div class="token"><div class="swatch" style="background:#6366f1"></div><div><div class="token-name">Nodo hub (primario)</div><div class="token-val">#6366f1 — indigo-500</div></div></div>
+      <div class="token"><div class="swatch" style="background:#818cf8"></div><div><div class="token-name">Nodos secundarios</div><div class="token-val">#818cf8 — indigo-400</div></div></div>
+      <div class="token"><div class="swatch" style="background:#a5b4fc"></div><div><div class="token-name">Nodo terciario</div><div class="token-val">#a5b4fc — indigo-300</div></div></div>
+      <div class="token"><div class="swatch" style="background:#4f46e5"></div><div><div class="token-name">Líneas de conexión</div><div class="token-val">#4f46e5 — indigo-600</div></div></div>
+      <div class="token">
+        <div class="swatch" style="background: linear-gradient(90deg,#a5b4fc,#6366f1)"></div>
+        <div><div class="token-name">Wordmark</div><div class="token-val">gradient indigo-300 → indigo-500</div></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div style="margin-top:24px; padding:16px; background:rgba(99,102,241,0.07); border:1px solid rgba(99,102,241,0.2); border-radius:10px; max-width:900px;">
+  <p style="font-size:0.82rem; color:#94a3b8; line-height:1.6;">
+    <strong style="color:#a5b4fc;">Implementación:</strong> Un único archivo <code>frontend/src/components/ui/ConnexLogo.jsx</code> con props <code>size</code>, <code>variant</code> (full | symbol | favicon) y <code>animated</code>. Reemplaza el <code>MessageCircle</code> en Sidebar, Landing, Login y Header.
+  </p>
+</div>
+
+</body>
+</html>

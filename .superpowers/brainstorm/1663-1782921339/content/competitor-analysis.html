@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Análisis de Competidores</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#0a0f1e;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;padding:40px 36px;}
+h2{font-size:1.5rem;font-weight:800;color:#fff;margin-bottom:6px;}
+.subtitle{color:#94a3b8;font-size:.88rem;margin-bottom:36px;}
+
+/* ══ COMPETITOR GRID ══ */
+.comp-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:40px;}
+.comp-card{background:#141e33;border:1px solid #1e2d47;border-radius:12px;padding:16px;}
+.comp-name{font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px;}
+.comp-color{width:100%;height:6px;border-radius:3px;margin-bottom:12px;}
+.comp-tag{display:inline-block;font-size:.65rem;font-weight:600;padding:2px 8px;border-radius:4px;margin:2px 2px 2px 0;background:rgba(255,255,255,.06);color:#94a3b8;}
+.comp-tag.highlight{background:rgba(99,102,241,.15);color:#a5b4fc;}
+
+/* ══ PATRONES COMUNES ══ */
+.patterns{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:40px;}
+.pattern-card{background:#141e33;border:1px solid #1e2d47;border-radius:12px;padding:20px;}
+.pattern-header{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+.pattern-icon{font-size:20px;}
+.pattern-title{font-size:.9rem;font-weight:700;color:#fff;}
+.pattern-count{font-size:.65rem;font-weight:700;background:rgba(99,102,241,.2);color:#a5b4fc;padding:2px 7px;border-radius:999px;}
+.pattern-list{display:flex;flex-direction:column;gap:6px;}
+.p-item{display:flex;align-items:flex-start;gap:8px;font-size:.78rem;color:#94a3b8;line-height:1.4;}
+.p-dot{width:6px;height:6px;border-radius:50%;background:#6366f1;flex-shrink:0;margin-top:5px;}
+.p-dot.green{background:#22c55e;}
+.p-dot.red{background:#ef4444;}
+
+/* ══ LO QUE FALTA EN CONNEX ══ */
+.missing{background:#141e33;border:1px solid #ef4444;border-radius:12px;padding:20px;margin-bottom:40px;}
+.missing-title{color:#f87171;font-size:.85rem;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+.missing-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+.missing-item{background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15);border-radius:8px;padding:12px;}
+.missing-item-title{font-size:.75rem;font-weight:700;color:#fca5a5;margin-bottom:4px;}
+.missing-item-desc{font-size:.7rem;color:#94a3b8;line-height:1.4;}
+
+/* ══ LO QUE SÍ TIENE CONNEX ══ */
+.good{background:#141e33;border:1px solid #22c55e;border-radius:12px;padding:20px;margin-bottom:40px;}
+.good-title{color:#4ade80;font-size:.85rem;font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+.good-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+.good-item{background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.12);border-radius:8px;padding:12px;}
+.good-item-title{font-size:.75rem;font-weight:700;color:#86efac;margin-bottom:4px;}
+.good-item-desc{font-size:.7rem;color:#94a3b8;line-height:1.4;}
+
+/* ══ HALLAZGO CLAVE ══ */
+.key-finding{
+  background:linear-gradient(135deg,rgba(99,102,241,.15),rgba(79,70,229,.08));
+  border:1px solid rgba(99,102,241,.3);border-radius:12px;padding:20px;
+}
+.key-finding h3{font-size:1rem;font-weight:800;color:#a5b4fc;margin-bottom:10px;}
+.key-finding p{font-size:.82rem;color:#94a3b8;line-height:1.6;}
+.key-finding strong{color:#e2e8f0;}
+</style>
+</head>
+<body>
+
+<h2>Análisis de 5 Competidores Directos</h2>
+<p class="subtitle">Patrones extraídos de respond.io · trengo.com · botpenguin.com · sleekflow.io · hubspot.es</p>
+
+<!-- COMPETIDORES -->
+<div class="comp-grid">
+  <div class="comp-card">
+    <div class="comp-name" style="color:#3b82f6">respond.io</div>
+    <div class="comp-color" style="background:linear-gradient(90deg,#3b82f6,#1d4ed8)"></div>
+    <span class="comp-tag highlight">Hero split</span>
+    <span class="comp-tag highlight">G2 badges</span>
+    <span class="comp-tag">Logos Fortune500</span>
+    <span class="comp-tag">ROI stats</span>
+    <span class="comp-tag">Video demo</span>
+    <span class="comp-tag">Carrusel casos</span>
+  </div>
+  <div class="comp-card">
+    <div class="comp-name" style="color:#7c3aed">trengo.com</div>
+    <div class="comp-color" style="background:linear-gradient(90deg,#7c3aed,#5b21b6)"></div>
+    <span class="comp-tag highlight">Logo carrusel</span>
+    <span class="comp-tag highlight">Revenue copy</span>
+    <span class="comp-tag">Features 2-col</span>
+    <span class="comp-tag">Integraciones</span>
+    <span class="comp-tag">WhatsApp CTA</span>
+  </div>
+  <div class="comp-card">
+    <div class="comp-name" style="color:#06b6d4">botpenguin</div>
+    <div class="comp-color" style="background:linear-gradient(90deg,#06b6d4,#0284c7)"></div>
+    <span class="comp-tag highlight">Meta badge</span>
+    <span class="comp-tag highlight">24/7 copy</span>
+    <span class="comp-tag">Mínimo clutter</span>
+    <span class="comp-tag">Mobile links</span>
+  </div>
+  <div class="comp-card">
+    <div class="comp-name" style="color:#10b981">sleekflow.io</div>
+    <div class="comp-color" style="background:linear-gradient(90deg,#10b981,#059669)"></div>
+    <span class="comp-tag highlight">NEW badge</span>
+    <span class="comp-tag highlight">AI-forward</span>
+    <span class="comp-tag">Enterprise int.</span>
+    <span class="comp-tag">AgentFlow</span>
+  </div>
+  <div class="comp-card">
+    <div class="comp-name" style="color:#f97316">hubspot.es</div>
+    <div class="comp-color" style="background:linear-gradient(90deg,#f97316,#ea580c)"></div>
+    <span class="comp-tag highlight">Mockup grande</span>
+    <span class="comp-tag highlight">Tabla precios</span>
+    <span class="comp-tag">FAQ acordeón</span>
+    <span class="comp-tag">Casos estudio</span>
+    <span class="comp-tag">Tabs</span>
+  </div>
+</div>
+
+<!-- PATRONES COMUNES -->
+<h3 style="font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#6366f1;margin-bottom:14px;">Patrones presentes en los 5 competidores</h3>
+<div class="patterns">
+  <div class="pattern-card">
+    <div class="pattern-header">
+      <div class="pattern-icon">🎨</div>
+      <div class="pattern-title">Modo Claro como Default</div>
+      <div class="pattern-count">5/5</div>
+    </div>
+    <div class="pattern-list">
+      <div class="p-item"><div class="p-dot green"></div>Todos usan fondo blanco/muy claro en la landing</div>
+      <div class="p-item"><div class="p-dot green"></div>El modo oscuro es opcional, no el principal</div>
+      <div class="p-item"><div class="p-dot green"></div>Transmite más confianza y profesionalismo B2B</div>
+    </div>
+  </div>
+  <div class="pattern-card">
+    <div class="pattern-header">
+      <div class="pattern-icon">📐</div>
+      <div class="pattern-title">Hero Split Layout</div>
+      <div class="pattern-count">4/5</div>
+    </div>
+    <div class="pattern-list">
+      <div class="p-item"><div class="p-dot"></div>Texto a la izquierda, mockup/imagen a la derecha</div>
+      <div class="p-item"><div class="p-dot"></div>No centrado — da más espacio al producto</div>
+      <div class="p-item"><div class="p-dot"></div>El mockup ocupa ~45% del ancho</div>
+    </div>
+  </div>
+  <div class="pattern-card">
+    <div class="pattern-header">
+      <div class="pattern-icon">🏆</div>
+      <div class="pattern-title">Social Proof inmediato</div>
+      <div class="pattern-count">5/5</div>
+    </div>
+    <div class="pattern-list">
+      <div class="p-item"><div class="p-dot green"></div>Logos de clientes justo debajo del hero</div>
+      <div class="p-item"><div class="p-dot green"></div>Badges de G2, ratings, certificaciones</div>
+      <div class="p-item"><div class="p-dot green"></div>"X+ empresas confían" con número específico</div>
+    </div>
+  </div>
+  <div class="pattern-card">
+    <div class="pattern-header">
+      <div class="pattern-icon">💰</div>
+      <div class="pattern-title">Copy orientado a Revenue</div>
+      <div class="pattern-count">5/5</div>
+    </div>
+    <div class="pattern-list">
+      <div class="p-item"><div class="p-dot"></div>"Conversaciones que generan ingresos"</div>
+      <div class="p-item"><div class="p-dot"></div>ROI cuantificado: "42.5x ROI", "60% más rápido"</div>
+      <div class="p-item"><div class="p-dot"></div>Enfoque en negocio, no en tecnología</div>
+    </div>
+  </div>
+</div>
+
+<!-- LO QUE FALTA -->
+<div class="missing">
+  <div class="missing-title">⚠️ Lo que CONNEX aún no tiene (pero todos los competidores sí)</div>
+  <div class="missing-grid">
+    <div class="missing-item">
+      <div class="missing-item-title">Hero split layout</div>
+      <div class="missing-item-desc">Texto izquierda + mockup derecha. Actualmente está todo centrado.</div>
+    </div>
+    <div class="missing-item">
+      <div class="missing-item-title">Light mode como default</div>
+      <div class="missing-item-desc">Todos los competidores B2B usan fondo claro. El dark es para la app, no la landing.</div>
+    </div>
+    <div class="missing-item">
+      <div class="missing-item-title">Logos de clientes</div>
+      <div class="missing-item-desc">Carrusel de empresas que confían — genera confianza inmediata.</div>
+    </div>
+    <div class="missing-item">
+      <div class="missing-item-title">Métricas de ROI</div>
+      <div class="missing-item-desc">"60% más rápido", "3x más conversiones" — concreto, creíble.</div>
+    </div>
+    <div class="missing-item">
+      <div class="missing-item-title">Sección de integraciones</div>
+      <div class="missing-item-desc">Grid con logos de WhatsApp, Shopify, HubSpot, Salesforce, etc.</div>
+    </div>
+    <div class="missing-item">
+      <div class="missing-item-title">FAQ / Acordeón</div>
+      <div class="missing-item-desc">Responde objeciones antes de que el usuario las tenga.</div>
+    </div>
+  </div>
+</div>
+
+<!-- LO QUE SÍ TIENE -->
+<div class="good">
+  <div class="good-title">✅ Lo que CONNEX ya tiene bien</div>
+  <div class="good-grid">
+    <div class="good-item">
+      <div class="good-item-title">Pills de canales</div>
+      <div class="good-item-desc">WhatsApp, Telegram, etc. con colores reales — mejor que la mayoría.</div>
+    </div>
+    <div class="good-item">
+      <div class="good-item-title">Logo con símbolo</div>
+      <div class="good-item-desc">Identidad visual propia con nodos, no genérico.</div>
+    </div>
+    <div class="good-item">
+      <div class="good-item-title">Feature cards</div>
+      <div class="good-item-desc">Grid de 6 características con descripción clara.</div>
+    </div>
+    <div class="good-item">
+      <div class="good-item-title">CTA final + Footer</div>
+      <div class="good-item-desc">Banner de conversión y pie de página completo.</div>
+    </div>
+  </div>
+</div>
+
+<!-- HALLAZGO CLAVE -->
+<div class="key-finding">
+  <h3>🎯 Hallazgo clave para implementar</h3>
+  <p>
+    El cambio más impactante: <strong>cambiar la landing a modo claro como default</strong> (el toggle sigue disponible).
+    Todos los competidores B2B usan fondos claros porque transmiten confianza, limpieza y profesionalismo a un cliente empresarial que aún no conoce el producto.<br><br>
+    Segundo: <strong>cambiar el hero a split layout</strong> — texto izquierda, mockup grande a la derecha —
+    es el patrón #1 en SaaS B2B porque permite ver el producto de inmediato sin hacer scroll.<br><br>
+    Tercero: <strong>copy orientado a revenue</strong>. "Todas tus conversaciones, un solo lugar" es genérico.
+    Trengo dice "Conversaciones que generan ingresos". respond.io pregunta "¿Puedes seguirles el ritmo?" —
+    <strong>hablar del problema del cliente, no de la feature.</strong>
+  </p>
+</div>
+
+</body>
+</html>

@@ -5,6 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>CONNEX - Plataforma Omnichannel de Atención al Cliente</title>
+    <!--
+      UX-APP-11: preconnect hint for the backend API origin.
+      Not added yet because there is no real production domain defined
+      (docs/deployment/DEPLOYMENT.md still uses placeholders like
+      <tu-dominio-railway>), and index.html is static markup that cannot
+      read import.meta.env.VITE_API_URL at build time without an extra
+      HTML-injection plugin. In local dev the frontend (localhost:5173)
+      and backend (localhost:4000) origins are already resolved instantly
+      by the browser, so a hint would add no measurable value there.
+      When a real production API domain exists, replace this comment with:
+      <link rel="preconnect" href="https://api.tu-dominio-real.com">
+      <link rel="dns-prefetch" href="https://api.tu-dominio-real.com">
+    -->
   </head>
   <body>
     <div id="root"></div>

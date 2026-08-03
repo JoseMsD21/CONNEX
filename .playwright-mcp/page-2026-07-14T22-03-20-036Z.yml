@@ -1,0 +1,109 @@
+- generic [ref=e2]:
+  - link "Saltar al contenido principal" [ref=e77] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=e78]:
+    - complementary [ref=e79]:
+      - generic [ref=e80]: CONNEX
+      - navigation [ref=e90]:
+        - button "Bandeja de Entrada" [ref=e91] [cursor=pointer]
+        - button "Contactos" [ref=e95] [cursor=pointer]
+        - button "PQR" [ref=e102] [cursor=pointer]
+        - button "Pipeline" [ref=e107] [cursor=pointer]
+        - button "Campanas" [ref=e112] [cursor=pointer]
+        - button "Reportes" [ref=e117] [cursor=pointer]
+        - button "Analytics" [ref=e121] [cursor=pointer]
+        - button "Conocimiento" [ref=e126] [cursor=pointer]
+        - button "Configuración" [ref=e130] [cursor=pointer]
+        - generic [ref=e135]:
+          - heading "Canales" [level=3] [ref=e136]
+          - generic [ref=e137]:
+            - button "WhatsApp" [ref=e138] [cursor=pointer]
+            - button "Telegram" [ref=e140] [cursor=pointer]
+            - button "Facebook Próximamente" [disabled] [ref=e142]:
+              - generic [ref=e144]: Facebook
+              - generic [ref=e145]: Próximamente
+            - button "Email Próximamente" [disabled] [ref=e146]:
+              - generic [ref=e148]: Email
+              - generic [ref=e149]: Próximamente
+          - button "Añadir Canal" [ref=e150] [cursor=pointer]
+        - generic [ref=e152]:
+          - heading "Estados" [level=3] [ref=e153]
+          - generic [ref=e154]:
+            - generic [ref=e155] [cursor=pointer]: Nuevos
+            - generic [ref=e158] [cursor=pointer]: En progreso
+            - generic [ref=e161] [cursor=pointer]: Resueltos
+      - generic [ref=e164]:
+        - generic [ref=e165]:
+          - paragraph [ref=e166]: Mi Empresa
+          - paragraph [ref=e167]: Plan Free
+        - button "Atajos de teclado" [ref=e168] [cursor=pointer]
+        - button "Cerrar Sesión" [ref=e172] [cursor=pointer]
+    - main [ref=e176]:
+      - generic [ref=e177]:
+        - generic [ref=e178]:
+          - generic [ref=e179]:
+            - heading "Bandeja de Entrada" [level=1] [ref=e181]
+            - generic [ref=e182]:
+              - button "Abrir buscador de comandos" [ref=e183] [cursor=pointer]
+              - button "Estado del agente" [ref=e188] [cursor=pointer]:
+                - generic [ref=e191]: Disponible
+              - button "Cambiar a tema oscuro" [ref=e192] [cursor=pointer]
+              - button "Notificaciones" [ref=e196] [cursor=pointer]:
+                - generic [ref=e200]: 0 notificaciones sin leer
+              - button "Tenant activo" [ref=e202] [cursor=pointer]:
+                - generic [ref=e207]: CONNEX
+                - generic [ref=e208]: agent
+              - button "Menú de usuario" [ref=e212] [cursor=pointer]:
+                - generic [ref=e213]: SU
+          - generic [ref=e216]:
+            - textbox "Buscar conversaciones..." [ref=e221]
+            - combobox [ref=e222]:
+              - option "Todas" [selected]
+              - option "Abiertas"
+              - option "Resueltas"
+              - option "En espera"
+        - generic [ref=e223]:
+          - generic [ref=e224]:
+            - generic [ref=e227]: WhatsApp
+            - generic [ref=e228]: Desconectado
+            - generic [ref=e229]: Sin mensajes
+          - generic [ref=e230]:
+            - generic [ref=e234]: Telegram
+            - generic [ref=e235]: Conectado
+            - generic [ref=e236]: hace 7 días
+          - generic [ref=e237]:
+            - generic [ref=e241]: Instagram
+            - generic [ref=e242]: Desconectado
+            - generic [ref=e243]: Sin mensajes
+          - generic [ref=e244]:
+            - generic [ref=e247]: facebook
+            - generic [ref=e248]: Desconectado
+            - generic [ref=e249]: Sin mensajes
+        - generic [ref=e253]:
+          - generic [ref=e254]:
+            - generic [ref=e255]:
+              - button "Todas(1)" [ref=e256] [cursor=pointer]:
+                - text: Todas
+                - generic [ref=e257]: (1)
+              - button "Mis casos" [ref=e258] [cursor=pointer]
+              - button "Sin asignar" [ref=e259] [cursor=pointer]
+            - generic [ref=e260]:
+              - checkbox "Seleccionar todas las conversaciones visibles" [ref=e261] [cursor=pointer]
+              - generic [ref=e262]: 1 conversación
+            - generic [ref=e264] [cursor=pointer]:
+              - generic [ref=e265]:
+                - checkbox "Seleccionar conversación con JoseMsD" [ref=e267]
+                - generic [ref=e268]: JO
+                - generic [ref=e271]:
+                  - generic [ref=e273]:
+                    - generic "En espera" [ref=e274]
+                    - heading "JoseMsD" [level=3] [ref=e275]
+                  - paragraph [ref=e277]: hello
+                  - generic [ref=e278]:
+                    - generic [ref=e279]: Telegram
+                    - generic [ref=e280]: Abierta
+                    - generic [ref=e281]: ">3h sin respuesta"
+              - button "Eliminar conversación" [ref=e285]
+          - generic [ref=e289]:
+            - heading "Selecciona una conversación" [level=3] [ref=e293]
+            - paragraph [ref=e294]: Haz clic en una conversación de la lista para responder.

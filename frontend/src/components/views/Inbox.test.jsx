@@ -124,18 +124,27 @@ vi.mock('../../context/SettingsContext', () => ({
 // Component import — placed after vi.mock calls so mocks are in effect
 // ---------------------------------------------------------------------------
 import Inbox from './Inbox';
+// UX-APP-08 — Inbox's bulk-action toasts (success/warning/error) call
+// useToast(), which throws outside a ToastProvider. Real usage always mounts
+// Inbox under App.jsx's <ToastProvider>, so the test render must match that.
+import { ToastProvider } from '../../hooks/useToast';
+// UX-APP-08 — imported (already mocked by vi.mock above) so bulk-action
+// tests can control per-id resolve/reject behavior and inspect call args.
+import agentService from '../../services/agentService';
 
 // ---------------------------------------------------------------------------
 // Helper — renders Inbox with the minimum required props
 // ---------------------------------------------------------------------------
 function renderInbox(props = {}) {
   return render(
-    <Inbox
-      searchTerm=""
-      filterStatus="all"
-      onNavigateToSettings={vi.fn()}
-      {...props}
-    />
+    <ToastProvider>
+      <Inbox
+        searchTerm=""
+        filterStatus="all"
+        onNavigateToSettings={vi.fn()}
+        {...props}
+      />
+    </ToastProvider>
   );
 }
 
@@ -317,6 +326,110 @@ describe('Inbox component', () => {
         expect(mockTransformDraft).toHaveBeenCalledWith('Borrador sin cambios', 'simplify');
       });
       expect(input).toHaveValue('Borrador sin cambios');
+    });
+  });
+
+  // UX-APP-08 — Inbox bulk actions (checkbox selection, SelectionHeader,
+  // BulkActionBar, Promise.allSettled partial-success handling)
+  describe('Bulk actions', () => {
+    const conversationA = {
+      id: 'conv-bulk-a',
+      contactName: 'Cliente A',
+      lastMessage: 'Mensaje A',
+      channel: 'whatsapp',
+      status: 'open',
+      messages: [],
+      unread: 0,
+    };
+    const conversationB = {
+      id: 'conv-bulk-b',
+      contactName: 'Cliente B',
+      lastMessage: 'Mensaje B',
+      channel: 'telegram',
+      status: 'open',
+      messages: [],
+      unread: 0,
+    };
+
+    beforeEach(() => {
+      mockGetConversations.mockResolvedValue({ items: [conversationA, conversationB], total: 2 });
+      agentService.getAgents.mockResolvedValue([]);
+      agentService.assignConversation.mockReset();
+    });
+
+    // Loads the list (2 real conversations) and returns their row checkboxes.
+    async function renderInboxWithTwoConversations() {
+      renderInbox();
+      await waitFor(() => {
+        expect(screen.queryByTestId('inbox-skeleton')).not.toBeInTheDocument();
+      });
+      return {
+        checkboxA: screen.getByRole('checkbox', { name: 'Seleccionar conversación con Cliente A' }),
+        checkboxB: screen.getByRole('checkbox', { name: 'Seleccionar conversación con Cliente B' }),
+      };
+    }
+
+    test('clicking a row checkbox selects it without opening the conversation', async () => {
+      const { checkboxA } = await renderInboxWithTwoConversations();
+
+      fireEvent.click(checkboxA);
+
+      // Selecting the checkbox must not open the detail pane — the mobile
+      // "Volver a conversaciones" back button only renders once a
+      // conversation is open, so its absence proves the click didn't bubble.
+      expect(checkboxA).toBeChecked();
+      expect(screen.queryByRole('button', { name: 'Volver a conversaciones' })).not.toBeInTheDocument();
+    });
+
+    test('"select all" checkbox becomes indeterminate with a partial selection', async () => {
+      const { checkboxA } = await renderInboxWithTwoConversations();
+      const selectAllCheckbox = screen.getByRole('checkbox', { name: 'Seleccionar todas las conversaciones visibles' });
+
+      fireEvent.click(checkboxA);
+
+      expect(selectAllCheckbox.indeterminate).toBe(true);
+      expect(selectAllCheckbox).not.toBeChecked();
+      expect(selectAllCheckbox).toHaveAttribute('aria-checked', 'mixed');
+    });
+
+    test('partial success on bulk assign leaves selectedIds reduced to exactly the failed conversation', async () => {
+      agentService.getAgents.mockResolvedValue([{ id: 'agent-1', name: 'Agente Uno' }]);
+      agentService.assignConversation.mockImplementation((conversationId) =>
+        conversationId === conversationA.id
+          ? Promise.resolve({})
+          : Promise.reject(new Error('assign failed'))
+      );
+      const { checkboxA, checkboxB } = await renderInboxWithTwoConversations();
+
+      fireEvent.click(checkboxA);
+      fireEvent.click(checkboxB);
+      fireEvent.click(await screen.findByRole('button', { name: 'Asignar conversaciones seleccionadas' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Agente Uno' }));
+
+      // conv-a succeeded (deselected automatically), conv-b failed (stays
+      // selected for retry) — the exact partial-success rule from the spec.
+      await waitFor(() => {
+        expect(screen.getByRole('checkbox', { name: 'Seleccionar conversación con Cliente A' })).not.toBeChecked();
+      });
+      expect(screen.getByRole('checkbox', { name: 'Seleccionar conversación con Cliente B' })).toBeChecked();
+      expect(agentService.assignConversation).toHaveBeenCalledWith(conversationA.id, 'agent-1');
+      expect(agentService.assignConversation).toHaveBeenCalledWith(conversationB.id, 'agent-1');
+    });
+
+    test('selection is preserved by id when the filter tab changes', async () => {
+      const { checkboxA } = await renderInboxWithTwoConversations();
+
+      fireEvent.click(checkboxA);
+      expect(screen.getByText(/1 conversación seleccionada/)).toBeInTheDocument();
+
+      // Switching tabs re-fetches the list (mock keeps returning the same 2
+      // items regardless of filter) — the selection Set itself must survive
+      // the fetch/re-render untouched, per the spec's explicit rule.
+      fireEvent.click(screen.getByRole('button', { name: /^Mis casos/ }));
+
+      await waitFor(() => {
+        expect(screen.getByRole('checkbox', { name: 'Seleccionar conversación con Cliente A' })).toBeChecked();
+      });
     });
   });
 });

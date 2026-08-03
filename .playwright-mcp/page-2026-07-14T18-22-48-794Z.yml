@@ -1,0 +1,269 @@
+- generic [ref=e2]:
+  - alert [ref=e5]: Sin conexión con el servidor — reintentando...
+  - generic [ref=e13]:
+    - navigation [ref=e14]:
+      - generic [ref=e15]:
+        - link "CONNEX — Ir al inicio" [ref=e16] [cursor=pointer]:
+          - /url: /
+          - generic [ref=e17]: CONNEX
+        - generic [ref=e26]:
+          - button "Cambiar a tema oscuro" [ref=e27] [cursor=pointer]
+          - link "Iniciar Sesión" [ref=e30] [cursor=pointer]:
+            - /url: /login
+          - button "Abrir menú" [ref=e31] [cursor=pointer]
+    - main [ref=e33]:
+      - generic [ref=e34]:
+        - heading "Planes simples y transparentes" [level=1] [ref=e35]
+        - paragraph [ref=e36]: Sin costos ocultos. Precios diseñados para el mercado colombiano y latinoamericano. Hasta 30% más económico que las herramientas internacionales equivalentes.
+        - generic [ref=e37]:
+          - generic [ref=e38]: Mensual
+          - button [ref=e39] [cursor=pointer]
+          - generic [ref=e41]:
+            - text: Anual
+            - generic [ref=e42]: "-20%"
+        - generic [ref=e43]:
+          - generic [ref=e44]: USD
+          - button [active] [ref=e45] [cursor=pointer]
+          - generic [ref=e47]: COP
+      - paragraph [ref=e50]: "💡 Zendesk cobra desde $25 USD/agente/mes · Intercom desde $74 USD/mes · Freshdesk desde $18 USD/agente/mes. CONNEX: hasta 3 agentes desde $19 USD/mes total."
+      - generic [ref=e51]:
+        - generic [ref=e52]:
+          - heading "Básico" [level=3] [ref=e59]
+          - paragraph [ref=e60]: Ideal para emprendedores y microempresas que están comenzando.
+          - generic [ref=e61]:
+            - text: $19 USD
+            - generic [ref=e62]: /mes
+          - list [ref=e64]:
+            - listitem [ref=e65]: 3 agentes incluidos
+            - listitem [ref=e68]: 2 canales (WhatsApp + Telegram)
+            - listitem [ref=e71]: 2,000 conversaciones/mes
+            - listitem [ref=e74]: Bandeja de entrada unificada
+            - listitem [ref=e77]: "IA básica: sugerencias de respuesta"
+            - listitem [ref=e80]: Análisis de sentimiento automático
+            - listitem [ref=e83]: Historial de 3 meses
+            - listitem [ref=e86]: Soporte por email (48 h)
+            - listitem [ref=e89]: Respuestas automáticas IA
+            - listitem [ref=e90]: RAG con Knowledge Base
+            - listitem [ref=e91]: API pública
+            - listitem [ref=e92]: Reportes avanzados
+          - button "Disponible próximamente" [disabled] [ref=e93]
+        - generic [ref=e97]:
+          - generic [ref=e98]: Más popular
+          - heading "Profesional" [level=3] [ref=e102]
+          - paragraph [ref=e103]: Para equipos en crecimiento que necesitan IA avanzada y múltiples canales.
+          - generic [ref=e104]:
+            - text: $69 USD
+            - generic [ref=e105]: /mes
+          - list [ref=e107]:
+            - listitem [ref=e108]: 10 agentes incluidos
+            - listitem [ref=e111]: 5 canales (WhatsApp, Telegram, Web, Email, Facebook)
+            - listitem [ref=e114]: 10,000 conversaciones/mes
+            - listitem [ref=e117]: "IA avanzada: respuestas automáticas"
+            - listitem [ref=e120]: RAG con Knowledge Base (100 artículos)
+            - listitem [ref=e123]: Workflows de automatización
+            - listitem [ref=e126]: Asignación automática de conversaciones
+            - listitem [ref=e129]: Reportes y métricas básicas
+            - listitem [ref=e132]: Historial ilimitado
+            - listitem [ref=e135]: Soporte prioritario (8 h)
+            - listitem [ref=e138]: Integración personalizada
+            - listitem [ref=e139]: SLA garantizado
+          - button "Disponible próximamente" [disabled] [ref=e140]
+        - generic [ref=e144]:
+          - heading "Business" [level=3] [ref=e150]
+          - paragraph [ref=e151]: Para empresas que requieren automatización avanzada y escala.
+          - generic [ref=e152]:
+            - text: $149 USD
+            - generic [ref=e153]: /mes
+          - list [ref=e155]:
+            - listitem [ref=e156]: 25 agentes incluidos
+            - listitem [ref=e159]: Todos los canales disponibles
+            - listitem [ref=e162]: 25,000 conversaciones/mes
+            - listitem [ref=e165]: "IA premium: GPT-4o con respuestas de alta calidad"
+            - listitem [ref=e168]: RAG con Knowledge Base ilimitada
+            - listitem [ref=e171]: Workflows avanzados con IA
+            - listitem [ref=e174]: Reportes avanzados y exportación
+            - listitem [ref=e177]: CRM integrado básico
+            - listitem [ref=e180]: Módulo de PQR (Colombia)
+            - listitem [ref=e183]: Pipeline de ventas Kanban
+            - listitem [ref=e186]: API pública
+            - listitem [ref=e189]: Soporte prioritario (4 h)
+          - button "Disponible próximamente" [disabled] [ref=e192]
+      - generic [ref=e196]:
+        - heading "Comparativa completa de planes" [level=2] [ref=e197]
+        - table [ref=e199]:
+          - rowgroup [ref=e200]:
+            - row [ref=e201]:
+              - columnheader "Atributo" [ref=e202]
+              - columnheader "Básico" [ref=e203]
+              - columnheader "Profesional" [ref=e204]
+              - columnheader "Business" [ref=e205]
+          - rowgroup [ref=e206]:
+            - row [ref=e207]:
+              - cell "Agentes incluidos" [ref=e208]
+              - cell "3" [ref=e209]
+              - cell "10" [ref=e210]
+              - cell "25" [ref=e211]
+            - row [ref=e212]:
+              - cell "Canales" [ref=e213]
+              - cell "2 (WhatsApp + Telegram)" [ref=e214]
+              - cell "5" [ref=e215]
+              - cell "Todos los disponibles" [ref=e216]
+            - row [ref=e217]:
+              - cell "Conversaciones / mes" [ref=e218]
+              - cell "2,000" [ref=e219]
+              - cell "10,000" [ref=e220]
+              - cell "25,000" [ref=e221]
+            - row [ref=e222]:
+              - cell "Sugerencias de respuesta con IA" [ref=e223]
+              - cell [ref=e224]:
+                - img "Incluido" [ref=e225]
+              - cell [ref=e227]:
+                - img "Incluido" [ref=e228]
+              - cell [ref=e230]:
+                - img "Incluido" [ref=e231]
+            - row [ref=e233]:
+              - cell "Respuestas automáticas con IA" [ref=e234]
+              - cell [ref=e235]:
+                - img "No incluido" [ref=e236]
+              - cell [ref=e239]:
+                - img "Incluido" [ref=e240]
+              - cell "Incluido calidad premium" [ref=e242]:
+                - generic [ref=e243]:
+                  - img "Incluido" [ref=e244]
+                  - generic [ref=e246]: calidad premium
+            - row [ref=e247]:
+              - cell "RAG con Knowledge Base" [ref=e248]
+              - cell [ref=e249]:
+                - img "No incluido" [ref=e250]
+              - cell "Incluido 100 artículos" [ref=e253]:
+                - generic [ref=e254]:
+                  - img "Incluido" [ref=e255]
+                  - generic [ref=e257]: 100 artículos
+              - cell "Incluido ilimitada" [ref=e258]:
+                - generic [ref=e259]:
+                  - img "Incluido" [ref=e260]
+                  - generic [ref=e262]: ilimitada
+            - row [ref=e263]:
+              - cell "Workflows de automatización" [ref=e264]
+              - cell [ref=e265]:
+                - img "No incluido" [ref=e266]
+              - cell [ref=e269]:
+                - img "Incluido" [ref=e270]
+              - cell "Incluido avanzados" [ref=e272]:
+                - generic [ref=e273]:
+                  - img "Incluido" [ref=e274]
+                  - generic [ref=e276]: avanzados
+            - row [ref=e277]:
+              - cell "Reportes y analítica" [ref=e278]
+              - cell [ref=e279]:
+                - img "No incluido" [ref=e280]
+              - cell "Básicos" [ref=e283]
+              - cell "Avanzados + exportación" [ref=e284]
+            - row [ref=e285]:
+              - cell "API pública" [ref=e286]
+              - cell [ref=e287]:
+                - img "No incluido" [ref=e288]
+              - cell [ref=e291]:
+                - img "No incluido" [ref=e292]
+              - cell [ref=e295]:
+                - img "Incluido" [ref=e296]
+            - row [ref=e298]:
+              - cell "Soporte" [ref=e299]
+              - cell "Email (48 h)" [ref=e300]
+              - cell "Prioritario (8 h)" [ref=e301]
+              - cell "Prioritario (4 h)" [ref=e302]
+      - generic [ref=e303]:
+        - generic [ref=e304]:
+          - heading "Enterprise" [level=3] [ref=e308]
+          - paragraph [ref=e309]: Solución completamente personalizada para grandes corporaciones.
+          - list [ref=e310]:
+            - listitem [ref=e311]: Agentes ilimitados
+            - listitem [ref=e314]: Conversaciones ilimitadas
+            - listitem [ref=e317]: Multi-tenant y multi-empresa
+            - listitem [ref=e320]: "IA máxima: Claude Sonnet (calidad superior)"
+            - listitem [ref=e323]: Opción de modelo propio (fine-tuning)
+            - listitem [ref=e326]: "Opción BYOK: usa tu propia clave de IA"
+          - paragraph [ref=e329]: +6 más
+        - button "Disponible próximamente" [disabled] [ref=e331]
+      - generic [ref=e335]:
+        - heading "Todos los planes incluyen 14 días gratis" [level=3] [ref=e336]
+        - generic [ref=e337]:
+          - generic [ref=e338]: Sin tarjeta de crédito
+          - generic [ref=e341]: Sin compromisos
+          - generic [ref=e345]: Cancela cuando quieras
+      - generic [ref=e350]:
+        - paragraph [ref=e351]: Métodos de pago aceptados
+        - generic [ref=e352]:
+          - generic [ref=e353]: Stripe
+          - generic [ref=e357]: Wompi
+      - generic [ref=e359]:
+        - heading "Preguntas frecuentes sobre precios" [level=2] [ref=e360]
+        - generic [ref=e364]:
+          - button "¿Los precios incluyen IVA?" [ref=e366] [cursor=pointer]
+          - button "¿Puedo pagar en pesos colombianos?" [ref=e371] [cursor=pointer]
+          - button "¿Qué pasa si supero el límite de conversaciones?" [ref=e376] [cursor=pointer]
+          - button "¿Puedo cancelar en cualquier momento?" [ref=e381] [cursor=pointer]
+          - button "¿Hay descuento por pago anual?" [ref=e386] [cursor=pointer]
+    - contentinfo [ref=e390]:
+      - generic [ref=e391]:
+        - generic [ref=e392]:
+          - generic [ref=e393]: CONNEX
+          - paragraph [ref=e402]: Plataforma omnichannel con IA para equipos de atención al cliente.
+        - generic [ref=e403]:
+          - heading "Producto" [level=4] [ref=e404]
+          - list [ref=e405]:
+            - listitem [ref=e406]:
+              - link "Características" [ref=e407] [cursor=pointer]:
+                - /url: /caracteristicas
+            - listitem [ref=e408]:
+              - link "Precios" [ref=e409] [cursor=pointer]:
+                - /url: /precios
+            - listitem [ref=e410]:
+              - link "Seguridad" [ref=e411] [cursor=pointer]:
+                - /url: /seguridad
+            - listitem [ref=e412]:
+              - link "Documentación" [disabled]:
+                - /url: "#"
+        - generic [ref=e413]:
+          - heading "Empresa" [level=4] [ref=e414]
+          - list [ref=e415]:
+            - listitem [ref=e416]:
+              - link "Acerca de" [ref=e417] [cursor=pointer]:
+                - /url: /acerca
+            - listitem [ref=e418]:
+              - link "Blog" [ref=e419] [cursor=pointer]:
+                - /url: /blog
+            - listitem [ref=e420]:
+              - link "Contacto" [ref=e421] [cursor=pointer]:
+                - /url: /contacto
+            - listitem [ref=e422]:
+              - link "Carreras" [disabled]:
+                - /url: "#"
+        - generic [ref=e423]:
+          - heading "Legal" [level=4] [ref=e424]
+          - list [ref=e425]:
+            - listitem [ref=e426]:
+              - link "Términos" [ref=e427] [cursor=pointer]:
+                - /url: /terminos
+            - listitem [ref=e428]:
+              - link "Privacidad" [ref=e429] [cursor=pointer]:
+                - /url: /privacidad
+            - listitem [ref=e430]:
+              - link "Seguridad" [ref=e431] [cursor=pointer]:
+                - /url: /seguridad
+            - listitem [ref=e432]:
+              - link "GDPR" [disabled]:
+                - /url: "#"
+      - generic [ref=e433]:
+        - paragraph [ref=e434]: © 2026 CONNEX · Hecho en Colombia 🇨🇴
+        - generic [ref=e435]: Calificación de clientes — Próximamente
+        - list [ref=e438]:
+          - listitem [ref=e439]:
+            - link "LinkedIn" [disabled]:
+              - /url: "#"
+          - listitem [ref=e440]:
+            - link "Twitter/X" [disabled]:
+              - /url: "#"
+          - listitem [ref=e441]:
+            - link "Instagram" [disabled]:
+              - /url: "#"

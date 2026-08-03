@@ -101,10 +101,15 @@ function AgentStatusDropdown() {
         <>
           {/* Click-away overlay */}
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div className="absolute right-0 top-full mt-1 w-44 bg-slate-800 border border-slate-700 rounded-lg shadow-xl z-40 overflow-hidden">
+          <div
+            role="menu"
+            aria-label="Cambiar estado del agente"
+            className="absolute right-0 top-full mt-1 w-44 bg-slate-800 border border-slate-700 rounded-lg shadow-xl z-40 overflow-hidden"
+          >
             {Object.entries(AGENT_STATUS_META).map(([status, { label, dotColor, textColor }]) => (
               <button
                 key={status}
+                role="menuitem"
                 onClick={() => handleSelect(status)}
                 className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-slate-700 transition ${
                   status === currentStatus ? 'bg-slate-700/60' : ''
@@ -131,6 +136,7 @@ export default function Header({
   onLogout,
   onSettings,
   onMenuToggle,
+  onOpenCommandPalette,
 }) {
   const title = VIEW_TITLES[currentView] || 'Bandeja de Entrada';
   const user = authService.getUser();
@@ -152,6 +158,15 @@ export default function Header({
           <h1 className="text-2xl font-bold">{title}</h1>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            onClick={onOpenCommandPalette}
+            className="flex items-center gap-2 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg transition text-sm text-slate-400 hover:text-slate-200"
+            aria-label="Abrir buscador de comandos"
+          >
+            <Search size={16} />
+            <span className="hidden lg:inline">Buscar</span>
+            <kbd className="hidden lg:inline ml-1 text-xs font-mono bg-slate-800 border border-slate-600 rounded px-1.5 py-0.5 text-slate-500">Ctrl K</kbd>
+          </button>
           <AgentStatusDropdown />
           <ThemeToggle />
           <NotificationsBell />

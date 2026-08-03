@@ -142,7 +142,12 @@ export default function OnboardingWizard({
 
   return (
     <div className="fixed inset-0 bg-black/60 z-[9998] flex items-center justify-center p-4">
-      <div className="bg-slate-800 rounded-2xl shadow-2xl w-full max-w-lg p-8 relative">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboarding-wizard-title"
+        className="bg-slate-800 rounded-2xl shadow-2xl w-full max-w-lg p-8 relative"
+      >
 
         {/* Skip / close button */}
         {showSkipButton && (
@@ -155,6 +160,12 @@ export default function OnboardingWizard({
             <X size={20} />
           </button>
         )}
+
+        {/* Visually hidden heading — StepIndicator/ProgressLabel are visual-only,
+            this gives screen readers the modal's accessible name via aria-labelledby */}
+        <h2 id="onboarding-wizard-title" className="sr-only">
+          Configuración inicial — {STEP_LABELS[currentStep - 1]}
+        </h2>
 
         <StepIndicator currentStep={currentStep} completedSteps={completedSteps} />
         <ProgressLabel currentStep={currentStep} />

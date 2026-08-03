@@ -4,6 +4,11 @@ import { Zap, Building2, Rocket, Star } from 'lucide-react';
 // Import this file in both Landing.jsx and PreciosPage.jsx so they always stay in sync.
 // Updated 2026-06-25: AI included in all paid plans (BILLING-IA-09).
 // AI provider per plan is managed server-side in ai_configs — see docs/BILLING.md.
+// Updated 2026-07-13 (UX-APP-09): added annualUsd, the pre-computed total-year
+// price for the 20% annual discount (Math.round(usd * 12 * 0.8)). Stored here
+// as an explicit field rather than derived inline in PreciosPage.jsx so any
+// future consumer of PLANS (Landing, a checkout flow) shows the same number
+// without re-deriving the formula.
 
 export const USD_TO_COP = 4100;
 
@@ -13,6 +18,7 @@ export const PLANS = [
     name: 'Básico',
     icon: Rocket,
     usd: 19,
+    annualUsd: 182,
     period: 'mes',
     badge: null,
     description: 'Ideal para emprendedores y microempresas que están comenzando.',
@@ -37,6 +43,7 @@ export const PLANS = [
     name: 'Profesional',
     icon: Zap,
     usd: 69,
+    annualUsd: 662,
     period: 'mes',
     badge: 'Más popular',
     description: 'Para equipos en crecimiento que necesitan IA avanzada y múltiples canales.',
@@ -63,6 +70,7 @@ export const PLANS = [
     name: 'Business',
     icon: Building2,
     usd: 149,
+    annualUsd: 1430,
     period: 'mes',
     badge: null,
     description: 'Para empresas que requieren automatización avanzada y escala.',
@@ -91,6 +99,7 @@ export const PLANS = [
     name: 'Enterprise',
     icon: Star,
     usd: null,
+    annualUsd: null,
     period: null,
     badge: 'A medida',
     description: 'Solución completamente personalizada para grandes corporaciones.',

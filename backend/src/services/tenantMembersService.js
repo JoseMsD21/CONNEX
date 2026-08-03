@@ -27,6 +27,18 @@ const fetchMembersFromDb = async (pool, tenantId) => {
   return result.recordset;
 };
 
+const fetchMemberByIdFromDb = async (pool, tenantId, memberId) => {
+  const result = await pool.request()
+    .input('id',       db.mssql.NVarChar(50), memberId)
+    .input('tenantId', db.mssql.NVarChar(50), tenantId)
+    .query(`
+      SELECT id, tenantId, userId, role, isActive
+      FROM dbo.tenant_members
+      WHERE id = @id AND tenantId = @tenantId AND isActive = 1
+    `);
+  return result.recordset[0] || null;
+};
+
 const insertMemberInDb = async (pool, member) => {
   await pool.request()
     .input('id',       db.mssql.NVarChar(50), member.id)
@@ -160,6 +172,22 @@ const tenantMembersService = {
       }
     }
     return inMemoryMembers.find(m => m.tenantId === tenantId && m.userId === userId && m.isActive) || null;
+  },
+
+  // Resolves a memberId (tenant_members.id) to its userId — used by
+  // chatController to notify the actual assigned user (Notification Center
+  // gap: assignedToMember stores a memberId, but notifications.userId must be
+  // a real dbo.users.id for the recipient to ever retrieve it via GET /api/notifications).
+  async getMemberById(tenantId, memberId) {
+    if (db.isConfigured) {
+      try {
+        const pool = await db.connect();
+        return await fetchMemberByIdFromDb(pool, tenantId, memberId);
+      } catch (err) {
+        console.warn('DB getMemberById failed, using in-memory:', err.message);
+      }
+    }
+    return inMemoryMembers.find(m => m.id === memberId && m.tenantId === tenantId && m.isActive) || null;
   },
 
   // AUDIT-MT-01: guard kept — this EXPANDS membership on the tenant (adds a new

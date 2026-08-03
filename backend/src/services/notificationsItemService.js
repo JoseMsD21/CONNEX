@@ -188,10 +188,43 @@ async function markAllAsRead(userId) {
   return { updatedCount };
 }
 
+/**
+ * Deletes a single notification. The userId check prevents cross-user access —
+ * same scope-by-userId pattern as markAsRead, both in the SQL WHERE clause and
+ * in the in-memory array filter.
+ * Returns true if a row was deleted, false if not found or owned by another user.
+ * The caller must map false to a generic 404 — never reveal whether the id
+ * existed for a different user (enumeration protection).
+ */
+async function deleteNotification(notificationId, userId) {
+  if (db.isConfigured) {
+    try {
+      const pool = await db.connect();
+      const result = await pool.request()
+        .input('id',     db.mssql.NVarChar(50), notificationId)
+        .input('userId', db.mssql.NVarChar(50), userId)
+        .query(`
+          DELETE FROM dbo.notifications
+          WHERE id = @id AND userId = @userId
+        `);
+      return (result.rowsAffected[0] ?? 0) > 0;
+    } catch (err) {
+      console.warn('DB deleteNotification failed, falling back to memory:', err.message);
+    }
+  }
+
+  const list = getMemoryList(userId);
+  const idx = list.findIndex(n => n.id === notificationId);
+  if (idx === -1) return false;
+  list.splice(idx, 1);
+  return true;
+}
+
 module.exports = {
   createNotification,
   getUserNotifications,
   getUnreadCount,
   markAsRead,
   markAllAsRead,
+  deleteNotification,
 };

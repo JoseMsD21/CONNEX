@@ -182,7 +182,12 @@ export default function TelegramConnectWizard({ isOpen, onClose, onSuccess }) {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-      <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-lg mx-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Conectar bot de Telegram"
+        className="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-lg mx-4"
+      >
         {step === 1 ? (
           <StepChooseFlow
             flowType={flowType}

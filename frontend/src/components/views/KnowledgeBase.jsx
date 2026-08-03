@@ -116,12 +116,17 @@ function ArticleModal({ article, onClose, onSaved }) {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-slate-800 border border-slate-700 rounded-xl w-full max-w-lg shadow-xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="article-modal-title"
+        className="bg-slate-800 border border-slate-700 rounded-xl w-full max-w-lg shadow-xl"
+      >
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-700">
-          <h2 className="text-white font-semibold text-base">
+          <h2 id="article-modal-title" className="text-white font-semibold text-base">
             {isEditing ? 'Editar artículo' : 'Nuevo artículo'}
           </h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-white transition">
+          <button onClick={onClose} aria-label="Cerrar" className="text-slate-400 hover:text-white transition">
             <X size={18} />
           </button>
         </div>

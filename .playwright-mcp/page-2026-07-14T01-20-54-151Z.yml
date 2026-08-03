@@ -1,0 +1,268 @@
+- generic [ref=e3]:
+  - generic [ref=e5]:
+    - button "CONNEX v2 ya disponible — Ver novedades" [ref=e6] [cursor=pointer]
+    - button "Cerrar anuncio" [ref=e11] [cursor=pointer]
+  - navigation [ref=e15]:
+    - generic [ref=e16]:
+      - generic [ref=e17]: CONNEX
+      - generic [ref=e26]:
+        - generic [ref=e27]:
+          - link "Características" [ref=e28] [cursor=pointer]:
+            - /url: /caracteristicas
+          - link "Precios" [ref=e29] [cursor=pointer]:
+            - /url: /precios
+        - button "Cambiar a tema oscuro" [ref=e30] [cursor=pointer]
+        - button "Iniciar Sesión" [ref=e33] [cursor=pointer]
+  - generic [ref=e35]:
+    - generic [ref=e37]:
+      - generic [ref=e38]: Plataforma IA · Disponible ya
+      - heading "¿Tus clientes escriben por WhatsApp, llaman y confirman por email? Nosotros lo unificamos." [level=1] [ref=e40]: ¿Tus clientes escriben por WhatsApp, llaman y confirman por email?Nosotros lo unificamos.
+      - paragraph [ref=e41]: CONNEX centraliza todas tus conversaciones en un dashboard con IA, reportes en tiempo real y automatizaciones sin código. Tu equipo responde más rápido. Tus clientes, más felices.
+      - generic [ref=e42]:
+        - button "Comenzar gratis" [ref=e43] [cursor=pointer]
+        - button "Ver demo en vivo" [ref=e46] [cursor=pointer]
+      - paragraph [ref=e49]: Sin tarjeta de crédito · 14 días gratis · Cancela cuando quieras
+      - generic [ref=e50]:
+        - generic [ref=e51]: WhatsApp
+        - generic [ref=e53]: Telegram
+        - generic [ref=e55]: Instagram
+        - generic [ref=e57]: Facebook
+        - generic [ref=e59]: Email
+      - generic [ref=e61]:
+        - generic [ref=e62]: Meta Business Partner
+        - generic [ref=e65]: Conexión segura SSL
+    - generic [ref=e70]:
+      - generic [ref=e77]:
+        - generic [ref=e78]:
+          - generic [ref=e79]:
+            - generic [ref=e80]: MG
+            - generic [ref=e81]:
+              - paragraph [ref=e82]: María González
+              - paragraph [ref=e83]: Hola, quisiera saber el estado de mi pedido...
+          - generic [ref=e84]:
+            - generic [ref=e85]: CR
+            - generic [ref=e86]:
+              - paragraph [ref=e87]: Carlos Ramírez
+              - paragraph [ref=e88]: ¿Tienen envío a Medellín?
+          - generic [ref=e89]:
+            - generic [ref=e90]: LP
+            - generic [ref=e91]:
+              - paragraph [ref=e92]: Laura Pérez
+              - paragraph [ref=e93]: Gracias por la ayuda, todo perfecto
+          - generic [ref=e94]:
+            - generic [ref=e95]: AT
+            - generic [ref=e96]:
+              - paragraph [ref=e97]: Andrés Torres
+              - paragraph [ref=e98]: Necesito hablar con un agente humano
+        - generic [ref=e99]:
+          - generic [ref=e100]: ¿Cuánto demora el envío a Bogotá?
+          - generic [ref=e102]: Normalmente 2-3 días hábiles dentro de la ciudad.
+          - generic [ref=e104]: Perfecto, ¡gracias!
+      - generic [ref=e106]: 🤖 IA sugiriendo respuesta…
+  - generic [ref=e107]:
+    - paragraph [ref=e108]: Empresas que confían en CONNEX
+    - generic [ref=e109]:
+      - generic [ref=e110]: Nortex
+      - generic [ref=e111]: Vela Labs
+      - generic [ref=e112]: Aurora Retail
+      - generic [ref=e113]: Kompas
+      - generic [ref=e114]: Riko
+      - generic [ref=e115]: Zentra
+      - generic [ref=e116]: Nortex
+      - generic [ref=e117]: Vela Labs
+      - generic [ref=e118]: Aurora Retail
+      - generic [ref=e119]: Kompas
+      - generic [ref=e120]: Riko
+      - generic [ref=e121]: Zentra
+  - generic [ref=e123]:
+    - generic [ref=e124]:
+      - paragraph [ref=e125]: 🏢
+      - paragraph [ref=e126]: 50+
+      - paragraph [ref=e127]: Empresas activas
+    - generic [ref=e128]:
+      - paragraph [ref=e129]: 💬
+      - paragraph [ref=e130]: 100K+
+      - paragraph [ref=e131]: Conversaciones/mes
+    - generic [ref=e132]:
+      - paragraph [ref=e133]: ⚡
+      - paragraph [ref=e134]: <2s
+      - paragraph [ref=e135]: Tiempo respuesta IA
+    - generic [ref=e136]:
+      - paragraph [ref=e137]: 🟢
+      - paragraph [ref=e138]: 99.9%
+      - paragraph [ref=e139]: Disponibilidad
+  - generic [ref=e141]:
+    - heading "Todo lo que tu equipo necesita" [level=2] [ref=e142]
+    - paragraph [ref=e143]: Una plataforma completa para atender, automatizar y medir
+    - generic [ref=e144]:
+      - generic [ref=e145]:
+        - heading "Inbox Unificado" [level=3] [ref=e150]
+        - paragraph [ref=e151]: Todas tus conversaciones de WhatsApp, Telegram, Instagram y más en un solo lugar.
+      - generic [ref=e152]:
+        - generic [ref=e153]: 🤖 IA
+        - heading "IA en Tiempo Real" [level=3] [ref=e159]
+        - paragraph [ref=e160]: Sugerencias de respuesta con Claude AI mientras tu equipo conversa.
+      - generic [ref=e161]:
+        - heading "Reportes y Analytics" [level=3] [ref=e166]
+        - paragraph [ref=e167]: Métricas en vivo de volumen, tiempos de respuesta y satisfacción.
+      - generic [ref=e168]:
+        - heading "Automatizaciones sin código" [level=3] [ref=e173]
+        - paragraph [ref=e174]: Workflows visuales que responden y enrutan conversaciones por ti.
+      - generic [ref=e175]:
+        - heading "Multi-agente con roles" [level=3] [ref=e183]
+        - paragraph [ref=e184]: Owner, admin, agente y viewer — permisos claros para todo el equipo.
+      - generic [ref=e185]:
+        - generic [ref=e186]: ✓ En producción
+        - heading "Seguridad Enterprise" [level=3] [ref=e192]
+        - paragraph [ref=e193]: Autenticación JWT, cifrado y aislamiento por tenant.
+  - generic [ref=e195]:
+    - heading "Cómo funciona" [level=2] [ref=e196]
+    - generic [ref=e198]:
+      - generic [ref=e200]:
+        - generic [ref=e201]: "1"
+        - heading "Conecta tus canales" [level=3] [ref=e202]
+        - paragraph [ref=e203]: Sin código, wizard guiado paso a paso.
+      - generic [ref=e204]:
+        - generic [ref=e205]: "2"
+        - heading "Invita a tu equipo" [level=3] [ref=e206]
+        - paragraph [ref=e207]: Roles y permisos en minutos.
+      - generic [ref=e208]:
+        - generic [ref=e209]: "3"
+        - heading "Atiende y mide" [level=3] [ref=e210]
+        - paragraph [ref=e211]: IA + reportes live en tiempo real.
+  - generic [ref=e213]:
+    - heading "Conecta con tus herramientas favoritas" [level=2] [ref=e214]
+    - generic [ref=e215]:
+      - generic [ref=e216]: WhatsApp
+      - generic [ref=e220]: Telegram
+      - generic [ref=e224]: Instagram
+      - generic [ref=e228]: Facebook
+      - generic [ref=e232]: Shopify
+      - generic [ref=e236]: HubSpot
+      - generic [ref=e240]: Salesforce
+      - generic [ref=e244]: Gmail
+      - generic [ref=e248]: Zapier
+      - generic [ref=e252]: Stripe
+  - generic [ref=e256]:
+    - heading "Lo que dicen nuestros clientes" [level=2] [ref=e257]
+    - paragraph [ref=e258]: Equipos reales, resultados reales
+    - generic [ref=e259]:
+      - generic [ref=e261]:
+        - paragraph [ref=e265]: Desde que migramos a CONNEX bajamos el tiempo de primera respuesta de 12 minutos a menos de 2. El equipo por fin ve todo en un solo lugar.
+        - generic [ref=e267]:
+          - generic [ref=e268]: CR
+          - generic [ref=e269]:
+            - paragraph [ref=e270]: Camila Rojas
+            - paragraph [ref=e271]: Jefe de Atención al Cliente · Nortex
+      - generic [ref=e272]:
+        - button "Ir al testimonio 1" [ref=e273] [cursor=pointer]
+        - button "Ir al testimonio 2" [ref=e274] [cursor=pointer]
+        - button "Ir al testimonio 3" [ref=e275] [cursor=pointer]
+        - button "Ir al testimonio 4" [ref=e276] [cursor=pointer]
+        - button "Ir al testimonio 5" [ref=e277] [cursor=pointer]
+        - button "Ir al testimonio 6" [ref=e278] [cursor=pointer]
+  - generic [ref=e280]:
+    - heading "Casos de éxito" [level=2] [ref=e281]
+    - paragraph [ref=e282]: Resultados reales de equipos que ya confían en CONNEX
+    - generic [ref=e283]:
+      - generic [ref=e284]:
+        - generic [ref=e285]:
+          - paragraph [ref=e291]: Nortex
+          - paragraph [ref=e292]: Tecnología
+        - generic [ref=e293]:
+          - paragraph [ref=e294]: 3.2x
+          - paragraph [ref=e295]: más conversaciones resueltas por agente/día
+          - paragraph [ref=e299]: CONNEX nos permitió triplicar la capacidad de nuestro equipo sin contratar una sola persona más. La IA hace el trabajo pesado y nuestros agentes se enfocan en lo que importa.
+          - paragraph [ref=e300]: — Ricardo Peña, Director de Tecnología
+          - link "Ver caso completo" [disabled]:
+            - /url: "#"
+      - generic [ref=e301]:
+        - generic [ref=e302]:
+          - paragraph [ref=e308]: Aurora Retail
+          - paragraph [ref=e309]: Retail / E-commerce
+        - generic [ref=e310]:
+          - paragraph [ref=e311]: "-68%"
+          - paragraph [ref=e312]: en tiempo de primera respuesta
+          - paragraph [ref=e316]: Pasamos de responder en 15 minutos a menos de 5. Para un retail como el nuestro, esa velocidad se traduce directamente en ventas.
+          - paragraph [ref=e317]: — Valentina Ochoa, CTO
+          - link "Ver caso completo" [disabled]:
+            - /url: "#"
+  - generic [ref=e319]:
+    - heading "Preguntas frecuentes" [level=2] [ref=e320]
+    - generic [ref=e322]:
+      - button "¿CONNEX funciona con WhatsApp Business API?" [ref=e324] [cursor=pointer]
+      - button "¿Cuántos agentes puede tener mi equipo?" [ref=e329] [cursor=pointer]
+      - button "¿Hay un período de prueba gratuito?" [ref=e334] [cursor=pointer]
+      - button "¿Mis datos están seguros?" [ref=e339] [cursor=pointer]
+      - button "¿Puedo cancelar en cualquier momento?" [ref=e344] [cursor=pointer]
+      - button "¿Tiene integración con mi CRM?" [ref=e349] [cursor=pointer]
+  - generic [ref=e355]:
+    - heading "¿Listo para transformar tu atención al cliente?" [level=2] [ref=e356]
+    - paragraph [ref=e357]: Únete a más de 50 empresas que ya confían en CONNEX
+    - generic [ref=e358]:
+      - button "Comenzar gratis" [ref=e359] [cursor=pointer]
+      - link "Hablar con ventas" [ref=e362] [cursor=pointer]:
+        - /url: /contacto
+  - contentinfo [ref=e363]:
+    - generic [ref=e364]:
+      - generic [ref=e365]:
+        - generic [ref=e366]: CONNEX
+        - paragraph [ref=e375]: Plataforma omnichannel con IA para equipos de atención al cliente.
+      - generic [ref=e376]:
+        - heading "Producto" [level=4] [ref=e377]
+        - list [ref=e378]:
+          - listitem [ref=e379]:
+            - link "Características" [ref=e380] [cursor=pointer]:
+              - /url: /caracteristicas
+          - listitem [ref=e381]:
+            - link "Precios" [ref=e382] [cursor=pointer]:
+              - /url: /precios
+          - listitem [ref=e383]:
+            - link "Seguridad" [ref=e384] [cursor=pointer]:
+              - /url: /seguridad
+          - listitem [ref=e385]:
+            - link "Documentación" [disabled]:
+              - /url: "#"
+      - generic [ref=e386]:
+        - heading "Empresa" [level=4] [ref=e387]
+        - list [ref=e388]:
+          - listitem [ref=e389]:
+            - link "Acerca de" [ref=e390] [cursor=pointer]:
+              - /url: /acerca
+          - listitem [ref=e391]:
+            - link "Blog" [ref=e392] [cursor=pointer]:
+              - /url: /blog
+          - listitem [ref=e393]:
+            - link "Contacto" [ref=e394] [cursor=pointer]:
+              - /url: /contacto
+          - listitem [ref=e395]:
+            - link "Carreras" [disabled]:
+              - /url: "#"
+      - generic [ref=e396]:
+        - heading "Legal" [level=4] [ref=e397]
+        - list [ref=e398]:
+          - listitem [ref=e399]:
+            - link "Términos" [ref=e400] [cursor=pointer]:
+              - /url: /terminos
+          - listitem [ref=e401]:
+            - link "Privacidad" [ref=e402] [cursor=pointer]:
+              - /url: /privacidad
+          - listitem [ref=e403]:
+            - link "Seguridad" [ref=e404] [cursor=pointer]:
+              - /url: /seguridad
+          - listitem [ref=e405]:
+            - link "GDPR" [disabled]:
+              - /url: "#"
+    - generic [ref=e406]:
+      - paragraph [ref=e407]: © 2026 CONNEX · Hecho en Colombia 🇨🇴
+      - generic [ref=e408]: Calificación de clientes — Próximamente
+      - list [ref=e411]:
+        - listitem [ref=e412]:
+          - link "LinkedIn" [disabled]:
+            - /url: "#"
+        - listitem [ref=e413]:
+          - link "Twitter/X" [disabled]:
+            - /url: "#"
+        - listitem [ref=e414]:
+          - link "Instagram" [disabled]:
+            - /url: "#"

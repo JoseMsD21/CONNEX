@@ -23,6 +23,7 @@ import CampaignBlockRateAlert from '../campaigns/CampaignBlockRateAlert';
 import OptOutsTable from '../campaigns/OptOutsTable';
 import AntiSpamConfigPanel from '../campaigns/AntiSpamConfigPanel';
 import ConfirmModal from './ConfirmModal';
+import EmptyStateWithCTA from './EmptyStateWithCTA';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -378,18 +379,13 @@ function CampaignListTab() {
       )}
 
       {campaigns.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 py-16 text-slate-500">
-          <Megaphone size={40} aria-hidden="true" />
-          <p className="text-sm">No hay campanas aun. Crea la primera.</p>
-          <motion.button
-            onClick={handleOpenCreate}
-            whileTap={{ scale: 0.97 }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition"
-          >
-            <Plus size={16} />
-            Nueva campaña
-          </motion.button>
-        </div>
+        <EmptyStateWithCTA
+          icon={Megaphone}
+          title="Aún no hay campañas"
+          subtitle="Crea tu primera campaña para enviar mensajes masivos por WhatsApp a tus contactos."
+          ctaLabel="Nueva campaña"
+          onCTA={handleOpenCreate}
+        />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-700">
           <table className="w-full text-sm">

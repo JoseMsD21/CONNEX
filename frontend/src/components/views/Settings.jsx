@@ -937,8 +937,13 @@ function InvitationTokenModal({ token, expiresAt, onClose }) {
   };
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 max-w-md w-full shadow-2xl">
-        <h3 className="text-white font-bold text-lg mb-2">Invitación generada</h3>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="invitation-token-modal-title"
+        className="bg-slate-800 border border-slate-700 rounded-xl p-6 max-w-md w-full shadow-2xl"
+      >
+        <h3 id="invitation-token-modal-title" className="text-white font-bold text-lg mb-2">Invitación generada</h3>
         <p className="text-slate-400 text-sm mb-4">
           Copia este token y envíalo al usuario invitado. Expira el{' '}
           <span className="text-slate-200">{new Date(expiresAt).toLocaleDateString('es-CO')}</span>.
@@ -1125,8 +1130,13 @@ function TeamTab() {
 
       {pendingRemove && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 max-w-sm w-full shadow-2xl">
-            <h3 className="text-white font-bold text-lg mb-2">Remover miembro</h3>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="remove-member-modal-title"
+            className="bg-slate-800 border border-slate-700 rounded-xl p-6 max-w-sm w-full shadow-2xl"
+          >
+            <h3 id="remove-member-modal-title" className="text-white font-bold text-lg mb-2">Remover miembro</h3>
             <p className="text-slate-400 text-sm mb-6">
               ¿Estás seguro de que deseas remover a <span className="text-slate-200 font-semibold">{pendingRemove.email}</span>?
             </p>
@@ -1222,10 +1232,15 @@ function RawTokenModal({ rawToken, onClose, t }) {
 
   return (
     <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-      <div className="bg-slate-800 border border-yellow-600 rounded-xl p-6 max-w-lg w-full shadow-2xl space-y-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="raw-token-modal-title"
+        className="bg-slate-800 border border-yellow-600 rounded-xl p-6 max-w-lg w-full shadow-2xl space-y-4"
+      >
         <div className="flex items-center gap-2 text-yellow-400">
           <Key size={20} />
-          <h3 className="font-bold text-lg">{t('api.rawToken.title')}</h3>
+          <h3 id="raw-token-modal-title" className="font-bold text-lg">{t('api.rawToken.title')}</h3>
         </div>
         <p className="text-slate-400 text-sm">{t('api.rawToken.desc')}</p>
         <div className="flex items-center gap-2 bg-slate-900 border border-slate-700 rounded-lg p-3">
@@ -1326,8 +1341,13 @@ function ApiTokensPanel() {
 
       {pendingRevoke && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 max-w-sm w-full shadow-2xl space-y-4">
-            <h3 className="text-white font-bold text-lg">Revocar token</h3>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="revoke-token-modal-title"
+            className="bg-slate-800 border border-slate-700 rounded-xl p-6 max-w-sm w-full shadow-2xl space-y-4"
+          >
+            <h3 id="revoke-token-modal-title" className="text-white font-bold text-lg">Revocar token</h3>
             <p className="text-slate-400 text-sm">{t('api.revokeConfirm')}</p>
             <div className="flex gap-3 justify-end">
               <button

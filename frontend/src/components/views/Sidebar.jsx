@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { MessageCircle, Users, Settings, BarChart3, TrendingUp, LineChart, LogOut, Plus, AlertTriangle, X, BookOpen, Zap, FileText, Megaphone } from 'lucide-react';
+import { MessageCircle, Users, Settings, BarChart3, TrendingUp, LineChart, LogOut, Plus, AlertTriangle, X, BookOpen, Zap, FileText, Megaphone, HelpCircle } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import authService from '../../services/authService';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -35,11 +35,13 @@ const DESKTOP_BREAKPOINT_QUERY = '(min-width: 768px)';
 
 // Roles allowed to see items marked adminOnly (per docs/ROLES_AND_PERMISSIONS.md §4:
 // "Configurar IA y workflows" — owner/admin únicamente).
-const ADMIN_ROLES = new Set(['owner', 'admin']);
+// Exported so CommandPalette.jsx (UX-APP-02) applies the exact same admin
+// gate to the "Navegar"/"Recientes" groups instead of re-deriving it.
+export const ADMIN_ROLES = new Set(['owner', 'admin']);
 
 // Returns the current user's tenant role, falling back to 'viewer' (most restrictive)
 // when it is unavailable — same safe-default pattern used in Settings.jsx.
-const getCurrentTenantRole = () => authService.getUser()?.tenantRole || 'viewer';
+export const getCurrentTenantRole = () => authService.getUser()?.tenantRole || 'viewer';
 
 // Full nav item list. Only 'automations' carries adminOnly:true — it is the sole item
 // with an explicit owner/admin-only restriction in the roles matrix. Items like
@@ -47,7 +49,9 @@ const getCurrentTenantRole = () => authService.getUser()?.tenantRole || 'viewer'
 // roles per the matrix (viewer is read-only, not blocked from viewing), so they are not
 // restricted here — restricting them without a documented basis would hide navigation
 // that viewer/agent roles are actually entitled to use.
-const MENU_ITEMS = [
+// Exported so CommandPalette.jsx (UX-APP-02) reuses this exact list for its
+// "Navegar" group instead of hand-duplicating ids/icons/labels (DRY).
+export const MENU_ITEMS = [
   { id: 'inbox',          icon: MessageCircle, labelKey: 'nav.inbox' },
   { id: 'contacts',       icon: Users,         labelKey: 'nav.contacts' },
   { id: 'pqr',            icon: FileText,      labelKey: 'nav.pqr' },
@@ -62,7 +66,7 @@ const MENU_ITEMS = [
 
 // Sidebar renders as a permanent rail on md+ screens.
 // On small screens it slides in from the left as an overlay drawer.
-export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen, onClose }) {
+export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen, onClose, onOpenShortcutsHelp }) {
   const { t, settings } = useSettings();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const isDesktopViewport = useMediaQuery(DESKTOP_BREAKPOINT_QUERY);
@@ -98,6 +102,11 @@ export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen,
       </AnimatePresence>
 
       <motion.aside
+        // Framer-motion moves the drawer off-screen with a `transform`, which does NOT
+        // remove it from the tab order — a keyboard user tabbing through the page would
+        // land on invisible nav buttons. `inert` (native attribute, no JS behavior change)
+        // removes the whole subtree from focus/AT while the mobile drawer is closed.
+        {...(!isDesktopViewport && !isOpen ? { inert: '' } : {})}
         className="fixed inset-y-0 left-0 z-30 w-72 bg-gradient-to-b from-slate-900 to-slate-800 shadow-lg flex flex-col border-r border-slate-700 md:relative md:z-auto md:flex-shrink-0"
         initial={false}
         animate={{ x: drawerOffsetX }}
@@ -211,6 +220,15 @@ export default function Sidebar({ setCurrentView, currentView, onLogout, isOpen,
             </p>
             <p className="text-xs text-slate-400">{settings?.plan || 'Plan Free'}</p>
           </div>
+
+          {/* UX-APP-07: opens the same shortcuts reference as the global "?" shortcut */}
+          <button
+            onClick={onOpenShortcutsHelp}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition text-sm"
+          >
+            <HelpCircle size={16} />
+            Atajos de teclado
+          </button>
 
           {showLogoutConfirm ? (
             <div className="p-3 bg-slate-800 border border-red-800/60 rounded-lg space-y-2">

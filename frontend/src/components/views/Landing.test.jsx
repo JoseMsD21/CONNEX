@@ -6,18 +6,24 @@ import React from 'react';
 import { describe, test, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { HelmetProvider } from 'react-helmet-async';
 import Landing from './Landing';
 import { ThemeProvider } from '../../context/ThemeContext';
 
 // Landing now renders <ThemeToggle />, which reads ThemeContext via useTheme() —
 // the provider must wrap it here just like index.jsx wraps the real app.
+// UX-APP-04: Landing also renders <Helmet> (via useSEO()) for meta tags and
+// JSON-LD — react-helmet-async requires a HelmetProvider ancestor or it
+// throws, so it's added here matching the real provider tree in index.jsx.
 function renderLanding(props = {}) {
   return render(
-    <ThemeProvider>
-      <MemoryRouter>
-        <Landing {...props} />
-      </MemoryRouter>
-    </ThemeProvider>
+    <HelmetProvider>
+      <ThemeProvider>
+        <MemoryRouter>
+          <Landing {...props} />
+        </MemoryRouter>
+      </ThemeProvider>
+    </HelmetProvider>
   );
 }
 

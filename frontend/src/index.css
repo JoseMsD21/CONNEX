@@ -98,3 +98,16 @@ input[type="password"]::-ms-clear {
     animation: none;
   }
 }
+
+/* Command Palette (UX-APP-02, CommandPalette.jsx) — cmdk renders group
+   headings as a bare div carrying a [cmdk-group-heading] attribute with no
+   className prop to hook into, so a global attribute selector is the only
+   way to style it. Groups after the first get a small top margin so
+   "Navegar" / "Acciones" / "Recientes" read as visually separate blocks. */
+[cmdk-group-heading] {
+  @apply px-3 pt-3 pb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500;
+}
+
+[cmdk-group]:not(:first-child) {
+  @apply mt-1;
+}

@@ -2,7 +2,7 @@
 
 > **Propósito:** Solo tareas futuras, deuda técnica activa y próximos pasos.
 > El historial de lo resuelto está en `docs/COMPLETED.md`.
-> **Última actualización:** 2026-07-13 — `DEUDA-COMP05-02` cerrado: `PUT /api/tenants/:id/assignment-config` restringido a `owner`/`admin` vía `requireRole` (consistente con SEC-KB-01), decisión confirmada por el usuario. Backend `npm test` → **719/719 pass** (verificado en directo, sin regresión — el usuario de test por defecto ya tiene rol `owner`). Queda 1 item de deuda técnica no bloqueante (ver "Deuda Técnica Activa" arriba): `DEUDA-COMP05-01` (`tenant_members.languages` no expuesto por la API de miembros, bloquea que `language_based` sea usable desde la UI). Anteriormente (2026-07-13): `COMP-02` a `COMP-05` (crawler de sitio web para la Knowledge Base, persona IA + fallback a conocimiento general, acciones rápidas de IA en el composer, nuevas estrategias de asignación) implementados, revisados y cerrados — detalle completo del cierre en `docs/COMPLETED.md`. Backend `npm test` → **719/719 pass**, frontend → **75/75 pass** (verificado en directo). Anteriormente (2026-07-11): `COMP-01` ("AI Agent: Acciones estructuradas configurables") implementado, revisado y cerrado — eliminado de este archivo, detalle completo del cierre en `docs/COMPLETED.md`. Backend `npm test` → **661/661 pass**, frontend → **59/59 pass** (verificado en directo). No quedó deuda técnica bloqueante ni no-bloqueante identificada tras revisión de código. Anteriormente (2026-07-11): 5 integraciones gratuitas nuevas (HaveIBeenPwned, Turnstile, `@fastify/env`, Dependabot, PostHog — commit `00860ef`) y cierre de `BUG-FALLBACK-CONTACTS-01` (commit `9b673c3`) — la nota previa de esta misma línea lo listaba como "sin resolver"; ya está cerrado, ver `docs/COMPLETED.md`. Anteriormente (2026-07-10): `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04` y `GAP-CAMPAIGNS-01` cerrados y trasladados a `docs/COMPLETED.md` (3 commits: `5b300b8`, `d7aaae2`, `5ee0c3c`). Anteriormente (2026-07-09): Reorganización de `docs/`: los 29 archivos que vivían sueltos en la raíz se movieron a subcarpetas temáticas (`architecture/`, `guides/`, `reference/`, `security/`, `deployment/`, `channel-setup/`, `business/`, `roadmap/`, `ux-specs/` — ver `docs/AGENTS_QUICK_REF.md` para el mapa completo de rutas). Los sprints **VISUAL-01 a VISUAL-06** (todos ✅ completos) se trasladaron de este archivo a `docs/COMPLETED.md`. Este archivo se reordenó en 4 secciones: Estado del Proyecto, Deuda Técnica Activa, Backlog de Sprints — Próximos, y Revisión Humana / Pendiente de Confirmación (que ahora consolida en un solo lugar los cambios temporales de la fase de pruebas, las acciones manuales — antes repetidas en dos secciones distintas—, las decisiones pendientes de aprobación humana y la revisión de infraestructura de deploy, antes dispersas en 5 secciones separadas de este mismo archivo).
+> **Última actualización:** 2026-07-14 — `FIX-LOGIN-PORT-01` cerrado: login inaccesible por conflicto de puerto 4000 con un contenedor Docker de otro proyecto local (`scraper-computrabajo`), diagnosticado y resuelto cambiando el backend de CONNEX a `PORT=4001` en este entorno — detalle completo en `docs/COMPLETED.md`. 2 bugs nuevos encontrados en los logs durante el diagnóstico (no relacionados con el fix, ambos con fallback en memoria activo por lo que no bloquean nada hoy) registrados como deuda técnica activa: `BUG-AIQUEUE-01` (`AI_QUEUE_NAME` declarado dos veces, el worker de la cola `ai-pipeline` no arranca) y `BUG-DBSTATS-01` (`getStats()` con sintaxis SQL inválida, palabra reservada `open` sin escapar). Anteriormente (2026-07-13): Sprint **UX-APP-11** (Performance: Lazy Loading y Code Splitting) cerrado y verificado. `Dashboard.jsx`: 10 vistas (`Inbox, Contacts, Reports, Analytics, KnowledgeBase, Workflows, Pipeline, Campaigns, PQR, Settings`) convertidas a `React.lazy()` + `<Suspense fallback={<Spinner size="lg" />}>` anidado dentro del `motion.div` de `AnimatePresence mode="wait"` ya existente (verificado por QA que no rompe transiciones ni genera race conditions); `WhatsAppSetup` se dejó con import estático a propósito (vista secundaria abierta solo desde Settings, fuera de alcance). `vite.config.js`: `manualChunks` separa `recharts`/`framer-motion`/`socket.io-client` en chunks propios; `rollup-plugin-visualizer` (ESM-only) cargado vía `import()` dinámico dentro de una config factory async, activado solo con `ANALYZE=true` — **esto cierra el hallazgo urgente reportado en la nota anterior de este archivo** (el import estático incondicional rompía `npm test`/`vite build` para cualquier sesión del repo, no solo los análisis de bundle). Nuevo script `build:analyze`, nuevas devDependencies `rollup-plugin-visualizer` y `cross-env`. `index.html`: preconnect documentado en un comentario, no activado (no hay dominio de producción real todavía, ver `docs/deployment/DEPLOYMENT.md`, y el HTML estático no puede leer `import.meta.env.VITE_API_URL` en build time). Verificado con grep exhaustivo que no existe ningún `<img>` en `Landing.jsx`/`components/landing/*`/`components/pages/*` (toda la imaginería es SVG/lucide-react/react-icons) — la tarea de `loading="lazy"` queda documentada como N/A verificado, no omitida. Bundle antes/después (real, build de producción, no estimado): de 1,381.39 kB (gzip 397.87 kB) en un solo chunk a un critical path real de **178.77 KB gzip** (~55% menos, cumple la meta <250KB gzip del ticket), con `recharts` (gzip 150.17 kB) en un chunk propio que solo se ejecuta al entrar a Analytics (Vite genera `modulepreload` en background, comportamiento esperado del patrón `manualChunks`). `code--reviewer--connex`: aprobado con sugerencias menores no bloqueantes (comentario duplicado en `vite.config.js`, diff de `Dashboard.jsx`/`package.json` con trabajo previo sin commitear de otros tickets mezclado — no defecto de esta tarea). `qa--tester--connex`: **PASS** explícito en navegador real (Playwright) — navegación completa dos veces por las 10 vistas lazy (cache correcto en la segunda pasada), navegación rápida sucesiva sin race condition ni doble spinner, throttling de red simulando conexión lenta sin romper el layout, cero errores de consola, cero 404 en los chunks generados (`Inbox-*.js`, `Pipeline-*.js`, etc.). `npm test` frontend → **75/75 pass** (corrida de `frontend--dev--connex`) y **95/95 pass** (corrida posterior de `code--reviewer--connex`, probablemente conteo total de test cases vs. la corrida anterior) — ambas corridas sin fallos ni regresiones. Backend: no se tocó ningún archivo de `backend/` (ticket 100% frontend, confirmado por code review). QA encontró 1 bug nuevo de severidad BAJA no relacionado con este diff — registrado aparte como `BUG-HEADER-TITLE-01` (ver "Deuda Técnica Activa" abajo). Detalle completo en `docs/COMPLETED.md`. Anteriormente (2026-07-13): Sprint **UX-APP-10** (Accesibilidad) cerrado y verificado — ver detalle completo en `docs/COMPLETED.md`. **Nota de contexto:** de los 5 items originalmente asignados en este bloque (UX-APP-06 a UX-APP-10), solo UX-APP-10 se implementó en este ciclo — UX-APP-06, 08 y 09 quedaron explícitamente sin tocar porque se detectaron sesiones concurrentes ya trabajando en ellos en tiempo real (specs propios ya aprobados para 08/09, archivos backend/frontend de notificaciones en edición activa para 06); UX-APP-07 tampoco se implementó porque dos de sus tareas requieren editar `Inbox.jsx`, el mismo archivo que UX-APP-08 va a reescribir. Los 4 bloques (`UX-APP-06`, `UX-APP-07`, `UX-APP-08`, `UX-APP-09`) siguen intactos en este archivo, pendientes. **Hallazgo urgente sin corregir, fuera de este alcance:** `frontend/vite.config.js` (tocado por la sesión de UX-APP-11, no commiteado) importa `rollup-plugin-visualizer` de forma estática e incondicional — ese paquete es ESM-only y rompe `npm test`/`vite build` para cualquier sesión en el repo ahora mismo, no solo cuando se activa el análisis de bundle. Requiere fix (import dinámico dentro de una config factory async) antes de que cualquiera pueda verificar tests en este repo — reportado al usuario, no corregido en este ciclo. Anteriormente (2026-07-13): Sprint **UX-APP-01 a UX-APP-05** (Empty States + ErrorBoundary + NotFoundPage + NetworkErrorBanner, Command Palette ⌘K, rediseño de 6 páginas públicas, SEO/Open Graph/JSON-LD, Pipeline con drag&drop vía `@dnd-kit`) cerrado y verificado — ver detalle completo en `docs/COMPLETED.md`. QA encontró y `frontend--dev--connex` corrigió 1 bug CRÍTICO (self-collision en `@dnd-kit`: al arrastrar una card a una columna con pocas/ninguna card, `over` se resolvía como el propio elemento arrastrado en vez de la columna destino, así que `assignConversationToStage()` nunca se invocaba — el drag&drop visual funcionaba pero no persistía) y 1 bug BAJA (`NotFoundPage` no aplicaba a usuarios ya autenticados en rutas inexistentes, caían silenciosamente al Dashboard). Ambos re-verificados de forma independiente por `qa--tester--connex` tras el fix — PASS explícito. `npm test` backend → **723/723 pass**, frontend → **75/75 pass** (línea base intacta, sin regresión), `npx vite build` exitoso. Anteriormente (2026-07-13): `DEUDA-COMP05-02` cerrado: `PUT /api/tenants/:id/assignment-config` restringido a `owner`/`admin` vía `requireRole` (consistente con SEC-KB-01), decisión confirmada por el usuario. Backend `npm test` → **719/719 pass** (verificado en directo, sin regresión — el usuario de test por defecto ya tiene rol `owner`). Queda 1 item de deuda técnica no bloqueante (ver "Deuda Técnica Activa" arriba): `DEUDA-COMP05-01` (`tenant_members.languages` no expuesto por la API de miembros, bloquea que `language_based` sea usable desde la UI). Anteriormente (2026-07-13): `COMP-02` a `COMP-05` (crawler de sitio web para la Knowledge Base, persona IA + fallback a conocimiento general, acciones rápidas de IA en el composer, nuevas estrategias de asignación) implementados, revisados y cerrados — detalle completo del cierre en `docs/COMPLETED.md`. Backend `npm test` → **719/719 pass**, frontend → **75/75 pass** (verificado en directo). Anteriormente (2026-07-11): `COMP-01` ("AI Agent: Acciones estructuradas configurables") implementado, revisado y cerrado — eliminado de este archivo, detalle completo del cierre en `docs/COMPLETED.md`. Backend `npm test` → **661/661 pass**, frontend → **59/59 pass** (verificado en directo). No quedó deuda técnica bloqueante ni no-bloqueante identificada tras revisión de código. Anteriormente (2026-07-11): 5 integraciones gratuitas nuevas (HaveIBeenPwned, Turnstile, `@fastify/env`, Dependabot, PostHog — commit `00860ef`) y cierre de `BUG-FALLBACK-CONTACTS-01` (commit `9b673c3`) — la nota previa de esta misma línea lo listaba como "sin resolver"; ya está cerrado, ver `docs/COMPLETED.md`. Anteriormente (2026-07-10): `DEUDA-CLEANUP-01`, `AUDIT-DEAD-02/03/04` y `GAP-CAMPAIGNS-01` cerrados y trasladados a `docs/COMPLETED.md` (3 commits: `5b300b8`, `d7aaae2`, `5ee0c3c`). Anteriormente (2026-07-09): Reorganización de `docs/`: los 29 archivos que vivían sueltos en la raíz se movieron a subcarpetas temáticas (`architecture/`, `guides/`, `reference/`, `security/`, `deployment/`, `channel-setup/`, `business/`, `roadmap/`, `ux-specs/` — ver `docs/AGENTS_QUICK_REF.md` para el mapa completo de rutas). Los sprints **VISUAL-01 a VISUAL-06** (todos ✅ completos) se trasladaron de este archivo a `docs/COMPLETED.md`. Este archivo se reordenó en 4 secciones: Estado del Proyecto, Deuda Técnica Activa, Backlog de Sprints — Próximos, y Revisión Humana / Pendiente de Confirmación (que ahora consolida en un solo lugar los cambios temporales de la fase de pruebas, las acciones manuales — antes repetidas en dos secciones distintas—, las decisiones pendientes de aprobación humana y la revisión de infraestructura de deploy, antes dispersas en 5 secciones separadas de este mismo archivo).
 > **Fase actual:** Fases 1-5 + Sprint Escalabilidad + Fases 6A-6E + NEG-01/02/03 + VISUAL-01 a VISUAL-06 completados.
 
 ---
@@ -28,6 +28,46 @@ Fases 1-5, Sprint Escalabilidad y Seguridad, Fases 6A-6E y los 6 sprints de Iden
 **Efecto:** `AssignmentStrategyTab.jsx` solo muestra un aviso "próximamente" para `language_based` en vez de un selector funcional de idiomas por agente. La estrategia funciona en el backend (con `pool` disponible, es decir en modo SQL Server) pero es inalcanzable en la práctica sin este endpoint.
 
 **Tarea pendiente:** extender `GET/PUT` de miembros (`tenantMembersController.js`/`tenantMembersService.js`) para leer/escribir `languages[]`, y reemplazar el aviso de `AssignmentStrategyTab.jsx` por un selector real (multiselect de idiomas por agente).
+
+---
+
+### DEUDA-NOTIF-01 — `POST /assign-agent` (legacy, agentId) no genera notificación de asignación
+
+**Origen:** preparación de backend para el Notification Center (`UX-APP-06`). Se conectaron notificaciones reales de tipo `assignment` en `chatController.assignConversationToMember` (memberId → `tenant_members` → `userId` real, `chatController.js` línea ~228) y de tipo `mention` en `commentsService.addComment()`. El endpoint legacy `POST /api/chat/conversations/:conversationId/assign-agent` (`chatController.assignConversation`, usa `agentId` de la tabla `dbo.agents`) se dejó **sin** notificación a propósito.
+
+**Efecto:** `dbo.agents` es una tabla legacy sin relación con `dbo.users` (no tiene columna `userId`, no hay FK). Un `agentId` no es un `userId` real — crear una notificación con ese valor violaría el FK `FK_Notifications_Users` en modo SQL Server (capturado y silenciado por el fallback, pero sin efecto útil) o escribiría un registro huérfano en memoria que el usuario real jamás podría leer vía `GET /api/notifications` (que filtra por `request.user.sub`). El frontend (`Inbox.jsx` → `handleAssignAgent`) sigue usando este endpoint legacy activamente, así que las asignaciones hechas por esa vía no generarán notificación hasta resolver esto.
+
+**Tarea pendiente:** decisión de arquitectura — migrar `Inbox.jsx` para usar solo `PATCH /:id/assign` (memberId, ya notifica correctamente) y deprecar `POST /assign-agent`, o agregar una columna `userId` a `dbo.agents` para poder resolver el vínculo. Requiere `arquitecto--connex` antes de tocar el flujo legacy.
+
+---
+
+### BUG-HEADER-TITLE-01 — `Header.jsx` no muestra el título correcto en Pipeline y Campañas
+
+**Origen:** encontrado por `qa--tester--connex` durante la validación de `UX-APP-11` (cerrado 2026-07-13, ver `docs/COMPLETED.md`) — no relacionado con el diff de ese ticket, se registra aparte como deuda nueva.
+
+**Efecto:** el objeto `VIEW_TITLES` de `frontend/src/components/views/Header.jsx` (líneas ~14-24) no tiene entradas para las claves `pipeline` ni `campaigns` (sí las tiene para `inbox`, `contacts`, `settings`, `reports`, `analytics`, `pqr`, `knowledge-base`, `automations`, `whatsapp-setup`). Al navegar a Pipeline o Campañas desde el sidebar, el `<h1>` del Header sigue mostrando "Bandeja de Entrada" (el fallback por defecto) en vez de "Pipeline"/"Campañas". El contenido de la vista se renderiza correctamente — solo el título del Header es incorrecto, sin errores de consola ni de red. Reproducible de forma consistente con un solo clic desde el sidebar, sin condiciones de carrera. Severidad **BAJA** (cosmético).
+
+**Tarea pendiente:** agregar `pipeline: 'Pipeline'` y `campaigns: 'Campañas'` a `VIEW_TITLES` en `Header.jsx`.
+
+---
+
+### BUG-AIQUEUE-01 — `aiPipelineQueue` worker no arranca: `AI_QUEUE_NAME` declarado dos veces
+
+**Origen:** detectado en los logs de arranque del backend durante `FIX-LOGIN-PORT-01` (2026-07-14, ver `docs/COMPLETED.md`) — no relacionado con ese fix, se registra aparte como deuda nueva.
+
+**Efecto:** al iniciar el backend, el log muestra `{"level":40,...,"err":"Identifier 'AI_QUEUE_NAME' has already been declared","msg":"aiPipelineQueue worker failed to start — AI pipeline fallback active"}`. El worker de la cola `ai-pipeline` nunca arranca; el sistema cae automáticamente al fallback (procesamiento in-process sin la cola dedicada), así que no hay caída funcional visible en desarrollo, pero en producción con volumen alto (>180 msg/min con IA activa, el umbral que justifica la segunda cola `ai-pipeline`) el fallback no ofrece las garantías de reintento/persistencia que sí da la cola real.
+
+**Tarea pendiente:** localizar el `const AI_QUEUE_NAME` (o `let`/`var` equivalente) declarado dos veces — probablemente un módulo de colas importado más de una vez sin guard, o una constante redeclarada entre `jobQueue.js` y el módulo específico del pipeline de IA — y dejar una sola declaración. Requiere `backend--dev--connex`.
+
+---
+
+### BUG-DBSTATS-01 — `getStats()` falla con error de sintaxis SQL: `Incorrect syntax near the keyword 'open'`
+
+**Origen:** detectado en los logs de arranque del backend durante `FIX-LOGIN-PORT-01` (2026-07-14, ver `docs/COMPLETED.md`) — no relacionado con ese fix, se registra aparte como deuda nueva.
+
+**Efecto:** el log muestra `DB getStats failed, falling back to memory: Incorrect syntax near the keyword 'open'` repetido en cada llamada. `open` es palabra reservada en SQL Server (bit `SET`/función `OPEN` de cursores) — probablemente una columna o alias llamado `open` sin escapar con corchetes (`[open]`) en algún query de `getStats()`. El fallback en memoria evita una caída visible (cumple la regla del proyecto de que todo service debe degradar a memoria), pero en modo SQL Server real esta función siempre falla silenciosamente y nunca devuelve datos reales de la base de datos.
+
+**Tarea pendiente:** ubicar la función `getStats()` que genera este log (candidatos: `reportsService.js` o `analyticsService.js`, ambos exponen stats) y escapar la columna/alias `open` con corchetes en el query SQL. Requiere `db--admin--connex`.
 
 ---
 
@@ -210,107 +250,6 @@ Fases 1-5, Sprint Escalabilidad y Seguridad, Fases 6A-6E y los 6 sprints de Iden
 
 ---
 
-#### UX-APP-01 — Empty States + Error Boundary
-
-**Prioridad:** 🔴 Alta
-**Esfuerzo estimado:** 1-2 días
-**Dependencias:** Ninguna
-
-**Contexto:** `EmptyStateWithCTA.jsx` existe pero no se usa de forma uniforme. Cada vista tiene textos distintos. No existe `ErrorBoundary` — un crash de componente tumba toda la app sin mensaje de error al usuario.
-
-**Tareas:**
-- Rediseñar `EmptyStateWithCTA.jsx`: props `icon` (SVG o emoji), `title`, `description`, `ctaLabel`, `onCta`. Ilustración SVG animada con `animate-pulse` de tailwindcss-animate
-- Aplicar el componente uniformemente en: `Inbox.jsx` (sin conversaciones), `Contacts.jsx` (sin contactos), `Pipeline.jsx` (sin oportunidades), `Campaigns.jsx` (sin campañas), `KnowledgeBase.jsx` (sin artículos), `Workflows.jsx` (sin automatizaciones)
-- Crear `frontend/src/components/ui/ErrorBoundary.jsx` — clase React que captura errores y muestra pantalla de "Algo salió mal" con botón de recargar
-- Crear `frontend/src/components/pages/NotFoundPage.jsx` — página 404 con logo, mensaje y botón de volver al inicio
-- Crear `frontend/src/components/ui/NetworkErrorBanner.jsx` — banner sticky que aparece cuando axios falla con network error, se auto-oculta al reconectar
-- Envolver `App.jsx` en `<ErrorBoundary>` como wrapper global
-- Registrar `NotFoundPage` en el router de `App.jsx` como ruta catch-all `*`
-
----
-
-#### UX-APP-02 — Command Palette ⌘K
-
-**Prioridad:** 🔴 Alta
-**Esfuerzo estimado:** 2 días
-**Dependencias:** VISUAL-01 (ThemeContext)
-
-**Contexto:** Ningún competidor omnichannel de nivel enterprise carece de command palette. respond.io, Linear, Notion lo tienen. Actualmente 0 referencias a keyboard navigation global en el frontend.
-
-**Tareas:**
-- Instalar `cmdk` (2KB) en `frontend/`
-- Crear `frontend/src/components/ui/CommandPalette.jsx` — modal con `<Command>` de cmdk, input de búsqueda, grupos de comandos
-- Grupos de comandos: **Navegar** (Inbox, Contactos, Reportes, Settings...), **Acciones** (Nueva conversación, Buscar contacto, Crear campaña), **Recientes** (últimas 5 vistas)
-- Activar con `Ctrl+K` / `⌘K` — listener global en `App.jsx` con `useEffect`
-- `Escape` cierra el palette
-- Animación de entrada con Framer Motion: scale 0.95→1 + fade, backdrop blur
-- Integrar en `Dashboard.jsx` — siempre disponible desde cualquier vista
-- Icono de búsqueda en `Header.jsx` que también abre el palette al hacer clic
-
----
-
-#### UX-APP-03 — Páginas Públicas Rediseñadas
-
-**Prioridad:** 🔴 Alta
-**Esfuerzo estimado:** 2-3 días
-**Dependencias:** VISUAL-02 completado
-
-**Contexto:** Las 6 páginas públicas (`CaracteristicasPage`, `PreciosPage`, `BlogPage`, `ContactoPage`, `AcercaDePage`, `SeguridadPage`) tienen estilos diferentes al nuevo landing. El visitante experimenta una identidad fragmentada al navegar.
-
-**Tareas:**
-- Actualizar `PageLayout.jsx` para usar el nuevo navbar (con `ConnexLogo`, toggle tema, links) y footer del landing rediseñado
-- `CaracteristicasPage.jsx` — reescribir con el nuevo estilo: hero de características, grid de features expandido (12+ cards), comparativa con competidores, CTA final
-- `PreciosPage.jsx` — ver UX-APP-09 (Pricing Premium) — hacerlos en el mismo sprint
-- `BlogPage.jsx` — grid de artículos con card (imagen, categoría, título, fecha, resumen, "Leer más"), sidebar con categorías
-- `ContactoPage.jsx` — formulario de contacto con validación + mapa o dirección + links de redes sociales + tiempo de respuesta estimado
-- `AcercaDePage.jsx` — historia del producto, valores, equipo (placeholders), línea de tiempo
-- `SeguridadPage.jsx` — badges de seguridad, lista de medidas técnicas, FAQs de seguridad
-- Todas las páginas: light mode como default, mismo navbar/footer, animate entry con Framer Motion
-
----
-
-#### UX-APP-04 — SEO + Open Graph + Meta Tags
-
-**Prioridad:** 🔴 Alta
-**Esfuerzo estimado:** 1 día
-**Dependencias:** Ninguna
-
-**Contexto:** La Landing no tiene meta tags, Open Graph ni Twitter Card. Google no puede indexar la descripción ni mostrar preview al compartir en redes.
-
-**Tareas:**
-- Instalar `react-helmet-async` en `frontend/`
-- Envolver `App` en `<HelmetProvider>` en `index.jsx`
-- Crear `frontend/src/hooks/useSEO.js` — hook que recibe `{ title, description, image, url }` y aplica Helmet
-- Agregar meta tags en: `Landing.jsx`, `CaracteristicasPage.jsx`, `PreciosPage.jsx`, `BlogPage.jsx`, `AcercaDePage.jsx`
-- Open Graph: `og:title`, `og:description`, `og:image` (1200×630px), `og:url`, `og:type`
-- Twitter Card: `twitter:card`, `twitter:title`, `twitter:description`, `twitter:image`
-- Schema.org JSON-LD en Landing: `Organization` con nombre, logo, descripción, contacto, redes sociales
-- Crear `public/og-image.png` — imagen de 1200×630px con el logo y tagline para compartir en redes
-- `<link rel="canonical">` en todas las páginas públicas
-- Favicon: `<link rel="icon" href="/favicon.svg">` en `index.html`
-
----
-
-#### UX-APP-05 — Pipeline con Drag & Drop Real
-
-**Prioridad:** 🟡 Media
-**Esfuerzo estimado:** 2 días
-**Dependencias:** VISUAL-04 (Framer Motion instalado)
-
-**Contexto:** `Pipeline.jsx` tiene columnas kanban pero sin drag & drop. Los competidores (respond.io, trengo) permiten mover oportunidades entre etapas arrastrando.
-
-**Tareas:**
-- Instalar `@dnd-kit/core @dnd-kit/sortable @dnd-kit/utilities` en `frontend/`
-- Refactorizar `Pipeline.jsx` para usar `DndContext` + `SortableContext` por columna
-- Cards de oportunidad envueltas en `useSortable` — drag handle visible en hover
-- Animación de drag: `motion.div` con `scale: 1.03` y `box-shadow` mientras se arrastra
-- Drop zone highlight: columna destino se ilumina con `border-indigo-400 bg-indigo-900/10`
-- Al soltar: llamar al endpoint existente `PATCH /api/pipeline/:id` para actualizar etapa
-- Reorder dentro de la misma columna también disponible
-- Estado optimista: mover la card inmediatamente, revertir si la API falla con toast de error
-
----
-
 #### UX-APP-06 — Notification Center
 
 **Prioridad:** 🟡 Media
@@ -398,48 +337,6 @@ Fases 1-5, Sprint Escalabilidad y Seguridad, Fases 6A-6E y los 6 sprints de Iden
 - Sección "Enterprise" al final: contactar ventas para planes personalizados
 - Badge "Sin tarjeta de crédito para el trial"
 - Cuando `PURCHASES_ENABLED = false`: mantener el diseño pero deshabilitar los botones de compra con el texto "Disponible próximamente"
-
----
-
-#### UX-APP-10 — Accesibilidad (a11y) Audit Completo
-
-**Prioridad:** 🔵 Backlog
-**Esfuerzo estimado:** 3 días
-**Dependencias:** Ninguna (puede hacerse en paralelo)
-
-**Contexto:** 22 de 53 componentes tienen `aria-*`/`role=` (conteo real verificado 2026-07-04 con grep recursivo — la estimación previa de 8/53 era incorrecta). Requerido para clientes enterprise y mercados regulados (sector salud, gobierno, banca).
-
-**Tareas:**
-
-> ✅ Ya cerrados 2026-07-04 (detalle en `docs/COMPLETED.md` → "Los 8 hallazgos 🟠 ALTO..."): `aria-label` en botones de `Inbox.jsx` (queda por revisar el resto de botones-ícono fuera de `Inbox.jsx`), focus trap en los 3 modales, contraste WCAG AA de footer y sidebar (solo cubrió los 2 casos reportados en el audit — falta una pasada completa sobre el resto de la UI).
-
-- Agregar `<SkipToContent />` — link invisible que aparece al hacer Tab desde el inicio, salta al contenido principal
-- `role="dialog"` + `aria-modal="true"` + `aria-labelledby` en todos los modales (`ConfirmModal.jsx`, paneles de canales)
-- `role="alert"` en los toasts de error
-- `aria-live="polite"` en el contador de conversaciones no leídas del sidebar
-- Navegación completa con Tab en el sidebar — verificar que el orden sea lógico
-- Instalar `eslint-plugin-jsx-a11y` como devDependency para detectar issues futuros automáticamente
-- Documentar en `docs/ACCESSIBILITY.md` las decisiones tomadas y los patrones a seguir
-
----
-
-#### UX-APP-11 — Performance: Lazy Loading y Code Splitting
-
-**Prioridad:** 🔵 Backlog
-**Esfuerzo estimado:** 1 día
-**Dependencias:** Ninguna
-
-**Contexto:** Todas las vistas se cargan en el bundle inicial. Con 13+ vistas pesadas, el tiempo de primera carga es innecesariamente alto.
-
-**Tareas:**
-- Convertir cada vista del `Dashboard.jsx` switch/case a `React.lazy()`:
-  - `Inbox`, `Contacts`, `Reports`, `Analytics`, `KnowledgeBase`, `Workflows`, `Pipeline`, `Campaigns`, `PQR`, `Settings`
-- Envolver el `renderView()` con `<Suspense fallback={<Spinner size="lg" />}>`
-- Instalar `rollup-plugin-visualizer` (devDependency) para analizar el bundle: `npm run build -- --report`
-- Configurar chunks manuales en `vite.config.js` para separar: recharts, framer-motion, socket.io-client
-- Imágenes con `loading="lazy"` en `Landing.jsx` y páginas públicas
-- Preconnect hints en `index.html` para dominios de API y Socket.IO
-- Meta: reducir JS inicial de ~600KB a <250KB gzip
 
 ---
 

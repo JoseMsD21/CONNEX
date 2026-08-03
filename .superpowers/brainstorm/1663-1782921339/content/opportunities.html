@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CONNEX — Mapa de Oportunidades</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#0a0f1e;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;padding:32px;}
+h2{font-size:1.4rem;font-weight:800;color:#fff;margin-bottom:4px;}
+.subtitle{color:#64748b;font-size:.83rem;margin-bottom:28px;}
+
+/* ══ FILTERS ══ */
+.filters{display:flex;gap:8px;margin-bottom:24px;flex-wrap:wrap;}
+.filter-btn{
+  padding:5px 14px;border-radius:999px;font-size:.72rem;font-weight:700;
+  border:1px solid #1e2d47;background:#141e33;color:#64748b;
+  cursor:pointer;transition:all .15s;
+}
+.filter-btn:hover,.filter-btn.active{border-color:#6366f1;color:#a5b4fc;background:rgba(99,102,241,.1);}
+.filter-btn.all.active{border-color:#e2e8f0;color:#e2e8f0;}
+
+/* ══ COLUMNS ══ */
+.columns{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;}
+.col-header{
+  padding:10px 14px;border-radius:8px;
+  font-size:.68rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+  margin-bottom:14px;display:flex;align-items:center;gap:8px;
+}
+.col-high{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2);}
+.col-med{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2);}
+.col-low{background:rgba(99,102,241,.1);color:#a5b4fc;border:1px solid rgba(99,102,241,.2);}
+
+/* ══ CARDS ══ */
+.opp-card{
+  background:#141e33;border:1px solid #1e2d47;border-radius:12px;
+  padding:16px;margin-bottom:12px;cursor:pointer;
+  transition:border-color .2s,transform .15s;
+  position:relative;overflow:hidden;
+}
+.opp-card:hover{border-color:#334155;transform:translateY(-2px);}
+.opp-card.selected{border-color:#6366f1;background:#1a2540;}
+.opp-card.selected::after{
+  content:'✓';position:absolute;top:10px;right:12px;
+  color:#6366f1;font-weight:800;font-size:.85rem;
+}
+
+.card-id{font-size:.6rem;font-weight:800;letter-spacing:.1em;color:#4d6080;margin-bottom:6px;}
+.card-title{font-size:.85rem;font-weight:700;color:#e2e8f0;margin-bottom:5px;padding-right:20px;}
+.card-desc{font-size:.72rem;color:#64748b;line-height:1.5;margin-bottom:10px;}
+.card-meta{display:flex;gap:6px;flex-wrap:wrap;}
+.tag{display:inline-block;font-size:.62rem;font-weight:600;padding:2px 7px;border-radius:4px;}
+.tag-new{background:rgba(34,197,94,.1);color:#4ade80;}
+.tag-existing{background:rgba(99,102,241,.1);color:#818cf8;}
+.tag-time{background:rgba(255,255,255,.05);color:#64748b;}
+.tag-depends{background:rgba(245,158,11,.1);color:#fbbf24;}
+.tag-break{background:rgba(239,68,68,.1);color:#f87171;}
+
+/* ══ RESUMEN ══ */
+.summary{
+  margin-top:24px;padding:16px 20px;
+  background:linear-gradient(135deg,rgba(99,102,241,.1),rgba(79,70,229,.05));
+  border:1px solid rgba(99,102,241,.2);border-radius:12px;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:gap;gap:16px;
+}
+.summary-stat{text-align:center;}
+.summary-num{font-size:1.4rem;font-weight:900;color:#a5b4fc;}
+.summary-lbl{font-size:.65rem;color:#64748b;margin-top:2px;}
+
+/* ══ HALLAZGO ══ */
+.finding{
+  background:#141e33;border:1px solid #253352;border-radius:10px;
+  padding:14px 16px;margin-bottom:12px;
+  display:flex;align-items:flex-start;gap:10px;
+}
+.finding-icon{font-size:16px;flex-shrink:0;margin-top:1px;}
+.finding-title{font-size:.78rem;font-weight:700;color:#e2e8f0;margin-bottom:3px;}
+.finding-desc{font-size:.7rem;color:#64748b;line-height:1.5;}
+.findings-section{margin-bottom:24px;}
+.findings-title{font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#4d6080;margin-bottom:10px;}
+</style>
+</head>
+<body>
+
+<h2>Mapa de Oportunidades — CONNEX Dashboard + Público</h2>
+<p class="subtitle">Análisis del código actual + comparación con competidores · Haz clic en las cards para seleccionar prioridades</p>
+
+<!-- Hallazgos del análisis -->
+<div class="findings-section">
+  <div class="findings-title">🔍 Lo que encontré en el código actual (brechas confirmadas)</div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+    <div class="finding">
+      <div class="finding-icon">🚫</div>
+      <div><div class="finding-title">Sin Command Palette</div><div class="finding-desc">0 referencias a atajos de teclado, cmdk o ⌘K en todo el frontend. respond.io y Linear lo tienen.</div></div>
+    </div>
+    <div class="finding">
+      <div class="finding-icon">🚫</div>
+      <div><div class="finding-title">Sin Drag & Drop real</div><div class="finding-desc">Pipeline.jsx solo tiene carousel. No hay @dnd-kit ni react-beautiful-dnd instalado.</div></div>
+    </div>
+    <div class="finding">
+      <div class="finding-icon">🚫</div>
+      <div><div class="finding-title">Sin Error Boundary</div><div class="finding-desc">No hay ErrorBoundary.jsx ni página 404/500 dedicada. Un crash en un componente tumba toda la app.</div></div>
+    </div>
+    <div class="finding">
+      <div class="finding-icon">⚠️</div>
+      <div><div class="finding-title">Empty states inconsistentes</div><div class="finding-desc">EmptyStateWithCTA.jsx existe pero no se usa uniformemente. Inbox, Contacts y Pipeline tienen textos diferentes.</div></div>
+    </div>
+    <div class="finding">
+      <div class="finding-icon">⚠️</div>
+      <div><div class="finding-title">ARIA muy limitado</div><div class="finding-desc">Solo 8 componentes usan aria-*. Botones de icono sin aria-label, modales sin focus trap.</div></div>
+    </div>
+    <div class="finding">
+      <div class="finding-icon">⚠️</div>
+      <div><div class="finding-title">Páginas públicas sin rediseño</div><div class="finding-desc">CaracteristicasPage, PreciosPage, BlogPage usan estilos distintos al nuevo landing. Experiencia desconectada.</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- COLUMNS -->
+<div class="columns" id="cards-container">
+
+  <!-- ══ ALTA PRIORIDAD ══ -->
+  <div>
+    <div class="col-header col-high">🔴 Alta prioridad <span style="margin-left:auto;font-size:.65rem;opacity:.7">impacto inmediato</span></div>
+
+    <div class="opp-card" data-id="UX-APP-01" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-01</div>
+      <div class="card-title">Empty States + Error Boundary</div>
+      <div class="card-desc">Diseño unificado de estados vacíos con ilustración SVG animada para Inbox, Contacts, Pipeline, Campaigns. ErrorBoundary global + página 404 + banner de error de red.</div>
+      <div class="card-meta">
+        <span class="tag tag-new">Archivos nuevos</span>
+        <span class="tag tag-time">⏱ 1-2 días</span>
+      </div>
+    </div>
+
+    <div class="opp-card" data-id="UX-APP-02" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-02</div>
+      <div class="card-title">Command Palette ⌘K</div>
+      <div class="card-desc">Modal flotante con input global. Comandos: navegar a vistas, buscar contacto, crear conversación, etc. Activado con Ctrl+K. Implementado con librería cmdk (2KB).</div>
+      <div class="card-meta">
+        <span class="tag tag-new">Feature nueva</span>
+        <span class="tag tag-time">⏱ 2 días</span>
+        <span class="tag tag-depends">Depende: VISUAL-01</span>
+      </div>
+    </div>
+
+    <div class="opp-card" data-id="UX-APP-03" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-03</div>
+      <div class="card-title">Páginas Públicas Rediseñadas</div>
+      <div class="card-desc">CaracteristicasPage, PreciosPage, BlogPage y ContactoPage actualizadas con el mismo estilo del nuevo landing (light mode default, nueva paleta, mismo navbar/footer).</div>
+      <div class="card-meta">
+        <span class="tag tag-existing">Archivos existentes</span>
+        <span class="tag tag-time">⏱ 2-3 días</span>
+        <span class="tag tag-depends">Depende: VISUAL-02</span>
+      </div>
+    </div>
+
+    <div class="opp-card" data-id="UX-APP-04" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-04</div>
+      <div class="card-title">SEO + Open Graph + Meta Tags</div>
+      <div class="card-desc">react-helmet-async para meta tags dinámicos. Open Graph (fb:image, description) y Twitter Card en Landing, Características y Precios. Schema.org JSON-LD de la empresa.</div>
+      <div class="card-meta">
+        <span class="tag tag-new">Feature nueva</span>
+        <span class="tag tag-time">⏱ 1 día</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ MEDIA PRIORIDAD ══ -->
+  <div>
+    <div class="col-header col-med">🟡 Media prioridad <span style="margin-left:auto;font-size:.65rem;opacity:.7">power features</span></div>
+
+    <div class="opp-card" data-id="UX-APP-05" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-05</div>
+      <div class="card-title">Pipeline con Drag & Drop</div>
+      <div class="card-desc">Instalar @dnd-kit/core + @dnd-kit/sortable. Cards del Pipeline arrastrables entre columnas con animación fluida de Framer Motion. El competidor más básico ya lo tiene.</div>
+      <div class="card-meta">
+        <span class="tag tag-existing">Componente existente</span>
+        <span class="tag tag-new">Librería nueva</span>
+        <span class="tag tag-time">⏱ 2 días</span>
+      </div>
+    </div>
+
+    <div class="opp-card" data-id="UX-APP-06" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-06</div>
+      <div class="card-title">Notification Center</div>
+      <div class="card-desc">Panel deslizable desde NotificationsBell. Categorías: menciones, asignaciones, escalaciones, sistema. Marcar como leído, limpiar todo. Conectado a Socket.IO existente.</div>
+      <div class="card-meta">
+        <span class="tag tag-existing">Componente existente</span>
+        <span class="tag tag-time">⏱ 2 días</span>
+      </div>
+    </div>
+
+    <div class="opp-card" data-id="UX-APP-07" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-07</div>
+      <div class="card-title">Keyboard Shortcuts</div>
+      <div class="card-desc">G+I → Inbox, G+C → Contacts, G+R → Reports, Ctrl+Enter → enviar mensaje, Escape → cerrar modal. Panel de ayuda de shortcuts (?) en el sidebar footer.</div>
+      <div class="card-meta">
+        <span class="tag tag-new">Feature nueva</span>
+        <span class="tag tag-time">⏱ 1 día</span>
+      </div>
+    </div>
+
+    <div class="opp-card" data-id="UX-APP-08" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-08</div>
+      <div class="card-title">Inbox: Acciones en Masa</div>
+      <div class="card-desc">Checkbox en conversaciones para multi-selección. Barra de acciones: asignar, archivar, etiquetar, cambiar estado — todo en lote. Como Gmail. respond.io lo tiene.</div>
+      <div class="card-meta">
+        <span class="tag tag-existing">Componente existente</span>
+        <span class="tag tag-time">⏱ 2 días</span>
+      </div>
+    </div>
+
+    <div class="opp-card" data-id="UX-APP-09" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-09</div>
+      <div class="card-title">Pricing Page Premium</div>
+      <div class="card-desc">Toggle mensual/anual con descuento, badges "Más popular", tabla comparativa de features por plan, FAQ de precios, logos de métodos de pago (Stripe, Wompi).</div>
+      <div class="card-meta">
+        <span class="tag tag-existing">Página existente</span>
+        <span class="tag tag-time">⏱ 1-2 días</span>
+        <span class="tag tag-depends">Depende: VISUAL-02</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ BAJA PRIORIDAD ══ -->
+  <div>
+    <div class="col-header col-low">🔵 Backlog <span style="margin-left:auto;font-size:.65rem;opacity:.7">calidad & futuro</span></div>
+
+    <div class="opp-card" data-id="UX-APP-10" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-10</div>
+      <div class="card-title">Accesibilidad (a11y) Audit</div>
+      <div class="card-desc">ARIA labels en botones de ícono, focus trap en modales, skip-to-content link, navegación completa con Tab, contraste de colores WCAG AA. Requerido para clientes enterprise.</div>
+      <div class="card-meta">
+        <span class="tag tag-existing">Mejora transversal</span>
+        <span class="tag tag-time">⏱ 3 días</span>
+      </div>
+    </div>
+
+    <div class="opp-card" data-id="UX-APP-11" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-11</div>
+      <div class="card-title">Performance: Lazy Loading</div>
+      <div class="card-desc">React.lazy + Suspense para cargar vistas bajo demanda. Code splitting por ruta. Análisis de bundle con vite-bundle-visualizer. Reducir JS inicial en ~40%.</div>
+      <div class="card-meta">
+        <span class="tag tag-existing">Mejora técnica</span>
+        <span class="tag tag-time">⏱ 1 día</span>
+      </div>
+    </div>
+
+    <div class="opp-card" data-id="UX-APP-12" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-12</div>
+      <div class="card-title">Chat: Input Enriquecido</div>
+      <div class="card-desc">Bold, italic, emoji picker, adjuntos en el input del chat. Vista previa de imagen antes de enviar. Contador de caracteres para WhatsApp. Responder a mensaje específico.</div>
+      <div class="card-meta">
+        <span class="tag tag-existing">Componente existente</span>
+        <span class="tag tag-new">Librería nueva</span>
+        <span class="tag tag-time">⏱ 3-4 días</span>
+      </div>
+    </div>
+
+    <div class="opp-card" data-id="UX-APP-13" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-13</div>
+      <div class="card-title">Dashboard Home con KPIs</div>
+      <div class="card-desc">Vista de inicio real: KPIs del día (conversaciones activas, tiempo de respuesta, satisfacción), actividad reciente, alertas de SLA, tareas pendientes del agente.</div>
+      <div class="card-meta">
+        <span class="tag tag-new">Vista nueva</span>
+        <span class="tag tag-time">⏱ 3 días</span>
+        <span class="tag tag-depends">Necesita endpoints</span>
+      </div>
+    </div>
+
+    <div class="opp-card" data-id="UX-APP-14" onclick="toggleCard(this)">
+      <div class="card-id">UX-APP-14</div>
+      <div class="card-title">Modo Dark/Light en Dashboard</div>
+      <div class="card-desc">Extender el sistema de tema (VISUAL-01) al dashboard completo. Todos los componentes usan dark: variantes de Tailwind. Persiste preferencia del usuario.</div>
+      <div class="card-meta">
+        <span class="tag tag-existing">Mejora transversal</span>
+        <span class="tag tag-time">⏱ 4-5 días</span>
+        <span class="tag tag-depends">Depende: VISUAL-01</span>
+        <span class="tag tag-break">Mayor esfuerzo</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RESUMEN -->
+<div class="summary" id="summary">
+  <div class="summary-stat"><div class="summary-num" id="count-sel">0</div><div class="summary-lbl">seleccionadas</div></div>
+  <div class="summary-stat"><div class="summary-num" id="count-days">0</div><div class="summary-lbl">días estimados</div></div>
+  <div class="summary-stat"><div class="summary-num">6</div><div class="summary-lbl">sprints VISUAL ya docs.</div></div>
+  <div class="summary-stat"><div class="summary-num" id="count-total">14</div><div class="summary-lbl">oportunidades totales</div></div>
+  <div style="flex:1;text-align:right;">
+    <div style="font-size:.75rem;color:#a5b4fc;font-weight:600;">Selecciona las que quieras priorizar</div>
+    <div style="font-size:.65rem;color:#4d6080;margin-top:2px;">Haré el spec de cada una seleccionada</div>
+  </div>
+</div>
+
+<script>
+const days = {
+  'UX-APP-01':1.5,'UX-APP-02':2,'UX-APP-03':2.5,'UX-APP-04':1,
+  'UX-APP-05':2,'UX-APP-06':2,'UX-APP-07':1,'UX-APP-08':2,'UX-APP-09':1.5,
+  'UX-APP-10':3,'UX-APP-11':1,'UX-APP-12':3.5,'UX-APP-13':3,'UX-APP-14':4.5
+};
+function toggleCard(el){
+  el.classList.toggle('selected');
+  updateSummary();
+  const choice = el.dataset.id;
+  const text = el.querySelector('.card-title').textContent;
+  try{ fetch('/event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'click',choice,text,timestamp:Date.now()})}); }catch(e){}
+}
+function updateSummary(){
+  const sel = document.querySelectorAll('.opp-card.selected');
+  const totalDays = Array.from(sel).reduce((a,c)=>a+(days[c.dataset.id]||0),0);
+  document.getElementById('count-sel').textContent = sel.length;
+  document.getElementById('count-days').textContent = '~'+Math.round(totalDays);
+}
+</script>
+</body>
+</html>

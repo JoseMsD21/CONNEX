@@ -37,6 +37,17 @@ const notificationsItemService = {
     const result = await apiClient.patch('/notifications/read-all');
     return result;
   },
+
+  /**
+   * Deletes a single notification. Scoped by userId on the backend — returns
+   * 404 if the notification doesn't exist or belongs to another user.
+   * @param {string} id - Notification UUID
+   * @returns {Promise<object>} backend confirmation data
+   */
+  deleteNotification: async (id) => {
+    const result = await apiClient.delete(`/notifications/${id}`);
+    return result;
+  },
 };
 
 export default notificationsItemService;

@@ -3,6 +3,10 @@ import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-ro
 import { SettingsProvider } from './context/SettingsContext';
 import { ToastProvider } from './hooks/useToast';
 import ToastContainer from './components/ui/ToastContainer';
+import ErrorBoundary from './components/ui/ErrorBoundary';
+import NetworkErrorBanner from './components/ui/NetworkErrorBanner';
+import SkipToContent from './components/ui/SkipToContent';
+import ShortcutsHelpModal from './components/ui/ShortcutsHelpModal';
 import OnboardingWizard from './components/views/OnboardingWizard';
 import Sidebar from './components/views/Sidebar';
 import Dashboard from './components/views/Dashboard';
@@ -16,9 +20,14 @@ import BlogPage from './components/pages/BlogPage';
 import ContactoPage from './components/pages/ContactoPage';
 import TerminosPage from './components/pages/TerminosPage';
 import PrivacidadPage from './components/pages/PrivacidadPage';
+import NotFoundPage from './components/pages/NotFoundPage';
 import AcceptInvitation from './components/views/AcceptInvitation';
 import authService from './services/authService';
 import onboardingService from './services/onboardingService';
+import { useToast } from './hooks/useToast';
+import useKeyboardShortcut from './hooks/useKeyboardShortcut';
+import useKeySequence from './hooks/useKeySequence';
+import { isFocusInsideDialog } from './utils/domFocus';
 
 const ONBOARDING_KEY = 'connex_onboarding_completed';
 
@@ -30,14 +39,45 @@ function readStoredUser() {
   return !!authService.getUser();
 }
 
+// UX-APP-07: global "G then X" navigation shortcuts + the "?" shortcuts-help
+// trigger. Lives alongside AuthenticatedLayout (not inside Dashboard, which
+// already owns Ctrl+K/Command Palette) because Sidebar and Dashboard are
+// siblings here — Sidebar needs `openShortcutsHelp` for its footer button,
+// and navigation needs `setCurrentView`, which only this shared ancestor has.
+function useGlobalShortcuts(setCurrentView, openShortcutsHelp) {
+  // Skips navigation while a modal (e.g. ShortcutsHelpModal itself) has
+  // trapped focus — these keys belong to that dialog, not to the page
+  // underneath it.
+  const navigateUnlessDialogOpen = (view) => {
+    if (isFocusInsideDialog()) return;
+    setCurrentView(view);
+  };
+
+  useKeySequence('g', {
+    i: () => navigateUnlessDialogOpen('inbox'),
+    c: () => navigateUnlessDialogOpen('contacts'),
+    r: () => navigateUnlessDialogOpen('reports'),
+    s: () => navigateUnlessDialogOpen('settings'),
+    p: () => navigateUnlessDialogOpen('pipeline'),
+  });
+
+  useKeyboardShortcut({ key: '?' }, () => {
+    if (isFocusInsideDialog()) return;
+    openShortcutsHelp();
+  });
+}
+
 // Separate component so sidebar open state is co-located with the layout that uses it.
 // On md+ screens the sidebar is always visible. On smaller screens it starts hidden
 // and slides in when the hamburger button is tapped.
 function AuthenticatedLayout({ currentView, setCurrentView, onLogout, showOnboarding, onOnboardingComplete, onboardingStatus }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isShortcutsHelpOpen, setIsShortcutsHelpOpen] = useState(false);
 
   const handleSidebarClose = () => setSidebarOpen(false);
   const handleMenuToggle = () => setSidebarOpen((prev) => !prev);
+  const openShortcutsHelp = () => setIsShortcutsHelpOpen(true);
+  const closeShortcutsHelp = () => setIsShortcutsHelpOpen(false);
 
   // Close sidebar automatically when the active view changes (mobile UX)
   const handleSetCurrentView = (view) => {
@@ -45,8 +85,11 @@ function AuthenticatedLayout({ currentView, setCurrentView, onLogout, showOnboar
     setSidebarOpen(false);
   };
 
+  useGlobalShortcuts(handleSetCurrentView, openShortcutsHelp);
+
   return (
     <>
+      <SkipToContent />
       <div className="flex h-screen bg-slate-900 text-white overflow-hidden">
         <Sidebar
           setCurrentView={handleSetCurrentView}
@@ -54,8 +97,12 @@ function AuthenticatedLayout({ currentView, setCurrentView, onLogout, showOnboar
           onLogout={onLogout}
           isOpen={sidebarOpen}
           onClose={handleSidebarClose}
+          onOpenShortcutsHelp={openShortcutsHelp}
         />
-        <main className="flex-1 min-w-0 overflow-hidden">
+        {/* tabIndex={-1}: a <main> isn't natively focusable, so without it the
+            browser would scroll here on skip-link activation but leave keyboard
+            focus behind on the link — screen reader users would hear no change. */}
+        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 overflow-hidden outline-none">
           <Dashboard
             currentView={currentView}
             setCurrentView={handleSetCurrentView}
@@ -71,6 +118,7 @@ function AuthenticatedLayout({ currentView, setCurrentView, onLogout, showOnboar
           initialStatus={onboardingStatus}
         />
       )}
+      <ShortcutsHelpModal isOpen={isShortcutsHelpOpen} onClose={closeShortcutsHelp} />
     </>
   );
 }
@@ -86,6 +134,7 @@ function AppRoutes() {
   const [onboardingStatus, setOnboardingStatus] = useState(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const { toast } = useToast();
 
   // On mount: if localStorage has a user, try to refresh the access token silently.
   // This confirms the session cookie is still valid without exposing a blank flash.
@@ -168,23 +217,43 @@ function AppRoutes() {
     setShowOnboarding(false);
   };
 
-  // Keep page title in sync with route
+  // Fallback page title sync for routes that don't manage their own <title>
+  // yet. UX-APP-04: Landing, CaracteristicasPage, PreciosPage, SeguridadPage,
+  // AcercaDePage and BlogPage now render <Helmet><title> via useSEO() (see
+  // hooks/useSEO.jsx) — they were removed from this map on purpose. Keeping
+  // both mechanisms for the same route would race two independent writers of
+  // document.title. Routes below still lack a useSEO() call, so this
+  // useEffect remains their only title source.
   useEffect(() => {
     const titleMap = {
-      '/': 'CONNEX — Plataforma Omnichannel',
       '/login': 'Iniciar Sesión — CONNEX',
-      '/caracteristicas': 'Características — CONNEX',
-      '/precios': 'Precios — CONNEX',
-      '/seguridad': 'Seguridad — CONNEX',
-      '/acerca': 'Acerca de — CONNEX',
-      '/blog': 'Blog — CONNEX',
       '/contacto': 'Contacto — CONNEX',
       '/terminos': 'Términos y Condiciones — CONNEX',
       '/privacidad': 'Política de Privacidad — CONNEX',
       '/accept-invitation': 'Aceptar Invitación — CONNEX',
     };
-    document.title = titleMap[location.pathname] || 'CONNEX';
+    if (titleMap[location.pathname]) {
+      document.title = titleMap[location.pathname];
+    }
   }, [location.pathname]);
+
+  // Unknown-route guard for authenticated users. The dashboard is entirely
+  // state-driven (AuthenticatedLayout/Sidebar swap "views" via
+  // setCurrentView, not nested <Route>s — see AuthenticatedLayout above), so
+  // '/' is the only real authenticated URL. Without this guard, a stale
+  // bookmark or typo just renders the dashboard as if the URL were valid,
+  // with no indication the route doesn't exist (this is a deliberate,
+  // minimal fix — a full authenticated route tree is a larger architectural
+  // change left for a separate ticket).
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (location.pathname === '/' || location.pathname === '/accept-invitation') return;
+    toast.info('La página que buscas no existe. Te llevamos al inicio.');
+    navigate('/', { replace: true });
+    // `toast` is intentionally omitted from deps: ToastProvider recreates
+    // that object on every render, and depending on it would re-fire this
+    // effect (and re-show the toast) every time a toast is added/removed.
+  }, [isAuthenticated, location.pathname, navigate]);
 
   // Pending session check — avoid flash of wrong content
   if (isAuthenticated === null) {
@@ -235,21 +304,25 @@ function AppRoutes() {
       <Route path="/contacto" element={<ContactoPage onBack={handleBackToLanding} />} />
       <Route path="/terminos" element={<TerminosPage onBack={handleBackToLanding} />} />
       <Route path="/privacidad" element={<PrivacidadPage onBack={handleBackToLanding} />} />
-      {/* Fallback: redirect unknown routes to landing */}
-      <Route path="*" element={<Landing onEnter={handleEnterLogin} />} />
+      {/* Fallback: any unknown public route gets a dedicated 404 page instead of silently redirecting to landing */}
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
 
 export default function App() {
   return (
-    <ToastProvider>
-      <SettingsProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
-      </SettingsProvider>
-      <ToastContainer />
-    </ToastProvider>
+    <ErrorBoundary>
+      <ToastProvider>
+        <SettingsProvider>
+          <BrowserRouter>
+            {/* Mounted once at the root so connectivity issues are visible from any view */}
+            <NetworkErrorBanner />
+            <AppRoutes />
+          </BrowserRouter>
+        </SettingsProvider>
+        <ToastContainer />
+      </ToastProvider>
+    </ErrorBoundary>
   );
 }

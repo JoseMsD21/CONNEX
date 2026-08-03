@@ -1,0 +1,45 @@
+- generic [ref=f1e2]:
+  - alert [ref=f1e77]: Sin conexión con el servidor — reintentando...
+  - generic [ref=f1e3]:
+    - generic [ref=f1e4]:
+      - generic [ref=f1e5]:
+        - generic [ref=f1e15]: CONNEX
+        - generic [ref=f1e16]: Plataforma omnichannel
+      - list [ref=f1e17]:
+        - listitem [ref=f1e18]:
+          - generic [ref=f1e22]: Atiende WhatsApp, Telegram y web desde un solo lugar
+        - listitem [ref=f1e23]:
+          - generic [ref=f1e27]: IA que sugiere respuestas y escala conversaciones urgentes
+        - listitem [ref=f1e28]:
+          - generic [ref=f1e32]: Reportes en tiempo real para tu equipo
+    - generic [ref=f1e34]:
+      - button "Volver al inicio" [ref=f1e35] [cursor=pointer]
+      - heading "Inicia sesión en tu cuenta" [level=1] [ref=f1e39]
+      - paragraph [ref=f1e40]: Bienvenido de vuelta
+      - paragraph [ref=f1e88]: Intento 1 de 5. Tras 5 intentos fallidos tu acceso se bloqueará por 15 minutos.
+      - paragraph [ref=f1e90]: Credenciales inválidas. Intenta de nuevo.
+      - generic [ref=f1e41]:
+        - generic [ref=f1e42]:
+          - generic [ref=f1e43]: Correo Electrónico
+          - textbox "tu@correo.com" [ref=f1e48]: admin@connex.io
+        - generic [ref=f1e49]:
+          - generic [ref=f1e50]: Contraseña
+          - generic [ref=f1e51]:
+            - textbox "••••••••" [ref=f1e55]: AdminConnex2025++
+            - button [ref=f1e56] [cursor=pointer]
+        - generic [ref=f1e60]:
+          - generic [ref=f1e61] [cursor=pointer]:
+            - checkbox "Recuérdame" [ref=f1e62]
+            - text: Recuérdame
+          - button "¿Olvidaste tu contraseña?" [ref=f1e63] [cursor=pointer]
+        - button "Iniciar Sesión" [ref=f1e64] [cursor=pointer]
+      - generic [ref=f1e65]: O continúa con
+      - generic [ref=f1e70]:
+        - button "Google" [ref=f1e71] [cursor=pointer]
+        - button "GitHub" [ref=f1e72] [cursor=pointer]
+      - generic [ref=f1e73]: El registro esta cerrado. Contacta al administrador para obtener acceso.
+      - paragraph [ref=f1e74]:
+        - text: Al continuar, aceptas nuestros
+        - button "Términos de Servicio" [ref=f1e75] [cursor=pointer]
+        - text: "y"
+        - button "Política de Privacidad" [ref=f1e76] [cursor=pointer]

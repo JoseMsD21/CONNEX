@@ -1,0 +1,87 @@
+- generic [ref=f2e2]:
+  - link "Saltar al contenido principal" [ref=f2e77] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f2e78]:
+    - complementary [ref=f2e79]:
+      - generic [ref=f2e80]: CONNEX
+      - navigation [ref=f2e90]:
+        - button "Bandeja de Entrada" [ref=f2e91] [cursor=pointer]
+        - button "Contactos" [active] [ref=f2e95] [cursor=pointer]
+        - button "PQR" [ref=f2e102] [cursor=pointer]
+        - button "Pipeline" [ref=f2e107] [cursor=pointer]
+        - button "Campanas" [ref=f2e112] [cursor=pointer]
+        - button "Reportes" [ref=f2e117] [cursor=pointer]
+        - button "Analytics" [ref=f2e121] [cursor=pointer]
+        - button "Conocimiento" [ref=f2e126] [cursor=pointer]
+        - button "Automatizaciones" [ref=f2e130] [cursor=pointer]
+        - button "Configuración" [ref=f2e134] [cursor=pointer]
+        - generic [ref=f2e139]:
+          - heading "Canales" [level=3] [ref=f2e140]
+          - generic [ref=f2e141]:
+            - button "WhatsApp" [ref=f2e142] [cursor=pointer]
+            - button "Telegram" [ref=f2e144] [cursor=pointer]
+            - button "Facebook Próximamente" [disabled] [ref=f2e146]:
+              - generic [ref=f2e148]: Facebook
+              - generic [ref=f2e149]: Próximamente
+            - button "Email Próximamente" [disabled] [ref=f2e150]:
+              - generic [ref=f2e152]: Email
+              - generic [ref=f2e153]: Próximamente
+          - button "Añadir Canal" [ref=f2e154] [cursor=pointer]
+        - generic [ref=f2e156]:
+          - heading "Estados" [level=3] [ref=f2e157]
+          - generic [ref=f2e158]:
+            - generic [ref=f2e159] [cursor=pointer]: Nuevos
+            - generic [ref=f2e162] [cursor=pointer]: En progreso
+            - generic [ref=f2e165] [cursor=pointer]: Resueltos
+      - generic [ref=f2e168]:
+        - generic [ref=f2e169]:
+          - paragraph [ref=f2e170]: Mi Empresa
+          - paragraph [ref=f2e171]: Plan Free
+        - button "Atajos de teclado" [ref=f2e172] [cursor=pointer]
+        - button "Cerrar Sesión" [ref=f2e176] [cursor=pointer]
+    - main [ref=f2e180]:
+      - generic [ref=f2e181]:
+        - generic [ref=f2e182]:
+          - generic [ref=f2e183]:
+            - heading "Contactos" [level=1] [ref=f2e296]
+            - generic [ref=f2e186]:
+              - button "Abrir buscador de comandos" [ref=f2e187] [cursor=pointer]
+              - button "Estado del agente" [ref=f2e192] [cursor=pointer]:
+                - generic [ref=f2e195]: Disponible
+              - button "Cambiar a tema oscuro" [ref=f2e196] [cursor=pointer]
+              - button "Notificaciones" [ref=f2e200] [cursor=pointer]:
+                - generic [ref=f2e204]: "1"
+                - generic [ref=f2e205]: 1 notificación sin leer
+              - button "Tenant activo" [ref=f2e207] [cursor=pointer]:
+                - generic [ref=f2e212]: CONNEX
+                - generic [ref=f2e213]: owner
+              - button "Menú de usuario" [ref=f2e217] [cursor=pointer]:
+                - generic [ref=f2e218]: AD
+          - textbox "Buscar contactos..." [ref=f2e297]
+        - generic [ref=f2e299]:
+          - generic [ref=f2e300]:
+            - button "Nuevo Contacto" [ref=f2e302] [cursor=pointer]
+            - paragraph [ref=f2e304]: Contactos de demostración
+            - generic [ref=f2e305]:
+              - generic [ref=f2e307] [cursor=pointer]:
+                - generic [ref=f2e308]: MG
+                - generic [ref=f2e309]:
+                  - heading "María García" [level=3] [ref=f2e310]
+                  - paragraph [ref=f2e311]: Distribuidora García S.A.S.
+                  - paragraph [ref=f2e312]: maria.garcia@empresa.com.co
+              - generic [ref=f2e314] [cursor=pointer]:
+                - generic [ref=f2e315]: CR
+                - generic [ref=f2e316]:
+                  - heading "Carlos Rodríguez" [level=3] [ref=f2e317]
+                  - paragraph [ref=f2e318]: TechCo Colombia
+                  - paragraph [ref=f2e319]: carlos.r@techco.co
+              - generic [ref=f2e321] [cursor=pointer]:
+                - generic [ref=f2e322]: DV
+                - generic [ref=f2e323]:
+                  - heading "Diana Vásquez" [level=3] [ref=f2e324]
+                  - paragraph [ref=f2e325]: —
+                  - paragraph [ref=f2e326]: diana.vasquez@gmail.com
+          - generic [ref=f2e327]:
+            - heading "Selecciona un contacto" [level=3] [ref=f2e334]
+            - paragraph [ref=f2e335]: O crea uno nuevo para gestionar su información y conversaciones.
+            - button "Nuevo Contacto" [ref=f2e337] [cursor=pointer]

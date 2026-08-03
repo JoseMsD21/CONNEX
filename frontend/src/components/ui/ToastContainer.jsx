@@ -13,11 +13,16 @@ export default function ToastContainer() {
   if (toasts.length === 0) return null;
 
   const container = (
+    // No aria-live here: each Toast declares its own live region (role="alert" for
+    // errors, role="status" + aria-live="polite" otherwise) so its urgency is
+    // correct per-type. Nesting a second aria-live="polite" on this wrapper caused
+    // duplicate announcements in several screen readers when a toast mounted —
+    // the outer region and the inner toast both fired for the same DOM insertion.
+    // Kept as a plain, non-live landmark region for grouping only.
     <div
       className="fixed top-4 right-4 z-[9999] flex flex-col gap-2"
       role="region"
       aria-label="Notificaciones"
-      aria-live="polite"
     >
       {toasts.map((t) => (
         <Toast key={t.id} toast={t} onRemove={removeToast} />

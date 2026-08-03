@@ -2,6 +2,8 @@ const chatService = require('../services/chatService');
 const agentService = require('../services/agentService');
 const conversationStatusesService = require('../services/conversationStatusesService');
 const conversationSummaryService = require('../services/conversationSummaryService');
+const notificationsItemService = require('../services/notificationsItemService');
+const tenantMembersService = require('../services/tenantMembersService');
 const { sendSuccess, sendError } = require('../utils/response');
 const { emitToRoom, emitBroadcast } = require('../utils/webhookHelper');
 
@@ -9,6 +11,28 @@ const { DEFAULT_TENANT_ID } = require('../config/constants');
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
+
+const ASSIGNMENT_NOTIFICATION_TITLE = 'Conversación asignada';
+const ASSIGNMENT_NOTIFICATION_BODY = 'Se te asignó una nueva conversación';
+
+// Notification Center prep (UX-APP-06): fire-and-forget assignment notification.
+// Never awaited by callers — a notification failure must never affect the HTTP
+// response, which already reflects the successful assignment by this point.
+function notifyMemberAssignment(tenantId, memberId, conversationId) {
+  resolveAndNotifyMember(tenantId, memberId, conversationId)
+    .catch(err => console.warn('notifyMemberAssignment failed:', err.message));
+}
+
+// memberId is tenant_members.id, not a userId — must be resolved first so the
+// notification is stored under the real dbo.users.id the recipient's JWT carries.
+async function resolveAndNotifyMember(tenantId, memberId, conversationId) {
+  const member = await tenantMembersService.getMemberById(tenantId, memberId);
+  if (!member) return;
+  await notificationsItemService.createNotification(
+    tenantId, member.userId, 'assignment', ASSIGNMENT_NOTIFICATION_TITLE, ASSIGNMENT_NOTIFICATION_BODY,
+    { conversationId },
+  );
+}
 
 // MT-04: request.tenantId is injected by resolveTenant middleware.
 // Socket.IO sendMessage handlers in index.js call chatService directly (not this controller),
@@ -106,6 +130,14 @@ exports.assignConversation = async (request, reply) => {
     const updatedConv = await chatService.assignConversationToAgent(conversationId, agentId, agentService, tenantId);
     if (!updatedConv) return sendError(reply, 'Conversation or agent not found', 404);
 
+    // NOTE: no assignment notification is created here on purpose. agentId
+    // refers to the legacy dbo.agents table, which has no relationship to
+    // dbo.users — there is no real userId to notify. Creating one anyway would
+    // either violate the notifications.userId FK in DB mode or write an orphan
+    // record in memory that the assignee could never retrieve. The canonical,
+    // user-linked path is assignConversationToMember below (memberId → tenant_members
+    // → userId), which IS wired to notifications. Tracked as DEUDA-NOTIF-01 in
+    // docs/PENDING.md pending an architecture decision on the legacy agents table.
     // Notify room participants of the new assignment
     emitToRoom(request.server, `tenant:${tenantId}:conversation:${conversationId}`, 'agentAssigned', {
       conversationId,
@@ -231,6 +263,9 @@ exports.assignConversationToMember = async (request, reply) => {
 
     // Broadcast assignment so Inbox updates in real time without a full page reload
     emitBroadcast(request.server, 'conversationAssigned', { conversationId: id, memberId });
+
+    // Fire-and-forget: notify the assigned member (Notification Center prep, UX-APP-06)
+    notifyMemberAssignment(tenantId, memberId, id);
 
     return sendSuccess(reply, { conversation: result });
   } catch (error) {

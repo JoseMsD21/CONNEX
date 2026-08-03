@@ -7,6 +7,16 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api'
 // (e.g. '/connex/' → redirect becomes '/connex/login' instead of '/login').
 const APP_BASE_PATH = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
 
+// Event names consumed by NetworkErrorBanner (frontend/src/components/ui/NetworkErrorBanner.jsx).
+// Dispatched as window CustomEvents rather than importing React state here —
+// this module must stay framework-agnostic and the project has no pub/sub library.
+const NETWORK_ERROR_EVENT = 'connex:network-error';
+const NETWORK_RECOVERED_EVENT = 'connex:network-recovered';
+
+// Tracks whether the banner is currently showing, so a successful response
+// only fires the "recovered" event when there was actually an error to recover from.
+let hasActiveNetworkError = false;
+
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000,
@@ -17,11 +27,36 @@ const apiClient = axios.create({
   },
 });
 
+// True when the request never reached the server (offline, DNS failure, server
+// down, timeout) as opposed to a normal HTTP error response (4xx/5xx). Canceled
+// requests (e.g. AbortController on unmount) are excluded — they are not connectivity issues.
+function isNetworkFailure(error) {
+  return !error.response && error.code !== 'ERR_CANCELED';
+}
+
+function notifyNetworkError() {
+  hasActiveNetworkError = true;
+  window.dispatchEvent(new CustomEvent(NETWORK_ERROR_EVENT));
+}
+
+function notifyNetworkRecovered() {
+  if (!hasActiveNetworkError) return;
+  hasActiveNetworkError = false;
+  window.dispatchEvent(new CustomEvent(NETWORK_RECOVERED_EVENT));
+}
+
 // Intercept 401 responses: if the access token has expired, attempt a silent
 // refresh before propagating the error to the caller.
 apiClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    notifyNetworkRecovered();
+    return response.data;
+  },
   async (error) => {
+    if (isNetworkFailure(error)) {
+      notifyNetworkError();
+    }
+
     if (error.response?.status === 429) {
       const retryAfterHeader = error.response.headers?.['retry-after'];
       const waitSeconds = retryAfterHeader ? parseInt(retryAfterHeader, 10) : 900;

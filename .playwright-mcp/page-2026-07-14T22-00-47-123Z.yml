@@ -1,0 +1,41 @@
+- generic [ref=e3]:
+  - generic [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e15]: CONNEX
+      - generic [ref=e16]: Plataforma omnichannel
+    - list [ref=e17]:
+      - listitem [ref=e18]:
+        - generic [ref=e22]: Atiende WhatsApp, Telegram y web desde un solo lugar
+      - listitem [ref=e23]:
+        - generic [ref=e27]: IA que sugiere respuestas y escala conversaciones urgentes
+      - listitem [ref=e28]:
+        - generic [ref=e32]: Reportes en tiempo real para tu equipo
+  - generic [ref=e34]:
+    - button "Volver al inicio" [ref=e35] [cursor=pointer]
+    - heading "Inicia sesión en tu cuenta" [level=1] [ref=e39]
+    - paragraph [ref=e40]: Bienvenido de vuelta
+    - generic [ref=e41]:
+      - generic [ref=e42]:
+        - generic [ref=e43]: Correo Electrónico
+        - textbox "tu@correo.com" [ref=e48]
+      - generic [ref=e49]:
+        - generic [ref=e50]: Contraseña
+        - generic [ref=e51]:
+          - textbox "••••••••" [ref=e55]
+          - button [ref=e56] [cursor=pointer]
+      - generic [ref=e60]:
+        - generic [ref=e61] [cursor=pointer]:
+          - checkbox "Recuérdame" [ref=e62]
+          - text: Recuérdame
+        - button "¿Olvidaste tu contraseña?" [ref=e63] [cursor=pointer]
+      - button "Iniciar Sesión" [ref=e64] [cursor=pointer]
+    - generic [ref=e65]: O continúa con
+    - generic [ref=e70]:
+      - button "Google" [ref=e71] [cursor=pointer]
+      - button "GitHub" [ref=e72] [cursor=pointer]
+    - generic [ref=e73]: El registro esta cerrado. Contacta al administrador para obtener acceso.
+    - paragraph [ref=e74]:
+      - text: Al continuar, aceptas nuestros
+      - button "Términos de Servicio" [ref=e75] [cursor=pointer]
+      - text: "y"
+      - button "Política de Privacidad" [ref=e76] [cursor=pointer]

@@ -1,5 +1,9 @@
 import React from 'react';
 
+// Diameter of the decorative pulsing glow placed behind the icon.
+// Sized larger than the icon (52px) so the glow reads as a soft halo, not a hard edge.
+const GLOW_SIZE_PX = 72;
+
 /**
  * Reusable empty-state panel with optional primary and secondary CTAs.
  *
@@ -23,7 +27,18 @@ export default function EmptyStateWithCTA({
 }) {
   return (
     <div className="flex flex-col items-center justify-center h-full text-center px-8 py-16 gap-3">
-      {Icon && <Icon size={52} className="text-slate-600 mb-1" strokeWidth={1.5} />}
+      {Icon && (
+        <div className="relative flex items-center justify-center mb-1">
+          {/* Subtle pulsing halo behind the icon — purely decorative (aria-hidden),
+              never intercepts clicks so it can't interfere with the CTA below. */}
+          <span
+            aria-hidden="true"
+            className="absolute rounded-full bg-indigo-500/10 animate-pulse pointer-events-none"
+            style={{ width: GLOW_SIZE_PX, height: GLOW_SIZE_PX }}
+          />
+          <Icon size={52} className="relative text-slate-600" strokeWidth={1.5} />
+        </div>
+      )}
       <h3 className="text-lg font-semibold text-white">{title}</h3>
       {subtitle && (
         <p className="text-sm text-slate-400 max-w-xs leading-relaxed">{subtitle}</p>

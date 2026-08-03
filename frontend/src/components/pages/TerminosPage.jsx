@@ -154,25 +154,29 @@ El uso continuado de la Plataforma tras la fecha de entrada en vigencia de los c
   },
 ];
 
+// UX-APP-03 deviation (documented, not spec'd verbatim): same reasoning as
+// PrivacidadPage.jsx — content stays out of scope, only className light/dark
+// pairs are added so this page isn't white-text-on-white-background under
+// the new light-default PageLayout. No copy or structure changes.
 export default function TerminosPage({ onBack }) {
   return (
     <PageLayout title="Términos y Condiciones" onBack={onBack}>
       {/* Legal disclaimer */}
-      <div className="mb-8 p-4 bg-yellow-900/20 border border-yellow-700/40 rounded-xl flex items-start gap-3">
-        <Scale size={16} className="text-yellow-400 mt-0.5 shrink-0" />
-        <p className="text-yellow-300 text-sm">
+      <div className="mb-8 p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700/40 rounded-xl flex items-start gap-3">
+        <Scale size={16} className="text-amber-500 dark:text-amber-400 mt-0.5 shrink-0" />
+        <p className="text-amber-700 dark:text-amber-300 text-sm">
           <strong>Documento semi-definitivo.</strong> Este documento tiene carácter informativo y será revisado por un profesional jurídico antes del lanzamiento oficial. No constituye asesoría legal.
         </p>
       </div>
 
       {/* Header */}
       <div className="mb-10">
-        <h1 className="text-3xl font-bold text-white mb-3">Términos y Condiciones de Uso</h1>
-        <p className="text-slate-500 text-sm">
-          <strong className="text-slate-400">{COMPANY_NAME}</strong> · NIT: {COMPANY_NIT} · {COMPANY_ADDRESS}
+        <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-3">Términos y Condiciones de Uso</h1>
+        <p className="text-slate-500 dark:text-slate-500 text-sm">
+          <strong className="text-slate-600 dark:text-slate-400">{COMPANY_NAME}</strong> · NIT: {COMPANY_NIT} · {COMPANY_ADDRESS}
         </p>
-        <p className="text-slate-500 text-sm mt-1">Última actualización: {LAST_UPDATED}</p>
-        <p className="text-slate-400 text-sm mt-4">
+        <p className="text-slate-500 dark:text-slate-500 text-sm mt-1">Última actualización: {LAST_UPDATED}</p>
+        <p className="text-slate-600 dark:text-slate-400 text-sm mt-4">
           Al registrarse y utilizar la Plataforma CONNEX, el Usuario acepta los presentes Términos y Condiciones en su totalidad. Si no está de acuerdo con alguno de los términos, deberá abstenerse de usar la Plataforma.
         </p>
       </div>
@@ -180,16 +184,16 @@ export default function TerminosPage({ onBack }) {
       {/* Sections */}
       <div className="space-y-8">
         {SECTIONS.map((section) => (
-          <div key={section.num} className="border-b border-slate-800 pb-8">
-            <h2 className="text-lg font-bold text-white mb-4">
+          <div key={section.num} className="border-b border-slate-200 dark:border-slate-800 pb-8">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">
               {section.num}. {section.title}
             </h2>
-            <div className="text-slate-400 text-sm leading-relaxed space-y-3">
+            <div className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed space-y-3">
               {section.content.split('\n').map((line, i) => {
                 if (!line.trim()) return null;
                 if (line.startsWith('•') || line.startsWith('(')) {
                   return (
-                    <p key={i} className="ml-4 text-slate-400">
+                    <p key={i} className="ml-4 text-slate-600 dark:text-slate-400">
                       {line.replace(/\*\*(.*?)\*\*/g, (_, t) => t)}
                     </p>
                   );
@@ -199,7 +203,7 @@ export default function TerminosPage({ onBack }) {
                 return (
                   <p key={i}>
                     {parts.map((part, j) =>
-                      j % 2 === 1 ? <strong key={j} className="text-white">{part}</strong> : part
+                      j % 2 === 1 ? <strong key={j} className="text-slate-900 dark:text-white">{part}</strong> : part
                     )}
                   </p>
                 );
@@ -210,15 +214,15 @@ export default function TerminosPage({ onBack }) {
       </div>
 
       {/* Contact */}
-      <div className="mt-10 p-5 bg-slate-800 border border-slate-700 rounded-xl">
-        <h3 className="text-white font-semibold mb-2">Contacto Legal</h3>
-        <p className="text-slate-400 text-sm">
-          Para consultas sobre estos Términos: <span className="text-indigo-400">{COMPANY_EMAIL}</span><br />
+      <div className="mt-10 p-5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
+        <h3 className="text-slate-900 dark:text-white font-semibold mb-2">Contacto Legal</h3>
+        <p className="text-slate-600 dark:text-slate-400 text-sm">
+          Para consultas sobre estos Términos: <span className="text-indigo-600 dark:text-indigo-400">{COMPANY_EMAIL}</span><br />
           {COMPANY_NAME} · {COMPANY_ADDRESS}
         </p>
       </div>
 
-      <div className="mt-6 flex items-center gap-2 text-slate-600 text-xs">
+      <div className="mt-6 flex items-center gap-2 text-slate-400 dark:text-slate-600 text-xs">
         <AlertTriangle size={12} />
         <span>Este documento será revisado por un abogado antes del lanzamiento oficial. Los datos de la empresa son temporales.</span>
       </div>

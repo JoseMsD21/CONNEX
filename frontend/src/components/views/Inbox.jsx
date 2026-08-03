@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
-import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown, Sparkles, ChevronLeft, ChevronRight, Info, Wand2, Languages, SpellCheck, Minimize2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { MessageCircle, Send, Zap, AlertCircle, User, Clock, UserCheck, ArrowLeft, Brain, AlertTriangle, X, Tag, Plus, Trash2, ChevronDown, Sparkles, ChevronLeft, ChevronRight, Info, Wand2, Languages, SpellCheck, Minimize2, CircleDot, Archive, Download } from 'lucide-react';
 import ContactContextPanel from './ContactContextPanel';
+import ConfirmModal from './ConfirmModal';
 import { socketService } from '../../services/socketService';
 import chatService from '../../services/chatService';
 import telegramService from '../../services/telegramService';
@@ -12,6 +14,10 @@ import quickRepliesService from '../../services/quickRepliesService';
 import conversationStatusesService from '../../services/conversationStatusesService';
 import aiSuggestionsService from '../../services/aiSuggestionsService';
 import useTransformDraft from '../../hooks/useTransformDraft';
+import useKeyboardShortcut from '../../hooks/useKeyboardShortcut';
+import { useToast } from '../../hooks/useToast';
+import { isFocusInsideDialog } from '../../utils/domFocus';
+import { buildCsvContent, downloadCsv } from '../../utils/csvExport';
 import { useSettings } from '../../context/SettingsContext';
 import authService from '../../services/authService';
 import EmptyStateWithCTA from './EmptyStateWithCTA';
@@ -132,6 +138,42 @@ const conversationHasClientMessage = (conversation, currentUserId) => {
     (m) => m.senderId !== currentUserId && m.senderId !== 'ai' && m.senderId !== 'system' && m.senderId !== 'agent'
   );
 };
+
+// UX-APP-08 — pluralizes the Spanish word "conversación", used by
+// SelectionHeader's plain "N conversaciones" counter.
+const pluralizeConversations = (count) => (count === 1 ? 'conversación' : 'conversaciones');
+
+// UX-APP-08 — full "N conversaciones seleccionadas" phrase for
+// BulkActionBar's counter, where "conversación"/"conversaciones" AND
+// "seleccionada"/"seleccionadas" must both agree in number (a plain suffix
+// like `pluralizeConversations` alone would leave "1 conversación
+// seleccionadas" — grammatically wrong).
+const formatSelectedConversationsCount = (count) =>
+  count === 1 ? '1 conversación seleccionada' : `${count} conversaciones seleccionadas`;
+
+// UX-APP-08 — CSV column order, exactly as specified in
+// UX_SPEC_INBOX_BULK_ACTIONS.md. `messageCount` is left as '' (not 0) when
+// the conversation's full message list was never loaded in this session —
+// the list endpoint doesn't return it, and inventing a 0 would be incorrect.
+const BULK_EXPORT_CSV_COLUMNS = [
+  'id', 'channel', 'status', 'participantName', 'participantId',
+  'assignedAgentName', 'messageCount', 'createdAt', 'updatedAt', 'lastMessage',
+];
+
+// UX-APP-08 — maps a conversation object (as already held in Inbox state) to
+// one CSV row for the "Exportar selección" bulk action.
+const conversationToCsvRow = (conv) => ({
+  id: conv.id,
+  channel: conv.channel,
+  status: conv.status,
+  participantName: conv.contactName || conv.name || 'Sin nombre',
+  participantId: conv.contactId || '',
+  assignedAgentName: conv.agentName || '',
+  messageCount: conv.messages?.length ?? '',
+  createdAt: conv.createdAt || '',
+  updatedAt: conv.updatedAt || '',
+  lastMessage: conv.lastMessage || '',
+});
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -449,6 +491,307 @@ function DraftTransformToolbar({ transforming, pendingTransformType, onTransform
 }
 
 // ---------------------------------------------------------------------------
+// UX-APP-08 — Inbox bulk actions (checkbox column, SelectionHeader, BulkActionBar)
+// ---------------------------------------------------------------------------
+
+// Per-row checkbox, rendered as a fixed-width column to the left of the
+// avatar (never replaces it — avoids a horizontal layout shift on hover).
+// stopPropagation on the input's own click keeps the row's onClick (which
+// opens the conversation) from firing when the checkbox is toggled.
+function RowSelectionCheckbox({ conversation, isSelected, forceVisible, onToggle }) {
+  const visibilityClass = forceVisible ? 'opacity-100' : 'opacity-0 group-hover:opacity-100';
+  const contactLabel = conversation.contactName || conversation.name || 'Sin nombre';
+  return (
+    <div className="flex items-center justify-center w-5 shrink-0 self-start mt-1">
+      <input
+        type="checkbox"
+        checked={isSelected}
+        onChange={() => onToggle(conversation.id)}
+        onClick={(e) => e.stopPropagation()}
+        aria-label={`Seleccionar conversación con ${contactLabel}`}
+        className={`w-4 h-4 rounded border-slate-600 bg-slate-700 text-indigo-600 focus:ring-2
+                    focus:ring-indigo-500 focus:ring-offset-0 cursor-pointer accent-indigo-600
+                    transition-opacity ${visibilityClass}`}
+      />
+    </div>
+  );
+}
+
+// Always-visible header row above the conversation list. Owns the "select
+// all visible" checkbox, whose `indeterminate` state has no JSX/prop
+// equivalent — it must be set imperatively on the DOM node via a ref inside
+// a useEffect, per the spec. The plain "N conversaciones" counter hides
+// itself once a selection is active — at that point BulkActionBar shows its
+// own "N seleccionadas" counter directly below, so both would be redundant.
+function SelectionHeader({ filteredConversations, selectedIds, onToggleSelectAll }) {
+  const selectAllCheckboxRef = useRef(null);
+  const visibleCount = filteredConversations.length;
+  const selectedVisibleCount = filteredConversations.filter((c) => selectedIds.has(c.id)).length;
+  const isAllSelected = visibleCount > 0 && selectedVisibleCount === visibleCount;
+  const isPartiallySelected = selectedVisibleCount > 0 && !isAllSelected;
+  const hasActiveSelection = selectedIds.size > 0;
+
+  useEffect(() => {
+    if (selectAllCheckboxRef.current) {
+      selectAllCheckboxRef.current.indeterminate = isPartiallySelected;
+    }
+  }, [isPartiallySelected]);
+
+  return (
+    <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-700/50 shrink-0">
+      <input
+        ref={selectAllCheckboxRef}
+        type="checkbox"
+        checked={isAllSelected}
+        onChange={onToggleSelectAll}
+        aria-checked={isPartiallySelected ? 'mixed' : (isAllSelected ? 'true' : 'false')}
+        aria-label="Seleccionar todas las conversaciones visibles"
+        className="w-4 h-4 rounded border-slate-600 bg-slate-700 text-indigo-600 focus:ring-2
+                   focus:ring-indigo-500 focus:ring-offset-0 cursor-pointer accent-indigo-600"
+      />
+      {!hasActiveSelection && (
+        <span className="text-xs text-slate-400">
+          {visibleCount} {pluralizeConversations(visibleCount)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+// Shared visual shell for all bulk-action popovers (Asignar/Estado/Etiquetar):
+// click-away overlay + absolutely-positioned panel, per the spec's shared shell.
+function BulkActionPopoverShell({ onClose, children }) {
+  return (
+    <>
+      <div className="fixed inset-0 z-10" onClick={onClose} aria-hidden="true" />
+      <div className="absolute mt-1 bg-slate-800 border border-slate-700 rounded-lg shadow-xl z-20 py-1 min-w-[180px]">
+        {children}
+      </div>
+    </>
+  );
+}
+
+// Popover for the "Asignar" bulk action: lists agents + a trailing
+// "Sin asignar" option (memberId null), same set already loaded for the
+// single-conversation assignment dropdown in the detail header.
+function AssignPopover({ agents, onSelect, onClose }) {
+  return (
+    <BulkActionPopoverShell onClose={onClose}>
+      {agents.map((agent) => (
+        <button
+          key={agent.id}
+          onClick={() => onSelect(agent.id)}
+          className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-200 hover:bg-slate-700 transition text-left"
+        >
+          {agent.name}
+        </button>
+      ))}
+      <button
+        onClick={() => onSelect(null)}
+        className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-400 hover:bg-slate-700
+                   transition text-left border-t border-slate-700 mt-1 pt-2"
+      >
+        Sin asignar
+      </button>
+    </BulkActionPopoverShell>
+  );
+}
+
+// Popover for the "Cambiar estado" bulk action: the 3 built-in statuses,
+// using the same STATUS_META badge colors as the row/detail status badges.
+function StatusPopover({ onSelect, onClose }) {
+  return (
+    <BulkActionPopoverShell onClose={onClose}>
+      {Object.entries(STATUS_META).map(([statusKey, meta]) => (
+        <button
+          key={statusKey}
+          onClick={() => onSelect(statusKey)}
+          className="w-full flex items-center px-3 py-2 hover:bg-slate-700 transition text-left"
+        >
+          <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${meta.color}`}>{meta.label}</span>
+        </button>
+      ))}
+    </BulkActionPopoverShell>
+  );
+}
+
+// Popover for the "Etiquetar" bulk action: a multiselect of checkboxes over
+// `availableTags`, applied only once via the trailing "Aplicar" button — not
+// tag-by-tag as each checkbox is marked (per spec, to avoid N×M partial calls
+// firing while the user is still deciding which tags to mark).
+function TagsPopover({ availableTags, onApply, onClose }) {
+  const [selectedTagIds, setSelectedTagIds] = useState(new Set());
+
+  const toggleTag = (tagId) => {
+    setSelectedTagIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(tagId)) next.delete(tagId);
+      else next.add(tagId);
+      return next;
+    });
+  };
+
+  return (
+    <BulkActionPopoverShell onClose={onClose}>
+      {availableTags.length === 0 ? (
+        <p className="px-3 py-2 text-xs text-slate-500">Sin tags configurados.</p>
+      ) : (
+        availableTags.map((tag) => (
+          <label key={tag.id} className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-slate-700 transition cursor-pointer">
+            <input
+              type="checkbox"
+              checked={selectedTagIds.has(tag.id)}
+              onChange={() => toggleTag(tag.id)}
+              className="w-3.5 h-3.5 rounded border-slate-600 bg-slate-700 text-indigo-600 accent-indigo-600"
+            />
+            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: tag.color }} />
+            <span className="text-slate-200 truncate">{tag.name}</span>
+          </label>
+        ))
+      )}
+      {availableTags.length > 0 && (
+        <div className="px-3 pt-2 mt-1 border-t border-slate-700">
+          <button
+            onClick={() => onApply(Array.from(selectedTagIds))}
+            disabled={selectedTagIds.size === 0}
+            className="w-full px-2 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50
+                       disabled:cursor-not-allowed text-white text-xs font-medium transition"
+          >
+            Aplicar
+          </button>
+        </div>
+      )}
+    </BulkActionPopoverShell>
+  );
+}
+
+// Shared shell for the 5 bulk-action buttons: label + icon, swaps to a
+// Spinner while its own action is the one currently in flight (so it's
+// always clear which of the 5 is running), and hosts the button's own
+// popover (if any) as a `relative`-positioned child.
+function BulkActionButton({ label, ariaLabel, Icon, isPending, disabled, onClick, children }) {
+  return (
+    <div className="relative">
+      <button
+        onClick={onClick}
+        disabled={disabled}
+        aria-disabled={disabled ? 'true' : 'false'}
+        aria-label={ariaLabel}
+        className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-200
+                   transition flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {isPending ? <Spinner size="sm" variant="ring" /> : <Icon size={13} />}
+        {label}
+      </button>
+      {children}
+    </div>
+  );
+}
+
+// Action bar shown while `selectedCount > 0`. Rendered by Inbox wrapped in an
+// AnimatePresence/motion.div (height 0 -> auto, same pattern as Accordion.jsx)
+// so it's always in normal document flow — never floating over the list.
+// Owns its own 3 popover open/close states locally (pure UI concern); the
+// actual bulk-action execution (network calls, optimistic state, toasts)
+// lives in Inbox and is passed down as callbacks.
+function BulkActionBar({
+  selectedCount,
+  agents,
+  availableTags,
+  pendingBulkAction,
+  onAssign,
+  onStatusChange,
+  onApplyTags,
+  onArchiveClick,
+  onExport,
+  onDeselectAll,
+}) {
+  const [assignPopoverOpen, setAssignPopoverOpen] = useState(false);
+  const [statusPopoverOpen, setStatusPopoverOpen] = useState(false);
+  const [tagsPopoverOpen, setTagsPopoverOpen] = useState(false);
+  const isDisabled = pendingBulkAction !== null;
+
+  useEffect(() => {
+    const anyPopoverOpen = assignPopoverOpen || statusPopoverOpen || tagsPopoverOpen;
+    if (!anyPopoverOpen) return;
+    const closeAllOnEscape = (e) => {
+      if (e.key !== 'Escape') return;
+      setAssignPopoverOpen(false);
+      setStatusPopoverOpen(false);
+      setTagsPopoverOpen(false);
+    };
+    document.addEventListener('keydown', closeAllOnEscape);
+    return () => document.removeEventListener('keydown', closeAllOnEscape);
+  }, [assignPopoverOpen, statusPopoverOpen, tagsPopoverOpen]);
+
+  const handleAssignSelect = (memberId) => { setAssignPopoverOpen(false); onAssign(memberId); };
+  const handleStatusSelect = (status) => { setStatusPopoverOpen(false); onStatusChange(status); };
+  const handleTagsApply = (tagIds) => { setTagsPopoverOpen(false); onApplyTags(tagIds); };
+
+  return (
+    <div className="flex flex-col gap-2 px-4 py-2.5 bg-indigo-600/10 border-b border-indigo-500/30">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-indigo-300" aria-live="polite">
+          {formatSelectedConversationsCount(selectedCount)}
+        </span>
+        <button
+          onClick={onDeselectAll}
+          disabled={isDisabled}
+          aria-disabled={isDisabled ? 'true' : 'false'}
+          className="text-xs text-slate-400 hover:text-slate-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          Deseleccionar todo
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <BulkActionButton
+          label="Asignar" ariaLabel="Asignar conversaciones seleccionadas" Icon={UserCheck}
+          isPending={pendingBulkAction === 'assign'} disabled={isDisabled}
+          onClick={() => setAssignPopoverOpen((prev) => !prev)}
+        >
+          {assignPopoverOpen && (
+            <AssignPopover agents={agents} onSelect={handleAssignSelect} onClose={() => setAssignPopoverOpen(false)} />
+          )}
+        </BulkActionButton>
+
+        <BulkActionButton
+          label="Estado" ariaLabel="Cambiar estado de conversaciones seleccionadas" Icon={CircleDot}
+          isPending={pendingBulkAction === 'status'} disabled={isDisabled}
+          onClick={() => setStatusPopoverOpen((prev) => !prev)}
+        >
+          {statusPopoverOpen && (
+            <StatusPopover onSelect={handleStatusSelect} onClose={() => setStatusPopoverOpen(false)} />
+          )}
+        </BulkActionButton>
+
+        <BulkActionButton
+          label="Etiquetar" ariaLabel="Etiquetar conversaciones seleccionadas" Icon={Tag}
+          isPending={pendingBulkAction === 'tags'} disabled={isDisabled}
+          onClick={() => setTagsPopoverOpen((prev) => !prev)}
+        >
+          {tagsPopoverOpen && (
+            <TagsPopover availableTags={availableTags} onApply={handleTagsApply} onClose={() => setTagsPopoverOpen(false)} />
+          )}
+        </BulkActionButton>
+
+        <BulkActionButton
+          label="Archivar" ariaLabel="Archivar conversaciones seleccionadas" Icon={Archive}
+          isPending={pendingBulkAction === 'archive'} disabled={isDisabled}
+          onClick={onArchiveClick}
+        />
+
+        <BulkActionButton
+          label="Exportar" ariaLabel="Exportar selección a CSV" Icon={Download}
+          isPending={false} disabled={false}
+          onClick={onExport}
+        />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
@@ -473,6 +816,18 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
   const [conversationTags, setConversationTags] = useState([]);
   const [showTagSelector, setShowTagSelector] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+
+  // UX-APP-08 — bulk actions selection state. `selectedIds` (checkboxes for
+  // bulk actions) is a Set<string> and is DISTINCT from `selectedConversation`
+  // (the single conversation open in the detail pane) — they coexist and are
+  // never mixed. pendingBulkAction is null while idle, or one of
+  // 'assign' | 'status' | 'tags' | 'archive' while a batch is in flight —
+  // doubles as both the "an action is running" flag and "which one" for the
+  // spinner on the correct BulkActionBar button.
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [pendingBulkAction, setPendingBulkAction] = useState(null);
+  const [bulkArchiveConfirmOpen, setBulkArchiveConfirmOpen] = useState(false);
+  const { toast } = useToast();
 
   // Feature 3.2 — filter tabs
   const [activeFilter, setActiveFilter] = useState('all');
@@ -820,6 +1175,207 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     }
   };
 
+  // ---------------------------------------------------------------------------
+  // UX-APP-08 — Bulk actions: selection + shared Promise.allSettled core
+  // ---------------------------------------------------------------------------
+
+  // Toggles a single conversation's checkbox (row click stopPropagation
+  // happens in RowSelectionCheckbox — this only ever flips the Set).
+  const toggleConversationSelected = (conversationId) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(conversationId)) next.delete(conversationId);
+      else next.add(conversationId);
+      return next;
+    });
+  };
+
+  // "Select all" toggle in SelectionHeader — only affects conversations
+  // currently visible under the active filter/search/tag, never other pages
+  // or other filters (selections there are preserved untouched — see below).
+  const toggleSelectAllVisible = () => {
+    const visibleIds = filteredConversations.map((c) => c.id);
+    const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+    setSelectedIds((prev) => {
+      if (allVisibleSelected) {
+        const next = new Set(prev);
+        visibleIds.forEach((id) => next.delete(id));
+        return next;
+      }
+      return new Set([...prev, ...visibleIds]);
+    });
+  };
+
+  const clearSelection = () => setSelectedIds(new Set());
+
+  // Runs `actionFn` for every item in `items` via Promise.allSettled — never
+  // Promise.all, which would abort the whole batch on the first rejection.
+  // Returns which items succeeded vs failed so each bulk handler can apply
+  // its own optimistic-update/revert/toast logic around this shared core.
+  const runBulkAction = async (items, actionFn) => {
+    const results = await Promise.allSettled(items.map((item) => actionFn(item)));
+    const succeeded = [];
+    const failed = [];
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') succeeded.push(items[index]);
+      else failed.push(items[index]);
+    });
+    return { succeeded, failed };
+  };
+
+  // Applies the same partial patch to every selected conversation, in both
+  // the list state and the open detail pane if it's one of them — the
+  // optimistic half of a bulk action (Assign / Status / Archive reuse this).
+  const applyBulkConversationPatch = (ids, patch) => {
+    const idSet = new Set(ids);
+    setConversations((prev) => prev.map((c) => (idSet.has(c.id) ? { ...c, ...patch } : c)));
+    setSelectedConversation((prev) => (prev && idSet.has(prev.id) ? { ...prev, ...patch } : prev));
+  };
+
+  // Reverts only the conversations whose bulk call failed, using the full
+  // pre-action snapshot captured right before the batch was fired.
+  const revertBulkConversationPatch = (failedIds, previousConversations) => {
+    if (failedIds.length === 0) return;
+    const failedIdSet = new Set(failedIds);
+    const previousById = new Map(previousConversations.map((c) => [c.id, c]));
+    setConversations((prev) =>
+      prev.map((c) => (failedIdSet.has(c.id) && previousById.has(c.id) ? previousById.get(c.id) : c))
+    );
+    setSelectedConversation((prev) =>
+      prev && failedIdSet.has(prev.id) && previousById.has(prev.id) ? previousById.get(prev.id) : prev
+    );
+  };
+
+  // Optimistically merges the tags being applied into each selected
+  // conversation (list row + detail pane + the dedicated conversationTags
+  // state driving the tags panel), de-duplicated by tag id.
+  const mergeTagsList = (existingTags, tagsToApply) => {
+    const merged = [...(existingTags || [])];
+    tagsToApply.forEach((tag) => {
+      if (!merged.some((t) => (t.id || t) === tag.id)) merged.push(tag);
+    });
+    return merged;
+  };
+
+  const applyOptimisticTagsToConversations = (ids, tagsToApply) => {
+    const idSet = new Set(ids);
+    setConversations((prev) =>
+      prev.map((c) => (idSet.has(c.id) ? { ...c, tags: mergeTagsList(c.tags, tagsToApply) } : c))
+    );
+    setSelectedConversation((prev) =>
+      prev && idSet.has(prev.id) ? { ...prev, tags: mergeTagsList(prev.tags, tagsToApply) } : prev
+    );
+    if (selectedConversation && idSet.has(selectedConversation.id)) {
+      setConversationTags((prev) => mergeTagsList(prev, tagsToApply));
+    }
+  };
+
+  // Shared success/partial/failure toast + selectedIds outcome after a bulk
+  // batch resolves, reused by Assign/Status/Tags/Archive so the exact
+  // wording and selection rule from the spec lives in one place:
+  // - success total  -> toast success, selection cleared entirely.
+  // - failure total   -> toast error, selection kept intact for retry.
+  // - partial success -> toast warning, selection reduced to failed ids only.
+  const applyBulkActionOutcome = (succeededIds, failedIds) => {
+    const total = succeededIds.length + failedIds.length;
+    if (failedIds.length === 0) {
+      toast.success(`${total} conversaciones actualizadas`);
+      clearSelection();
+      return;
+    }
+    if (succeededIds.length === 0) {
+      toast.error('No se pudo actualizar ninguna conversación. Intenta de nuevo.');
+      return;
+    }
+    toast.warning(
+      `${succeededIds.length} de ${total} conversaciones actualizadas. ${failedIds.length} no se pudieron actualizar — siguen seleccionadas para reintentar.`
+    );
+    setSelectedIds(new Set(failedIds));
+  };
+
+  // "Asignar" bulk action — PATCH .../assign per conversation.
+  const handleBulkAssign = async (memberId) => {
+    if (pendingBulkAction) return;
+    setPendingBulkAction('assign');
+    const ids = Array.from(selectedIds);
+    const previousConversations = conversations;
+    const assignedAgent = agents.find((a) => a.id === memberId);
+    applyBulkConversationPatch(ids, { assignedToMember: memberId || null, agentName: assignedAgent?.name || null });
+    const { succeeded, failed } = await runBulkAction(ids, (id) => agentService.assignConversation(id, memberId || null));
+    revertBulkConversationPatch(failed, previousConversations);
+    applyBulkActionOutcome(succeeded, failed);
+    setPendingBulkAction(null);
+  };
+
+  // Shared core for "Cambiar estado" and "Archivar" (archive is just
+  // status:'closed' through the same endpoint) — only the pending-action
+  // label differs between the two callers, so the right button spins.
+  const runBulkStatusChange = async (status) => {
+    const ids = Array.from(selectedIds);
+    const previousConversations = conversations;
+    applyBulkConversationPatch(ids, { status });
+    const { succeeded, failed } = await runBulkAction(ids, (id) => chatService.updateBuiltinStatus(id, status));
+    revertBulkConversationPatch(failed, previousConversations);
+    applyBulkActionOutcome(succeeded, failed);
+  };
+
+  // "Cambiar estado" bulk action — PUT .../status per conversation.
+  const handleBulkStatusChange = async (status) => {
+    if (pendingBulkAction) return;
+    setPendingBulkAction('status');
+    await runBulkStatusChange(status);
+    setPendingBulkAction(null);
+  };
+
+  // "Etiquetar" bulk action — applies every tag marked in the popover to
+  // every selected conversation. Fires one addTag call per (conversation,
+  // tag) pair via Promise.allSettled; a conversation counts as failed if any
+  // of its own tag calls failed — tags have no single "previous value" to
+  // revert to, so a failed conversation simply loses the tags this batch
+  // just tried to add (reverted to the pre-action snapshot).
+  const handleBulkApplyTags = async (tagIds) => {
+    if (pendingBulkAction || tagIds.length === 0) return;
+    setPendingBulkAction('tags');
+    const ids = Array.from(selectedIds);
+    const previousConversations = conversations;
+    const tagsToApply = availableTags.filter((t) => tagIds.includes(t.id));
+    applyOptimisticTagsToConversations(ids, tagsToApply);
+
+    const pairs = ids.flatMap((conversationId) => tagIds.map((tagId) => ({ conversationId, tagId })));
+    const { failed: failedPairs } = await runBulkAction(pairs, (pair) => tagsService.addTag(pair.conversationId, pair.tagId));
+    const failedConversationIds = [...new Set(failedPairs.map((pair) => pair.conversationId))];
+
+    revertBulkConversationPatch(failedConversationIds, previousConversations);
+    const succeededConversationIds = ids.filter((id) => !failedConversationIds.includes(id));
+    applyBulkActionOutcome(succeededConversationIds, failedConversationIds);
+    setPendingBulkAction(null);
+  };
+
+  // "Archivar" bulk action — confirmed via ConfirmModal, then runs the same
+  // Promise.allSettled flow as "Cambiar estado" with status: 'closed'.
+  const handleBulkArchiveConfirm = async () => {
+    setBulkArchiveConfirmOpen(false);
+    if (pendingBulkAction) return;
+    setPendingBulkAction('archive');
+    await runBulkStatusChange('closed');
+    setPendingBulkAction(null);
+  };
+
+  // Cancelling the archive confirmation leaves the selection untouched.
+  const handleBulkArchiveCancel = () => setBulkArchiveConfirmOpen(false);
+
+  // "Exportar selección" — 100% client-side, no backend call. Reads only the
+  // conversations already in `filteredConversations` that are selected (per
+  // spec — not the full `selectedIds` set across other filters/pages).
+  const handleExportSelection = () => {
+    const selectedVisibleConversations = filteredConversations.filter((conv) => selectedIds.has(conv.id));
+    const rows = selectedVisibleConversations.map(conversationToCsvRow);
+    const csvContent = buildCsvContent(BULK_EXPORT_CSV_COLUMNS, rows);
+    const dateTag = new Date().toISOString().slice(0, 10);
+    downloadCsv(`conversaciones_seleccionadas_${dateTag}.csv`, csvContent);
+    toast.success(`CSV exportado — ${rows.length} conversaciones`);
+  };
+
   // Feature 3.3 — quick reply selection: inserts content and closes the menu
   const handleQuickReplySelect = (content) => {
     setMessageText(content);
@@ -842,11 +1398,20 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
 
   const handleMessageKeyDown = (e) => {
     if (e.key === 'Escape' && showQuickReplies) {
+      // UX-APP-07: stops the key from reaching the global Escape shortcut
+      // below (deselect conversation) — closing the quick-reply menu should
+      // not also deselect the conversation in the same keystroke.
+      e.stopPropagation();
       setShowQuickReplies(false);
       setQuickReplyQuery('');
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey && !isMockData && !showQuickReplies) {
+      // UX-APP-07: stops the key from reaching the global Ctrl+Enter shortcut
+      // below — this plain-Enter path already sends the message, so letting
+      // it also bubble to the document listener would send it twice when
+      // Ctrl is held while the composer has focus.
+      e.stopPropagation();
       handleSendMessage();
     }
   };
@@ -968,6 +1533,47 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
     0
   );
 
+  // ---------------------------------------------------------------------------
+  // UX-APP-07 — contextual keyboard shortcuts
+  // ---------------------------------------------------------------------------
+
+  // Moves the active selection by `offset` positions within the currently
+  // filtered/sorted list (J = +1, K = -1), clamped to the list bounds so
+  // repeated presses at either end are a no-op instead of wrapping around.
+  const selectConversationByOffset = (offset) => {
+    if (filteredConversations.length === 0) return;
+    const currentIndex = filteredConversations.findIndex((c) => c.id === selectedConversation?.id);
+    const targetIndex = currentIndex === -1
+      ? 0
+      : Math.min(Math.max(currentIndex + offset, 0), filteredConversations.length - 1);
+    setSelectedConversation(filteredConversations[targetIndex]);
+  };
+
+  // These shortcuts are registered on `document` for as long as Inbox is
+  // mounted, so they would otherwise still fire underneath a modal (e.g.
+  // ShortcutsHelpModal) that has trapped focus on top of it. While a dialog
+  // owns focus, Escape/J/K/Ctrl+Enter belong to it, not to the inbox.
+  useKeyboardShortcut({ key: 'j' }, () => {
+    if (isFocusInsideDialog()) return;
+    selectConversationByOffset(1);
+  });
+  useKeyboardShortcut({ key: 'k' }, () => {
+    if (isFocusInsideDialog()) return;
+    selectConversationByOffset(-1);
+  });
+  useKeyboardShortcut({ key: 'Escape', allowInInputs: true }, () => {
+    if (isFocusInsideDialog()) return;
+    setSelectedConversation(null);
+  });
+  useKeyboardShortcut({ key: 'Enter', ctrl: true, meta: true, allowInInputs: true }, () => {
+    // Reuses handleSendMessage — the exact function the "Enviar" button
+    // calls — instead of duplicating the send logic. allowInInputs lets it
+    // fire while the composer has focus; handleMessageKeyDown's own Enter
+    // branch stops propagation so this listener never double-sends in that case.
+    if (isFocusInsideDialog()) return;
+    handleSendMessage();
+  });
+
   // AUDIT-ALTO-07 — pagination derived state. Hidden entirely in mock-data mode
   // since the demo dataset has no server-side total to page through.
   const totalConversationPages = Math.max(1, Math.ceil(totalConversations / CONVERSATIONS_PAGE_SIZE));
@@ -1011,8 +1617,44 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
             count={filteredConversations.length}
           />
 
-          {/* Unread counter header */}
-          {totalUnread > 0 && (
+          {/* UX-APP-08 — always-visible selection header (select-all checkbox + counter) */}
+          <SelectionHeader
+            filteredConversations={filteredConversations}
+            selectedIds={selectedIds}
+            onToggleSelectAll={toggleSelectAllVisible}
+          />
+
+          {/* UX-APP-08 — bulk action bar: in normal document flow, pushes the list
+              down (never floats over it). Only rendered while there's a selection. */}
+          <AnimatePresence initial={false}>
+            {selectedIds.size > 0 && (
+              <motion.div
+                key="bulk-action-bar"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="overflow-hidden shrink-0"
+              >
+                <BulkActionBar
+                  selectedCount={selectedIds.size}
+                  agents={agents}
+                  availableTags={availableTags}
+                  pendingBulkAction={pendingBulkAction}
+                  onAssign={handleBulkAssign}
+                  onStatusChange={handleBulkStatusChange}
+                  onApplyTags={handleBulkApplyTags}
+                  onArchiveClick={() => setBulkArchiveConfirmOpen(true)}
+                  onExport={handleExportSelection}
+                  onDeselectAll={clearSelection}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Unread counter header — hidden while the bulk action bar is showing
+              (UX-APP-08: avoids two competing counters stacked on top of each other) */}
+          {totalUnread > 0 && selectedIds.size === 0 && (
             <div className="px-4 py-2 border-b border-slate-700/50 flex items-center gap-2">
               <span className="text-xs text-slate-400">Sin leer</span>
               <span className="min-w-[22px] h-5 px-1.5 bg-red-600 text-white text-xs font-bold rounded-full flex items-center justify-center">
@@ -1048,6 +1690,14 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
                     }`}
                   >
                     <div className="flex items-start gap-3">
+                      {/* UX-APP-08 — bulk-select checkbox: fixed column, never replaces the avatar */}
+                      <RowSelectionCheckbox
+                        conversation={conv}
+                        isSelected={selectedIds.has(conv.id)}
+                        forceVisible={selectedIds.size > 0}
+                        onToggle={toggleConversationSelected}
+                      />
+
                       {/* Avatar with channel indicator dot */}
                       <div className="relative shrink-0">
                         <div className="w-11 h-11 bg-gradient-to-br from-indigo-400 to-indigo-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
@@ -1174,6 +1824,16 @@ export default function Inbox({ searchTerm = '', filterStatus = 'all', onNavigat
             </div>
           )}
         </div>
+
+        {/* UX-APP-08 — "Archivar" bulk action confirmation (reused as-is, per spec) */}
+        <ConfirmModal
+          isOpen={bulkArchiveConfirmOpen}
+          title="Archivar conversaciones"
+          message={`Se marcarán como cerradas ${selectedIds.size} conversaciones. Podrás volver a abrirlas cambiando su estado manualmente.`}
+          confirmLabel="Archivar"
+          onConfirm={handleBulkArchiveConfirm}
+          onCancel={handleBulkArchiveCancel}
+        />
 
         {/* Conversation detail — position:relative needed for the tablet toggle button */}
         {selectedConversation ? (

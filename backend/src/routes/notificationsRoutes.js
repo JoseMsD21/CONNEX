@@ -32,4 +32,5 @@ module.exports = async function notificationsRoutes(fastify) {
   fastify.patch('/read-all', { preHandler }, notificationsItemController.markAllRead);
   fastify.get('/',            { preHandler }, notificationsItemController.listNotifications);
   fastify.patch('/:id/read',  { preHandler }, notificationsItemController.markRead);
+  fastify.delete('/:id',      { preHandler }, notificationsItemController.deleteNotification);
 };

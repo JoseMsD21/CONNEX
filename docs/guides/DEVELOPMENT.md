@@ -367,6 +367,10 @@ Get-Process -Id (Get-NetTCPConnection -LocalPort 4000).OwningProcess
 # PORT=4001
 ```
 
+**Ojo: el PID que ocupa el puerto puede no ser un proceso de CONNEX.** Si `tasklist /FI "PID eq <pid>"` (o `Get-Process -Id <pid>` en PowerShell) devuelve algo como `com.docker.backend.exe` o `wslrelay.exe`, el puerto lo tiene un **contenedor Docker de otro proyecto local** (`docker ps` muestra el nombre del contenedor y su mapeo `host:container`), no un backend de CONNEX colgado. Caso real (2026-07-14): el contenedor `scraper-computrabajo` de un proyecto no relacionado tenía mapeado `0.0.0.0:4000->4000/tcp`, así que el backend de CONNEX nunca lograba bindear el puerto y el frontend mostraba "Sin conexión con el servidor" indefinidamente aunque no hubiera ningún proceso de CONNEX corriendo. Dos salidas:
+1. `docker stop <nombre-contenedor>` si ese contenedor no se necesita en este momento.
+2. Cambiar el puerto de CONNEX: `PORT=4001` en `backend/.env` **y** `VITE_API_URL=http://localhost:4001/api` en `frontend/.env` (ambos archivos están en `.gitignore`, el cambio es solo local). No hace falta tocar `CORS_ORIGIN` — en desarrollo usa un patrón regex que acepta cualquier puerto de `localhost`.
+
 ---
 
 ### Tests fallan con "Cannot find module"

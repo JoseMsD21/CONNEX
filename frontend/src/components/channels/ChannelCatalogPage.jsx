@@ -124,13 +124,19 @@ export default function ChannelCatalogPage() {
       {/* Panel de configuración (modal) */}
       {openPanel && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-lg
-                          max-h-[90vh] overflow-y-auto">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="channel-panel-title"
+            className="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-lg
+                          max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex justify-between items-center mb-4">
-              <h3 className="text-white font-semibold text-lg">
+              <h3 id="channel-panel-title" className="text-white font-semibold text-lg">
                 {openPanel === 'whatsapp' ? 'WhatsApp Business' : openPanel === 'telegram' ? 'Telegram' : 'Instagram Direct'}
               </h3>
               <button onClick={() => setOpenPanel(null)}
+                      aria-label="Cerrar"
                       className="text-slate-400 hover:text-white transition-colors">
                 <X size={20} />
               </button>

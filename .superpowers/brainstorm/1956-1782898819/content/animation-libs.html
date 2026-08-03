@@ -1,0 +1,49 @@
+<h2>¿Qué librería(s) de animación usamos en CONNEX?</h2>
+<p class="subtitle">Comparativa para React 18 + Vite + Tailwind — selecciona la(s) que te parezcan bien</p>
+
+<div class="options" data-multiselect>
+
+  <div class="option" data-choice="framer-motion" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Framer Motion</h3>
+      <p><strong>La más completa para React.</strong> Animaciones de entrada/salida, transiciones de página, layout animations, gestos (drag, hover), scroll-based. API declarativa (<code>animate</code>, <code>initial</code>, <code>exit</code>). ~50KB gzip.</p>
+      <p style="margin-top:8px; color:#a5b4fc;">✅ Recomendada — cubre el 90% de todo lo que queremos</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="tailwind-animate" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>tailwindcss-animate</h3>
+      <p><strong>Plugin oficial de Tailwind.</strong> Agrega clases como <code>animate-fade-in</code>, <code>animate-slide-up</code>, <code>animate-zoom-in</code>. Puro CSS, cero JS extra. Perfecta para animaciones simples y consistentes.</p>
+      <p style="margin-top:8px; color:#a5b4fc;">✅ Complementaria a Framer Motion — cero overhead</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="auto-animate" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>AutoAnimate</h3>
+      <p><strong>Zero-config.</strong> Solo agregas <code>useAutoAnimate(ref)</code> a cualquier lista o contenedor y los ítems entran/salen/reordenan solos con animación fluida. 2KB. Ideal para el Inbox, listas de contactos, etc.</p>
+      <p style="margin-top:8px; color:#94a3b8;">Opcional — complementa bien a Framer Motion</p>
+    </div>
+  </div>
+
+  <div class="option" data-choice="lottie" onclick="toggleSelect(this)">
+    <div class="letter">D</div>
+    <div class="content">
+      <h3>Lottie React</h3>
+      <p><strong>Animaciones vectoriales</strong> exportadas desde After Effects o generadas en LottieFiles.com. Perfectas para un logo animado, estados vacíos con ilustración animada, o loaders con personalidad propia.</p>
+      <p style="margin-top:8px; color:#94a3b8;">Opcional — alta calidad visual, pero requiere assets</p>
+    </div>
+  </div>
+
+</div>
+
+<div class="section" style="margin-top: 24px; padding: 16px; background: rgba(99,102,241,0.08); border: 1px solid rgba(99,102,241,0.2); border-radius: 8px;">
+  <p class="label">Mi recomendación</p>
+  <p style="margin-top: 8px; color: #e2e8f0;">
+    <strong>A + B</strong> cubre todo: Framer Motion para animaciones interactivas y transiciones de vista, tailwindcss-animate para entradas/salidas simples con clases CSS. Si el inbox y listas de conversaciones son importantes, agrega C (AutoAnimate) sin costo. Lottie solo si queremos un logo animado o empty states con ilustración.
+  </p>
+</div>

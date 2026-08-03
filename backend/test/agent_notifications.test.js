@@ -6,16 +6,20 @@
  *   Suite 2: GET  /api/notifications
  *   Suite 3: PATCH /api/notifications/read-all
  *   Suite 4: PATCH /api/notifications/:id/read
+ *   Suite 5: DELETE /api/notifications/:id
  *
  * All tests run against the in-memory fallback (no SQL Server required).
  * Run: node --test test/agent_notifications.test.js
  */
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const jwt = require('jsonwebtoken');
 const { buildApp, extractCookieValue } = require('./helpers/buildApp');
+const notificationsItemService = require('../src/services/notificationsItemService');
 
 let app;
 let authCookie;
+let authUserId;
 
 before(async () => {
   app = await buildApp();
@@ -29,6 +33,11 @@ before(async () => {
   assert.equal(loginRes.statusCode, 200, 'login seed debe devolver 200');
   authCookie = extractCookieValue(loginRes.headers['set-cookie'], 'connex_access');
   assert.ok(authCookie, 'connex_access cookie debe estar presente tras login');
+
+  // Decode (not verify — same secret is used, but we only need the payload here)
+  // so tests can seed notifications directly via the service for this exact user.
+  authUserId = jwt.decode(authCookie)?.sub;
+  assert.ok(authUserId, 'JWT decodificado debe tener sub (userId)');
 });
 
 after(async () => { await app.close(); });
@@ -177,6 +186,73 @@ test('PATCH /api/notifications/:id/read → 404 cuando el ID no existe', async (
     url:     `/api/notifications/${nonExistentId}/read`,
     headers: { cookie: `connex_access=${authCookie}` },
   });
+  assert.equal(res.statusCode, 404);
+  const body = JSON.parse(res.payload);
+  assert.equal(body.success, false, 'success debe ser false en 404');
+});
+
+// ─── Suite 5: DELETE /api/notifications/:id ───────────────────────────────────
+
+test('DELETE /api/notifications/:id → 401 sin JWT', async () => {
+  const res = await app.inject({
+    method: 'DELETE',
+    url:    '/api/notifications/00000000-0000-0000-0000-000000000001',
+  });
+  assert.equal(res.statusCode, 401);
+});
+
+test('DELETE /api/notifications/:id → 404 cuando el ID no existe', async () => {
+  const nonExistentId = '00000000-0000-0000-0000-000000000098';
+  const res = await app.inject({
+    method:  'DELETE',
+    url:     `/api/notifications/${nonExistentId}`,
+    headers: { cookie: `connex_access=${authCookie}` },
+  });
+  assert.equal(res.statusCode, 404);
+  const body = JSON.parse(res.payload);
+  assert.equal(body.success, false, 'success debe ser false en 404');
+});
+
+test('DELETE /api/notifications/:id → 200 elimina una notificación propia (happy path)', async () => {
+  // Seed directly via the service — there is no HTTP endpoint that creates a
+  // notification on demand, so we call createNotification the same way
+  // commentsService/chatController do internally.
+  const seeded = await notificationsItemService.createNotification(
+    'default', authUserId, 'mention', 'Test mention', 'Body de prueba', { conversationId: 'conv-1' },
+  );
+
+  const res = await app.inject({
+    method:  'DELETE',
+    url:     `/api/notifications/${seeded.id}`,
+    headers: { cookie: `connex_access=${authCookie}` },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = JSON.parse(res.payload);
+  assert.equal(body.success, true, 'success debe ser true');
+  assert.equal(body.id, seeded.id, 'debe devolver el id eliminado');
+
+  // Double delete of the same id → 404 (already gone)
+  const secondDelete = await app.inject({
+    method:  'DELETE',
+    url:     `/api/notifications/${seeded.id}`,
+    headers: { cookie: `connex_access=${authCookie}` },
+  });
+  assert.equal(secondDelete.statusCode, 404, 'un segundo DELETE del mismo id debe devolver 404');
+});
+
+test('DELETE /api/notifications/:id → 404 (no 403) al intentar borrar una notificación de otro usuario', async () => {
+  // Seed a notification for a different, unrelated userId.
+  const otherUsersNotification = await notificationsItemService.createNotification(
+    'default', 'some-other-user-id', 'assignment', 'Otra notificación', 'No es tuya', {},
+  );
+
+  const res = await app.inject({
+    method:  'DELETE',
+    url:     `/api/notifications/${otherUsersNotification.id}`,
+    headers: { cookie: `connex_access=${authCookie}` },
+  });
+  // Must be 404, never 403 — the service never reveals that the id exists
+  // for a different user (enumeration protection).
   assert.equal(res.statusCode, 404);
   const body = JSON.parse(res.payload);
   assert.equal(body.success, false, 'success debe ser false en 404');

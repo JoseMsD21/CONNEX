@@ -1,0 +1,139 @@
+- generic [ref=f2e1]:
+  - generic [ref=f2e2]:
+    - link "Saltar al contenido principal" [ref=f2e77] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f2e78]:
+      - complementary [ref=f2e79]:
+        - generic [ref=f2e80]: CONNEX
+        - navigation [ref=f2e90]:
+          - button "Bandeja de Entrada" [ref=f2e91] [cursor=pointer]
+          - button "Contactos" [ref=f2e95] [cursor=pointer]
+          - button "PQR" [ref=f2e102] [cursor=pointer]
+          - button "Pipeline" [ref=f2e107] [cursor=pointer]
+          - button "Campanas" [ref=f2e112] [cursor=pointer]
+          - button "Reportes" [active] [ref=f2e117] [cursor=pointer]
+          - button "Analytics" [ref=f2e121] [cursor=pointer]
+          - button "Conocimiento" [ref=f2e126] [cursor=pointer]
+          - button "Automatizaciones" [ref=f2e130] [cursor=pointer]
+          - button "Configuración" [ref=f2e134] [cursor=pointer]
+          - generic [ref=f2e139]:
+            - heading "Canales" [level=3] [ref=f2e140]
+            - generic [ref=f2e141]:
+              - button "WhatsApp" [ref=f2e142] [cursor=pointer]
+              - button "Telegram" [ref=f2e144] [cursor=pointer]
+              - button "Facebook Próximamente" [disabled] [ref=f2e146]:
+                - generic [ref=f2e148]: Facebook
+                - generic [ref=f2e149]: Próximamente
+              - button "Email Próximamente" [disabled] [ref=f2e150]:
+                - generic [ref=f2e152]: Email
+                - generic [ref=f2e153]: Próximamente
+            - button "Añadir Canal" [ref=f2e154] [cursor=pointer]
+          - generic [ref=f2e156]:
+            - heading "Estados" [level=3] [ref=f2e157]
+            - generic [ref=f2e158]:
+              - generic [ref=f2e159] [cursor=pointer]: Nuevos
+              - generic [ref=f2e162] [cursor=pointer]: En progreso
+              - generic [ref=f2e165] [cursor=pointer]: Resueltos
+        - generic [ref=f2e168]:
+          - generic [ref=f2e169]:
+            - paragraph [ref=f2e170]: Mi Empresa
+            - paragraph [ref=f2e171]: Plan Free
+          - button "Atajos de teclado" [ref=f2e172] [cursor=pointer]
+          - button "Cerrar Sesión" [ref=f2e176] [cursor=pointer]
+      - main [ref=f2e180]:
+        - generic [ref=f2e181]:
+          - generic [ref=f2e183]:
+            - heading "Reportes" [level=1] [ref=f2e999]
+            - generic [ref=f2e186]:
+              - button "Abrir buscador de comandos" [ref=f2e187] [cursor=pointer]
+              - button "Estado del agente" [ref=f2e192] [cursor=pointer]:
+                - generic [ref=f2e195]: Disponible
+              - button "Cambiar a tema oscuro" [ref=f2e196] [cursor=pointer]
+              - button "Notificaciones" [ref=f2e200] [cursor=pointer]:
+                - generic [ref=f2e204]: "1"
+                - generic [ref=f2e205]: 1 notificación sin leer
+              - button "Tenant activo" [ref=f2e207] [cursor=pointer]:
+                - generic [ref=f2e212]: CONNEX
+                - generic [ref=f2e213]: owner
+              - button "Menú de usuario" [ref=f2e217] [cursor=pointer]:
+                - generic [ref=f2e218]: AD
+          - generic [ref=f2e1001]:
+            - generic [ref=f2e1002]:
+              - generic [ref=f2e1003]:
+                - heading "Reportes y Analytics" [level=1] [ref=f2e1004]
+                - paragraph [ref=f2e1005]: Análisis de tu actividad
+              - combobox [ref=f2e1006]:
+                - option "Hoy"
+                - option "Esta Semana" [selected]
+                - option "Este Mes"
+                - option "Este Año"
+            - generic [ref=f2e1007]:
+              - generic [ref=f2e1010]:
+                - paragraph [ref=f2e1011]: Conversaciones Totales
+                - paragraph [ref=f2e1012]: "0"
+              - generic [ref=f2e1017]:
+                - paragraph [ref=f2e1018]: Conversaciones Abiertas
+                - paragraph [ref=f2e1019]: "0"
+              - generic [ref=f2e1025]:
+                - paragraph [ref=f2e1026]: Resueltas
+                - paragraph [ref=f2e1027]: "0"
+              - generic [ref=f2e1033]:
+                - paragraph [ref=f2e1034]: En Espera
+                - paragraph [ref=f2e1035]: "0"
+            - generic [ref=f2e1038]:
+              - generic [ref=f2e1039]:
+                - heading "Conversaciones por Canal" [level=2] [ref=f2e1040]
+                - generic [ref=f2e1043]:
+                  - generic [ref=f2e1044]:
+                    - generic [ref=f2e1045]:
+                      - generic [ref=f2e1046]: WhatsApp
+                      - generic [ref=f2e1047]: "6"
+                    - generic [ref=f2e1050]: 50%
+                  - generic [ref=f2e1051]:
+                    - generic [ref=f2e1052]:
+                      - generic [ref=f2e1053]: Telegram
+                      - generic [ref=f2e1054]: "3"
+                    - generic [ref=f2e1057]: 25%
+                  - generic [ref=f2e1058]:
+                    - generic [ref=f2e1059]:
+                      - generic [ref=f2e1060]: web
+                      - generic [ref=f2e1061]: "2"
+                    - generic [ref=f2e1064]: 17%
+                  - generic [ref=f2e1065]:
+                    - generic [ref=f2e1066]:
+                      - generic [ref=f2e1067]: Email
+                      - generic [ref=f2e1068]: "1"
+                    - generic [ref=f2e1071]: 8%
+              - generic [ref=f2e1072]:
+                - heading "Actividad por Período" [level=2] [ref=f2e1073]
+                - generic [ref=f2e1077]:
+                  - generic [ref=f2e1078]:
+                    - generic [ref=f2e1079]: "0"
+                    - 'generic "2026-07-08: 0 conversaciones"'
+                    - generic [ref=f2e1080]: 07-08
+                  - generic [ref=f2e1081]:
+                    - generic [ref=f2e1082]: "0"
+                    - 'generic "2026-07-09: 0 conversaciones"'
+                    - generic [ref=f2e1083]: 07-09
+                  - generic [ref=f2e1084]:
+                    - generic [ref=f2e1085]: "0"
+                    - 'generic "2026-07-10: 0 conversaciones"'
+                    - generic [ref=f2e1086]: 07-10
+                  - generic [ref=f2e1087]:
+                    - generic [ref=f2e1088]: "0"
+                    - 'generic "2026-07-11: 0 conversaciones"'
+                    - generic [ref=f2e1089]: 07-11
+                  - generic [ref=f2e1090]:
+                    - generic [ref=f2e1091]: "0"
+                    - 'generic "2026-07-12: 0 conversaciones"'
+                    - generic [ref=f2e1092]: 07-12
+                  - generic [ref=f2e1093]:
+                    - generic [ref=f2e1094]: "0"
+                    - 'generic "2026-07-13: 0 conversaciones"'
+                    - generic [ref=f2e1095]: 07-13
+                  - generic [ref=f2e1096]:
+                    - generic [ref=f2e1097]: "0"
+                    - 'generic "2026-07-14: 0 conversaciones"'
+                    - generic [ref=f2e1098]: 07-14
+            - button "Exportar CSV" [ref=f2e1100] [cursor=pointer]
+  - generic [ref=f2e594]: "0"

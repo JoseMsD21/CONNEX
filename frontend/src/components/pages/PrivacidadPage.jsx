@@ -139,13 +139,20 @@ Para consultas sobre esta Política: **${COMPANY_EMAIL}**`,
   },
 ];
 
+// UX-APP-03 deviation (documented, not spec'd verbatim): PrivacidadPage's
+// content is explicitly out of scope for this sprint, but the new PageLayout
+// switched from a dark-only shell to light-default + dark:. This page's old
+// classes (text-white, bg-slate-800 with no light pair) would render
+// near-invisible white-on-white text in light mode — a real regression, not
+// a cosmetic one. Fixed with the same mechanical class-pair migration used on
+// PreciosPage: no copy or structure changes, only className light/dark pairs.
 export default function PrivacidadPage({ onBack }) {
   return (
     <PageLayout title="Política de Privacidad" onBack={onBack}>
       {/* Legal disclaimer */}
-      <div className="mb-8 p-4 bg-yellow-900/20 border border-yellow-700/40 rounded-xl flex items-start gap-3">
-        <Scale size={16} className="text-yellow-400 mt-0.5 shrink-0" />
-        <p className="text-yellow-300 text-sm">
+      <div className="mb-8 p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700/40 rounded-xl flex items-start gap-3">
+        <Scale size={16} className="text-amber-500 dark:text-amber-400 mt-0.5 shrink-0" />
+        <p className="text-amber-700 dark:text-amber-300 text-sm">
           <strong>Documento semi-definitivo.</strong> Será revisado por un profesional jurídico antes del lanzamiento oficial. Los datos de la empresa son temporales.
         </p>
       </div>
@@ -153,16 +160,16 @@ export default function PrivacidadPage({ onBack }) {
       {/* Header */}
       <div className="mb-10">
         <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 bg-indigo-500/10 rounded-lg flex items-center justify-center">
-            <Shield size={20} className="text-indigo-400" />
+          <div className="w-10 h-10 bg-indigo-50 dark:bg-indigo-500/10 rounded-lg flex items-center justify-center">
+            <Shield size={20} className="text-indigo-600 dark:text-indigo-400" />
           </div>
-          <h1 className="text-3xl font-bold text-white">Política de Privacidad</h1>
+          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Política de Privacidad</h1>
         </div>
-        <p className="text-slate-500 text-sm">
-          <strong className="text-slate-400">{COMPANY_NAME}</strong> · NIT: {COMPANY_NIT}
+        <p className="text-slate-500 dark:text-slate-500 text-sm">
+          <strong className="text-slate-600 dark:text-slate-400">{COMPANY_NAME}</strong> · NIT: {COMPANY_NIT}
         </p>
-        <p className="text-slate-500 text-sm mt-1">Última actualización: {LAST_UPDATED}</p>
-        <p className="text-slate-400 text-sm mt-4 leading-relaxed">
+        <p className="text-slate-500 dark:text-slate-500 text-sm mt-1">Última actualización: {LAST_UPDATED}</p>
+        <p className="text-slate-600 dark:text-slate-400 text-sm mt-4 leading-relaxed">
           En {COMPANY_NAME} tomamos muy en serio la privacidad de sus datos. Esta Política describe qué información recopilamos, cómo la usamos, cómo la protegemos y cuáles son sus derechos como titular de datos personales, de conformidad con la legislación colombiana vigente.
         </p>
       </div>
@@ -170,9 +177,9 @@ export default function PrivacidadPage({ onBack }) {
       {/* Sections */}
       <div className="space-y-8">
         {SECTIONS.map((section, idx) => (
-          <div key={idx} className="border-b border-slate-800 pb-8">
-            <h2 className="text-lg font-bold text-white mb-4">{section.title}</h2>
-            <div className="text-slate-400 text-sm leading-relaxed space-y-3">
+          <div key={idx} className="border-b border-slate-200 dark:border-slate-800 pb-8">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-4">{section.title}</h2>
+            <div className="text-slate-600 dark:text-slate-400 text-sm leading-relaxed space-y-3">
               {section.content.split('\n').map((line, i) => {
                 if (!line.trim()) return null;
                 if (line.startsWith('•')) {
@@ -183,7 +190,7 @@ export default function PrivacidadPage({ onBack }) {
                       <span className="text-indigo-500 shrink-0">•</span>
                       <span>
                         {parts.map((p, j) =>
-                          j % 2 === 1 ? <strong key={j} className="text-white">{p}</strong> : p
+                          j % 2 === 1 ? <strong key={j} className="text-slate-900 dark:text-white">{p}</strong> : p
                         )}
                       </span>
                     </p>
@@ -194,7 +201,7 @@ export default function PrivacidadPage({ onBack }) {
                   return (
                     <p key={i} className="ml-4">
                       {parts.map((p, j) =>
-                        j % 2 === 1 ? <strong key={j} className="text-white">{p}</strong> : p
+                        j % 2 === 1 ? <strong key={j} className="text-slate-900 dark:text-white">{p}</strong> : p
                       )}
                     </p>
                   );
@@ -203,7 +210,7 @@ export default function PrivacidadPage({ onBack }) {
                 return (
                   <p key={i}>
                     {parts.map((p, j) =>
-                      j % 2 === 1 ? <strong key={j} className="text-white">{p}</strong> : p
+                      j % 2 === 1 ? <strong key={j} className="text-slate-900 dark:text-white">{p}</strong> : p
                     )}
                   </p>
                 );
@@ -214,15 +221,15 @@ export default function PrivacidadPage({ onBack }) {
       </div>
 
       {/* Contact */}
-      <div className="mt-10 p-5 bg-slate-800 border border-slate-700 rounded-xl">
-        <h3 className="text-white font-semibold mb-2">Contacto — Protección de Datos</h3>
-        <p className="text-slate-400 text-sm">
-          Responsable del Tratamiento: <strong className="text-white">{COMPANY_NAME}</strong><br />
-          Correo: <span className="text-indigo-400">{COMPANY_EMAIL}</span><br />
+      <div className="mt-10 p-5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
+        <h3 className="text-slate-900 dark:text-white font-semibold mb-2">Contacto — Protección de Datos</h3>
+        <p className="text-slate-600 dark:text-slate-400 text-sm">
+          Responsable del Tratamiento: <strong className="text-slate-900 dark:text-white">{COMPANY_NAME}</strong><br />
+          Correo: <span className="text-indigo-600 dark:text-indigo-400">{COMPANY_EMAIL}</span><br />
           Asunto: "Derechos Habeas Data" o "Consulta Privacidad"
         </p>
-        <p className="text-slate-500 text-xs mt-3">
-          También puedes presentar quejas ante la Superintendencia de Industria y Comercio (SIC) — <span className="text-indigo-400">www.sic.gov.co</span>
+        <p className="text-slate-500 dark:text-slate-500 text-xs mt-3">
+          También puedes presentar quejas ante la Superintendencia de Industria y Comercio (SIC) — <span className="text-indigo-600 dark:text-indigo-400">www.sic.gov.co</span>
         </p>
       </div>
     </PageLayout>

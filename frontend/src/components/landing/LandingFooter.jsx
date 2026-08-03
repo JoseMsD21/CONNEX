@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Star } from 'lucide-react';
 import ConnexLogo from '../ui/ConnexLogo';
+import SocialLinks, { DisabledLink } from '../ui/SocialLinks';
 
 const FOOTER_LOGO_SIZE = 26;
 const RATING_BADGE_ICON_SIZE = 14;
@@ -31,18 +32,6 @@ const LEGAL_LINKS = [
   { label: 'Seguridad', to: '/seguridad' },
   { label: 'GDPR', disabled: true },
 ];
-
-const SOCIAL_LABELS = ['LinkedIn', 'Twitter/X', 'Instagram'];
-
-// A single disabled link — no real destination exists yet, so clicks are
-// swallowed instead of pointing at a fictional href.
-function DisabledLink({ label }) {
-  return (
-    <a href="#" aria-disabled="true" onClick={(e) => e.preventDefault()} className="opacity-50 cursor-not-allowed pointer-events-none">
-      {label}
-    </a>
-  );
-}
 
 function FooterLink({ label, to, disabled }) {
   if (disabled) return <DisabledLink label={label} />;
@@ -92,18 +81,6 @@ function RatingBadge() {
       <Star size={RATING_BADGE_ICON_SIZE} className="opacity-40" aria-hidden="true" />
       Calificación de clientes — Próximamente
     </span>
-  );
-}
-
-function SocialLinks() {
-  return (
-    <ul className="flex items-center gap-4 text-sm text-slate-500 dark:text-slate-400">
-      {SOCIAL_LABELS.map((label) => (
-        <li key={label}>
-          <DisabledLink label={label} />
-        </li>
-      ))}
-    </ul>
   );
 }
 
